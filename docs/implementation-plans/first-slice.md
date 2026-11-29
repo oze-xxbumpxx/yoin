@@ -28,7 +28,7 @@ AWS向けの設定を片づけ、手元のVoidでパスキーとCronを確かめ
 Voidの画面は、C04で準備するVoidプロジェクトのルートにある`pages/`に置く。この計画の`pages/`、`public/`、`vite.config.ts`はそのルートからのパスとする。C01の`apps/web/vite.config.ts`は、既存PWAのビルド設定を指す。
 委譲コマンドには、各見出しの横に示した小文字の名前を`first-slice:<タスク名>`の形で渡す。
 
-CLIの通信を止める試験（C02）が未完了でも、[コマンドの範囲](../agents/command-scope.md#外へ通信できない環境でだけvoidの試作を許す)の条件を満たせば、Voidの試作（`void-spike`、C03）だけを先に進められる。この例外は後続のVoidの利用には適用しない。
+CLIの通信を止める試験（C02）は[開発元の回答](../reviews/first-slice-cli-telemetry.md#voidが呼ぶcfとvoid自身の利用状況の送信)を根拠に完了とした。[コマンドの範囲](../agents/command-scope.md#外へ通信できない環境でだけvoidの試作を許す)の起動制限は変わらず、例外はVoidの試作（`void-spike`、C03）に限る。
 
 | タスク | 主に触るファイル | 先に要る | SWE-2.1 effort | 受け持つ試験 | 人が必ず見る範囲 |
 |---|---|---|---|---|---|
@@ -78,7 +78,7 @@ AWSに接続しない。残す検査を一覧にし、AWSを呼ぶ参照が無�
 - 受け持つ試験: C02
 
 Voidとcf CLIは起動せず、配布物と説明から利用状況の送信を止める方法を調べる。`docs/agents/command-scope.md`の変更は、CLIを初めて動かす作業より前に別のPRで承認を得る。
-止め方がわからなければCLIを動かさず、わからない点を大関さんに渡す。
+試験結果は[調査の記録](../reviews/first-slice-cli-telemetry.md)に残した。Voidについては開発元の回答を根拠にC02を完了とした。Voidの起動制限の変更は、別のPRで承認を得る。
 <!-- /delegation-task -->
 
 <!-- delegation-task:void-spike -->

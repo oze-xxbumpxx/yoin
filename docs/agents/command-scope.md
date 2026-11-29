@@ -33,8 +33,8 @@ DevinにはClaude Codeの危険操作フックが効かないので、起動引�
   - Voidの起動が許可されたら、手元の開発サーバー（中でD1・R2・Queuesを手元に作る）はここに入る。D1は`--local`だけを使う。
   - void・cf CLI・wranglerは、利用状況をCloudflareなどへ送る機能を止めてから動かす。wranglerは`WRANGLER_SEND_METRICS=false`で止まる。
   - cf CLIは、大関さんがこの手順の変更を承認し、その変更が`main`に入ってから起動できる。起動するたびに環境変数`CF_SEND_TELEMETRY`を`false`にする。確認した版は`cf@0.15.0`、`cf@1.0.0-rc.5`、`cf@1.0.0-rc.6`。ほかの版は、止め方を確かめるまで起動しない。
-  - この手順で起動できるのはcf CLIだけ。Void自身の送信を止める方法は未確認なので、試験（C02）は完了していない。Voidは下の試作の例外を除き、起動しない。
-  - 根拠は[CLIの版と送信を止める方法の調査（C02）](https://github.com/oze-xxbumpxx/yoin/blob/eb6cdbd2cf5ae7f832fffcb182ae8ebc5514e03e/docs/reviews/first-slice-cli-telemetry.md)。この手順は、下にあるCloudflareのアカウントなどへの接続の禁止を変えない（ADR-0008）。
+  - この手順で起動できるのはcf CLIだけ。Voidは下の試作の例外を除き、起動しない。
+  - 開発元は[VoidのIssue #946](https://github.com/voidzero-dev/void/issues/946)でVoidは利用状況を収集しないと回答した。この回答を根拠に試験（C02）は完了とした。詳細は[CLIの版と送信を止める方法の調査（C02）](../reviews/first-slice-cli-telemetry.md)。この結果は起動制限や、下にあるCloudflareのアカウントなどへの接続の禁止を変えない（ADR-0008）。
   - AWS Emulator（ADR-0004の2026-11-25の追記）は、ADR-0008でAWSをやめたので使わない
 
 Cloudflareのアカウント（D1、R2、Queues、Workers、secret）、本番、結合検証には繋がない。もとのAWSとNeonにも繋がない。
@@ -56,7 +56,7 @@ Cloudflareのアカウント（D1、R2、Queues、Workers、secret）、本番�
 
 Cloudflareへの接続、`void deploy`、`void secret put`、D1のリモートマイグレーション（`--remote`）は引き続き禁止する。
 
-通信を遮断してもVoid自身の送信を止める設定を確かめたことにはならない。試験（C02）は未完了のままとし、この例外を後続の作業には使わない。
+通信の遮断でVoid自身に利用状況の送信がないことを確かめたわけではない。C02の完了は開発元の回答による。この例外を後続の作業には使わない。
 
 ## 作業クローンの扱いと報告
 
