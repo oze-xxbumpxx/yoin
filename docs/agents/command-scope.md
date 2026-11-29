@@ -31,7 +31,9 @@ DevinにはClaude Codeの危険操作フックが効かないので、起動引�
 - パッケージの取得先。依存を新しく足してよいのは、依頼がその依存を含めているときだけ
 - 手元のテストが使うlocalhost
   - この変更が`main`に入ったら、作業クローン内で`void@1.12.2`を起動できる。できるのは、配置しない初期化（`void init --deploy none`）、手元の開発サーバー、配置しないビルド、手元のD1の操作に限る。
-  - D1は手元のものだけを操作する。`void db generate`は移行用のSQLを作り、D1には適用しない。手元のD1への適用は、引数を付けずに`void db migrate`を使う。どちらにも`--local`を付けない。`--remote`やリモートの接続先は指定せず、リモートにも接続するコマンドは使わない。
+  - D1のマイグレーションやSQLの実行は、手元のD1だけを対象にする。`--remote`やリモートの接続先は指定せず、リモートにも接続するコマンドは使わない。本体用と送信記録用の2つのD1を扱う手順は、[VoidとD1の準備（C04、`void-d1-setup`）](../implementation-plans/first-slice.md#voidとd1の準備void-d1-setup)で決める。
+  - Voidでは、`void db migrate`と`void db execute`は`--remote`を付けないと手元のD1を使う（`void@1.12.2`の`dist/db-BSuWV1PI.mjs:2140,2354`）。`void db generate`は移行用のSQLを作るだけ。これらのVoidコマンドに`--local`は付けない。
+  - wranglerを使う場合は、`wrangler d1 migrations apply <DB>`と`wrangler d1 execute <DB>`に`--local`を付ける（[D1のコマンド一覧](https://developers.cloudflare.com/d1/wrangler-commands/)）。`<DB>`には対象のDB名またはバインディング名を指定する。
   - 開発サーバーはlocalhostだけで待ち受け、D1・R2・Queuesは手元のものだけを使う。Voidと子プロセスの通信も、上で許可した3つに限る。それ以外へ通信しようとする場合は、通信を止められなければ起動しない。
   - 開発サーバーや手元のD1など、Miniflareが起動しうる手元のVoidの操作では、毎回`CLOUDFLARE_CF_FETCH_ENABLED=false`を渡す。取得を再び有効にする`cf`オプションは明示しない。取得先の`workers.cloudflare.com/cf.json`は、許可した3つに含まれない。
   - Voidの別の版は、利用状況を送信しないか、送信を止める方法を確かめるまで起動しない。一般ルールでVoidを起動するときは、子プロセスにも`CF_SEND_TELEMETRY=false`と`WRANGLER_SEND_METRICS=false`を渡す。wranglerを直接動かす場合も`WRANGLER_SEND_METRICS=false`にする。
