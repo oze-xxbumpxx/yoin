@@ -96,14 +96,14 @@ flowchart LR
 
 | 資源 | 名前と設定 |
 |---|---|
-| Worker | `yoin`。URLは`https://yoin.<アカウントのworkers.devの名前>.workers.dev`（F-01a） |
+| Worker | `yoin`。URLは`https://yoin.yoin-live.workers.dev`（F-01a） |
 | D1 本体 | `yoin`。location hintは`apac`（F-04） |
 | D1 送れた記録 | `yoin-send-log`。本体と別のデータベースにして、本体を過去の時点に戻しても戻らないようにする（データモデルR22） |
 | Cron | `* * * * *`の1個（無料プランの5個のうち1個） |
 | secret | `BETTER_AUTH_SECRET`、`INVITE_TOKEN_SECRET`、`RECOVERY_TOKEN_SECRET`、`SETUP_PASSPHRASE`、`VAPID_PRIVATE_KEY`、`VAPID_SUBJECT`、`MAINTENANCE`。値は大関さんが`void secret put`で置く |
 | 公開の値 | `VAPID_PUBLIC_KEY`。GitHub Actionsの変数（Secretsではない）に置き、画面のビルドで埋め込む |
 
-アカウントのworkers.devの名前は、大関さんが最初の配置の前にCloudflareの管理画面で決める。決めた値は、この表に書き足すPRを出す。Workerの名前とアカウントのworkers.devの名前は、最初の配置のあと替えない。
+アカウントのworkers.devの名前は`yoin-live`にした（2026-11-29、大関さんがCloudflareの管理画面で決めた）。Workerの名前とアカウントのworkers.devの名前は、最初の配置のあと替えない。
 
 `MAINTENANCE`は、ふだんは`0`にする。`1`にするとアプリを閉じ、リマインドも止める（下の「D1を過去の時点に戻したとき」）。
 
@@ -113,7 +113,7 @@ flowchart LR
 
 ### パスキーとセッション
 
-ログインはBetter Authのパスキーのプラグインだけで行い、パスワードとメールの方式は入れない。rpIDはWorkerのホスト名（`yoin.<アカウント>.workers.dev`）、originは`https://`付きの同じ名前にする。
+ログインはBetter Authのパスキーのプラグインだけで行い、パスワードとメールの方式は入れない。rpIDはWorkerのホスト名（`yoin.yoin-live.workers.dev`）、originは`https://`付きの同じ名前にする。
 
 セッションは365日もつ（F-06）。クッキーは同じアカウントのほかのWorkerに届かない形にする。
 
@@ -749,7 +749,7 @@ flowchart LR
 
 最初の配置は、次の順で進める。
 
-1. 大関さんが最初に一度だけ、Cloudflareのアカウントのworkers.devの名前を決め、上の資源の表に書き足すPRを出す。
+1. 大関さんが最初に一度だけ、Cloudflareのアカウントのworkers.devの名前を決め、上の資源の表に書き足す（2026-11-29に`yoin-live`と決めた）。
 2. 大関さんがsecretを置く（`void secret put`）。`MAINTENANCE`は`0`にする。
 3. `main`にマージすると、GitHub Actionsが試験を通してから`void deploy`を流す。
 4. 大関さんがはじめの登録の画面で合言葉を入れて、オーナーになる（P-00、AC-06c）。
@@ -799,7 +799,6 @@ flowchart LR
 
 ## 未決事項
 
-- アカウントのworkers.devの名前（大関さんが最初の配置の前に決める）。
 - 1回のCronで送る端末の数（大関さんの手元で計ってから決める）。
 - 画面の置き場所の名前（Voidの雛形に合わせて、実装計画で決める）。
 - voidとcf CLIの利用状況の送信の止め方（`docs/agents/command-scope.md`。これらを初めて動かす作業より前のPRで書く）。

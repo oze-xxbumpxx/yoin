@@ -30,11 +30,25 @@ DevinにはClaude Codeの危険操作フックが効かないので、起動引�
 - このリポジトリのGitHub。`git fetch`、作業ブランチへの`git push`、このリポジトリを見る`gh`
 - パッケージの取得先。依存を新しく足してよいのは、依頼がその依存を含めているときだけ
 - 手元のテストが使うlocalhost
-  - Voidの起動が許可されたら、手元の開発サーバー（中でD1・R2・Queuesを手元に作る）はここに入る。D1は`--local`だけを使う。
-  - void・cf CLI・wranglerは、利用状況をCloudflareなどへ送る機能を止めてから動かす。wranglerは`WRANGLER_SEND_METRICS=false`で止まる。
+  - この変更が`main`に入ったら、作業クローン内で`void@1.12.2`を起動できる。できるのは、配置しない初期化（`void init --deploy none`）、手元の開発サーバー、配置しないビルド、手元のD1の操作に限る。
+  - D1のマイグレーションやSQLの実行は、手元のD1だけを対象にする。`--remote`やリモートの接続先は指定せず、リモートにも接続するコマンドは使わない。本体用と送信記録用の2つのD1を扱う手順は、[VoidとD1の準備（C04、`void-d1-setup`）](../implementation-plans/first-slice.md#voidとd1の準備void-d1-setup)で決める。
+  - Voidでは、`void db migrate`と`void db execute`は`--remote`を付けないと手元のD1を使う（`void@1.12.2`の`dist/db-BSuWV1PI.mjs:2140,2354`）。`void db generate`は移行用のSQLを作るだけ。これらのVoidコマンドに`--local`は付けない。
+  - wranglerを使う場合は、`wrangler d1 migrations apply <DB>`と`wrangler d1 execute <DB>`に`--local`を付ける（[D1のコマンド一覧](https://developers.cloudflare.com/d1/wrangler-commands/)）。`<DB>`には対象のDB名またはバインディング名を指定する。
+  - 開発サーバーはlocalhostだけで待ち受け、D1・R2・Queuesは手元のものだけを使う。Voidと子プロセスの通信も、上で許可した3つに限る。それ以外へ通信しようとする場合は、通信を止められなければ起動しない。
+  - 開発サーバーや手元のD1など、Miniflareが起動しうる手元の操作では、Voidでもwranglerでも毎回`CLOUDFLARE_CF_FETCH_ENABLED=false`を渡す。取得を再び有効にする`cf`オプションは明示しない。取得先の`workers.cloudflare.com/cf.json`は、許可した3つに含まれない。
+  - Voidの別の版は、利用状況を送信しないか、送信を止める方法を確かめるまで起動しない。一般ルールでVoidを起動するときは、子プロセスにも`CF_SEND_TELEMETRY=false`と`WRANGLER_SEND_METRICS=false`を渡す。wranglerを直接動かす場合も`WRANGLER_SEND_METRICS=false`にする。
+  - 一般ルールでVoidを起動するたびに、`TMPDIR`には作業クローン内のGitが無視するディレクトリの絶対パスを渡す。Miniflareなどが一時ファイルをクローンの外に書かないようにする。作業クローンのルートでの例:
+
+    ```bash
+    void_tmp="$(pwd -P)/node_modules/.cache/void-tmp"
+    mkdir -p "$void_tmp" &&
+      TMPDIR="$void_tmp" CF_SEND_TELEMETRY=false WRANGLER_SEND_METRICS=false \
+        CLOUDFLARE_CF_FETCH_ENABLED=false void db generate
+    ```
+
   - cf CLIは、大関さんがこの手順の変更を承認し、その変更が`main`に入ってから起動できる。起動するたびに環境変数`CF_SEND_TELEMETRY`を`false`にする。確認した版は`cf@0.15.0`、`cf@1.0.0-rc.5`、`cf@1.0.0-rc.6`。ほかの版は、止め方を確かめるまで起動しない。
-  - この手順で起動できるのはcf CLIだけ。Void自身の送信を止める方法は未確認なので、試験（C02）は完了していない。Voidは下の試作の例外を除き、起動しない。
-  - 根拠は[CLIの版と送信を止める方法の調査（C02）](https://github.com/oze-xxbumpxx/yoin/blob/eb6cdbd2cf5ae7f832fffcb182ae8ebc5514e03e/docs/reviews/first-slice-cli-telemetry.md)。この手順は、下にあるCloudflareのアカウントなどへの接続の禁止を変えない（ADR-0008）。
+  - [VoidのIssue #946](https://github.com/voidzero-dev/void/issues/946)で開発元は、Void自身は利用状況を収集しないと回答した。[CLIの調査（C02）](../reviews/first-slice-cli-telemetry.md)は、この回答を根拠に完了とした。通信を観測して確かめたわけではない。
+  - この手順は、Cloudflareのアカウントなどへの接続の禁止を変えない（ADR-0008）。
   - AWS Emulator（ADR-0004の2026-11-25の追記）は、ADR-0008でAWSをやめたので使わない
 
 Cloudflareのアカウント（D1、R2、Queues、Workers、secret）、本番、結合検証には繋がない。もとのAWSとNeonにも繋がない。
@@ -43,7 +57,7 @@ Cloudflareのアカウント（D1、R2、Queues、Workers、secret）、本番�
 
 ### 外へ通信できない環境でだけVoidの試作を許す
 
-オーナーは2026-11-28に、[Voidの試作（#114、C03）](https://github.com/oze-xxbumpxx/yoin/issues/114)に限って例外を承認した。この変更が`main`に入ってから、試作を終えるまでに限り、次の条件をすべて満たす場合だけVoidを起動できる。
+オーナーは2026-11-28に、[Voidの試作（#114、C03）](https://github.com/oze-xxbumpxx/yoin/issues/114)に限って例外を承認した。この見直しが`main`に入った後、この例外を使うのは、オーナーが作業クローンの外で実ブラウザのパスキーを再試験するときだけとする。再試験には、次の条件をすべて満たす必要がある。
 
 - 外への通信を遮断した使い捨ての環境を使う。Void、子プロセス、試作の確認に使うブラウザの通信は、環境内のループバックと同じ機械のアドレスだけに限る。外への名前解決とIP接続は拒否されるようにする。
 - `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY`などのプロキシ設定は引き継がない。外へ通信を中継するサービスにはつながない。
@@ -56,7 +70,7 @@ Cloudflareのアカウント（D1、R2、Queues、Workers、secret）、本番�
 
 Cloudflareへの接続、`void deploy`、`void secret put`、D1のリモートマイグレーション（`--remote`）は引き続き禁止する。
 
-通信を遮断してもVoid自身の送信を止める設定を確かめたことにはならない。試験（C02）は未完了のままとし、この例外を後続の作業には使わない。
+通常のVoidの起動には、上の「手元のテストが使うlocalhost」のルールを使う。この例外を後続の作業には使わない。
 
 ## 作業クローンの扱いと報告
 

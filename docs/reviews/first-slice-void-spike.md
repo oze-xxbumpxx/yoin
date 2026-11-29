@@ -2,7 +2,7 @@
 
 ## 上流への問い合わせ
 
-オーナーが[VoidのIssue #946](https://github.com/voidzero-dev/void/issues/946)に問い合わせを投稿した。以下は投稿前の文案。
+[VoidのIssue #946](https://github.com/voidzero-dev/void/issues/946)は、開発元が「Void does not collect any telemetry.」と回答し、閉じた。[調査の記録（C02）](first-slice-cli-telemetry.md)に結果をまとめた。以下は投稿前の文案。
 
 **Title: Does the Void CLI send usage telemetry, and can it be disabled before first run?**
 
@@ -44,7 +44,7 @@ That setting covers the bundled `cf` subprocess, not necessarily Void itself. We
 
 ### ホストの認証情報の読み取りを拒否する
 
-通信の遮断に、認証情報の置き場の読み取り拒否を足した。`sandbox-exec`の`-p`に次のプロファイルを渡し、`-D HOST_HOME=<ホストのホームの絶対パス>`を指定した。試験するプロセスには、別の空の一時ディレクトリを`HOME`として渡した。
+通信の遮断に、認証情報の置き場の読み取り拒否を足した。`sandbox-exec`にプロファイルを渡し、`-D HOST_HOME=<ホストのホームの絶対パス>`を指定した。試験するプロセスには、別の空の一時ディレクトリを`HOME`として渡した。次は再試験用のプロファイル。下の読み取り試験を最初に行った時点では、Chrome用のUnixソケットを許す行はなかった。
 
 ```scheme
 (version 1)
@@ -53,6 +53,9 @@ That setting covers the bundled `cf` subprocess, not necessarily Void itself. We
 (allow network-bind (local ip "localhost:*"))
 (allow network-inbound (local ip "localhost:*"))
 (allow network-outbound (remote ip "localhost:*"))
+(allow network-bind
+  (local unix-socket
+    (path-regex #"^(/private)?/var/folders/[^/]+/[^/]+/T/com[.]google[.]Chrome[.][A-Za-z0-9_]+/SingletonSocket$")))
 (deny file-read*
   (subpath (string-append (param "HOST_HOME") "/.ssh"))
   (subpath (string-append (param "HOST_HOME") "/.aws"))
@@ -219,7 +222,7 @@ PWAを使わない雛形のビルドでは、`.cloudflare/output/v1/workers/defa
 
 読み出し用の`routes/api/cron-runs.dev.ts`は開発時だけ使い、Workerのビルド済みJavaScriptにはそのルートが入っていなかった。試作コードはリポジトリに入れていない。
 
-### Chromeが遮断下で起動できず、パスキーとCookieは未判定
+### 初回はChromeが遮断下で起動できず、パスキーとCookieは未判定
 
 使い捨ての雛形に`better-auth@1.7.28`、`@better-auth/passkey@1.7.28`、`playwright-core@1.65.1`を追加した。計画とADRに版番号の指定がなかったため、npmレジストリの`latest`を使った。Void 1.12.2が要求するBetter Authの範囲（`^1.7.27`）にも入る。
 
@@ -296,7 +299,7 @@ Set-Cookie: __Host-yoin.session_token=[redacted]; Max-Age=31536000; Path=/; Http
 
 `Domain`はなく、`__Host-`に必要な`Secure`と`Path=/`が付いていた。`HttpOnly`、`SameSite=Lax`も付いていた。Node.jsからCookieを送り返すと、Better Authはセッションを返した。
 
-試作の合成トークンを使ったサーバー側の試験では、3項目とも通った。札つきのセッション案への切り替えは行わない。実ブラウザでのパスキー作成とCookieの保存・送信、製品用の招待トークンの検証は、この結果では確かめていない。CLIの通信を止める試験（C02）も未完了のまま。
+試作の合成トークンを使ったサーバー側の試験では、3項目とも通った。札つきのセッション案への切り替えは行わない。実ブラウザでのパスキー作成とCookieの保存・送信、製品用の招待トークンの検証は、この結果では確かめていない。
 
 ### オーナーの手元でCPU時間と実ブラウザを確かめる
 
@@ -320,9 +323,21 @@ Set-Cookie: __Host-yoin.session_token=[redacted]; Max-Age=31536000; Path=/; Http
 
 10ミリ秒を超えたら、まずCronで送る台数を減らし、同じ条件で測り直す。台数を減らしても収まらない場合は、費用の方針をオーナーが決め直す。パスキー単独の超過は台数では解消しないため、別に記録してオーナーに渡す。
 
+[オーナーの手元での計測（2026-11-29）](https://github.com/oze-xxbumpxx/yoin/pull/117#issuecomment-7252496771)では、Mac Studioでこのコマンドを2回実行し、起動前の確認は両方とも通った。
+
+```text
+Node v24.22.3; darwin 25.6.0 arm64; Apple M1 Max; iterations=100; devices=5; payload_bytes=281
+1回目 Passkey ES256 assertion verification CPU_ms p50=0.193 p95=0.579 max=1.593
+1回目 Push payload encryption + VAPID signing per batch CPU_ms p50=0.716 p95=1.353 max=2.334
+2回目 Passkey ES256 assertion verification CPU_ms p50=0.214 p95=0.451 max=0.589
+2回目 Push payload encryption + VAPID signing per batch CPU_ms p50=0.717 p95=1.218 max=2.042
+```
+
+最大でも2.4ミリ秒で、オーナーはCronの1回に送る端末の上限を5台のままと判断した。
+
 #### 実ブラウザ
 
-この手順はVoidを起動するため、[コマンドの範囲の例外](../agents/command-scope.md#外へ通信できない環境でだけvoidの試作を許す)が有効なC03の試作中に限り使う。例外が終了していて、C02も未完了なら起動せず、オーナーが試作の再実施を承認するまで待つ。この手順自体は例外を延長しない。
+この手順は、オーナーが作業クローンの外で実ブラウザのパスキーを再試験するときだけ使う。[コマンドの範囲の例外](../agents/command-scope.md#外へ通信できない環境でだけvoidの試作を許す)の条件をすべて満たす。通常のVoidの起動には一般ルールを使う。
 
 空の手元のD1と試作専用のChromeプロファイルを使う。外向き通信と認証情報の読み取りを遮断したまま、ChromeがローカルUnixソケットを使える使い捨て環境で、`void-spike-work/`から次を実行する。
 
@@ -331,3 +346,46 @@ Set-Cookie: __Host-yoin.session_token=[redacted]; Max-Age=31536000; Path=/; Http
 ```
 
 ViteとChromeの起動前に別々に遮断を確認する。操作は`starter/test-c03-passkey.mjs`がPlaywrightとCDPの仮想認証器を使い、`http://localhost:5188`だけで行う。トークンなしの拒否とD1の0件、トークンありの登録と各1件、実際の`Set-Cookie`、ChromeがCookieを送り返してセッションが得られることを記録する。起動時に再び`SingletonSocket`が拒否された場合は、遮断を緩めずに中止する。
+
+#### Unixソケットだけを許した再試験（2026-11-29）
+
+オーナーのMac Studioでは、起動前の確認は通ったが、前回と同じく`SingletonSocket`へのbindが`EPERM`で拒否され、Chromeは終了コード21で止まった。[オーナーの承認](https://github.com/oze-xxbumpxx/yoin/pull/117#issuecomment-7252496771)を受け、上のプロファイルにChromeの一時フォルダ直下の`SingletonSocket`へのbindだけを足した。試作専用プロファイルから参照するこのソケット以外のUnixソケットは許可していない。IP通信、Unixソケットへの接続、認証情報の読み取りのルールは変えていない。
+
+再試験では`preflight.py`で次を確かめ、ViteとChromeのそれぞれの起動前に同じ結果を得た。
+
+| 確認 | 遮断なし | 遮断あり |
+|---|---|---|
+| HTTPS | HTTP 200 | 終了コード6（名前解決失敗） |
+| OSの名前解決 | 解決成功 | 名前解決失敗 |
+| 外向きIPv4 TCP | 接続成功 | `EPERM` |
+| 外向きIPv4 UDP | 応答あり | `EPERM` |
+| 外向きIPv6 TCP | `EHOSTUNREACH`（外向き経路なし） | `EPERM` |
+| IPv4ループバック | 接続成功 | 接続成功 |
+| ホストに存在した認証情報の置き場5件と模擬パス15件 | 読めた | 全件拒否 |
+| Chromeの一時フォルダで`SingletonSocket`にbind・listen | 未実施 | 成功 |
+| 同じフォルダで別名のソケットにbind | 未実施 | `EPERM` |
+| 許可フォルダの外で`SingletonSocket`にbind | 未実施 | `EPERM` |
+
+ホストに存在しなかった6件は読み取り未試験。渡した環境変数は`PATH`、`HOME`、`TMPDIR`、`LANG`だけで、起動ごとに空の`HOME`を使った。起動前に待ち受けを記録し、システムプロキシが有効ではないことも確認した。
+
+このMacのChrome 154.0.8037.93を起動すると、試作専用プロファイルの`SingletonSocket`が実在するUnixソケットを指していることを確認できた。前回止まったProcessSingletonのbindは通った。その後はPlaywrightが操作を始められる状態にならず、100秒の上限で中止した。この回では実ブラウザの登録とCookieまでは確認できなかった。
+
+#### Chrome自身のサンドボックスだけを外した再試験（2026-11-29）
+
+[オーナーの判断](https://github.com/oze-xxbumpxx/yoin/pull/117#issuecomment-7253555603)に従い、`starter/test-c03-passkey.mjs`の`chromiumSandbox`を`false`にした。外側の`sandbox-exec`、`env -i`で渡す変数、IP・Unixソケット・認証情報の制限は変えていない。ViteとChromeの起動前にそれぞれ直前の表と同じ結果を確認した。Chromeが起動し、PlaywrightからCDPの仮想認証器を使えた。前回の停止がmacOSのサンドボックスの重なりによるものかは特定していない。
+
+最初の起動では以前の試作のD1にユーザー・パスキー・セッションが各1件残っており、開始時の検査で止まった。保存先を退避して空の手元のD1でやり直し、開始時は各0件だった。
+
+| 操作 | 応答 | 手元のD1（ユーザー・パスキー・セッション） |
+|---|---|---|
+| トークンなし、または誤ったトークンで登録選択肢を求める | `403 INVITE_REQUIRED` | 各0件 |
+| 正しいトークンで登録選択肢を取得し、検証前にトークンを外す | `403 INVITE_REQUIRED`、`Set-Cookie`なし | 各0件 |
+| セッションなしで正しいトークンを使い、登録する | `200`、セッション発行 | 各1件 |
+
+実際の登録応答のヘッダー（値は伏せた）:
+
+```text
+Set-Cookie: __Host-yoin.session_token=[redacted]; Max-Age=31536000; Path=/; HttpOnly; Secure; SameSite=Lax
+```
+
+`Domain`はなかった。登録前の`/api/auth/get-session`ではセッションがなく、登録後はChromeが同一オリジンへのリクエストにCookieを送り返し、セッションを取得できた。
