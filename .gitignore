@@ -9,3 +9,8 @@ node_modules/
 dist/
 playwright-report/
 test-results/
+/.void/
+/.void-wrangler.jsonc
+/.yoin-wrangler-local.json
+/.cloudflare/
+/.wrangler/

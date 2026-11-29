@@ -10,7 +10,9 @@
     "lint": "eslint .",
     "type-check": "tsc --noEmit",
     "test": "vitest run",
-    "build:web": "vite build apps/web"
+    "build:web": "pnpm --filter @yoin/web exec vite build",
+    "dev:void": "node scripts/local-void.ts dev",
+    "db:migrate:local": "node scripts/local-void.ts migrate"
   },
   "devDependencies": {
     "@types/node": "24.19.2",
@@ -19,7 +21,9 @@
     "eslint-import-resolver-typescript": "4.4.5",
     "eslint-plugin-boundaries": "5.4.0",
     "typescript": "5.9.3",
-    "vite": "7.3.8",
-    "vitest": "4.1.12"
+    "vite": "8.4.0",
+    "vitest": "4.1.12",
+    "void": "1.12.2",
+    "wrangler": "4.168.0"
   }
 }
