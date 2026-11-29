@@ -149,10 +149,12 @@ yoinの成功は「招待された仲間が参加し、通知を受け取れる�
 | `reminder_scheduled` | リマインドを予約した | `kind`（`result` / `payment_eve` / `payment_3h` / `pickup`）、`send_at`、`recover_until` |
 | `reminder_schedule_missing` | 突き合わせで必要な予約が無いことを見つけた | `kind`、`required_at`、`detected_at` |
 | `reminder_send_completed` | リマインドの送信処理を終えた | `kind`、`result`、`target_device_count`、`sent_device_count`、`failed_device_count`、`gone_device_count`、`attempts`、`first_send_latency_seconds` |
-| `reminder_opened` | 通知を押して申込を開いた | `kind` |
+| `reminder_opened` | 通知を押して申込を開いた。`object_type`は`reminder`、`object_id`は予約IDとする | `kind` |
 | `recovery_completed` | 戻すリンクまたははじめの合言葉でアカウントに戻れた | `entry`（`owner` / `member`） |
 
 `invite_link_opened`は、同じ人が何度も開くことがある。参加率の分母には使わず、参加できない原因を見るために使う。
+
+`reminder_opened`は、通知から予約IDを引き継いだときだけ記録する。期限を直したあとに古い通知と新しい通知が残っていても、どちらを押したかを分けるためである。予約IDを持たない開封は、開封率に入れない。
 
 ### P1のイベント
 
