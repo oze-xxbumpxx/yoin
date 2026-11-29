@@ -222,7 +222,7 @@ PWAを使わない雛形のビルドでは、`.cloudflare/output/v1/workers/defa
 
 読み出し用の`routes/api/cron-runs.dev.ts`は開発時だけ使い、Workerのビルド済みJavaScriptにはそのルートが入っていなかった。試作コードはリポジトリに入れていない。
 
-### Chromeが遮断下で起動できず、パスキーとCookieは未判定
+### 初回はChromeが遮断下で起動できず、パスキーとCookieは未判定
 
 使い捨ての雛形に`better-auth@1.7.28`、`@better-auth/passkey@1.7.28`、`playwright-core@1.65.1`を追加した。計画とADRに版番号の指定がなかったため、npmレジストリの`latest`を使った。Void 1.12.2が要求するBetter Authの範囲（`^1.7.27`）にも入る。
 
@@ -368,4 +368,24 @@ ViteとChromeの起動前に別々に遮断を確認する。操作は`starter/t
 
 ホストに存在しなかった6件は読み取り未試験。渡した環境変数は`PATH`、`HOME`、`TMPDIR`、`LANG`だけで、起動ごとに空の`HOME`を使った。起動前に待ち受けを記録し、システムプロキシが有効ではないことも確認した。
 
-このMacのChrome 154.0.8037.93を起動すると、試作専用プロファイルの`SingletonSocket`が実在するUnixソケットを指していることを確認できた。前回止まったProcessSingletonのbindは通った。その後はPlaywrightが操作を始められる状態にならず、100秒の上限で中止した。止まった原因は未特定で、実ブラウザの登録とCookieは未確認。これ以上ルールを緩めていない。
+このMacのChrome 154.0.8037.93を起動すると、試作専用プロファイルの`SingletonSocket`が実在するUnixソケットを指していることを確認できた。前回止まったProcessSingletonのbindは通った。その後はPlaywrightが操作を始められる状態にならず、100秒の上限で中止した。この回では実ブラウザの登録とCookieまでは確認できなかった。
+
+#### Chrome自身のサンドボックスだけを外した再試験（2026-11-29）
+
+[オーナーの判断](https://github.com/oze-xxbumpxx/yoin/pull/117#issuecomment-7253555603)に従い、`starter/test-c03-passkey.mjs`の`chromiumSandbox`を`false`にした。外側の`sandbox-exec`、`env -i`で渡す変数、IP・Unixソケット・認証情報の制限は変えていない。ViteとChromeの起動前にそれぞれ直前の表と同じ結果を確認した。Chromeが起動し、PlaywrightからCDPの仮想認証器を使えた。前回の停止がmacOSのサンドボックスの重なりによるものかは特定していない。
+
+最初の起動では以前の試作のD1にユーザー・パスキー・セッションが各1件残っており、開始時の検査で止まった。保存先を退避して空の手元のD1でやり直し、開始時は各0件だった。
+
+| 操作 | 応答 | 手元のD1（ユーザー・パスキー・セッション） |
+|---|---|---|
+| トークンなし、または誤ったトークンで登録選択肢を求める | `403 INVITE_REQUIRED` | 各0件 |
+| 正しいトークンで登録選択肢を取得し、検証前にトークンを外す | `403 INVITE_REQUIRED`、`Set-Cookie`なし | 各0件 |
+| セッションなしで正しいトークンを使い、登録する | `200`、セッション発行 | 各1件 |
+
+実際の登録応答のヘッダー（値は伏せた）:
+
+```text
+Set-Cookie: __Host-yoin.session_token=[redacted]; Max-Age=31536000; Path=/; HttpOnly; Secure; SameSite=Lax
+```
+
+`Domain`はなかった。登録前の`/api/auth/get-session`ではセッションがなく、登録後はChromeが同一オリジンへのリクエストにCookieを送り返し、セッションを取得できた。
