@@ -25,7 +25,6 @@ it("C04 configures one Worker, two D1 bindings, one scheduled job and secret nam
       migrations_dir: "db/migrations/send-log",
     },
   ]);
-  // The owner has not decided how to verify the production D1's apac location hint.
   expect(readdirSync("crons", { recursive: true, encoding: "utf8" }).filter((path) => /\.[cm]?[jt]s$/u.test(path)))
     .toEqual(["first-slice.ts"]);
   expect(cron).toBe("* * * * *");
