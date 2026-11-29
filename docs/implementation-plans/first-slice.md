@@ -105,7 +105,7 @@ PWA以外のVoidの出力先を特定し、試験用のコードや値が入ら�
 - 主に触るファイル: `void.config.ts`、`void.lock.json`、`package.json`、`pnpm-lock.yaml`、`vitest.config.ts`、`vite.config.ts`、`db/schema.ts`、`db/migrations/`
 - 受け持つ試験: C04
 
-本番は1環境だけで、Workerは`yoin`1つ。`void.config.ts`の`cloudflare.d1_databases`で、本体D1は`yoin`（`apac`）、送信記録用D1は`yoin-send-log`に分ける。設定にsecretの値を書かない。
+本番は1環境だけで、Workerは`yoin`1つ。`void.config.ts`の`cloudflare.d1_databases`で、本体D1は`yoin`、送信記録用D1は`yoin-send-log`に分ける。設定にsecretの値を書かない。
 `db/migrations/`にDBごとのSQLを置き、CIが使う手元の起動と移行のコマンドを用意する。表の定義は順に各文脈へ足す。
 試験専用のSQLを、空の手元のD1に適用する。適用済みのD1では同じSQLを二重に流さないことを確かめる。
 <!-- /delegation-task -->
@@ -238,6 +238,11 @@ PWAの名前・アイコン、明暗、ルーターを揃える。画面の通�
 - 受け持つ試験: C05
 
 アプリと別のPRで、型チェック、lint、Vitest、fast-check、手元のD1への移行とPlaywrightをCIにつなぐ。PRの試験に本番の権限は渡さない。
+
+初回の本番配置前に、大関さんがCloudflareの画面で本体D1の`yoin`を作る。作成時にAsia-Pacific（`apac`）を選ぶ。Void 1.12.2は、本体D1の準備時に同じアカウントの同名D1が一意に見つかれば、そのIDを採用する（`node_modules/void/dist/provision-Bh44omGA.mjs:1377–1414`）。
+
+送信記録用の`SEND_LOG_DB`も同じ方法で採用されるかは未確認。この作業で確かめる。
+
 `main`へのマージで、試験後に`void deploy`がSQLを適用して配置する。GitHubのSecretsには`CLOUDFLARE_API_TOKEN`、公開変数には`VAPID_PUBLIC_KEY`を使う。
 手元の試験で失敗時に配置へ進まないことを確かめる。実際の配置は大関さんの準備と承認を待つ。
 <!-- /delegation-task -->

@@ -9,6 +9,6 @@
     "skipLibCheck": true,
     "types": ["node", "vite/client"]
   },
-  "include": ["*.ts", "src", "scripts", "db", "apps", "packages", "tests"],
+  "include": ["*.ts", "src", "scripts", "db", "crons", "apps", "packages", "tests"],
   "exclude": ["node_modules"]
 }
