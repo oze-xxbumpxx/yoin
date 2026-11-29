@@ -113,7 +113,7 @@ PWA以外のVoidの出力先を特定し、試験用のコードや値が入ら�
 <!-- delegation-task:web-foundation -->
 ### 画面の共通部分（`web-foundation`）
 
-- 主に触るファイル: `pages/index.tsx`、`public/`、`apps/web/tests/app/`
+- 主に触るファイル: `pages/index.tsx`、`apps/web/public/`（Viteの`publicDir`から配信）、`apps/web/tests/app/`
 - 受け持つ試験: W01
 
 共通部品とスタイルの置き場所は、試作の雛形からは決めていない。

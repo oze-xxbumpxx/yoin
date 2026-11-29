@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it } from "vitest";
-import { safeReturnPath } from "../../src/app/return-path";
+import { safeNotificationReturnPath, safeReturnPath } from "../../src/app/return-path";
 import { appRoutes } from "../../src/app/routes";
 import { createSessionStore } from "../../src/app/session";
 import { SessionProvider } from "../../src/app/session-provider";
@@ -17,9 +17,7 @@ function renderApp(path: string) {
   return { router, store };
 }
 
-const testCredentials = () => ({ getAccessToken: () => "test-member", clear: () => {} });
-
-describe("U07 routes and return paths", () => {
+describe("W01 routes and return paths", () => {
   it("navigates between the entry and sign-in, with a separate invitation entry", async () => {
     const { router } = renderApp("/");
     fireEvent.click(screen.getByRole("link", { name: "ログインへ" }));
@@ -40,7 +38,7 @@ describe("U07 routes and return paths", () => {
     await screen.findByRole("heading", { name: "ログイン" });
     expect(router.state.location.pathname).toBe("/login");
     expect(new URLSearchParams(router.state.location.search).get("returnTo")).toBe(destination);
-    act(() => { store.startSession("member", testCredentials); });
+    act(() => { store.startSession("member"); });
     await screen.findByRole("heading", { name: "グループ" });
     expect(router.state.location).toMatchObject({ pathname: "/groups/shared", search: "?view=next", hash: "#upcoming" });
     act(() => { store.stopSession(); });
@@ -51,7 +49,7 @@ describe("U07 routes and return paths", () => {
   it("falls back to the entry page instead of following an external return URL", async () => {
     const { router, store } = renderApp("/login?returnTo=https%3A%2F%2Fexternal.example%2F");
     await screen.findByRole("heading", { name: "ログイン" });
-    act(() => { store.startSession("member", testCredentials); });
+    act(() => { store.startSession("member"); });
     await waitFor(() => expect(router.state.location.pathname).toBe("/"));
     await screen.findByRole("heading", { name: "ライブの予定を、仲間と。" });
   });
@@ -61,7 +59,7 @@ describe("U07 routes and return paths", () => {
     const { router, store } = renderApp(destination);
     await screen.findByRole("heading", { name: "ログイン" });
     expect(new URLSearchParams(router.state.location.search).get("returnTo")).toBe(destination);
-    act(() => { store.startSession("member", testCredentials); });
+    act(() => { store.startSession("member"); });
     await screen.findByRole("heading", { name: "ページが見つかりません" });
     const { pathname, search, hash } = router.state.location;
     expect(pathname + search + hash).toBe(destination);
@@ -79,5 +77,26 @@ describe("U07 routes and return paths", () => {
     "//external.example", "/\\external.example", "/%2Fexternal.example", "/groups/..//external.example",
   ])("rejects non-app or ambiguous path %s", (path) => {
     expect(safeReturnPath(path, origin)).toBeNull();
+  });
+
+  it("accepts a same-origin application path as a notification destination", () => {
+    const path = "/groups/shared/ticket-applications/application?from=notification#reminder";
+    expect(safeNotificationReturnPath(path, origin)).toBe(path);
+  });
+
+  it.each([
+    null, "", "/groups/shared", "/join?token=sample",
+    "/groups/shared/ticket-applications", "/groups/shared/ticket-applications/application/edit",
+    "/groups/shared/ticket-applications/%2fexternal", "/groups/share%5cd/ticket-applications/application",
+    "https://external.example/groups/shared/ticket-applications/application",
+    "//external.example/groups/shared/ticket-applications/application",
+  ])("rejects invalid notification destination %s", (path) => {
+    expect(safeNotificationReturnPath(path, origin)).toBeNull();
+  });
+
+  it("does not follow an unrelated in-app return URL from the login page", async () => {
+    const { router, store } = renderApp("/login?returnTo=%2Fgroups%2Fshared%2Fsettings");
+    act(() => { store.startSession("member"); });
+    await waitFor(() => expect(router.state.location.pathname).toBe("/"));
   });
 });
