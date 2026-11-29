@@ -1,0 +1,31 @@
+{
+  "feature": "swipe-review",
+  "title": "要件定義と設計にswipe-reviewを使う",
+  "level": "L2",
+  "page": "https://claude.ai/artifact/KfCR5ay3eQhgtJdHbyBV8p",
+  "round": 1,
+  "stages": {
+    "requirements": {
+      "state": "waiting"
+    },
+    "design": {
+      "state": "active"
+    },
+    "plan": {
+      "state": "pending"
+    },
+    "implement": {
+      "state": "pending"
+    },
+    "review": {
+      "state": "pending"
+    },
+    "merge": {
+      "state": "pending"
+    },
+    "reflect": {
+      "state": "pending"
+    }
+  },
+  "updated_at": "2026-11-29T23:51:17.602Z"
+}
