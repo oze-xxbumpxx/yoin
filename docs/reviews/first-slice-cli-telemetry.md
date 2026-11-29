@@ -30,3 +30,7 @@ Voidの配布物では`package.json:15–17`と`dist/cli/cli.mjs:82–87`からC
 開発元は[VoidのIssue #946](https://github.com/voidzero-dev/void/issues/946)で「Void does not collect any telemetry.」と回答し、Issueを閉じた。この回答は、利用状況以外の通信もないという意味ではない。通信を観測して確かめた結果でもない。
 
 cfで止めるのは利用状況の送信だけ。通常のAPI通信や、cfが起動する別のツールの通信は止めない。この調査は本番・結合検証・Cloudflareのアカウントへの接続を許すものではない。
+
+## Miniflareが取得する`Request.cf`の見本
+
+試作で使ったMiniflareの配布物（`5.20261123.1-beta`の`dist/src/index.js`）では、`CLOUDFLARE_CF_FETCH_ENABLED=false`を渡すと、`workers.cloudflare.com/cf.json`から取得せず、同梱の値を使う。ただし、明示した`cf`オプションが環境変数より優先されるため、取得を再び有効にする値は指定しない。この設定の効き方はソースを読んで確かめたもので、通信は観測していない。

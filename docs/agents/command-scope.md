@@ -32,6 +32,7 @@ DevinにはClaude Codeの危険操作フックが効かないので、起動引�
 - 手元のテストが使うlocalhost
   - この変更が`main`に入ったら、作業クローン内で`void@1.12.2`を起動できる。できるのは、配置しない初期化（`void init --deploy none`）、手元の開発サーバー、配置しないビルド、手元のD1の操作（`--local`のみ）に限る。
   - 開発サーバーはlocalhostだけで待ち受け、D1・R2・Queuesは手元のものだけを使う。Voidと子プロセスの通信も、上で許可した3つに限る。それ以外へ通信しようとする場合は、通信を止められなければ起動しない。
+  - 開発サーバーや手元のD1など、Miniflareが起動しうる手元のVoidの操作では、毎回`CLOUDFLARE_CF_FETCH_ENABLED=false`を渡す。取得を再び有効にする`cf`オプションは明示しない。取得先の`workers.cloudflare.com/cf.json`は、許可した3つに含まれない。
   - Voidの別の版は、利用状況を送信しないか、送信を止める方法を確かめるまで起動しない。一般ルールでVoidを起動するときは、子プロセスにも`CF_SEND_TELEMETRY=false`と`WRANGLER_SEND_METRICS=false`を渡す。wranglerを直接動かす場合も`WRANGLER_SEND_METRICS=false`にする。
   - cf CLIは、大関さんがこの手順の変更を承認し、その変更が`main`に入ってから起動できる。起動するたびに環境変数`CF_SEND_TELEMETRY`を`false`にする。確認した版は`cf@0.15.0`、`cf@1.0.0-rc.5`、`cf@1.0.0-rc.6`。ほかの版は、止め方を確かめるまで起動しない。
   - [VoidのIssue #946](https://github.com/voidzero-dev/void/issues/946)で開発元は、Void自身は利用状況を収集しないと回答した。[CLIの調査（C02）](../reviews/first-slice-cli-telemetry.md)は、この回答を根拠に完了とした。通信を観測して確かめたわけではない。
