@@ -1,5 +1,6 @@
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
+import { devNull } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { worker } from "../void.config.ts";
@@ -11,10 +12,10 @@ function localEnv(): NodeJS.ProcessEnv {
   const cache = join(nodeModules, ".cache", "void");
   mkdirSync(cache, { recursive: true });
   return {
-    ...process.env,
     TMPDIR: cache,
     CF_SEND_TELEMETRY: "false",
     WRANGLER_SEND_METRICS: "false",
+    WRANGLER_SEND_ERROR_REPORTS: "false",
     CLOUDFLARE_CF_FETCH_ENABLED: "false",
     WRANGLER_HIDE_BANNER: "true",
     WRANGLER_LOG_PATH: join(cache, "wrangler.log"),
@@ -23,12 +24,18 @@ function localEnv(): NodeJS.ProcessEnv {
 
 function localD1(project: string, command: string[]): string {
   const config = join(project, ".yoin-wrangler-local.json");
+  const env = localEnv();
   writeFileSync(config, JSON.stringify(worker));
   return execFileSync(process.execPath, [
     join(nodeModules, "wrangler", "bin", "wrangler.js"),
     "d1", ...command,
-    "--config", config, "--local", "--persist-to", join(project, ".void"),
-  ], { cwd: project, env: localEnv(), encoding: "utf8", timeout: 30_000 });
+    "--config", config, "--env-file", devNull, "--local", "--persist-to", join(project, ".void"),
+  ], {
+    cwd: project,
+    env: { PATH: process.env.PATH, HOME: env.TMPDIR, ...env },
+    encoding: "utf8",
+    timeout: 30_000,
+  });
 }
 
 export function migrateLocalDatabases(project = root): string[] {
@@ -44,7 +51,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     case "dev": {
       const dev = spawn(process.execPath, [
         join(nodeModules, "vite", "bin", "vite.js"), "--host", "127.0.0.1", "--strictPort",
-      ], { cwd: root, env: localEnv(), stdio: "inherit" });
+      ], {
+        cwd: root,
+        env: { ...process.env, ...localEnv(), VOID_REMOTE: "0" },
+        stdio: "inherit",
+      });
       dev.on("exit", (code) => { process.exitCode = code ?? 1; });
       break;
     }

@@ -1,6 +1,6 @@
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { cron } from "../../crons/first-slice.ts";
 import { secretSchema } from "../../env.ts";
 import { migrateLocalDatabases, queryLocalDatabase } from "../../scripts/local-void.ts";
@@ -40,7 +40,10 @@ it("C04 configures one Worker, two D1 bindings, one scheduled job and secret nam
 
 it("C04 applies fixture SQL to two separate local D1s exactly once", () => {
   const project = mkdtempSync(resolve("node_modules", "c04-"));
+  const output = join(project, "wrangler-output.json");
+  vi.stubEnv("WRANGLER_OUTPUT_FILE_PATH", output);
   try {
+    writeFileSync(join(project, ".env"), "\0");
     for (const fixture of fixtures) {
       const database = worker.d1_databases.find(({ binding }) => binding === fixture.binding);
       if (!database) throw new Error(`Missing D1 binding: ${fixture.binding}`);
@@ -61,7 +64,9 @@ it("C04 applies fixture SQL to two separate local D1s exactly once", () => {
           .toMatchObject([{ results: [{ value: fixture.value }] }, { results: [{ name: fixture.file }] }]);
       }
     }
+    expect(existsSync(output)).toBe(false);
   } finally {
+    vi.unstubAllEnvs();
     rmSync(project, { recursive: true, force: true });
   }
 }, 60_000);
