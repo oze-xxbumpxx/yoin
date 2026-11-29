@@ -30,7 +30,8 @@ DevinにはClaude Codeの危険操作フックが効かないので、起動引�
 - このリポジトリのGitHub。`git fetch`、作業ブランチへの`git push`、このリポジトリを見る`gh`
 - パッケージの取得先。依存を新しく足してよいのは、依頼がその依存を含めているときだけ
 - 手元のテストが使うlocalhost
-  - この変更が`main`に入ったら、作業クローン内で`void@1.12.2`を起動できる。できるのは、配置しない初期化（`void init --deploy none`）、手元の開発サーバー、配置しないビルド、手元のD1の操作（`--local`のみ）に限る。
+  - この変更が`main`に入ったら、作業クローン内で`void@1.12.2`を起動できる。できるのは、配置しない初期化（`void init --deploy none`）、手元の開発サーバー、配置しないビルド、手元のD1の操作に限る。
+  - D1は手元のものだけを操作する。`void db generate`は移行用のSQLを作り、D1には適用しない。手元のD1への適用は、引数を付けずに`void db migrate`を使う。どちらにも`--local`を付けない。`--remote`やリモートの接続先は指定せず、リモートにも接続するコマンドは使わない。
   - 開発サーバーはlocalhostだけで待ち受け、D1・R2・Queuesは手元のものだけを使う。Voidと子プロセスの通信も、上で許可した3つに限る。それ以外へ通信しようとする場合は、通信を止められなければ起動しない。
   - 開発サーバーや手元のD1など、Miniflareが起動しうる手元のVoidの操作では、毎回`CLOUDFLARE_CF_FETCH_ENABLED=false`を渡す。取得を再び有効にする`cf`オプションは明示しない。取得先の`workers.cloudflare.com/cf.json`は、許可した3つに含まれない。
   - Voidの別の版は、利用状況を送信しないか、送信を止める方法を確かめるまで起動しない。一般ルールでVoidを起動するときは、子プロセスにも`CF_SEND_TELEMETRY=false`と`WRANGLER_SEND_METRICS=false`を渡す。wranglerを直接動かす場合も`WRANGLER_SEND_METRICS=false`にする。
