@@ -1,7 +1,7 @@
-import { Link, Navigate, Outlet, useLocation } from "react-router";
+import { Link, Navigate, Outlet, useLocation, useRoutes } from "react-router";
 import type { RouteObject } from "react-router";
 import { Button } from "../components/ui/button";
-import { safeReturnPath } from "./return-path";
+import { safeLoginReturnPath } from "./return-path";
 import { useSession } from "./session-provider";
 
 function AppLayout() {
@@ -34,7 +34,7 @@ function Login({ invitation = false }: { invitation?: boolean }) {
   const { search } = useLocation();
   const session = useSession();
   if (session !== null && !invitation) {
-    const destination = safeReturnPath(new URLSearchParams(search).get("returnTo"), window.location.origin);
+    const destination = safeLoginReturnPath(new URLSearchParams(search).get("returnTo"), window.location.origin);
     return <Navigate replace to={destination ?? "/"} />;
   }
   return (
@@ -52,9 +52,15 @@ function RequireSession() {
   const { pathname, search, hash } = useLocation();
   const session = useSession();
   if (session !== null) return <Outlet />;
-  const returnTo = safeReturnPath(pathname + search + hash, window.location.origin);
+  if (typeof window === "undefined") return <Login />;
+  const returnTo = safeLoginReturnPath(pathname + search + hash, window.location.origin);
   const loginSearch = returnTo === null ? "" : new URLSearchParams({ returnTo }).toString();
-  return <Navigate replace to={{ pathname: "/login", search: loginSearch }} />;
+  return (
+    <>
+      <Login />
+      <Navigate replace to={{ pathname: "/login", search: loginSearch }} />
+    </>
+  );
 }
 
 function GroupEntry() {
@@ -92,3 +98,7 @@ export const appRoutes: RouteObject[] = [{
     { path: "*", element: <NotFound /> },
   ],
 }];
+
+export function AppRoutes() {
+  return useRoutes(appRoutes);
+}

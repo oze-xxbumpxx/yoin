@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import voidConfig from "../../../../void.config";
 
 const root = new URL("../../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root));
@@ -12,13 +13,36 @@ function expectIcon(path: string, size: number) {
   expect(icon).toEqual(read(`../../docs/design-assets/icon/${path.split("/").at(-1)}`));
 }
 
-describe("U07 PWA", () => {
+describe("W01 PWA", () => {
   it("points to the yoin manifest and uses the approved Apple icon", () => {
     const html = read("index.html").toString();
     expect(html).toContain('<link rel="manifest" href="/manifest.webmanifest"');
     const apple = html.match(/<link rel="apple-touch-icon" sizes="180x180" href="([^"]+)"/u);
     expect(apple).not.toBeNull();
     expectIcon(apple?.[1] ?? "", 180);
+  });
+
+  it("publishes local PWA metadata and the fallback theme color in the Void document", () => {
+    expect(voidConfig.head).toMatchObject({
+      title: "yoin",
+      htmlAttrs: { lang: "ja" },
+      link: expect.arrayContaining([
+        { rel: "manifest", href: "/manifest.webmanifest" },
+        { rel: "icon", type: "image/png", sizes: "192x192", href: "/icons/icon-192.png" },
+        { rel: "apple-touch-icon", sizes: "180x180", href: "/icons/apple-touch-icon-180.png" },
+      ]),
+      meta: expect.arrayContaining([
+        { name: "theme-color", content: "#121212" },
+      ]),
+    });
+    for (const link of voidConfig.head?.link ?? []) expect(link.href).toMatch(/^\/[^/]/u);
+  });
+
+  it("keeps link and login documents from being cached or sending a referrer", () => {
+    expect(voidConfig.routing?.headers?.["/*"]).toContain("Referrer-Policy: no-referrer");
+    for (const path of ["/login", "/login/*", "/join", "/join/*", "/recover", "/recover/*", "/setup", "/setup/*"] as const) {
+      expect(voidConfig.routing?.headers?.[path]).toContain("Cache-Control: no-store");
+    }
   });
 
   it("ships normal and maskable icons at both required sizes", () => {

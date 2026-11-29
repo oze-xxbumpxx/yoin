@@ -36,12 +36,12 @@ CLIの通信を止める試験（C02）は[開発元の回答](../reviews/first-
 | CLIの通信を止める | `docs/agents/command-scope.md` | なし | medium | C02 | CLIの版、通信を止める根拠 |
 | Voidの試作 | `docs/implementation-plans/first-slice.md`、`docs/reviews/first-slice-void-spike.md`、`.github/workflows/ci.yml`、`scripts/check-production.ts`、`scripts/production-boundary.ts`、`tests/ci/production-boundary.test.ts`、`tests/support/production-markers.json`、`docs/ci-artifacts.md` | CLIの通信を止める | medium | C03 | 登録前の確認、Cookie、Cronの起動結果 |
 | VoidとD1の準備 | `void.config.ts`、`void.lock.json`、`package.json`、`pnpm-lock.yaml`、`vitest.config.ts`、`vite.config.ts`、`db/schema.ts`、`db/migrations/` | AWSの片づけとCI、Voidの試作 | high | C04 | D1の分離、適用順、資源名とsecret名 |
-| 画面の共通部分 | `pages/index.tsx`、`public/`、`apps/web/tests/app/` | VoidとD1の準備 | high | W01 | Cookieを使う通信、利用者交代、通知からの戻り先 |
-| 登録と招待 | `routes/{auth,setup,invites,me,groups}/`、`src/contexts/group/`と対応試験、`pages/join/`、`db/migrations/` | 画面の共通部分 | high | A01–A04、W02、H01–H02、C06 | パスキー、札、認可、招待・オーナーの書き込み |
-| アカウントを戻す | `routes/{auth,setup,recovery,groups}/`、`src/contexts/group/`と対応試験、`pages/recovery/`、`db/migrations/` | 登録と招待 | high | A05–A06、A11、H09、C06 | 古い鍵・セッションの失効、2つのD1への書き込み順 |
+| 画面の共通部分 | `pages/index.tsx`、`public/`、`apps/web/tests/app/` | VoidとD1の準備 | high | W01の一部 | Cookieを使う通信、利用者交代、通知からの戻り先 |
+| 登録と招待 | `routes/{auth,setup,invites,me,groups}/`、`src/contexts/group/`と対応試験、`pages/join/`、`db/migrations/` | 画面の共通部分 | high | A01–A04、W01の一部、W02、H01–H02、C06 | パスキー、札、認可、招待・オーナーの書き込み |
+| アカウントを戻す | `routes/{auth,setup,recovery,groups}/`、`src/contexts/group/`と対応試験、`pages/recovery/`、`db/migrations/` | 登録と招待 | high | A05–A06、A11、W01の一部、H09、C06 | 古い鍵・セッションの失効、2つのD1への書き込み順 |
 | 公演を下書きから確定 | `routes/groups/`の公演・下書き・選択用一覧、`src/contexts/catalog/`と対応試験、`pages/concert/`、`db/migrations/` | アカウントを戻す | high | A07、W03、C06 | 下書きの所有者、別グループの資源、確定時のSQL |
 | 申込とリマインド予約 | `routes/groups/`の申込、`src/contexts/{ticket,notification}/`と対応試験、`pages/{ticket,home}/`、`db/migrations/` | 公演を下書きから確定 | high | A08、W04–W05、N01–N03、H10–H11、C06 | 申込の認可、状態遷移、申込と予約を同時に書くSQL |
-| 通知先とCron | `routes/me/`の購読、`crons/first-slice.ts`、`src/contexts/notification/`と対応試験、`pages/push/`、`apps/web/src/service-worker.ts`、`db/migrations/` | 申込とリマインド予約 | high | A09、W06、N04–N09、H03–H08、C06 | 送信先、個人情報、引き受けと再送、送れた記録、止まった失効の再開、登録途中の片づけ |
+| 通知先とCron | `routes/me/`の購読、`crons/first-slice.ts`、`src/contexts/notification/`と対応試験、`pages/push/`、`apps/web/src/service-worker.ts`、`db/migrations/` | 申込とリマインド予約 | high | A09、W01の一部（ここで完了）、W06、N04–N09、H03–H08、C06 | 送信先、個人情報、引き受けと再送、送れた記録、止まった失効の再開、登録途中の片づけ |
 | D1を戻したあとの突き合わせ | `crons/first-slice.ts`、`routes/groups/`の保留、`routes/auth/`と共通の認証処理、`src/contexts/{group,notification}/`と対応試験、`pages/held-reminders/`、`db/migrations/` | 通知先とCron | high | A10、D01–D04、C06–C07 | 再開までの締め出し、鍵の失効、保留後の送信、本体の16表 |
 | 2人のE2E | `playwright.config.ts`、`tests/e2e/first-slice/`、`tests/support/first-slice/`、`package.json`と`pnpm-lock.yaml` | D1を戻したあとの突き合わせ | high | X01–X02 | 試験専用の認証器とPushの受け手が製品に入らないこと |
 | 変更を確かめる道具 | `.claude/skills/verify-first-slice/`、`.agents/skills/verify-first-slice` | 2人のE2E | medium | X03 | 実行先、使うデータ、結果の残し方 |
@@ -113,20 +113,25 @@ PWA以外のVoidの出力先を特定し、試験用のコードや値が入ら�
 <!-- delegation-task:web-foundation -->
 ### 画面の共通部分（`web-foundation`）
 
-- 主に触るファイル: `pages/index.tsx`、`public/`、`apps/web/tests/app/`
-- 受け持つ試験: W01
+- 主に触るファイル: `pages/index.tsx`、`apps/web/public/`（Viteの`publicDir`から配信）、`apps/web/tests/app/`
+- 受け持つ試験: W01の一部（利用者の切り替え、招待画面、戻り先、見本との照合）
 
-共通部品とスタイルの置き場所は、試作の雛形からは決めていない。
+Voidが読むページの入口はルートの`pages/`に置く。画面、共通部品、スタイルは`apps/web/src/`に残す。
 
-PWAの名前・アイコン、明暗、ルーターを揃える。画面の通信は`void/client`を使う。ログイン情報はBetter AuthのCookieで扱い、利用者が替わるときは旧通信とキャッシュを消す。
-通知の戻り先は同じアプリの申込に限る。前の人の応答や下書きが次の人に出なければ完了とする。Bearer認証の実装は引き継がない。
+画面の通信は`void/client`を使う。ログイン情報はBetter AuthのCookieで扱う。Bearer認証の実装は引き継がない。
+
+利用者が替わるときは旧通信を止め、キャッシュと下書きを消す。前の人の下書きや認証が要る応答を次の人に出さないことを確かめる。
+
+招待画面の応答に`Cache-Control: no-store`を付け、外部の資源を読まず、参照元を送らないことを確かめる。戻り先は同じオリジンに限り、通知からは同じアプリの申込だけに戻す。
+
+ルーターを揃え、アプリの名前、全サイズのアイコン、明暗、書体、部品を見本と照合する。残りの試験は、登録と招待、アカウントを戻す、通知先とCronに分ける。
 <!-- /delegation-task -->
 
 <!-- delegation-task:setup-and-invites -->
 ### 登録と招待（`setup-and-invites`）
 
 - 主に触るファイル: `routes/{auth,setup,invites,me,groups}/`、`src/contexts/group/`と対応試験、`pages/join/`、`db/migrations/`
-- 受け持つ試験: A01–A04、W02、H01–H02、C06
+- 受け持つ試験: A01–A04、W02、H01–H02、C06、W01の一部（実際のパスキーでログインし、ログアウトでセッションが切れること。`/setup`の画面はキャッシュせず、外部の資源を読まず、参照元を送らないこと）
 
 はじめの登録と招待にだけ、登録用の札を出す。札は10分だけ使え、ほかのAPIは呼べない。パスキーだけを登録してもアプリのユーザーは作らない。
 合言葉の上限、招待の最後の1枠、はじめのオーナーの同時登録を確かめる。条件が外れたらD1の書き込みをまとめて戻し、その回で作った認証情報を片づける。
@@ -138,7 +143,7 @@ PWAの名前・アイコン、明暗、ルーターを揃える。画面の通�
 ### アカウントを戻す（`account-recovery`）
 
 - 主に触るファイル: `routes/{auth,setup,recovery,groups}/`、`src/contexts/group/`と対応試験、`pages/recovery/`、`db/migrations/`
-- 受け持つ試験: A05–A06、A11、H09、C06
+- 受け持つ試験: A05–A06、A11、H09、C06、W01の一部（`/recover`の画面はキャッシュせず、外部の資源を読まず、参照元を送らないこと）
 
 メンバーの戻すリンクと、合言葉を使うオーナー本人の戻し方を作る。どちらも元のユーザーに新しい鍵を足し、パスキーの登録要求の中で確定を進める。
 
@@ -190,7 +195,9 @@ PWAの名前・アイコン、明暗、ルーターを揃える。画面の通�
 ### 通知先とCron（`push-and-cron`）
 
 - 主に触るファイル: `routes/me/`の購読、`crons/first-slice.ts`、`src/contexts/notification/`と対応試験、`pages/push/`、`apps/web/src/service-worker.ts`、`db/migrations/`
-- 受け持つ試験: A09、W06、N04–N09、H03–H08、C06
+- 受け持つ試験: A09、W06、N04–N09、H03–H08、C06、W01の一部（Service Workerが招待・復旧の画面と認証が要る応答を保存せず、ログアウト後も購読が残ること）
+
+ここまでの試験がすべて通ったらW01の完了とし、[#127](https://github.com/oze-xxbumpxx/yoin/issues/127)を閉じる。
 
 購読とService Workerをつなぎ、Cronは期限前の予約を引き受けて送る。送れた記録は別のD1に先に書く。再送は送れていない端末だけにする。
 登録途中の認証情報（N08）、使用済みのリンク、古い送信・失効記録も設計どおりに片づける。失敗は本人だけに示す。手元のPushの受け手で回数と中身を確かめる。

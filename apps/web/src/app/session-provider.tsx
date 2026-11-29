@@ -4,9 +4,10 @@ import type { ReactNode } from "react";
 import type { Session, SessionStore } from "./session";
 
 const SessionContext = createContext<{ session: Session | null; store: SessionStore } | null>(null);
+const getServerSnapshot = () => null;
 
 export function SessionProvider({ store, children }: { store: SessionStore; children: ReactNode }) {
-  const session = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  const session = useSyncExternalStore(store.subscribe, store.getSnapshot, getServerSnapshot);
   return (
     <SessionContext.Provider value={{ session, store }}>
       {session === null ? children : (

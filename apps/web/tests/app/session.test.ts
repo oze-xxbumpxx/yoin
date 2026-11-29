@@ -5,31 +5,36 @@ import { createSessionApi } from "../../src/app/api";
 import { createSessionStore } from "../../src/app/session";
 
 const baseUrl = "https://api.example.test";
-const credentials = (token: string) => ({ getAccessToken: () => token, clear: vi.fn() });
-
-describe("U07 session isolation", () => {
-  it("aborts the old Hono request and rejects a delayed response after the account changes", async () => {
+describe("W01 session isolation", () => {
+  it("aborts the old cookie-authenticated request and rejects a delayed response after the account changes", async () => {
     const oldRequest = Promise.withResolvers<AbortSignal>();
     const oldResponse = Promise.withResolvers<void>();
     const oldQueryResult = Promise.withResolvers<unknown>();
-    const app = new Hono().get("/me", async (c) => {
-      if (c.req.header("Authorization") === "Bearer first-member") {
+    const app = new Hono().get("/api/auth/get-session", async (c) => {
+      if (c.req.header("Cookie") === "session=first-member") {
         oldRequest.resolve(c.req.raw.signal);
         await oldResponse.promise;
-        return c.json({ id: "first-member" });
+        return c.json({ user: { id: "first-member" } });
       }
-      if (c.req.header("Authorization") === "Bearer second-member") {
-        return c.json({ id: "second-member" });
+      if (c.req.header("Cookie") === "session=second-member") {
+        return c.json({ user: { id: "second-member" } });
       }
-      return c.json({ id: null });
+      return c.json(null);
     });
-    const fakeFetch: typeof fetch = async (input, init) => app.request(new Request(input, init));
+    let cookie = "session=first-member";
+    const fakeFetch: typeof fetch = async (input, init) => {
+      const request = new Request(input, init);
+      expect(request.credentials).toBe("same-origin");
+      expect(request.mode).toBe("same-origin");
+      expect(request.headers.has("Authorization")).toBe(false);
+      request.headers.set("Cookie", cookie);
+      return app.request(request);
+    };
     const store = createSessionStore();
-    const firstCredentials = credentials("first-member");
-    const first = store.startSession("first-member", () => firstCredentials);
+    const first = store.startSession("first-member");
     const firstKey = first.queryKey("shared-group", "me");
     const secondKeyInFirstSession = first.queryKey("personal-group", "me");
-    const firstApi = createSessionApi<typeof app>(baseUrl, first, fakeFetch);
+    const firstApi = createSessionApi(baseUrl, first, fakeFetch);
     first.queryClient.setQueryData(firstKey, { id: "first-member-cached" });
     first.queryClient.setQueryData(secondKeyInFirstSession, { id: "first-member-personal" });
     expect(firstKey).toEqual(["user", "first-member", "group", "shared-group", "me"]);
@@ -39,7 +44,9 @@ describe("U07 session isolation", () => {
       queryKey: firstKey,
       queryFn: async ({ signal }) => {
         try {
-          const data = await (await firstApi.me.$get({}, { init: { signal } })).json();
+          const { data } = await firstApi.getSession({
+            fetchOptions: { signal, headers: { authorization: "stale-authorization" } },
+          });
           oldQueryResult.resolve(data);
           return data;
         } catch (error) {
@@ -51,47 +58,43 @@ describe("U07 session isolation", () => {
     const cancelled = request.catch((error: unknown) => error);
     const networkSignal = await oldRequest.promise;
 
-    const second = store.startSession("second-member", () => {
-      expect(firstCredentials.clear).toHaveBeenCalledOnce();
-      return credentials("second-member");
-    });
+    cookie = "session=second-member";
+    const second = store.startSession("second-member");
     expect(networkSignal.aborted).toBe(true);
     expect(first.queryClient.getQueryCache().getAll()).toHaveLength(0);
     expect(second.queryClient).not.toBe(first.queryClient);
     expect(second.queryClient.getQueryCache().getAll()).toHaveLength(0);
     const secondKey = second.queryKey("shared-group", "me");
     expect(secondKey).toEqual(["user", "second-member", "group", "shared-group", "me"]);
-    const secondApi = createSessionApi<typeof app>(baseUrl, second, fakeFetch);
+    const secondApi = createSessionApi(baseUrl, second, fakeFetch);
     await expect(second.queryClient.fetchQuery({
       queryKey: secondKey,
-      queryFn: async () => (await secondApi.me.$get()).json(),
-    })).resolves.toEqual({ id: "second-member" });
+      queryFn: async () => (await secondApi.getSession()).data,
+    })).resolves.toEqual({ user: { id: "second-member" } });
 
     oldResponse.resolve();
     expect(isCancelledError(await cancelled)).toBe(true);
     await expect(oldQueryResult.promise).resolves.toMatchObject({ name: "AbortError" });
     expect(first.queryClient.getQueryCache().getAll()).toHaveLength(0);
     expect(second.queryClient.getQueryData(firstKey)).toBeUndefined();
-    expect(second.queryClient.getQueryData(secondKey)).toEqual({ id: "second-member" });
-    await expect(firstApi.me.$get()).rejects.toMatchObject({ name: "AbortError" });
+    expect(second.queryClient.getQueryData(secondKey)).toEqual({ user: { id: "second-member" } });
+    await expect(firstApi.getSession()).rejects.toMatchObject({ name: "AbortError" });
   });
 
-  it("clears credentials, query and mutation caches and aborts untracked requests on logout", async () => {
+  it("clears query and mutation caches and aborts untracked requests on logout", async () => {
     const store = createSessionStore();
-    const auth = credentials("member");
-    const session = store.startSession("member", () => auth);
-    const app = new Hono().post("/write", (c) => c.json({ ok: true }));
+    const session = store.startSession("member");
     const sent = Promise.withResolvers<AbortSignal>();
     const reply = Promise.withResolvers<Response>();
     const fetcher: typeof fetch = async (_input, init) => {
       if (!init?.signal) throw new Error("Missing session signal");
-      expect(init).toMatchObject({ credentials: "omit", redirect: "error", cache: "no-store" });
+      expect(init).toMatchObject({ credentials: "same-origin", mode: "same-origin", redirect: "error", cache: "no-store" });
       sent.resolve(init.signal);
       return reply.promise;
     };
-    const api = createSessionApi<typeof app>(baseUrl, session, fetcher);
+    const api = createSessionApi(baseUrl, session, fetcher);
     const mutation = session.queryClient.getMutationCache().build(session.queryClient, {
-      mutationFn: () => api.write.$post(),
+      mutationFn: () => api.signOut(),
     });
     session.queryClient.setQueryData(session.queryKey("group", "me"), { id: "member" });
     const rejected = expect(mutation.execute(null)).rejects.toMatchObject({ name: "AbortError" });
@@ -100,42 +103,71 @@ describe("U07 session isolation", () => {
     store.stopSession();
     expect(networkSignal.aborted).toBe(true);
     expect(store.getSnapshot()).toBeNull();
-    expect(auth.clear).toHaveBeenCalledOnce();
     expect(session.queryClient.getQueryCache().getAll()).toHaveLength(0);
     expect(session.queryClient.getMutationCache().getAll()).toHaveLength(0);
     reply.resolve(Response.json({ ok: true }));
     await rejected;
   });
 
-  it("does not send the request if logout occurs during credential refresh", async () => {
+  it("does not send a request made with a stopped session", async () => {
     const store = createSessionStore();
-    const refresh = Promise.withResolvers<string>();
-    const refreshStarted = Promise.withResolvers<AbortSignal>();
-    const session = store.startSession("member", () => ({
-      getAccessToken: (signal) => {
-        refreshStarted.resolve(signal);
-        return refresh.promise;
-      },
-      clear: vi.fn(),
-    }));
-    const app = new Hono().get("/me", (c) => c.json({ id: "member" }));
+    const session = store.startSession("member");
     const fetcher = vi.fn<typeof fetch>();
-    const api = createSessionApi<typeof app>(baseUrl, session, fetcher);
-    const rejected = expect(api.me.$get()).rejects.toMatchObject({ name: "AbortError" });
-    const signal = await refreshStarted.promise;
+    const api = createSessionApi(baseUrl, session, fetcher);
     store.stopSession();
-    expect(signal.aborted).toBe(true);
-    refresh.resolve("member");
+    expect(session.signal.aborted).toBe(true);
+    await expect(api.getSession()).rejects.toMatchObject({ name: "AbortError" });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it.each([200, 401])("rejects a delayed response body with status %s after switching accounts", async (status) => {
+    const store = createSessionStore();
+    const session = store.startSession("first-member");
+    const reading = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    const body = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        reading.resolve();
+        await finish.promise;
+        controller.enqueue(new TextEncoder().encode(JSON.stringify({ user: { id: "first-member" } })));
+        controller.close();
+      },
+    }, { highWaterMark: 0 });
+    const client = createSessionApi(baseUrl, session, async () =>
+      new Response(body, { status, headers: { "Content-Type": "application/json" } }));
+    const rejected = expect(client.getSession()).rejects.toMatchObject({ name: "AbortError" });
+    await reading.promise;
+    store.startSession("second-member");
+    finish.resolve();
     await rejected;
+  });
+
+  it("returns an empty cookie session or an HTTP error without credentials in the response data", async () => {
+    const session = createSessionStore().startSession("member");
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json(null))
+      .mockResolvedValueOnce(Response.json({ code: "UNAUTHORIZED" }, { status: 401 }));
+    const api = createSessionApi(baseUrl, session, fetcher);
+    await expect(api.getSession()).resolves.toMatchObject({ data: null, error: null });
+    await expect(api.getSession()).resolves.toMatchObject({ data: null, error: { status: 401 } });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it("refuses cross-origin requests before sending anything", async () => {
+    const session = createSessionStore().startSession("member");
+    const fetcher = vi.fn<typeof fetch>();
+    const api = createSessionApi(baseUrl, session, fetcher);
+    await expect(api.$fetch("https://external.example/api/auth/get-session"))
+      .rejects.toThrow("Invalid API request origin");
     expect(fetcher).not.toHaveBeenCalled();
   });
 
   it("starts separate contexts signed out and never shares their clients", () => {
     const safari = createSessionStore();
     const pwa = createSessionStore();
-    const first = safari.startSession("member", () => credentials("safari"));
+    const first = safari.startSession("member");
     expect(pwa.getSnapshot()).toBeNull();
-    const second = pwa.startSession("member", () => credentials("pwa"));
+    const second = pwa.startSession("member");
     safari.stopSession();
     expect(pwa.getSnapshot()).toBe(second);
     expect(second.queryClient).not.toBe(first.queryClient);

@@ -1,8 +1,7 @@
-import type { Hono } from "hono";
-import { hc } from "hono/client";
+import { createAuthClient } from "void/client";
 import type { Session } from "./session";
 
-export function createSessionApi<AppType extends Hono>(
+export function createSessionApi(
   baseUrl: string,
   session: Session,
   fetcher: typeof fetch = fetch,
@@ -11,26 +10,34 @@ export function createSessionApi<AppType extends Hono>(
   if ((base.protocol !== "https:" && base.protocol !== "http:") || base.username || base.password) {
     throw new TypeError("Invalid API base URL");
   }
-  return hc<AppType>(base.href, {
-    fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
-      const request = new Request(input, init);
-      if (new URL(request.url).origin !== base.origin) {
-        throw new TypeError("Invalid API request origin");
-      }
-      const signal = AbortSignal.any([session.signal, request.signal]);
-      signal.throwIfAborted();
-      const token = await session.getAccessToken(signal);
-      const headers = new Headers(request.headers);
-      headers.set("authorization", `Bearer ${token}`);
-      const response = await fetcher(request, {
-        headers,
-        signal,
-        credentials: "omit",
-        redirect: "error",
-        cache: "no-store",
-      });
-      signal.throwIfAborted();
-      return response;
+  const requireActiveSession = () => session.signal.throwIfAborted();
+  return createAuthClient({
+    baseURL: base.origin,
+    basePath: "/api/auth",
+    disableDefaultFetchPlugins: true,
+    fetchOptions: {
+      onSuccess: requireActiveSession,
+      onError: requireActiveSession,
+      customFetchImpl: async (input, init) => {
+        const request = new Request(input, init);
+        if (new URL(request.url).origin !== base.origin) {
+          throw new TypeError("Invalid API request origin");
+        }
+        const signal = AbortSignal.any([session.signal, request.signal]);
+        signal.throwIfAborted();
+        const headers = new Headers(request.headers);
+        headers.delete("authorization");
+        const response = await fetcher(request, {
+          headers,
+          signal,
+          mode: "same-origin",
+          credentials: "same-origin",
+          redirect: "error",
+          cache: "no-store",
+        });
+        signal.throwIfAborted();
+        return response;
+      },
     },
   });
 }
