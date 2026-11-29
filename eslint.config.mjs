@@ -2,7 +2,7 @@ import tsParser from "@typescript-eslint/parser";
 import boundaries from "eslint-plugin-boundaries";
 
 export default [
-  { ignores: [".claude/**", ".agents/**", "**/dist/**", "playwright-report/**", "test-results/**"] },
+  { ignores: [".claude/**", ".agents/**", "**/dist/**", "playwright-report/**", "test-results/**", ".cloudflare/output/**"] },
   {
     files: ["**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"],
     languageOptions: { parser: tsParser },
