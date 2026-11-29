@@ -1,6 +1,8 @@
 # 最初の1本: Voidの試作
 
-## 上流への問い合わせ案（未投稿）
+## 上流への問い合わせ
+
+[VoidのIssue #946](https://github.com/voidzero-dev/void/issues/946)は、開発元が「Void does not collect any telemetry.」と回答し、閉じた。[調査の記録（C02）](first-slice-cli-telemetry.md)に結果をまとめた。以下は投稿前の文案。
 
 **Title: Does the Void CLI send usage telemetry, and can it be disabled before first run?**
 
