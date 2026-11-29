@@ -20,7 +20,7 @@ HTTP試験は本番と同じ組み立てのHonoを通す。拒否ではHTTPの�
 
 ## 片づけ・Void・マイグレーション
 
-CLIの通信を止める試験（C02）は[開発元の回答](../reviews/first-slice-cli-telemetry.md)を根拠に完了とした。[コマンドの範囲](../agents/command-scope.md#外へ通信できない環境でだけvoidの試作を許す)の起動制限は変わらず、例外はVoidの試作（`void-spike`、C03）に限る。
+CLIの通信を止める試験（C02）は[開発元の回答](../reviews/first-slice-cli-telemetry.md)を根拠に完了とした。通常のVoidの起動と、オーナーによる試作の実ブラウザ再試験（C03）は、[コマンドの範囲](../agents/command-scope.md)のそれぞれのルールに従う。
 
 | ID | 前提 | 試験データ | 操作と期待結果 | 要件 |
 |---|---|---|---|---|

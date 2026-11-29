@@ -1,6 +1,6 @@
 # 最初の1本: Voidとcf CLIの利用状況の送信
 
-調べたcf CLIの版では、`CF_SEND_TELEMETRY=false`で利用状況の送信を止められる。Voidについては、開発元の回答を根拠にC02を完了とした。[コマンドの範囲](../agents/command-scope.md)の起動制限は変わらない。
+調べたcf CLIの版では、`CF_SEND_TELEMETRY=false`で利用状況の送信を止められる。Voidは利用状況を収集しないという開発元の回答を根拠に、この調査（C02）を完了とした。起動は[コマンドの範囲](../agents/command-scope.md)に従う。
 
 ## 調べた版（C02）
 
@@ -27,6 +27,10 @@
 
 Voidの配布物では`package.json:15–17`と`dist/cli/cli.mjs:82–87`からCLIの起動先をたどった。配布物の`dist/`と`docs/`、[公開ソース](https://github.com/voidzero-dev/void/tree/18b83324a04d68d81f78c754f1e83e0d85d8f941/packages/void/src/cli)、[CLIの説明](https://void.cloud/reference/cli)、[v1.12.2のリリースノート](https://github.com/voidzero-dev/void/releases/tag/v1.12.2)からは、Void自身の利用状況を送る経路も、それを止める環境変数、設定、フラグも確認できなかった。この調査だけでは送信がないとは判断しなかった。
 
-2026-11-28に、開発元が[VoidのIssue #946](https://github.com/voidzero-dev/void/issues/946)で「Void does not collect any telemetry.」と回答し、Issueを閉じた。この回答を根拠に、Void自身に利用状況の送信を止める設定は不要とし、C02を完了とした。cfの設定とVoidの起動制限は変更しない。
+開発元は[VoidのIssue #946](https://github.com/voidzero-dev/void/issues/946)で「Void does not collect any telemetry.」と回答し、Issueを閉じた。この回答は、利用状況以外の通信もないという意味ではない。通信を観測して確かめた結果でもない。
 
 cfで止めるのは利用状況の送信だけ。通常のAPI通信や、cfが起動する別のツールの通信は止めない。この調査は本番・結合検証・Cloudflareのアカウントへの接続を許すものではない。
+
+## Miniflareが取得する`Request.cf`の見本
+
+試作で使ったMiniflareの配布物（`5.20261123.1-beta`の`dist/src/index.js`）では、`CLOUDFLARE_CF_FETCH_ENABLED=false`を渡すと、`workers.cloudflare.com/cf.json`から取得せず、同梱の値を使う。ただし、明示した`cf`オプションが環境変数より優先されるため、取得を再び有効にする値は指定しない。この設定の効き方はソースを読んで確かめたもので、通信は観測していない。

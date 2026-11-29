@@ -2,9 +2,7 @@
 
 ## 上流への問い合わせ
 
-オーナーが[VoidのIssue #946](https://github.com/voidzero-dev/void/issues/946)に問い合わせを投稿した。2026-11-28に開発元が「Void does not collect any telemetry.」と回答し、Issueを閉じた。この回答を根拠にC02を完了とする。Void自身の送信を止める設定は不要だが、この回答は通常の通信がないことやVoidの起動を許可するものではない。cf CLIの手順とVoidの起動制限は変更しない。
-
-以下は投稿前の文案。
+[VoidのIssue #946](https://github.com/voidzero-dev/void/issues/946)は、開発元が「Void does not collect any telemetry.」と回答し、閉じた。[調査の記録（C02）](first-slice-cli-telemetry.md)に結果をまとめた。以下は投稿前の文案。
 
 **Title: Does the Void CLI send usage telemetry, and can it be disabled before first run?**
 
@@ -339,7 +337,7 @@ Node v24.22.3; darwin 25.6.0 arm64; Apple M1 Max; iterations=100; devices=5; pay
 
 #### 実ブラウザ
 
-この手順はVoidを起動するため、[コマンドの範囲の例外](../agents/command-scope.md#外へ通信できない環境でだけvoidの試作を許す)が有効なC03の試作中に限り使う。C02が完了していても、例外が終了していれば起動せず、オーナーが試作の再実施を承認するまで待つ。この手順自体は例外を延長しない。
+この手順は、オーナーが作業クローンの外で実ブラウザのパスキーを再試験するときだけ使う。[コマンドの範囲の例外](../agents/command-scope.md#外へ通信できない環境でだけvoidの試作を許す)の条件をすべて満たす。通常のVoidの起動には一般ルールを使う。
 
 空の手元のD1と試作専用のChromeプロファイルを使う。外向き通信と認証情報の読み取りを遮断したまま、ChromeがローカルUnixソケットを使える使い捨て環境で、`void-spike-work/`から次を実行する。
 

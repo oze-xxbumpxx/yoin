@@ -28,7 +28,7 @@ AWS向けの設定を片づけ、手元のVoidでパスキーとCronを確かめ
 Voidの画面は、C04で準備するVoidプロジェクトのルートにある`pages/`に置く。この計画の`pages/`、`public/`、`vite.config.ts`はそのルートからのパスとする。C01の`apps/web/vite.config.ts`は、既存PWAのビルド設定を指す。
 委譲コマンドには、各見出しの横に示した小文字の名前を`first-slice:<タスク名>`の形で渡す。
 
-CLIの通信を止める試験（C02）は[開発元の回答](../reviews/first-slice-cli-telemetry.md#voidが呼ぶcfとvoid自身の利用状況の送信)を根拠に完了とした。[コマンドの範囲](../agents/command-scope.md#外へ通信できない環境でだけvoidの試作を許す)の起動制限は変わらず、例外はVoidの試作（`void-spike`、C03）に限る。
+CLIの通信を止める試験（C02）は[開発元の回答](../reviews/first-slice-cli-telemetry.md)を根拠に完了とした。後続のVoidの利用には[コマンドの範囲](../agents/command-scope.md)の一般ルールを使う。試作の例外（C03）は、オーナーが作業クローンの外で実ブラウザを再試験するときに限る。
 
 | タスク | 主に触るファイル | 先に要る | SWE-2.1 effort | 受け持つ試験 | 人が必ず見る範囲 |
 |---|---|---|---|---|---|
@@ -77,8 +77,7 @@ AWSに接続しない。残す検査を一覧にし、AWSを呼ぶ参照が無�
 - 主に触るファイル: `docs/agents/command-scope.md`
 - 受け持つ試験: C02
 
-Voidとcf CLIは起動せず、配布物と説明から利用状況の送信を止める方法を調べる。`docs/agents/command-scope.md`の変更は、CLIを初めて動かす作業より前に別のPRで承認を得る。
-試験結果は[調査の記録](../reviews/first-slice-cli-telemetry.md)に残した。Voidについては開発元の回答を根拠にC02を完了とした。Voidの起動制限の変更は、別のPRで承認を得る。
+CLIを起動せずに、cf CLIの利用状況の送信を止める方法を調べた。Voidは利用状況を収集しないという開発元の回答を[調査の記録](../reviews/first-slice-cli-telemetry.md)に残した。通常の起動は、`docs/agents/command-scope.md`の変更が`main`に入ってから行う。
 <!-- /delegation-task -->
 
 <!-- delegation-task:void-spike -->
@@ -87,7 +86,7 @@ Voidとcf CLIは起動せず、配布物と説明から利用状況の送信を�
 - 主に触るファイル: `docs/implementation-plans/first-slice.md`、`docs/reviews/first-slice-void-spike.md`、`.github/workflows/ci.yml`、`scripts/check-production.ts`、`scripts/production-boundary.ts`、`tests/ci/production-boundary.test.ts`、`tests/support/production-markers.json`、`docs/ci-artifacts.md`
 - 受け持つ試験: C03
 
-最初にVoidを使う作業は、捨てられる手元の試作に限る。Voidの起動は、[`docs/agents/command-scope.md`の例外](../agents/command-scope.md#外へ通信できない環境でだけvoidの試作を許す)の条件（外への通信の遮断、認証情報の持ち込み禁止、起動前の確認）を満たすときだけ行う。採用する版で次の3点を試し、版・操作・結果を残す。製品コードに試作は入れない。
+試作では、採用する版で次の3点を試し、版・操作・結果を残す。製品コードに試作は入れない。オーナーが実ブラウザを再試験するときは、[`docs/agents/command-scope.md`の例外](../agents/command-scope.md#外へ通信できない環境でだけvoidの試作を許す)の条件（外への通信の遮断、認証情報の持ち込み禁止、起動前の確認）をすべて満たす。
 
 | 確かめること | 終わりの条件 |
 |---|---|
