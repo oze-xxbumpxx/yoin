@@ -65,6 +65,14 @@ describe("W01 routes and return paths", () => {
     expect(pathname + search + hash).toBe(destination);
   });
 
+  it("keeps a same-origin invitation as an ordinary login return path", async () => {
+    const destination = "/join?token=sample";
+    const { router, store } = renderApp(`/login?${new URLSearchParams({ returnTo: destination })}`);
+    act(() => { store.startSession("member"); });
+    await screen.findByRole("heading", { name: "招待から参加" });
+    expect(router.state.location).toMatchObject({ pathname: "/join", search: "?token=sample" });
+  });
+
   it.each([
     "/join?token=sample",
     "/groups/shared/ticket-applications/application?from=notification#reminder",
@@ -88,6 +96,12 @@ describe("W01 routes and return paths", () => {
     null, "", "/groups/shared", "/join?token=sample",
     "/groups/shared/ticket-applications", "/groups/shared/ticket-applications/application/edit",
     "/groups/shared/ticket-applications/%2fexternal", "/groups/share%5cd/ticket-applications/application",
+    "/groups/shared/ticket-applications/%252fexternal", "/groups/share%255cd/ticket-applications/application",
+    "/groups/other/../shared/ticket-applications/application",
+    "/groups/other/%2e%2e/shared/ticket-applications/application",
+    "/groups/shared/ticket-applications/%252e%252e",
+    "/groups/shared//ticket-applications/application",
+    "/groups/shared\\external/ticket-applications/application",
     "https://external.example/groups/shared/ticket-applications/application",
     "//external.example/groups/shared/ticket-applications/application",
   ])("rejects invalid notification destination %s", (path) => {

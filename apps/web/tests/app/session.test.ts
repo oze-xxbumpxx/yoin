@@ -120,6 +120,28 @@ describe("W01 session isolation", () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
+  it.each([200, 401])("rejects a delayed response body with status %s after switching accounts", async (status) => {
+    const store = createSessionStore();
+    const session = store.startSession("first-member");
+    const reading = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    const body = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        reading.resolve();
+        await finish.promise;
+        controller.enqueue(new TextEncoder().encode(JSON.stringify({ user: { id: "first-member" } })));
+        controller.close();
+      },
+    }, { highWaterMark: 0 });
+    const client = createSessionApi(baseUrl, session, async () =>
+      new Response(body, { status, headers: { "Content-Type": "application/json" } }));
+    const rejected = expect(client.getSession()).rejects.toMatchObject({ name: "AbortError" });
+    await reading.promise;
+    store.startSession("second-member");
+    finish.resolve();
+    await rejected;
+  });
+
   it("returns an empty cookie session or an HTTP error without credentials in the response data", async () => {
     const session = createSessionStore().startSession("member");
     const fetcher = vi.fn<typeof fetch>()
@@ -129,6 +151,15 @@ describe("W01 session isolation", () => {
     await expect(api.getSession()).resolves.toMatchObject({ data: null, error: null });
     await expect(api.getSession()).resolves.toMatchObject({ data: null, error: { status: 401 } });
     expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it("refuses cross-origin requests before sending anything", async () => {
+    const session = createSessionStore().startSession("member");
+    const fetcher = vi.fn<typeof fetch>();
+    const api = createSessionApi(baseUrl, session, fetcher);
+    await expect(api.$fetch("https://external.example/api/auth/get-session"))
+      .rejects.toThrow("Invalid API request origin");
+    expect(fetcher).not.toHaveBeenCalled();
   });
 
   it("starts separate contexts signed out and never shares their clients", () => {

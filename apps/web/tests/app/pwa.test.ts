@@ -38,6 +38,13 @@ describe("W01 PWA", () => {
     for (const link of voidConfig.head?.link ?? []) expect(link.href).toMatch(/^\/[^/]/u);
   });
 
+  it("keeps link and login documents from being cached or sending a referrer", () => {
+    expect(voidConfig.routing?.headers?.["/*"]).toContain("Referrer-Policy: no-referrer");
+    for (const path of ["/login", "/login/*", "/join", "/join/*", "/recover", "/recover/*", "/setup", "/setup/*"] as const) {
+      expect(voidConfig.routing?.headers?.[path]).toContain("Cache-Control: no-store");
+    }
+  });
+
   it("ships normal and maskable icons at both required sizes", () => {
     const manifest = JSON.parse(read("public/manifest.webmanifest").toString());
     expect(manifest).toMatchObject({ name: "yoin", short_name: "yoin", scope: "/", start_url: "/", display: "standalone" });

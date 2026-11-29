@@ -2,6 +2,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
+import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { SessionProvider, useSession } from "../../src/app/session-provider";
 import { createSessionStore } from "../../src/app/session";
@@ -29,6 +30,16 @@ function Screen() {
 }
 
 describe("W01 draft and rendered cache isolation", () => {
+  it("renders only the signed-out shell on the server, even with a populated store", () => {
+    const store = createSessionStore();
+    const session = store.startSession("member-a");
+    session.queryClient.setQueryData(session.queryKey("shared-group", "application"), "Aの申込");
+    const html = renderToString(<SessionProvider store={store}><Screen /></SessionProvider>);
+    expect(html).toContain("ログイン");
+    expect(html).not.toContain("Aの申込");
+    expect(html).not.toContain("申込の下書き");
+  });
+
   it("does not render A's draft or cached application after changing to B", () => {
     const store = createSessionStore();
     const first = store.startSession("member-a");

@@ -40,8 +40,11 @@ export default defineConfig({
   routing: {
     headers: {
       "/*": ["Referrer-Policy: no-referrer"],
+      "/login": ["Cache-Control: no-store"],
+      "/login/*": ["Cache-Control: no-store"],
       "/join": ["Cache-Control: no-store"],
       "/join/*": ["Cache-Control: no-store"],
+      "/recover": ["Cache-Control: no-store"],
       "/recover/*": ["Cache-Control: no-store"],
       "/setup": ["Cache-Control: no-store"],
       "/setup/*": ["Cache-Control: no-store"],

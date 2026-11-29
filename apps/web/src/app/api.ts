@@ -10,11 +10,14 @@ export function createSessionApi(
   if ((base.protocol !== "https:" && base.protocol !== "http:") || base.username || base.password) {
     throw new TypeError("Invalid API base URL");
   }
+  const requireActiveSession = () => session.signal.throwIfAborted();
   return createAuthClient({
     baseURL: base.origin,
     basePath: "/api/auth",
     disableDefaultFetchPlugins: true,
     fetchOptions: {
+      onSuccess: requireActiveSession,
+      onError: requireActiveSession,
       customFetchImpl: async (input, init) => {
         const request = new Request(input, init);
         if (new URL(request.url).origin !== base.origin) {
