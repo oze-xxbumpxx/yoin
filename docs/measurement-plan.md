@@ -58,10 +58,10 @@ yoinの成功は「招待された仲間が参加し、通知を受け取れる�
 取りこぼしは、送信の失敗と予約もれを分けて数える。端末未登録のリマインドは、送信の仕組みの失敗とは分けて数える。
 
 - 送信の失敗：`reminders`の行があり、対象の端末が1台以上あるのに、送信期限を過ぎても`sent_at`が入っていない。
-- 予約もれ：申込の状態と期限から必要な予約が、`reminders`に無い。必要な予約は、データモデルの「申込とリマインド」と同じ決まりで計算する。
+- 予約もれ：申込の状態と期限の履歴から、期限が有効だった各時点で必要だった予約が、`reminders`に無い。必要な予約は、データモデルの「申込とリマインド」と同じ決まりで計算する。入金済みなどで不要になる前の時点の状態も対象にする。
 - 端末未登録：送信時刻が来たとき、申込者の通知先が0台である。
 
-予約もれは、1日1回か週次レポートの前に突き合わせ、見つけた不足ごとに`reminder_schedule_missing`を記録する。同じ不足を重複して数えないよう、申込と期限の種類ごとに1回だけ数える。突き合わせは計測のためだけに行い、予約を作り直さない。突き合わせが動かなかったときは、レポートの予約もれを`unknown`にする。
+予約もれは、1日1回か週次レポートの前に突き合わせ、見つけた不足ごとに`reminder_schedule_missing`を記録する。同じ不足を重複して数えないよう、申込と期限の種類と、その期限の値が有効だった期間ごとに1回だけ数える。同じ種類でも、期限を直して別の期間に必要になった不足は別に数える。突き合わせは計測のためだけに行い、予約を作り直さない。突き合わせが動かなかったときは、レポートの予約もれを`unknown`にする。
 
 ### P1: MVP1の機能が入ったあとに見る指標
 
@@ -145,7 +145,7 @@ yoinの成功は「招待された仲間が参加し、通知を受け取れる�
 | `ticket_application_deadlines_changed` | 申込の期限を入れた、直した、または空に戻した | `result_announced_at`、`payment_deadline`、`pickup_starts_at` |
 | `ticket_application_deleted` | 申込を消した | `last_status` |
 | `reminder_scheduled` | リマインドを予約した | `kind`（`result` / `payment_eve` / `payment_3h` / `pickup`）、`send_at`、`recover_until` |
-| `reminder_schedule_missing` | 突き合わせで必要な予約が無いことを見つけた | `kind`、`detected_at` |
+| `reminder_schedule_missing` | 突き合わせで必要な予約が無いことを見つけた | `kind`、`required_at`、`detected_at` |
 | `reminder_send_completed` | リマインドの送信処理を終えた | `kind`、`result`、`target_device_count`、`sent_device_count`、`failed_device_count`、`gone_device_count`、`attempts`、`first_send_latency_seconds` |
 | `reminder_opened` | 通知を押して申込を開いた | `kind` |
 | `recovery_completed` | 戻すリンクまたははじめの合言葉でアカウントに戻れた | `entry`（`owner` / `member`） |
