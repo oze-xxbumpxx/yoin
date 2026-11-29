@@ -35,7 +35,7 @@ DevinにはClaude Codeの危険操作フックが効かないので、起動引�
   - Voidでは、`void db migrate`と`void db execute`は`--remote`を付けないと手元のD1を使う（`void@1.12.2`の`dist/db-BSuWV1PI.mjs:2140,2354`）。`void db generate`は移行用のSQLを作るだけ。これらのVoidコマンドに`--local`は付けない。
   - wranglerを使う場合は、`wrangler d1 migrations apply <DB>`と`wrangler d1 execute <DB>`に`--local`を付ける（[D1のコマンド一覧](https://developers.cloudflare.com/d1/wrangler-commands/)）。`<DB>`には対象のDB名またはバインディング名を指定する。
   - 開発サーバーはlocalhostだけで待ち受け、D1・R2・Queuesは手元のものだけを使う。Voidと子プロセスの通信も、上で許可した3つに限る。それ以外へ通信しようとする場合は、通信を止められなければ起動しない。
-  - 開発サーバーや手元のD1など、Miniflareが起動しうる手元のVoidの操作では、毎回`CLOUDFLARE_CF_FETCH_ENABLED=false`を渡す。取得を再び有効にする`cf`オプションは明示しない。取得先の`workers.cloudflare.com/cf.json`は、許可した3つに含まれない。
+  - 開発サーバーや手元のD1など、Miniflareが起動しうる手元の操作では、Voidでもwranglerでも毎回`CLOUDFLARE_CF_FETCH_ENABLED=false`を渡す。取得を再び有効にする`cf`オプションは明示しない。取得先の`workers.cloudflare.com/cf.json`は、許可した3つに含まれない。
   - Voidの別の版は、利用状況を送信しないか、送信を止める方法を確かめるまで起動しない。一般ルールでVoidを起動するときは、子プロセスにも`CF_SEND_TELEMETRY=false`と`WRANGLER_SEND_METRICS=false`を渡す。wranglerを直接動かす場合も`WRANGLER_SEND_METRICS=false`にする。
   - 一般ルールでVoidを起動するたびに、`TMPDIR`には作業クローン内のGitが無視するディレクトリの絶対パスを渡す。Miniflareなどが一時ファイルをクローンの外に書かないようにする。作業クローンのルートでの例:
 
