@@ -35,6 +35,15 @@ DevinにはClaude Codeの危険操作フックが効かないので、起動引�
   - 開発サーバーはlocalhostだけで待ち受け、D1・R2・Queuesは手元のものだけを使う。Voidと子プロセスの通信も、上で許可した3つに限る。それ以外へ通信しようとする場合は、通信を止められなければ起動しない。
   - 開発サーバーや手元のD1など、Miniflareが起動しうる手元のVoidの操作では、毎回`CLOUDFLARE_CF_FETCH_ENABLED=false`を渡す。取得を再び有効にする`cf`オプションは明示しない。取得先の`workers.cloudflare.com/cf.json`は、許可した3つに含まれない。
   - Voidの別の版は、利用状況を送信しないか、送信を止める方法を確かめるまで起動しない。一般ルールでVoidを起動するときは、子プロセスにも`CF_SEND_TELEMETRY=false`と`WRANGLER_SEND_METRICS=false`を渡す。wranglerを直接動かす場合も`WRANGLER_SEND_METRICS=false`にする。
+  - 一般ルールでVoidを起動するたびに、`TMPDIR`には作業クローン内のGitが無視するディレクトリの絶対パスを渡す。Miniflareなどが一時ファイルをクローンの外に書かないようにする。作業クローンのルートでの例:
+
+    ```bash
+    void_tmp="$(pwd -P)/node_modules/.cache/void-tmp"
+    mkdir -p "$void_tmp" &&
+      TMPDIR="$void_tmp" CF_SEND_TELEMETRY=false WRANGLER_SEND_METRICS=false \
+        CLOUDFLARE_CF_FETCH_ENABLED=false void db generate
+    ```
+
   - cf CLIは、大関さんがこの手順の変更を承認し、その変更が`main`に入ってから起動できる。起動するたびに環境変数`CF_SEND_TELEMETRY`を`false`にする。確認した版は`cf@0.15.0`、`cf@1.0.0-rc.5`、`cf@1.0.0-rc.6`。ほかの版は、止め方を確かめるまで起動しない。
   - [VoidのIssue #946](https://github.com/voidzero-dev/void/issues/946)で開発元は、Void自身は利用状況を収集しないと回答した。[CLIの調査（C02）](../reviews/first-slice-cli-telemetry.md)は、この回答を根拠に完了とした。通信を観測して確かめたわけではない。
   - この手順は、Cloudflareのアカウントなどへの接続の禁止を変えない（ADR-0008）。
