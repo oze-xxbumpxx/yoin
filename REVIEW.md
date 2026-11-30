@@ -18,6 +18,7 @@
 - 配置の設定・無料プランの上限とR2の費用・秘密の値
 - 設計書との食い違いの判断
 - 検査そのものの変更（下の「検査を変える差分」）
+- PRの説明の「新しく決めたこと」に書いた判断（「なし」でないとき）。大関さんはその判断だけを読めばよいように、ここに入れる
 
 ## 検査を変える差分
 
@@ -51,6 +52,7 @@ PRの説明の「コマンドの範囲」が「なし」でないときも、表
 | `package.json`かロックファイル（`pnpm-lock.yaml`など）で依存を足した・版を変えた | その依存はこの変更に要るか。広く使われているパッケージか。綴りを少し変えた名前や、よく似た別のパッケージでないか。理由なくgitのURLやtarballに固定していないか | 持ち主の依頼（2026-11-25） |
 | Voidの設定、D1・R2・Queues・Cronの定義、CIの`CLOUDFLARE_API_TOKEN`の使い方を足した・変えた | R2のバケットが公開になっていないか。Cronの数が無料プランの5個を超えていないか。トークンの権限がこのアカウントの必要な資源だけか。有料プランでしか動かない機能を使っていないか | 持ち主の依頼（2026-11-25）をADR-0008で読み替え。配置の設定は「重点的に見るところ」 |
 | 通知先（`PushSubscription`）の読み取り、登録、送信、削除を変えた | `endpoint`と鍵（`p256dh`・`auth`）を読めるのは、その通知先の持ち主だけか。期限が切れた通知先と、Web Pushの応答が404または410の通知先は消しているか。`endpoint`のURLをログに書いていないか | `docs/designs/first-slice.md`（購読情報は本人だけ。404/410は通知先を消す）、`docs/requirements/first-slice.md`のE-11。期限切れは持ち主の依頼（2026-11-25） |
+| 決定の台帳（`docs/decisions/register.md`）の「大関さんの決定」の段にある決定と、違う動きや作りを足した | `must`にする。PRの説明の「関わる決定」に番号があれば、その決定と差分を見比べる。決定を変えるなら、先に論点の記録かADRを直して大関さんが決める | `docs/agents/human-decisions.md`、`docs/discussions/human-decisions.md`の論点「レビューで、決めたことと差分をどう突き合わせるか」（2026-11-30 大関さん） |
 | 作業クローンの外、`.git/hooks`、`.git/config`、ホームディレクトリ、Cloudflareのアカウント、AWS、Neon、本番、結合検証へのコマンドを足した。利用状況の送信を止めずにvoid・cf CLI・wranglerを動かした。またはGitが追跡しないディレクトリの書き換えで動きを直した | ユーザーの確認がPRの説明にあるか。`--permission-mode dangerous`を理由にしていないか | `docs/agents/command-scope.md`。OpenAI「Inside the Codex sandbox」（2026-11-18、https://openai.com/index/inside-the-codex-sandbox ） |
 
 ## 前回のレビューを使う
