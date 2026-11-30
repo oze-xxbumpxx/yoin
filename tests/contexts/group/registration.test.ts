@@ -386,7 +386,7 @@ describe("HTTP entry points", () => {
     const first = await invite(groupId);
     const second = await invite(groupId);
     const entry = await service.readInvite(first.token, null);
-    const pending = await registration(entry.ticket, "pending");
+    const pending = await persistedRegistration(entry.ticket, "pending");
     const winnerEntry = await service.readInvite(first.token, null);
     const winner = await persistedRegistration(winnerEntry.ticket, "winner");
     const cookie = `__Host-yoin.registration=${entry.ticket}`;
@@ -412,9 +412,17 @@ describe("HTTP entry points", () => {
     expect(crossOrigin.status).toBe(403);
     expect(crossOrigin.headers.getSetCookie()).toEqual([]);
     expect((await request("restartInvite", { id: first.token, session: pending, cookie, input: {} })).status).toBe(409);
+    const passkey = sqlite.prepare("SELECT id FROM auth_passkey WHERE userId = ?");
+    const authSession = sqlite.prepare("SELECT id FROM auth_session WHERE id = ?");
+    expect(passkey.get(pending.authUserId)).toEqual({ id: "key-pending" });
+    expect(authSession.get(pending.authSessionId)).toEqual({ id: pending.authSessionId });
     const restart = await request("restartInvite", { id: second.token, session: pending, cookie, input: {} });
     expect(restart.status).toBe(200);
     expect(await restart.json()).toEqual({ registered: false });
+    expect(passkey.get(pending.authUserId)).toBeUndefined();
+    expect(authSession.get(pending.authSessionId)).toBeUndefined();
+    expect(passkey.get(winner.authUserId)).toEqual({ id: "key-winner" });
+    expect(authSession.get(winner.authSessionId)).toEqual({ id: winner.authSessionId });
     const [issued, expired] = restart.headers.getSetCookie();
     expect(expired).toBe("__Host-yoin.session_token=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax");
     const nextCookie = issued.split(";")[0];
