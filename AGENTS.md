@@ -89,6 +89,7 @@ VAPIDの秘密鍵、招待トークンを作る値、Better Authの秘密の値�
 | 現在の状態 | `docs/agents/current-state.md` |
 | 進め方の決まり | `docs/agents/how-we-work.md` |
 | 作業分担 | `docs/agents/roles.md` |
+| 大関さんが決めること・決定の台帳 | `docs/agents/human-decisions.md`、`docs/decisions/register.md` |
 | レビュー | `docs/agents/review.md` |
 | 振り返りと改善 | `docs/agents/improvement.md` |
 | 作業の進め方 | `docs/agents/session.md` |

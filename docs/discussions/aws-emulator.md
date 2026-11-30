@@ -3,6 +3,7 @@
 - 機能名: aws-emulator
 - 確認のページ: https://claude.ai/artifact/JNv7XSP9D5sDTBtKtuuHeQ
 - 進み具合: docs/discussions/aws-emulator.progress.json
+- 置き換え: ADR-0008
 
 ## 背景
 

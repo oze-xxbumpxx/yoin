@@ -11,6 +11,18 @@
 
 - `path/to/file`: 理由
 
+## 関わる決定
+
+<!-- このPRが従う決定を、決定の台帳（docs/decisions/register.md）の番号で書く。例: ADR-0008/3、first-slice-cloudflare/fs-owner-setup。無ければ「なし」 -->
+
+なし
+
+## 新しく決めたこと
+
+<!-- 設計書と台帳に無い判断を、このPRで仮に決めたもの。何を、どの案から、なぜ選んだかを1行ずつ。論点の記録に「状態: 仮決定」で足し、台帳を作り直す（docs/agents/human-decisions.md）。無ければ「なし」 -->
+
+なし
+
 ## 何をしたか
 
 ## なぜ

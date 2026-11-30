@@ -3,6 +3,7 @@
 - 機能名: dev-tools
 - 確認のページ: https://claude.ai/artifact/AcBYH3AUQLTSmjMKQKPNmJ
 - 進み具合: docs/discussions/dev-tools.progress.json
+- 置き換えた論点: migration-timing、neon-connection、iac-tool、ssm-in-terraform、terraform-bootstrap-state、production-deploy-serialization（ADR-0008）
 
 ## 背景
 
