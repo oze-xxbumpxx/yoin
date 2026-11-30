@@ -78,7 +78,7 @@ function InviteJoin({ token, search }: { token: string; search: string }) {
               throw error;
             }
             const firstRun = step === "enter_name" && needsFirstRun();
-            await account.refresh();
+            if (await account.refresh() === null) return;
             await navigate(`/groups/${encodeURIComponent(groupId)}${firstRun ? "/first-run" : ""}`, { replace: true });
           }, "accept");
         }}>
@@ -97,7 +97,7 @@ function InviteJoin({ token, search }: { token: string; search: string }) {
           void action.run(async () => {
             await account.api.restartInvite(token);
             setRejected(false);
-            await account.refresh();
+            if (await account.refresh() === null) return;
             await navigate(loginPath, { replace: true });
           }, "restart");
         }}>{action.pendingAction === "restart" ? <ActionProgress>やり直しの準備をしています</ActionProgress> : "登録をやり直す"}</Button>

@@ -24,6 +24,107 @@ function renderApp(path: string, overrides: Partial<ReturnType<typeof createRegi
 }
 
 describe("W02 registration screens", () => {
+  it("clears another tab's session, issued invite, drafts and pending requests on logout", async () => {
+    const messages: unknown[] = [];
+    const channels = new Set<TestChannel>();
+    class TestChannel {
+      onmessage?: (event: MessageEvent<unknown>) => void;
+      constructor() { channels.add(this); }
+      close() { channels.delete(this); }
+      postMessage(data: unknown) {
+        messages.push(data);
+        for (const channel of channels) {
+          if (channel !== this) channel.onmessage?.(new MessageEvent("message", { data }));
+        }
+      }
+    }
+    vi.stubGlobal("BroadcastChannel", TestChannel);
+    const setupRequest = Promise.withResolvers<AbortSignal>();
+    let signedIn = true;
+    let refuseLogout = true;
+    let signOutCalls = 0;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init);
+      switch (new URL(request.url).pathname) {
+        case "/api/me":
+          return signedIn ? Response.json({ userId: "owner", displayName: "Owner", personalGroupId: "personal" })
+            : Response.json({ code: "unauthenticated" }, { status: 401 });
+        case "/api/groups/band":
+          return Response.json({ id: "band", name: "Band", isOwner: true, status: "active", kind: "shared" });
+        case "/api/groups/band/members":
+          return Response.json([]);
+        case "/api/groups/band/invite-links":
+          return Response.json({ url: "https://yoin.example/join?token=fixture" });
+        case "/api/setup/verify":
+          setupRequest.resolve(request.signal);
+          return new Promise((_resolve, reject) => {
+            request.signal.addEventListener("abort", () => reject(request.signal.reason), { once: true });
+          });
+        case "/api/auth/sign-out":
+          ++signOutCalls;
+          if (refuseLogout) return Response.json({ code: "maintenance" }, { status: 503 });
+          signedIn = false;
+          return Response.json({ success: true });
+        default:
+          throw new Error("Unexpected fixture request");
+      }
+    });
+
+    function open(path: string) {
+      const router = createMemoryRouter(appRoutes, { initialEntries: [path] });
+      const store = createSessionStore();
+      const view = render(<AccountProvider store={store}><SessionProvider store={store}><RouterProvider router={router} /></SessionProvider></AccountProvider>);
+      return { router, store, view: within(view.container) };
+    }
+    const account = open("/groups/band/account");
+    const members = open("/groups/band/members");
+    const setup = open("/setup");
+    fireEvent.click(await members.view.findByRole("button", { name: "招待リンクを発行" }));
+    await members.view.findByLabelText("招待リンク");
+    fireEvent.change(members.view.getByRole("combobox", { name: "有効期限" }), { target: { value: "2" } });
+    const oldSession = members.store.getSnapshot()!;
+    const oldKey = oldSession.queryKey("band", "private");
+    oldSession.queryClient.setQueryData(oldKey, "fixture");
+
+    const verify = setup.view.getByRole<HTMLButtonElement>("button", { name: "確かめる" });
+    await waitFor(() => expect(verify.disabled).toBe(false));
+    fireEvent.change(setup.view.getByLabelText("はじめの合言葉"), { target: { value: "fixture" } });
+    fireEvent.click(verify);
+    const pending = await setupRequest.promise;
+
+    const logout = await account.view.findByRole("button", { name: "ログアウト" });
+    fireEvent.click(logout);
+    await account.view.findByRole("alert");
+    expect(messages).toEqual([]);
+    expect(members.view.queryByLabelText("招待リンク")).not.toBeNull();
+    expect(pending.aborted).toBe(false);
+
+    refuseLogout = false;
+    fireEvent.click(logout);
+    await waitFor(() => expect([account, members, setup].map(tab => tab.router.state.location.pathname)).toEqual(["/login", "/login", "/login"]));
+    await members.view.findByRole("heading", { name: "ログイン" });
+    expect(messages).toEqual(["signed-out"]);
+    expect(signOutCalls).toBe(2);
+    expect(members.view.queryByLabelText("招待リンク")).toBeNull();
+    expect(members.view.queryByRole("combobox")).toBeNull();
+    expect(setup.view.queryByLabelText("はじめの合言葉")).toBeNull();
+    expect([account, members, setup].every(tab => tab.store.getSnapshot() === null)).toBe(true);
+    expect(oldSession.queryClient.getQueryData(oldKey)).toBeUndefined();
+    expect(oldSession.signal.aborted).toBe(true);
+    expect(pending.aborted).toBe(true);
+  });
+
+  it("logs out locally without BroadcastChannel", async () => {
+    vi.stubGlobal("BroadcastChannel", undefined);
+    const signOut = vi.fn(async () => {});
+    const router = renderApp("/groups/band/account", {
+      signOut, readAccount: async () => ({ kind: "registered", user: { userId: "owner", displayName: "Owner", personalGroupId: "personal" } }),
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "ログアウト" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
+    expect(signOut).toHaveBeenCalledTimes(1);
+  });
+
   it("offers registration on invite login, but not on ordinary or provisional login", async () => {
     renderApp("/login?returnTo=%2Fjoin%3Ftoken%3Dsample", {});
     await screen.findByRole("button", { name: "パスキーを登録" });

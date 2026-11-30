@@ -56,7 +56,7 @@ export function Login() {
                 const invite = await account.api.readInvite(token);
                 if (!invite.usable) throw new RegistrationError(409, "invite_unusable");
                 await account.api.registerPasskey();
-                await account.refresh();
+                if (await account.refresh() === null) return;
                 await navigate(returnTo, { replace: true });
               }, "register");
             }}>{action.pendingAction === "register" ? <ActionProgress>パスキーを登録しています</ActionProgress> : <><PasskeyIcon />パスキーを登録</>}</Button>

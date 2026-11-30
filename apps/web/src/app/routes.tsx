@@ -12,10 +12,12 @@ import { Setup } from "./setup";
 
 function AppLayout() {
   const { pathname, search } = useLocation();
+  const account = useAccount();
+  const remoteSignOut = account?.remoteSignOut;
   const main = useRef<HTMLElement>(null);
   useEffect(() => {
     main.current?.querySelector("h1")?.focus();
-  }, [pathname, search]);
+  }, [pathname, search, remoteSignOut]);
   return (
     <div className="group/layout mx-auto flex min-h-dvh w-full max-w-lg flex-col px-4 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] has-[[data-registration-screen]]:pt-[max(3.5rem,env(safe-area-inset-top))]">
       <header className="group-has-[[data-group-shell]]/layout:hidden">
@@ -25,10 +27,19 @@ function AppLayout() {
         </Link>
       </header>
       <main ref={main} className="my-auto py-12 has-[[data-registration-screen]]:my-0 has-[[data-registration-screen]]:py-8 has-[[data-group-shell]]:flex has-[[data-group-shell]]:grow has-[[data-group-shell]]:py-0">
-        <Outlet />
+        {account && remoteSignOut ? <RemoteSignOut finish={account.finishRemoteSignOut} /> : <Outlet />}
       </main>
     </div>
   );
+}
+
+function RemoteSignOut({ finish }: { finish: () => void }) {
+  const { pathname, search, hash } = useLocation();
+  const atLogin = pathname === "/login" && search === "" && hash === "";
+  useEffect(() => {
+    if (atLogin) finish();
+  }, [atLogin, finish]);
+  return atLogin ? null : <Navigate replace to="/login" />;
 }
 
 function Welcome() {

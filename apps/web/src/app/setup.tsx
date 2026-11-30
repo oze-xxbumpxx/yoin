@@ -75,7 +75,7 @@ export function Setup() {
               }
               throw error;
             }
-            await account.refresh();
+            if (await account.refresh() === null) return;
             await navigate(`/groups/${encodeURIComponent(groupId)}`, { replace: true });
           });
         }}>

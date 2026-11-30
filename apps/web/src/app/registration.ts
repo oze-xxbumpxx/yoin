@@ -122,19 +122,24 @@ export function createAccountActions(api: AccountApi, store: SessionStore) {
     return account;
   }
 
+  function clear() {
+    ++revision;
+    store.stopSession();
+    activeUserId = null;
+  }
+
   return {
     refresh,
     async signIn() {
-      ++revision;
+      const current = ++revision;
       await api.signIn();
-      return refresh();
+      return current === revision ? refresh() : null;
     },
     async signOut() {
       ++revision;
       await api.signOut();
-      ++revision;
-      store.stopSession();
-      activeUserId = null;
+      clear();
     },
+    clear,
   };
 }
