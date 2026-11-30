@@ -49,7 +49,11 @@ ADRの決定は、決定の台帳（`docs/decisions/register.md`）に載る。�
 
 ## Context（背景・なぜ判断が必要か）
 
-## Decision（採用した決定）
+## 決定
+
+### 1. <決定の見出し。結論を書く>
+
+### 2. <次の決定>
 
 ## Alternatives（検討した非採用案と却下理由）
 

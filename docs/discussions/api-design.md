@@ -3,6 +3,7 @@
 - 機能名: api-design
 - 確認のページ: https://claude.ai/artifact/EecRFSVi17iTJAGbZWMokX
 - 進み具合: docs/discussions/api-design.progress.json
+- 置き換えた論点: api-origin、invite-auth（ADR-0008）；first-owner（first-slice-cloudflareのfs-owner-setup）
 
 ## 背景
 

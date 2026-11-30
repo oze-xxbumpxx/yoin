@@ -19,7 +19,9 @@ const here = dirname(fileURLToPath(import.meta.url));
 const ROOT = process.env.CLAUDE_PROJECT_DIR || resolve(here, '../..');
 export const REGISTER_PATH = 'docs/decisions/register.md';
 
-/** 論点の記録の「種類」から、決める範囲の領域へ。 */
+/** 決める範囲の5つの領域（docs/agents/human-decisions.md）。論点に「領域」があればそれを使う。 */
+export const DOMAINS = ['設計判断', 'アプリの決まり', '画面の体験', '暗黙知', 'セキュリティ方針'];
+/** 論点の記録の「種類」から、決める範囲の領域へ。「領域」が無い論点に使う。 */
 const DOMAIN_BY_KIND = { 画面: '画面の体験', アプリの決まり: 'アプリの決まり', API: '設計判断', 設計: '設計判断' };
 
 const DATE = /(\d{4}-\d{2}-\d{2})/;
@@ -53,11 +55,10 @@ export function parseReplacements(adrs) {
       }
     }
   }
-  // 置き換えられた側のADRが自分の追記に書いていれば、そちらを使う。どの決定の一部かまで書いてあるため
+  // 置き換えられた側のADRが自分の追記に書いた決定は、そちらを使う。どの決定の一部かまで書いてあるため。
+  // 追記に書いていない決定は、置き換えた側の範囲のまま残す
   for (const adr of adrs) {
-    if (!adr.replacedHere?.length) continue;
-    for (const key of [...replaced.keys()]) if (key.startsWith(`${adr.id}/`)) replaced.delete(key);
-    for (const r of adr.replacedHere) replaced.set(`${adr.id}/${r.num}`, { by: r.by, partial: r.partial });
+    for (const r of adr.replacedHere ?? []) replaced.set(`${adr.id}/${r.num}`, { by: r.by, partial: r.partial });
   }
   return { replaced, whole };
 }
@@ -72,6 +73,7 @@ export function parseAdr(md, file) {
   const replacedHere = []; // 自分の追記に書いた置き換え。{ num, partial, by }
   let section = null;
   let current = null;
+  let hasDecisionSection = false;
   for (const line of lines.slice(1)) {
     if (line.startsWith('## ')) {
       section = line.slice(3).trim();
@@ -86,11 +88,16 @@ export function parseAdr(md, file) {
     if (/追記/.test(section) && /置き換え/.test(section)) {
       // 「## 2026-11-27の追記（ADR-0008で置き換えた決定）」の「- 決定3（…）」は全部、「- 決定2のうち」は一部
       const by = (section.match(/(ADR-\d{4})/) ?? [])[1] ?? 'ほかのADR';
-      const r = line.match(/^- 決定(\d+)(のうち)?/);
-      if (r) replacedHere.push({ num: Number(r[1]), partial: Boolean(r[2]), by });
+      const r = line.match(/^- 決定(\d+)(?:[〜~](\d+))?(のうち)?/);
+      if (r) {
+        const from = Number(r[1]);
+        const to = r[2] ? Number(r[2]) : from;
+        for (let n = from; n <= to; n++) replacedHere.push({ num: n, partial: Boolean(r[3]), by });
+      }
       continue;
     }
-    if (section !== '決定') continue;
+    if (!/^(決定|Decision)/.test(section)) continue;
+    hasDecisionSection = true;
     const h = line.match(/^### (\d+)\.\s*(.+)$/);
     if (h) {
       current = { num: Number(h[1]), title: h[2].trim(), provisional: false, firstLine: true };
@@ -103,7 +110,23 @@ export function parseAdr(md, file) {
       current.firstLine = false;
     }
   }
+  // 決定の節に番号つきの見出しが無いADR（古い書き方）は、ADR全体を1つの決定として載せ、落とさない
+  if (hasDecisionSection && decisions.length === 0) decisions.push({ num: 1, title, provisional: false, firstLine: false });
   return { id, file, title, header, replacedHere, decisions: decisions.map(({ firstLine, ...d }) => d) };
+}
+
+/**
+ * 論点の記録の見出しの「- 置き換えた論点: id1、id2（置き換えた先）；id3（別の先）」を読む。
+ * 記録の一部の論点だけを、あとの決定で置き換えたときに使う。論点のidから置き換えた先へのMapを返す。
+ */
+export function parsePointReplacements(line) {
+  const map = new Map();
+  for (const group of String(line ?? '').split('；')) {
+    const m = group.match(/^\s*([^（(]+)[（(](.+)[）)]\s*$/);
+    if (!m) continue;
+    for (const id of m[1].split(/[、,]/).map((s) => s.trim()).filter(Boolean)) map.set(id, m[2].trim());
+  }
+  return map;
 }
 
 /** 論点の記録の決定と仮決定を、台帳の行にする。 */
@@ -111,7 +134,7 @@ export function rowsFromRecord(record, feature) {
   const rows = [];
   const header = record.header;
   const replacedBy = header['置き換え'] || null;
-  const partlyBy = header['一部置き換え'] || null;
+  const pointReplaced = parsePointReplacements(header['置き換えた論点']);
   for (const p of record.points) {
     const f = p.fields;
     const state = f['状態'];
@@ -119,18 +142,23 @@ export function rowsFromRecord(record, feature) {
     const raw = state === '決定' ? f['決定'] : f['推奨'];
     const key = choiceKey(raw);
     const opt = key ? p.options.find((o) => o.key === key) : null;
-    const chosen = opt ? `${key}）${opt.label}` : String(raw ?? '').replace(/^その他[:：]\s*/, '');
+    // 記号のあとに但し書き（「A。ただし…」「A（…）」）があれば、案の名前のあとに残す。決定を変える但し書きがあるため
+    // 仮決定の推奨のあとは理由なので載せない
+    const rest = key && state === '決定' ? String(raw).slice(1).replace(/^[。、\s]+/, '').trim() : '';
+    const chosen = opt
+      ? `${key}）${opt.label}${rest ? `／決定の補足: ${rest}` : ''}`
+      : String(raw ?? '').replace(/^その他[:：]\s*/, '');
     rows.push({
       id: `${feature}/${p.id}`,
-      domain: DOMAIN_BY_KIND[f['種類']] ?? '',
+      domain: DOMAINS.includes(f['領域']) ? f['領域'] : (DOMAIN_BY_KIND[f['種類']] ?? ''),
       title: p.title,
       chosen,
       same: state === '決定' ? f['推奨と同じか'] || '' : '（推奨で仮に決めた）',
       date: (String(f['決めた日'] ?? '').match(DATE) ?? [])[1] ?? '',
       source: `../discussions/${feature}.md`,
       provisional: state === '仮決定',
-      replacedBy,
-      note: partlyBy ? `一部は${partlyBy}で置き換え` : '',
+      replacedBy: replacedBy ?? pointReplaced.get(p.id) ?? null,
+      note: '',
     });
   }
   return rows;

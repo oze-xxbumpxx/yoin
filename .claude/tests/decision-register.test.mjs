@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseRecord } from '../scripts/discussion.mjs';
-import { REGISTER_PATH, collectRows, parseAdr, parseReplacements, renderRegister, rowsFromAdr, rowsFromRecord } from '../scripts/decision-register.mjs';
+import { REGISTER_PATH, collectRows, parseAdr, parsePointReplacements, parseReplacements, renderRegister, rowsFromAdr, rowsFromRecord } from '../scripts/decision-register.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -163,6 +163,36 @@ test('置き換えるものを読点で続けて書いても、直前のADRの�
   const neu = parseAdr(ADR_NEW.replace('ADR-0001の決定1〜2', 'ADR-0001の決定1、決定3、2026-11-21の追記'), 'ADR-0002-new.md');
   const rows = rowsFromAdr(old, parseReplacements([old, neu]));
   assert.deepEqual(rows.map((r) => [r.id, r.replacedBy]), [['ADR-0001/1', 'ADR-0002'], ['ADR-0001/2', null], ['ADR-0001/3', 'ADR-0002']]);
+});
+
+test('決定の記号のあとの但し書きを、選んだ案に残す', () => {
+  const rows = rowsFromRecord(parseRecord(RECORD.replace('- 決定: B\n', '- 決定: B。ただし、2日にする\n')), 'trial');
+  assert.equal(rows[0].chosen, 'B）1日／決定の補足: ただし、2日にする');
+});
+
+test('「置き換えた論点」に書いた論点だけを、置き換えた決定の段に移す', () => {
+  assert.deepEqual([...parsePointReplacements('a、b（ADR-0009）；c（別の記録）')], [['a', 'ADR-0009'], ['b', 'ADR-0009'], ['c', '別の記録']]);
+  const rows = rowsFromRecord(parseRecord(RECORD.replace('- 進み具合:', '- 置き換えた論点: invite-ttl（ADR-0009）\n- 進み具合:')), 'trial');
+  assert.deepEqual(rows.map((r) => [r.id, r.replacedBy]), [['trial/invite-ttl', 'ADR-0009'], ['trial/back', null]]);
+});
+
+test('論点に「領域」があれば、種類より先に使う', () => {
+  const rows = rowsFromRecord(parseRecord(RECORD.replace('- 種類: 画面\n', '- 種類: 画面\n- 領域: 暗黙知\n')), 'trial');
+  assert.equal(rows[1].domain, '暗黙知');
+});
+
+test('置き換えられた側の追記の範囲（決定5〜7）を展開し、追記に無い決定は置き換えた側の範囲のまま残す', () => {
+  const old = parseAdr(`${ADR_OLD}\n## 2026-11-27の追記（ADR-0002で置き換えた決定）\n\n- 決定2〜3：替える。\n`, 'ADR-0001-old.md');
+  const neu = parseAdr(ADR_NEW.replace('ADR-0001の決定1〜2', 'ADR-0001の決定1〜3'), 'ADR-0002-new.md');
+  const rows = rowsFromAdr(old, parseReplacements([old, neu]));
+  assert.deepEqual(rows.map((r) => r.replacedBy), ['ADR-0002', 'ADR-0002', 'ADR-0002']);
+});
+
+test('英語の決定の節や、番号の無い決定の節でも、ADRを台帳から落とさない', () => {
+  const en = parseAdr('# ADR-0003 英語の節\n\n- 状態：承認（2026-11-30）\n\n## Decision（採用した決定）\n\n### 1. 東京に置く\n', 'ADR-0003-en.md');
+  assert.deepEqual(en.decisions.map((d) => d.title), ['東京に置く']);
+  const plain = parseAdr('# ADR-0004 番号の無い決定\n\n- 状態：承認（2026-11-30）\n\n## 決定\n\n本文だけ\n', 'ADR-0004-plain.md');
+  assert.deepEqual(plain.decisions.map((d) => [d.num, d.title]), [[1, '番号の無い決定']]);
 });
 
 test('表の中の縦棒はエスケープする', () => {
