@@ -23,10 +23,6 @@ export function useSession() {
   return useSessionContext().session;
 }
 
-export function useSessionStore() {
-  return useSessionContext().store;
-}
-
 function useSessionContext() {
   const context = useContext(SessionContext);
   if (context === null) throw new Error("Missing session provider");
