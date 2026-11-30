@@ -1,11 +1,42 @@
 import { isCancelledError } from "@tanstack/react-query";
 import { Hono } from "hono";
 import { describe, expect, it, vi } from "vitest";
-import { createSessionApi } from "../../src/app/api";
+import { createSessionApi, sameOriginFetch } from "../../src/app/api";
 import { createSessionStore } from "../../src/app/session";
 
 const baseUrl = "https://api.example.test";
 describe("W01 session isolation", () => {
+  it.each(["request", "session"] as const)("falls back to the %s abort without AbortSignal.any", async (source) => {
+    const any = Object.getOwnPropertyDescriptor(AbortSignal, "any")!;
+    Object.defineProperty(AbortSignal, "any", { value: undefined });
+    try {
+      const sent = Promise.withResolvers<AbortSignal>();
+      const reply = Promise.withResolvers<Response>();
+      const fetcher = vi.fn<typeof fetch>(async (_input, init) => {
+        if (!init?.signal) throw new Error("Missing signal");
+        sent.resolve(init.signal);
+        return reply.promise;
+      });
+      const session = new AbortController();
+      const request = new AbortController();
+      const fetchSameOrigin = sameOriginFetch(baseUrl, fetcher, session.signal);
+      const successful = sameOriginFetch(baseUrl, async () => new Response(null, { status: 204 }), session.signal);
+      await expect(successful(baseUrl)).resolves.toMatchObject({ status: 204 });
+      const result = fetchSameOrigin(baseUrl, { signal: request.signal });
+      const rejected = expect(result).rejects.toMatchObject({ name: "AbortError" });
+      const merged = await sent.promise;
+      (source === "request" ? request : session).abort();
+      expect(merged.aborted).toBe(true);
+      reply.resolve(new Response(null, { status: 204 }));
+      await rejected;
+      await expect(fetchSameOrigin(baseUrl, { signal: request.signal })).rejects.toMatchObject({ name: "AbortError" });
+      session.abort();
+      await expect(fetchSameOrigin(baseUrl)).rejects.toMatchObject({ name: "AbortError" });
+      expect(fetcher).toHaveBeenCalledTimes(1);
+    } finally {
+      Object.defineProperty(AbortSignal, "any", any);
+    }
+  });
   it("aborts the old cookie-authenticated request and rejects a delayed response after the account changes", async () => {
     const oldRequest = Promise.withResolvers<AbortSignal>();
     const oldResponse = Promise.withResolvers<void>();
