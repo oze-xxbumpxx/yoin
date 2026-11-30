@@ -6,7 +6,7 @@
 
 番号は出典へのリンクで、論点の記録は`<機能名>/<論点のid>`、ADRは`ADR-0008/3`の形。ADRの選んだ案と推奨と同じかは、ADRの本文と論点の記録にある。
 
-## 大関さんの決定（95件）
+## 大関さんの決定（99件）
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
@@ -97,6 +97,10 @@
 | [human-decisions/hd-register](../discussions/human-decisions.md) | 設計判断 | 決めたことをどこに固めるか | A）決定の台帳（`docs/decisions/register.md`）を1本作り、ADRと論点の記録の決定からスクリプトで作る。大関さんの決定とAIの仮決定を別の段に分け、決定ごとに番号を振る | 同じ | 2026-11-30 |
 | [human-decisions/hd-during](../discussions/human-decisions.md) | 設計判断 | 実装の途中で、設計書に無い判断が出たらどうするか | C）決める範囲のうち戻しにくい判断（DB、認可、データを消す処理、リマインド、費用、秘密の値）は、Aのとおり止まって聞く。ほかはBのとおり仮に決めてPRに書く | 同じ | 2026-11-30 |
 | [human-decisions/hd-review](../discussions/human-decisions.md) | 設計判断 | レビューで、決めたことと差分をどう突き合わせるか | A）PRの雛形に「関わる決定」（台帳の番号）と「新しく決めたこと」の欄を足す。`REVIEW.md`に、台帳の決定と食い違う差分は`must`、「新しく決めたこと」が空でないPRは「必ず見る」に入れる、の2行を足す | 同じ | 2026-11-30 |
+| [swipe-review/sr-what](../discussions/swipe-review.md) | 設計判断 | 何をスワイプで見るか | C）答えが要る問いはボード、推奨で仮に決めた問いと書き上げた項目はスワイプにする | 同じ | 2026-11-30 |
+| [swipe-review/sr-where](../discussions/swipe-review.md) | 設計判断 | どこで開いて、結果をどう返すか | B）claude.aiの非公開のページにswipe-reviewの画面を載せ、結果をページに保存する。Claudeはボードと同じ道で結果を読む | 同じ | 2026-11-30 |
+| [swipe-review/sr-reasons](../discussions/swipe-review.md) | 画面の体験 | 差し戻しの理由をどう選ぶか | A）バッチごとに理由の一覧を渡せるようにする。要件と設計では「別の案にする」「抜けがある」「ほかと食い違う」「読みにくい」「その他」を使う | 同じ | 2026-11-30 |
+| [swipe-review/sr-devin](../discussions/swipe-review.md) | 設計判断 | Devinの実装計画と試験計画にも使うか | A）まず要件と設計だけで使う。実装計画は、要件と設計で2回使ってから決め直す | 同じ | 2026-11-30 |
 | [verification-loop/verify-skill](../discussions/verification-loop.md) | 設計判断 | 動いているアプリを操作して確かめるスキルを、いつ作るか | A）最初の1本の実装計画に、アプリを起動してE2Eの流れを操作するスキルを作るタスクを入れる。Devinが作り、Claude CodeとDevinの両方がPRの前に使う | 同じ | 2026-11-18 |
 | [verification-loop/property-tests](../discussions/verification-loop.md) | 設計判断 | 性質で確かめる試験（fast-check）を道具に入れるか | A）ADR-0004にfast-check（Vitestで動く）を足し、試験計画の観点に「決して破れない決まり・2回流しても同じ」を足す。対象はコアの文脈とリマインドに絞る | 同じ | 2026-11-18 |
 | [verification-loop/review-focus](../discussions/verification-loop.md) | 設計判断 | レビューの重ね方を、人数を増やすのでなく1つの重点の文書で整えるか | A）顔ぶれは今のままにし、リポジトリの直下にREVIEW.mdを置いて、AGENTS.mdの「必ず見る」の中身と、差分で当たったら確かめる項目の一覧をそこにまとめる。Codex・`reviewer`・`review-devin-pr`がそれを読む。委譲の記録で、誰の指摘が採用されたかを数え、3回続けて新しい指摘を出さないレビュアーは外す案を出す | 同じ | 2026-11-18 |
