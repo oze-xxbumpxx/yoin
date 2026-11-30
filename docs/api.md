@@ -15,7 +15,7 @@
 - 画面とAPIは同じWorkerから出す（VoidのSPA＋APIの形。ADR-0008）。同じオリジンなので、CORSは要らない。
 - 次の段の例外を除き、すべてのパスでBetter Authのセッション（パスキーでログインしたときのクッキー）が要る。セッションが無ければ401で断る。
 - APIは、セッションのBetter Authのユーザーに結びつく`users`の行が`active`かを毎回確かめる。行が無ければ`not_registered`、`withdrawing`なら`account_closing`で断る。
-- 例外は、招待の2本（`GET /invites/{token}`と`POST /invites/{token}/accept`）、はじめの登録の3本（`/setup/...`）、戻すリンクの2本（`/recovery/{token}`）。ここだけは`users`の行が無くても受ける。
+- 例外は、招待の3本（`GET /invites/{token}`、`POST /invites/{token}/restart`、`POST /invites/{token}/accept`）、はじめの登録の3本（`/setup/...`）、戻すリンクの2本（`/recovery/{token}`）。ここだけは`users`の行が無くても受ける。
   - 入口の札を出す3本（`GET /invites/{token}`、`POST /setup/verify`、`GET /recovery/{token}`）は、セッションが無くても受ける。
   - 未登録の人の参加とオーナーになる要求は、札とパスキーの登録でできたセッションの両方が要る。登録済みの人の参加は、ふつうのセッションで受ける（最初の1本の設計書「ユーザーを作れる3つの入口」）。
   - APIで`users`の行を作るのは、`accept`と、オーナーがいないときの`POST /setup/complete`だけにする。招待リンクを通らずにユーザーを作らない決まり（データモデル「退会の手順」）を守るためである。
@@ -210,6 +210,7 @@ APIの名前は、下の「APIの一覧」の表の1列目と同じ。
 | 自分を見る | `GET /me` | ユーザーID、表示名、自分用グループのID。画面は起動したときに1回呼ぶ |
 | 自分のグループ一覧 | `GET /me/groups` | グループごとにID、名前、`kind`、自分がオーナーか、`status`、メンバーの人数 |
 | 招待を見る | `GET /invites/{token}` | グループ名、使えるか、呼んだ人が登録済みか（`registered`）。すでにメンバーなら、リンクの状態を見ずに「メンバー」と返す。そうでなく使えなければ`invite_unusable` |
+| 招待の登録をやり直す | `POST /invites/{token}/restart` | 本文なし。同一オリジンから、仮登録のセッションがあるときだけ。現在の札でこの招待を続けられる場合は`forbidden`。招待が使えなければ`invite_unusable`。仮登録の認証情報とセッションを消し、新しい札をCookieに入れて200（`{ registered: false }`）を返す。招待を見るだけでは仮登録を終わらせない |
 | 招待から参加する | `POST /invites/{token}/accept` | 本文は`{ displayName }`（未登録のときだけ必須）。すでにメンバーなら、リンクの状態を見ずに何もせず200。本人が退会を始めていれば`account_closing`。未登録なら、ユーザー・自分用グループ・メンバーを1つの`batch()`で作る。登録済みならメンバーだけ加える。利用回数は、メンバーを新しく加えたときだけ数える。そのグループを抜ける処理の途中なら`invite_unusable`（終わったら入り直せる） |
 | グループを作る | `POST /groups` | 本文は`{ id, name }`。作った人がオーナーになる。`kind`は`shared` |
 | グループを見る | `GET /groups/{g}` | 名前、`kind`、オーナー、`status`、自分がオーナーか |

@@ -307,7 +307,7 @@ describe("HTTP entry points", () => {
   it("A01 requires a session and returns a sanitized problem for unexpected errors", async () => {
     for (const [operation, input] of [
       ["me", undefined], ["myGroups", undefined], ["group", undefined], ["members", undefined],
-      ["createGroup", {}], ["issueInvite", {}], ["acceptInvite", {}], ["completeSetup", {}],
+      ["createGroup", {}], ["issueInvite", {}], ["acceptInvite", {}], ["completeSetup", {}], ["restartInvite", {}],
     ] as const) {
       expect((await request(operation, { input })).status).toBe(401);
     }
@@ -355,15 +355,26 @@ describe("HTTP entry points", () => {
     const continuing = await requestFirst();
     expect(continuing.status).toBe(200);
     expect(continuing.headers.getSetCookie()).toEqual([]);
+    expect((await request("restartInvite", { id: first.token, session: pending, cookie, input: {} })).status).toBe(403);
 
     await service.acceptInvite(first.token, winner, entry.ticket, { displayName: "Winner" });
     const full = await requestFirst();
     expect(full.status).toBe(409);
     expect(full.headers.getSetCookie()).toEqual([]);
 
-    const restart = await request("readInvite", { id: second.token, session: pending, cookie });
+    const secondRead = await request("readInvite", { id: second.token, session: pending, cookie, origin: "https://elsewhere.example" });
+    expect(secondRead.status).toBe(200);
+    expect(await secondRead.json()).toEqual({ groupName: "Band", usable: true, registered: false, member: false });
+    expect(secondRead.headers.getSetCookie()).toEqual([]);
+    const crossOrigin = await request("restartInvite", {
+      id: second.token, session: pending, cookie, input: {}, origin: "https://elsewhere.example",
+    });
+    expect(crossOrigin.status).toBe(403);
+    expect(crossOrigin.headers.getSetCookie()).toEqual([]);
+    expect((await request("restartInvite", { id: first.token, session: pending, cookie, input: {} })).status).toBe(409);
+    const restart = await request("restartInvite", { id: second.token, session: pending, cookie, input: {} });
     expect(restart.status).toBe(200);
-    expect(await restart.json()).toEqual({ groupName: "Band", usable: true, registered: false, member: false });
+    expect(await restart.json()).toEqual({ registered: false });
     const [issued, expired] = restart.headers.getSetCookie();
     expect(expired).toBe("__Host-yoin.session_token=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax");
     const nextCookie = issued.split(";")[0];
@@ -380,6 +391,7 @@ describe("HTTP entry points", () => {
     const registered = await request("readInvite", { id: second.token, session: next });
     expect(registered.status).toBe(200);
     expect(registered.headers.getSetCookie()).toEqual([]);
+    expect((await request("restartInvite", { id: second.token, session: next, input: {} })).status).toBe(403);
   });
 
   it("A04 allows reopening the same valid invite after the provisional ticket expires", async () => {
@@ -398,7 +410,10 @@ describe("HTTP entry points", () => {
 
     const reopened = await request("readInvite", { id: link.token, session: pending });
     expect(reopened.status).toBe(200);
-    const [issued, expired] = reopened.headers.getSetCookie();
+    expect(reopened.headers.getSetCookie()).toEqual([]);
+    const restart = await request("restartInvite", { id: link.token, session: pending, input: {} });
+    expect(restart.status).toBe(200);
+    const [issued, expired] = restart.headers.getSetCookie();
     expect(expired).toBe("__Host-yoin.session_token=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax");
     const cookie = issued.split(";")[0];
     const next = await registration(readRegistrationCookie(new Headers({ Cookie: cookie })), "next");

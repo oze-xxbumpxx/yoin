@@ -22,7 +22,7 @@ const problems = {
   maintenance: [503, "Service Unavailable"],
 } as const;
 
-type Operation = "verifySetup" | "completeSetup" | "readInvite" | "acceptInvite" | "issueInvite" |
+type Operation = "verifySetup" | "completeSetup" | "readInvite" | "restartInvite" | "acceptInvite" | "issueInvite" |
   "me" | "myGroups" | "group" | "members" | "createGroup";
 type Environment = {
   DB: GroupDatabase; BETTER_AUTH_SECRET: string; INVITE_TOKEN_SECRET: string; SETUP_PASSPHRASE: string; MAINTENANCE: string;
@@ -92,10 +92,14 @@ export async function groupRequest(
       case "completeSetup":
         return json(await register.completeSetup(session, ticket, await body(request)), 200, [registrationCookie(null, 0)]);
       case "readInvite": {
-        const { ticket: issued, restartRegistration, ...result } = await register.readInvite(id, session, ticket);
-        const cookies = issued === null ? [] : [registrationCookie(issued, ticketLifetime / 1000)];
-        if (restartRegistration) cookies.push(expireRegistrationSessionCookie());
-        return json(result, 200, cookies);
+        const { ticket: issued, ...result } = await register.readInvite(id, actor);
+        return json(result, 200, issued === null ? [] : [registrationCookie(issued, ticketLifetime / 1000)]);
+      }
+      case "restartInvite": {
+        const issued = await register.restartInvite(id, session, ticket);
+        return json({ registered: false }, 200, [
+          registrationCookie(issued, ticketLifetime / 1000), expireRegistrationSessionCookie(),
+        ]);
       }
       case "acceptInvite":
         return json(await register.acceptInvite(id, session, ticket, await body(request)), 200, [registrationCookie(null, 0)]);
