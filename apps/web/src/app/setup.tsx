@@ -17,7 +17,7 @@ export function Setup() {
   return (
     <RegistrationScreen
       title={stage === "details" ? "最初のオーナーになる" : "はじめの登録"}
-      headingRef={stage === "details" ? (heading) => { if (heading) nextStage.current = heading; } : undefined}
+      headingRef={stage === "closed" ? undefined : (heading) => { nextStage.current = heading; }}
       eyebrow={stage === "verify" ? "STEP 1 / 2" : stage === "details" ? "STEP 2 / 2" : undefined}
       description={stage === "verify" ? "最初のオーナーを作ります。配置のときに決めた、はじめの合言葉を入れてください。" : undefined}>
       {stage === "verify" && (
@@ -53,19 +53,27 @@ export function Setup() {
             const displayName = String(form.get("displayName") ?? "").trim();
             if (!groupName || !displayName) throw new RegistrationError(422, "invalid_input");
             id.current ??= newRequestId();
-            if (!passkeyCreated) {
-              requirePasskeySupport();
-              await account.api.registerPasskey();
-              setPasskeyCreated(true);
-            }
+            let groupId: string;
             try {
-              const { groupId } = await account.api.completeSetup({ groupId: id.current, groupName, displayName });
-              await account.refresh();
-              await navigate(`/groups/${encodeURIComponent(groupId)}`, { replace: true });
+              if (!passkeyCreated) {
+                requirePasskeySupport();
+                await account.api.registerPasskey();
+                setPasskeyCreated(true);
+              }
+              ({ groupId } = await account.api.completeSetup({ groupId: id.current, groupName, displayName }));
             } catch (error) {
               if (error instanceof RegistrationError && error.code === "setup_closed") setStage("closed");
+              if (error instanceof RegistrationError && error.status === 403 && error.code === "forbidden") {
+                id.current = null;
+                setPasskeyCreated(false);
+                setStage("verify");
+                action.setMessage("もう一度、はじめの合言葉を確かめてください。");
+                return;
+              }
               throw error;
             }
+            await account.refresh();
+            await navigate(`/groups/${encodeURIComponent(groupId)}`, { replace: true });
           });
         }}>
           <label className={labelClass}>グループ名<input name="groupName" className={fieldClass} required /></label>

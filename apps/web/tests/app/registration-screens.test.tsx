@@ -77,6 +77,39 @@ describe("W02 registration screens", () => {
     expect(document.activeElement).toBe(notice);
   });
 
+  it.each(["register", "complete"] as const)("returns to the passphrase when the setup ticket is rejected during %s", async (phase) => {
+    const forbidden = new RegistrationError(403, "forbidden");
+    const registerPasskey = vi.fn(async () => {});
+    const completeSetup = vi.fn(async () => ({ userId: "owner", groupId: "band" }));
+    if (phase === "register") registerPasskey.mockRejectedValueOnce(forbidden);
+    else completeSetup.mockRejectedValueOnce(forbidden);
+    vi.stubGlobal("PublicKeyCredential", class {});
+    const router = renderApp("/setup", {
+      registerPasskey, completeSetup, verifySetup: async () => ({ ownerExists: false }),
+    });
+    const verify = async () => {
+      const button = screen.getByRole("button", { name: "確かめる" }) as HTMLButtonElement;
+      await waitFor(() => expect(button.disabled).toBe(false));
+      fireEvent.change(screen.getByLabelText("はじめの合言葉"), { target: { value: "fixture" } });
+      fireEvent.click(button);
+      await screen.findByLabelText("グループ名");
+    };
+    const submitDetails = () => {
+      fireEvent.change(screen.getByLabelText("グループ名"), { target: { value: "Band" } });
+      fireEvent.change(screen.getByLabelText("表示名"), { target: { value: "Owner" } });
+      fireEvent.click(screen.getByRole("button", { name: "パスキーを登録して始める" }));
+    };
+    await verify();
+    submitDetails();
+    expect((await screen.findByRole("alert")).textContent).toBe("もう一度、はじめの合言葉を確かめてください。");
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "はじめの登録" }));
+    await verify();
+    submitDetails();
+    await waitFor(() => expect(router.state.location.pathname).not.toBe("/setup"));
+    expect(registerPasskey).toHaveBeenCalledTimes(2);
+    expect(completeSetup).toHaveBeenCalledTimes(phase === "register" ? 1 : 2);
+  });
+
   it("does not offer restart until a provisional participant is rejected", async () => {
     const token = "a".repeat(64);
     const readAccount = vi.fn<ReturnType<typeof createRegistrationApi>["readAccount"]>()
