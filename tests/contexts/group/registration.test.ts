@@ -2,7 +2,8 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { groupAccess, groupRegistration } from "../../../src/contexts/group/index.ts";
+import { groupRequest } from "../../../routes/api/_group.ts";
+import { groupAccess, groupRegistration, readRegistrationCookie, registrationAuth } from "../../../src/contexts/group/index.ts";
 import type { GroupDatabase, GroupStatement } from "../../../src/contexts/group/index.ts";
 import { newUuid7 } from "../../../src/contexts/group/registration-secrets.ts";
 
@@ -25,6 +26,7 @@ function database(sqlite: DatabaseSync): GroupDatabase {
     async first<T>(): Promise<T | null> {
       return (sqlite.prepare(this.sql).get(...this.values) as T | undefined) ?? null;
     }
+    async all<T>(): Promise<{ results: T[] }> { return this.execute<T>(); }
     execute<T>(): { results: T[] } {
       return { results: sqlite.prepare(this.sql).all(...this.values) as T[] };
     }
@@ -238,4 +240,115 @@ it("C06 enforces foreign keys and one personal group per user in the generated s
   sqlite.prepare("DELETE FROM groups_groups WHERE id = ?").run(groupId);
   expect(count("groups_invite_links")).toBe(0);
   expect(count("groups_members")).toBe(1);
+});
+
+it("A01/C06 atomically marks a ticket used and discards only its unclaimed auth credentials", async () => {
+  const auth = registrationAuth(db);
+  const { ticket } = await service.verifySetup({ passphrase: secrets.setup });
+  const pending = await registration(ticket, "pending");
+  const ticketId = pending.registrationTicketId;
+  const expiry = start + 600_000;
+  expect(await auth.isUsed(ticketId)).toBe(false);
+  expect(await Promise.all([auth.claim(ticketId, expiry, now), auth.claim(ticketId, expiry, now)])).toEqual([true, false]);
+  expect(await auth.claim("expired", start, start)).toBe(false);
+  sqlite.prepare("INSERT INTO auth_user (id, name, email, emailVerified, createdAt, updatedAt, ticketId) VALUES (?, 'Fixture', ?, 0, ?, ?, ?)")
+    .run(pending.authUserId, "pending@example.invalid", now, now, ticketId);
+  sqlite.prepare("INSERT INTO auth_user (id, name, email, emailVerified, createdAt, updatedAt) VALUES ('other', 'Fixture', 'other@example.invalid', 0, ?, ?)")
+    .run(now, now);
+  sqlite.prepare("INSERT INTO auth_passkey (id, userId, publicKey, credentialID, counter, deviceType, backedUp) VALUES (?, ?, 'public', ?, 0, 'singleDevice', 0)")
+    .run("fixture-key", "pending", "fixture-credential");
+  sqlite.prepare("INSERT INTO auth_session (id, userId, token, expiresAt, createdAt, updatedAt) VALUES (?, ?, 'placeholder', ?, ?, ?)")
+    .run("fixture-session", "pending", expiry, now, now);
+  await auth.discard({ ...pending, registrationTicketId: "another-ticket" });
+  expect(count("auth_passkey")).toBe(1);
+  await auth.discard(pending);
+  expect(count("auth_passkey")).toBe(0);
+  expect(count("auth_session")).toBe(0);
+  expect(sqlite.prepare("SELECT id FROM auth_user").all()).toEqual([{ id: "other" }]);
+  expect(await auth.isUsed(ticketId)).toBe(true);
+});
+
+describe("HTTP entry points", () => {
+  const origin = "https://yoin.example";
+
+  function request(operation: Parameters<typeof groupRequest>[0], options: {
+    session?: Parameters<typeof groupRequest>[3]; id?: string; input?: unknown; cookie?: string; origin?: string;
+    database?: GroupDatabase;
+  } = {}) {
+    const headers = new Headers({ Origin: options.origin ?? origin });
+    if (options.cookie) headers.set("Cookie", options.cookie);
+    return groupRequest(operation, new Request(origin + "/api/test", {
+      headers, ...(options.input === undefined ? {} : { method: "POST", body: JSON.stringify(options.input) }),
+    }), {
+      DB: options.database ?? db, BETTER_AUTH_SECRET: secrets.auth, INVITE_TOKEN_SECRET: secrets.invite,
+      SETUP_PASSPHRASE: secrets.setup, MAINTENANCE: "0",
+    }, options.session ?? null, options.id ?? "");
+  }
+
+  it("A01 requires a session and returns a sanitized problem for unexpected errors", async () => {
+    for (const [operation, input] of [
+      ["me", undefined], ["myGroups", undefined], ["group", undefined], ["members", undefined],
+      ["createGroup", {}], ["issueInvite", {}], ["acceptInvite", {}], ["completeSetup", {}],
+    ] as const) {
+      expect((await request(operation, { input })).status).toBe(401);
+    }
+    const log = vi.spyOn(console, "error");
+    try {
+      const dbError = new Error("synthetic-sensitive-fixture");
+      const response = await request("me", {
+        database: { ...db, prepare: () => { throw dbError; } },
+        session: { authUserId: "owner", registrationTicketId: null },
+      });
+      expect(response.headers.get("Content-Type")).toBe("application/problem+json");
+      expect(response.headers.get("Cache-Control")).toBe("no-store");
+      expect(await response.json()).toEqual({ type: "about:blank", status: 500, title: "Internal Server Error", code: "internal" });
+      expect(log).not.toHaveBeenCalled();
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it("A04 issues a ticket only in a host-only HttpOnly cookie and enforces same-origin writes", async () => {
+    const input = { passphrase: secrets.setup };
+    expect((await request("verifySetup", { input, origin: "https://other.example" })).status).toBe(403);
+    const response = await request("verifySetup", { input });
+    const header = response.headers.get("Set-Cookie") ?? "";
+    expect(header).toMatch(/^__Host-yoin\.registration=.+; Path=\/; Max-Age=600; Secure; HttpOnly; SameSite=Lax$/u);
+    expect(readRegistrationCookie(new Headers({ Cookie: header.split(";")[0] }))).not.toBeNull();
+    expect(await response.json()).toEqual({ ownerExists: false });
+    await owner();
+    const closed = await request("verifySetup", { input });
+    expect(await closed.json()).toEqual({ ownerExists: true });
+    expect(closed.headers.get("Set-Cookie")).toContain("Max-Age=0");
+  });
+
+  it("A02 lists only accessible groups and members and maps expiry to and from the public format", async () => {
+    const ownerGroup = await owner();
+    const session = { authUserId: "owner", registrationTicketId: null };
+    const { groupId } = ownerGroup;
+    expect(await (await request("me", { session })).json()).toMatchObject({ personalGroupId: expect.any(String) });
+    expect(await (await request("myGroups", { session })).json()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: groupId, isOwner: true, memberCount: 1 }),
+    ]));
+    expect(await (await request("group", { id: groupId, session })).json()).toMatchObject({ id: groupId, name: "Band" });
+    expect(await (await request("members", { id: groupId, session })).json()).toEqual([
+      expect.objectContaining({ userId: ownerGroup.userId, displayName: "Owner", joinedAt: expect.stringMatching(/\+09:00$/u) }),
+    ]);
+    const input = { id: newUuid7(now), name: "Another" };
+    expect((await request("createGroup", { input, session })).status).toBe(201);
+    expect((await request("createGroup", { input, session })).status).toBe(200);
+    const inviteInput = { id: newUuid7(now), expiresAt: new Date(Date.now() + 60_000).toISOString(), maxUses: 1 };
+    const issued = await request("issueInvite", { input: inviteInput, session, id: groupId });
+    expect(issued.status).toBe(201);
+    const result = await issued.json();
+    if (!result || typeof result !== "object" || !("url" in result) || typeof result.url !== "string") {
+      throw new Error("Missing invite URL");
+    }
+    const url = new URL(result.url);
+    expect(url.pathname).toBe("/join");
+    const invite = await request("readInvite", { id: url.searchParams.get("token") ?? "" });
+    expect(await invite.json()).toMatchObject({ usable: true, registered: false });
+    expect((await request("issueInvite", { input: { ...inviteInput, expiresAt: "2027-02-30T12:00:00Z" }, session, id: groupId })).status).toBe(422);
+    expect((await request("members", { session, id: newUuid7(now) })).status).toBe(404);
+  });
 });

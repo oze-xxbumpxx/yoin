@@ -3,6 +3,7 @@ type BindValue = string | number | null;
 export interface GroupStatement {
   bind(...values: BindValue[]): GroupStatement;
   first<T>(): Promise<T | null>;
+  all<T>(): Promise<{ results: T[] }>;
 }
 
 export interface GroupDatabase {

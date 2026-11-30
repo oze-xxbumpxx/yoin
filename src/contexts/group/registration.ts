@@ -1,6 +1,7 @@
 import { GroupError, groupAccess } from "./group-access.ts";
 import { groupQueries, isGuardFailure } from "./infrastructure/queries.ts";
 import type { GroupDatabase } from "./infrastructure/queries.ts";
+import type { RegistrationSession } from "./registration-auth.ts";
 import {
   hashInviteToken, issueRegistrationTicket, isUuid7, makeInviteToken, matchesPassphrase, newUuid7,
   verifyRegistrationTicket,
@@ -9,7 +10,6 @@ import {
 const hour = 60 * 60_000;
 const week = 7 * 24 * hour;
 
-type RegistrationSession = { authUserId: string; registrationTicketId: string | null };
 type Secrets = { auth: string; invite: string; setup: string };
 type RegistrationOptions = {
   db: GroupDatabase;
@@ -38,6 +38,34 @@ export function groupRegistration({ db, secrets, now = Date.now, discardRegistra
   const { query, guard, membership, user, insertUser, insertGroup, insertMember } = groupQueries(db);
   const { requireGroup } = groupAccess(db);
   const ticket = (value: string | null) => verifyRegistrationTicket(secrets.auth, value, now());
+
+  async function createGroup(authUserId: string | null, input: unknown) {
+    const actor = await groupAccess(db).requireUser(authUserId);
+    const { id, name } = fields(input, ["id", "name"]);
+    if (!isUuid7(id)) throw new GroupError("invalid_input");
+    const label = nameField(name);
+    const timestamp = now();
+    try {
+      const result = await db.batch<{ id: string }>([
+        guard("SELECT 1 FROM groups_users WHERE id = ? AND status = 'active'", actor.id),
+        query(`INSERT INTO groups_groups (id, name, owner_user_id, kind, status, created_at)
+          VALUES (?, ?, ?, 'shared', 'active', ?) ON CONFLICT(id) DO NOTHING RETURNING id`, id, label, actor.id, timestamp),
+        query(`INSERT INTO groups_members (group_id, user_id, joined_at, status)
+          SELECT ?, ?, ?, 'active' WHERE changes() = 1`, id, actor.id, timestamp),
+      ]);
+      if (result[1].results.length) return { id, status: 201 };
+    } catch (error) {
+      if (!isGuardFailure(error)) throw error;
+      await groupAccess(db).requireUser(authUserId);
+      throw error;
+    }
+    const existing = await query(`SELECT name, kind, owner_user_id AS ownerUserId FROM groups_groups WHERE id = ?`, id)
+      .first<{ name: string; kind: string; ownerUserId: string }>();
+    if (existing?.kind !== "shared" || existing.name !== label || existing.ownerUserId !== actor.id) {
+      throw new GroupError("id_conflict");
+    }
+    return { id, status: 200 };
+  }
 
   async function requireRegistration(session: RegistrationSession, value: string | null, inviteId: string | null) {
     const proof = await ticket(value);
@@ -220,5 +248,5 @@ export function groupRegistration({ db, secrets, now = Date.now, discardRegistra
     return { groupId: invite.groupId };
   }
 
-  return { verifySetup, completeSetup, issueInvite, readInvite, acceptInvite, verifyTicket: ticket };
+  return { verifySetup, completeSetup, issueInvite, readInvite, acceptInvite, createGroup, verifyTicket: ticket };
 }
