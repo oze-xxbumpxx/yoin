@@ -1,0 +1,224 @@
+import { GroupError, groupAccess } from "./group-access.ts";
+import { groupQueries, isGuardFailure } from "./infrastructure/queries.ts";
+import type { GroupDatabase } from "./infrastructure/queries.ts";
+import {
+  hashInviteToken, issueRegistrationTicket, isUuid7, makeInviteToken, matchesPassphrase, newUuid7,
+  verifyRegistrationTicket,
+} from "./registration-secrets.ts";
+
+const hour = 60 * 60_000;
+const week = 7 * 24 * hour;
+
+type RegistrationSession = { authUserId: string; registrationTicketId: string | null };
+type Secrets = { auth: string; invite: string; setup: string };
+type RegistrationOptions = {
+  db: GroupDatabase;
+  secrets: Secrets;
+  now?: () => number;
+  /** Atomically discard only the unclaimed credentials minted for this ticket. */
+  discardRegistration: (session: RegistrationSession) => Promise<void>;
+};
+type Invite = {
+  id: string; groupId: string; groupName: string; expiresAt: number; maxUses: number;
+  usedCount: number; revokedAt: number | null; groupStatus: string; memberStatus: "active" | "leaving" | null;
+};
+
+function fields(input: unknown, allowed: string[]): Record<string, unknown> {
+  if (input === null || typeof input !== "object" || Array.isArray(input) ||
+    Object.keys(input).some((key) => !allowed.includes(key))) throw new GroupError("invalid_input");
+  return input as Record<string, unknown>;
+}
+
+function nameField(value: unknown): string {
+  if (typeof value !== "string" || value.trim() === "") throw new GroupError("invalid_input");
+  return value.trim();
+}
+
+export function groupRegistration({ db, secrets, now = Date.now, discardRegistration }: RegistrationOptions) {
+  const { query, guard, membership, user, insertUser, insertGroup, insertMember } = groupQueries(db);
+  const { requireGroup } = groupAccess(db);
+  const ticket = (value: string | null) => verifyRegistrationTicket(secrets.auth, value, now());
+
+  async function requireRegistration(session: RegistrationSession, value: string | null, inviteId: string | null) {
+    const proof = await ticket(value);
+    if (!proof || proof.ticketId !== session.registrationTicketId ||
+      (inviteId === null ? proof.entrance.kind !== "setup" :
+        proof.entrance.kind !== "invite" || proof.entrance.inviteId !== inviteId)) {
+      throw new GroupError("forbidden");
+    }
+    return proof;
+  }
+
+  async function verifySetup(input: unknown) {
+    const { passphrase } = fields(input, ["passphrase"]);
+    if (typeof passphrase !== "string") throw new GroupError("invalid_input");
+    const correct = await matchesPassphrase(secrets.setup, passphrase);
+    const timestamp = now();
+    const row = await query(`
+      INSERT INTO groups_setup_state (id, failed_count) VALUES (1, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        locked_until = CASE WHEN ? = 0 THEN NULL WHEN failed_count >= 4 AND locked_until IS NULL THEN ? ELSE NULL END,
+        failed_count = CASE WHEN ? = 0 THEN 0 WHEN locked_until IS NOT NULL THEN 1 ELSE failed_count + 1 END
+      WHERE locked_until IS NULL OR locked_until <= ?
+      RETURNING locked_until AS lockedUntil
+    `, correct ? 0 : 1, correct ? 0 : 1, timestamp + hour, correct ? 0 : 1, timestamp)
+      .first<{ lockedUntil: number | null }>();
+    if (row === null || row.lockedUntil !== null) throw new GroupError("too_many_attempts");
+    if (!correct) throw new GroupError("forbidden");
+    const existing = await query("SELECT 1 FROM groups_users LIMIT 1").first();
+    return { ownerExists: existing !== null, ticket: existing === null ?
+      await issueRegistrationTicket(secrets.auth, { kind: "setup" }, now()) : null };
+  }
+
+  async function completeSetup(session: RegistrationSession | null, registrationTicket: string | null, input: unknown) {
+    if (session === null) throw new GroupError("unauthenticated");
+    const { groupId, groupName, displayName } = fields(input, ["groupId", "groupName", "displayName"]);
+    if (!isUuid7(groupId)) throw new GroupError("invalid_input");
+    const groupLabel = nameField(groupName);
+    const displayLabel = nameField(displayName);
+    const proof = await requireRegistration(session, registrationTicket, null);
+    const failClosed = async () => {
+      await discardRegistration(session);
+      throw new GroupError("setup_closed");
+    };
+    if (await query("SELECT 1 FROM groups_users LIMIT 1").first() !== null) return failClosed();
+    const timestamp = now();
+    if (proof.expiresAt <= timestamp) throw new GroupError("forbidden");
+    const userId = newUuid7(timestamp);
+    const personalId = newUuid7(timestamp);
+    try {
+      await db.batch([
+        guard("SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM groups_users)"),
+        insertUser(userId, session.authUserId, displayLabel, timestamp),
+        insertGroup(personalId, displayLabel, userId, "personal", timestamp),
+        insertGroup(groupId, groupLabel, userId, "shared", timestamp),
+        insertMember(personalId, userId, timestamp),
+        insertMember(groupId, userId, timestamp),
+        query(`INSERT INTO groups_setup_state (id, owner_user_id) VALUES (1, ?)
+          ON CONFLICT(id) DO UPDATE SET owner_user_id = excluded.owner_user_id`, userId),
+      ]);
+    } catch (error) {
+      if (isGuardFailure(error)) return failClosed();
+      throw error;
+    }
+    return { userId, groupId };
+  }
+
+  /** The route parses ISO 8601 into UTC milliseconds before passing expiresAt. */
+  async function issueInvite(authUserId: string | null, groupId: string, input: unknown) {
+    const { actor, group } = await requireGroup(authUserId, groupId);
+    if (group.kind !== "shared" || !group.isOwner) throw new GroupError("forbidden");
+    if (group.status !== "active") throw new GroupError("group_closing");
+    const { id, expiresAt, maxUses } = fields(input, ["id", "expiresAt", "maxUses"]);
+    if (!isUuid7(id) || typeof expiresAt !== "number" || !Number.isSafeInteger(expiresAt) ||
+      typeof maxUses !== "number" || !Number.isInteger(maxUses) || maxUses < 1 || maxUses > 10) {
+      throw new GroupError("invalid_input");
+    }
+    const getExisting = () => query(`SELECT group_id AS groupId, created_by AS createdBy,
+      expires_at AS expiresAt, max_uses AS maxUses FROM groups_invite_links WHERE id = ?`, id)
+      .first<{ groupId: string; createdBy: string; expiresAt: number; maxUses: number }>();
+    const token = await makeInviteToken(secrets.invite, id);
+    const tokenHash = await hashInviteToken(token);
+    const previouslyCreated = await getExisting();
+    const timestamp = now();
+    if (previouslyCreated === null && (expiresAt <= timestamp || expiresAt > timestamp + week)) {
+      throw new GroupError("invalid_input");
+    }
+    let results: { results: { id: string }[] }[];
+    try {
+      results = await db.batch<{ id: string }>([
+        guard(`${membership} AND g.id = ? AND g.status = 'active' AND g.kind = 'shared' AND g.owner_user_id = ?`, actor.id, groupId, actor.id),
+        query(`INSERT INTO groups_invite_links (id, group_id, created_by, token_hash, expires_at, max_uses)
+          VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING RETURNING id`, id, groupId, actor.id, tokenHash, expiresAt, maxUses),
+      ]);
+    } catch (error) {
+      if (!isGuardFailure(error)) throw error;
+      if ((await requireGroup(authUserId, groupId)).group.status !== "active") throw new GroupError("group_closing");
+      throw new GroupError("forbidden");
+    }
+    const existing = await getExisting();
+    if (!existing || existing.groupId !== groupId || existing.createdBy !== actor.id ||
+      existing.expiresAt !== expiresAt || existing.maxUses !== maxUses) throw new GroupError("id_conflict");
+    const inserted = results[1].results.length > 0;
+    return { token, status: inserted ? 201 : 200 };
+  }
+
+  async function findInvite(token: string, userId: string | null) {
+    const hash = await hashInviteToken(token);
+    if (hash === null) return null;
+    return query(`SELECT i.id, i.group_id AS groupId, g.name AS groupName, i.expires_at AS expiresAt,
+      i.max_uses AS maxUses, i.used_count AS usedCount, i.revoked_at AS revokedAt,
+      g.status AS groupStatus, m.status AS memberStatus FROM groups_invite_links i
+      JOIN groups_groups g ON g.id = i.group_id
+      LEFT JOIN groups_members m ON m.group_id = g.id AND m.user_id = ? WHERE i.token_hash = ?`, userId, hash)
+      .first<Invite>();
+  }
+
+  function usable(invite: Invite, timestamp: number) {
+    return invite.groupStatus === "active" && invite.memberStatus !== "leaving" && invite.revokedAt === null &&
+      invite.expiresAt > timestamp && invite.usedCount < invite.maxUses;
+  }
+
+  async function readInvite(token: string, authUserId: string | null) {
+    const actor = authUserId === null ? null : await user(authUserId);
+    if (actor?.status === "withdrawing") throw new GroupError("account_closing");
+    const invite = await findInvite(token, actor?.id ?? null);
+    if (invite === null) throw new GroupError("invite_unusable");
+    const member = invite.memberStatus === "active" && invite.groupStatus === "active";
+    if (!member && !usable(invite, now())) throw new GroupError("invite_unusable");
+    return { groupName: invite.groupName, usable: usable(invite, now()), registered: actor !== null, member,
+      ticket: authUserId === null ? await issueRegistrationTicket(secrets.auth, { kind: "invite", inviteId: invite.id }, now()) : null };
+  }
+
+  async function acceptInvite(token: string, session: RegistrationSession | null, registrationTicket: string | null, input: unknown) {
+    if (session === null) throw new GroupError("unauthenticated");
+    const data = fields(input, ["displayName"]);
+    if ("displayName" in data && typeof data.displayName !== "string") throw new GroupError("invalid_input");
+    const { displayName } = data;
+    const actor = await user(session.authUserId);
+    if (actor?.status === "withdrawing") throw new GroupError("account_closing");
+    const invite = await findInvite(token, actor?.id ?? null);
+    if (invite === null) throw new GroupError("invite_unusable");
+    if (invite.memberStatus === "active" && invite.groupStatus === "active") return { groupId: invite.groupId };
+    const proof = actor === null ? await requireRegistration(session, registrationTicket, invite.id) : null;
+    const label = actor === null ? nameField(displayName) : null;
+    const timestamp = now();
+    if (proof !== null && proof.expiresAt <= timestamp) throw new GroupError("forbidden");
+    const unusable = async () => {
+      if (proof !== null) await discardRegistration(session);
+      throw new GroupError("invite_unusable");
+    };
+    if (!usable(invite, timestamp)) return unusable();
+    const userId = actor?.id ?? newUuid7(timestamp);
+    const personalId = newUuid7(timestamp);
+    try {
+      await db.batch([
+        guard(`SELECT 1 FROM groups_invite_links i JOIN groups_groups g ON g.id = i.group_id
+          WHERE i.id = ? AND i.expires_at > ? AND i.revoked_at IS NULL AND i.used_count < i.max_uses
+            AND g.status = 'active' AND NOT EXISTS (
+              SELECT 1 FROM groups_members m WHERE m.group_id = g.id AND m.user_id = ?
+            ) AND ${actor === null ?
+              "NOT EXISTS (SELECT 1 FROM groups_users u WHERE u.auth_user_id = ?)" :
+              "EXISTS (SELECT 1 FROM groups_users u WHERE u.auth_user_id = ? AND u.status = 'active')"}`,
+        invite.id, timestamp, userId, session.authUserId),
+        ...(label === null ? [] : [
+          insertUser(userId, session.authUserId, label, timestamp),
+          insertGroup(personalId, label, userId, "personal", timestamp),
+          insertMember(personalId, userId, timestamp),
+        ]),
+        insertMember(invite.groupId, userId, timestamp),
+        query("UPDATE groups_invite_links SET used_count = used_count + 1 WHERE id = ?", invite.id),
+      ]);
+    } catch (error) {
+      if (!isGuardFailure(error)) throw error;
+      const current = await user(session.authUserId);
+      if (current?.status === "withdrawing") throw new GroupError("account_closing");
+      const latest = await findInvite(token, current?.id ?? null);
+      if (latest?.memberStatus === "active" && latest.groupStatus === "active") return { groupId: latest.groupId };
+      return unusable();
+    }
+    return { groupId: invite.groupId };
+  }
+
+  return { verifySetup, completeSetup, issueInvite, readInvite, acceptInvite, verifyTicket: ticket };
+}
