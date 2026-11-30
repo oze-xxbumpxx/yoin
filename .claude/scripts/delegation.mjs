@@ -65,8 +65,6 @@ export const RUNNERS = ['local', 'cloud'];
 export const SEVERITIES = ['must', 'nit', 'security', 'decision'];
 export const VERDICTS = ['merge', 'fix', 'escalate'];
 export const PRIVATE_SUMMARY = '(非公開)';
-// 委譲の起点。issue = Issueを渡した（既定。項目の無い記録もissue）、self = Devinが自分から出したPR。
-export const ORIGINS = ['issue', 'self'];
 const CATEGORY = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 
 export class UsageError extends Error {}

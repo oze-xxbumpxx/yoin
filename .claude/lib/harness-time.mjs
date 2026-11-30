@@ -23,11 +23,6 @@ export function dayInTz(date = new Date(), tz = harnessTz()) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(date);
 }
 
-/** dayInTzの別名（「今日」を取る意図が読み手に分かるとき用）。 */
-export function todayInTz(date = new Date(), tz = harnessTz()) {
-  return dayInTz(date, tz);
-}
-
 /**
  * IANAタイムゾーンのUTCオフセットをISO 8601（±HH:MM）で返す。
  * @param {Date} date
