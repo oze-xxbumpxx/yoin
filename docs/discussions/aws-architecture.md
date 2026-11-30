@@ -3,6 +3,7 @@
 - 機能名: aws-architecture
 - 確認のページ: https://claude.ai/artifact/QdNUjBy5B1Qak5kjCFCXmd
 - 進み具合: docs/discussions/aws-architecture.progress.json
+- 置き換え: ADR-0008
 
 ## 背景
 

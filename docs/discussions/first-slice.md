@@ -3,6 +3,7 @@
 - 機能名: first-slice
 - 確認のページ: https://claude.ai/artifact/6hN723fZxgmnP59cujyHr8
 - 進み具合: docs/discussions/first-slice.progress.json
+- 一部置き換え: first-slice-cloudflare
 
 ## 背景
 

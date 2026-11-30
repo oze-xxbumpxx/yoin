@@ -10,10 +10,14 @@
       "reason": "L2なので要件定義書は作らない"
     },
     "design": {
-      "state": "waiting"
+      "state": "approval",
+      "docs": [
+        "docs/discussions/human-decisions.md"
+      ]
     },
     "plan": {
-      "state": "pending"
+      "state": "skipped",
+      "reason": "Claudeが使うハーネスと文書だけの変更で、Devinの計画の対象にしない"
     },
     "implement": {
       "state": "pending"
@@ -28,5 +32,5 @@
       "state": "pending"
     }
   },
-  "updated_at": "2026-11-30T02:15:59.658Z"
+  "updated_at": "2026-11-30T05:02:11.229Z"
 }
