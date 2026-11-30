@@ -6,16 +6,21 @@
   "round": 1,
   "stages": {
     "requirements": {
-      "state": "waiting"
+      "state": "skipped",
+      "reason": "L2なので要件定義書は作らない"
     },
     "design": {
-      "state": "active"
+      "state": "approval",
+      "docs": [
+        "docs/discussions/swipe-review.md"
+      ]
     },
     "plan": {
-      "state": "pending"
+      "state": "skipped",
+      "reason": "Claudeが使うハーネス（スキルとスクリプト）だけの変更で、Devinの計画の対象にしない（論点「Devinの実装計画と試験計画にも使うか」の決定A）"
     },
     "implement": {
-      "state": "pending"
+      "state": "active"
     },
     "review": {
       "state": "pending"
@@ -27,5 +32,5 @@
       "state": "pending"
     }
   },
-  "updated_at": "2026-11-29T23:51:17.602Z"
+  "updated_at": "2026-11-30T00:56:49.401Z"
 }
