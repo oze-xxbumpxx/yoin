@@ -210,7 +210,7 @@ APIの名前は、下の「APIの一覧」の表の1列目と同じ。
 | 自分を見る | `GET /me` | ユーザーID、表示名、自分用グループのID。画面は起動したときに1回呼ぶ |
 | 自分のグループ一覧 | `GET /me/groups` | グループごとにID、名前、`kind`、自分がオーナーか、`status`、メンバーの人数 |
 | 招待を見る | `GET /invites/{token}` | グループ名、使えるか、呼んだ人が登録済みか（`registered`）。すでにメンバーなら、リンクの状態を見ずに「メンバー」と返す。そうでなく使えなければ`invite_unusable` |
-| 招待の登録をやり直す | `POST /invites/{token}/restart` | 本文なし。同一オリジンから、仮登録のセッションがあるときだけ。現在の札でこの招待を続けられる場合は`forbidden`。招待が使えなければ`invite_unusable`。仮登録の認証情報とセッションを消し、新しい札をCookieに入れて200（`{ registered: false }`）を返す。招待を見るだけでは仮登録を終わらせない |
+| 招待の登録をやり直す | `POST /invites/{token}/restart` | 本文なし。同じオリジンから、仮登録のセッションがあるときだけ。セッションがなければ401（`unauthenticated`）。`Origin`がないか一致しない、登録済み、仮登録のセッションではない、この招待を今の札で続けられる、のいずれかなら403（`forbidden`）。退会途中は403（`account_closing`）。招待が使えなければ409（`invite_unusable`）。成功時はその回の仮のBetter Authユーザー・パスキー・セッションを消し、セッションCookieを切らせ、新しい札をCookieに入れて200（`{ registered: false }`）を返す。招待を見るGETでは仮登録を終わらせない |
 | 招待から参加する | `POST /invites/{token}/accept` | 本文は`{ displayName }`（未登録のときだけ必須）。すでにメンバーなら、リンクの状態を見ずに何もせず200。本人が退会を始めていれば`account_closing`。未登録なら、ユーザー・自分用グループ・メンバーを1つの`batch()`で作る。登録済みならメンバーだけ加える。利用回数は、メンバーを新しく加えたときだけ数える。そのグループを抜ける処理の途中なら`invite_unusable`（終わったら入り直せる） |
 | グループを作る | `POST /groups` | 本文は`{ id, name }`。作った人がオーナーになる。`kind`は`shared` |
 | グループを見る | `GET /groups/{g}` | 名前、`kind`、オーナー、`status`、自分がオーナーか |
