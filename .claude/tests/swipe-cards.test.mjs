@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseRecord } from '../scripts/discussion.mjs';
-import { DESIGN_REASONS, buildPage, checkBatch, formatResults, hostScript, provisionalBatch, provisionalCardHtml } from '../scripts/swipe-cards.mjs';
+import { DESIGN_REASONS, buildPage, hasFigure, checkBatch, formatResults, hostScript, provisionalBatch, provisionalCardHtml } from '../scripts/swipe-cards.mjs';
 
 const RECORD = `# 論点の記録: 試し
 
@@ -153,4 +153,31 @@ test('結果は論点の名前と直し方を添えて並べ、未確認は承�
 
 test('口のスクリプトはバッチを閉じタグで途切れさせない', () => {
   assert.doesNotMatch(hostScript({ batchId: 'a', title: '</script><b>' }), /<\/script><b>/);
+});
+
+test('図はsvg・表・クラスにfigを持つ要素で見つけ、別のクラス名は数えない', () => {
+  assert.ok(hasFigure('<figure class="fig"><ol></ol></figure>'));
+  assert.ok(hasFigure('<div class="card fig wide">x</div>'));
+  assert.ok(hasFigure('<svg viewBox="0 0 1 1"></svg>'));
+  assert.ok(hasFigure('<table><tr><td>a</td></tr></table>'));
+  assert.ok(!hasFigure('<p class="figure-caption">x</p>'));
+  assert.ok(!hasFigure('<p class="fig-note">x</p>'));
+  assert.ok(!hasFigure('<p>fig</p>'));
+});
+
+test('カードの中の$&などは、ページの組み立てで展開しない', () => {
+  const swipe = mkdtempSync(join(tmpdir(), 'swipe-dollar-'));
+  try {
+    writeFileSync(join(swipe, 'index.html'), '<title>Swipe Review — レビュー</title>\n  <script type="module" src="/app.js"></script>');
+    writeFileSync(join(swipe, 'app.js'), 'globalThis.swipeReviewHost');
+    for (const f of ['review.js', 'demo.js', 'style.css']) writeFileSync(join(swipe, f), '');
+    const batch = { batchId: 'd', title: "費用は$& と $' と $`", cards: [{ id: 'a', html: "置換に$&を使う" }] };
+    buildPage(batch, swipe, join(swipe, 'out'));
+    const html = readFileSync(join(swipe, 'out', 'index.html'), 'utf8');
+    assert.equal(html.split('src="app.js"').length, 2);
+    assert.match(html, /置換に\$&を使う/);
+    assert.match(html, /<title>費用は\$&amp; と \$&#39; と \$`<\/title>/);
+  } finally {
+    rmSync(swipe, { recursive: true, force: true });
+  }
 });

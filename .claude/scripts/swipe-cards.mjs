@@ -121,6 +121,11 @@ export function provisionalBatch(record, feature, { visuals = {}, round = 1 } = 
   };
 }
 
+/** 図があるか。svg、表、またはクラスにfigを持つ要素（要素名とほかのクラスは問わない）を図とみなす。 */
+export function hasFigure(html) {
+  return /<(svg|table)[\s>]/i.test(html) || /\bclass\s*=\s*["'](?:[^"']*\s)?fig(?:\s[^"']*)?["']/i.test(html);
+}
+
 /** カードの形を確かめる。swipe-reviewのvalidateBatchより厳しく、yoinの決まり（理由、返却先、図）も見る。 */
 export function checkBatch(batch) {
   const problems = [];
@@ -132,7 +137,7 @@ export function checkBatch(batch) {
     const at = `${i + 1}枚目（${c?.id ?? 'idなし'}）`;
     if (!c?.id || !c?.title) problems.push(`${at}: idとtitleが要る`);
     if (!c?.html) problems.push(`${at}: htmlが要る（説明と図を載せる）`);
-    else if (!/<(svg|div class="fig"|table)/.test(c.html)) problems.push(`${at}: 図が無い。svg、表、または class="fig" の図を1つ以上載せる`);
+    else if (!hasFigure(c.html)) problems.push(`${at}: 図が無い。svg、表、または class="fig" の図を1つ以上載せる`);
     if (!Array.isArray(c?.checklist) || c.checklist.length < 1 || c.checklist.length > 3) problems.push(`${at}: 確認ポイントは1〜3個にする`);
     if (!c?.source?.taskId) problems.push(`${at}: source.taskIdに「<機能名>/<論点のidか項目の番号>」を書く`);
   }
@@ -178,7 +183,8 @@ export function buildPage(batch, swipeDir, outDir) {
   if (!readFileSync(join(swipeDir, 'app.js'), 'utf8').includes('swipeReviewHost')) throw new UsageError('app.jsに埋め込みの口（swipeReviewHost）が無い');
   mkdirSync(outDir, { recursive: true });
   for (const f of SWIPE_FILES.slice(1)) copyFileSync(join(swipeDir, f), join(outDir, f));
-  const html = index.replace('<title>Swipe Review — レビュー</title>', `<title>${esc(batch.title)}</title>`).replace(tag, `${hostScript(batch)}\n  ${tag}`);
+  // 置換は関数で渡す。文字列で渡すと、カードの中の$&などが特別な意味に解釈される。
+  const html = index.replace('<title>Swipe Review — レビュー</title>', () => `<title>${esc(batch.title)}</title>`).replace(tag, () => `${hostScript(batch)}\n  ${tag}`);
   writeFileSync(join(outDir, 'index.html'), html);
   return SWIPE_FILES.map((f) => join(outDir, f));
 }
