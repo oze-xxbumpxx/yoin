@@ -183,7 +183,8 @@ test('論点に「領域」があれば、種類より先に使う', () => {
 
 test('置き換えられた側の追記の範囲（決定5〜7）を展開し、追記に無い決定は置き換えた側の範囲のまま残す', () => {
   const old = parseAdr(`${ADR_OLD}\n## 2026-11-27の追記（ADR-0002で置き換えた決定）\n\n- 決定2〜3：替える。\n`, 'ADR-0001-old.md');
-  const neu = parseAdr(ADR_NEW.replace('ADR-0001の決定1〜2', 'ADR-0001の決定1〜3'), 'ADR-0002-new.md');
+  // 置き換えた側は決定1だけを書き、決定2〜3は追記の範囲だけから読む
+  const neu = parseAdr(ADR_NEW.replace('ADR-0001の決定1〜2', 'ADR-0001の決定1'), 'ADR-0002-new.md');
   const rows = rowsFromAdr(old, parseReplacements([old, neu]));
   assert.deepEqual(rows.map((r) => r.replacedBy), ['ADR-0002', 'ADR-0002', 'ADR-0002']);
 });
@@ -193,6 +194,13 @@ test('英語の決定の節や、番号の無い決定の節でも、ADRを台�
   assert.deepEqual(en.decisions.map((d) => d.title), ['東京に置く']);
   const plain = parseAdr('# ADR-0004 番号の無い決定\n\n- 状態：承認（2026-11-30）\n\n## 決定\n\n本文だけ\n', 'ADR-0004-plain.md');
   assert.deepEqual(plain.decisions.map((d) => [d.num, d.title]), [[1, '番号の無い決定']]);
+});
+
+test('テンプレートどおりのStatusとDateで書いたADRも、日付と置き換えを読む', () => {
+  const adr = parseAdr('# ADR-0009: テンプレート\n\n- Status: Superseded by ADR-0010\n- Date: 2026-11-30\n\n## 決定\n\n### 1. 東京に置く\n', 'ADR-0009-tpl.md');
+  const [row] = rowsFromAdr(adr, parseReplacements([adr]));
+  assert.equal(row.date, '2026-11-30');
+  assert.equal(row.replacedBy, 'ADR-0010');
 });
 
 test('表の中の縦棒はエスケープする', () => {

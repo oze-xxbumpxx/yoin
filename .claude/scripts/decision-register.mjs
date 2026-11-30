@@ -166,8 +166,10 @@ export function rowsFromRecord(record, feature) {
 
 /** ADRの決定を、台帳の行にする。 */
 export function rowsFromAdr(adr, replacements) {
-  const wholeBy = replacements.whole.get(adr.id) ?? (/^置き換え/.test(adr.header['状態'] ?? '') ? 'ほかのADR' : null);
-  const date = (String(adr.header['状態'] ?? '').match(DATE) ?? [])[1] ?? '';
+  // 既存のADRは「状態：承認（日付）」、テンプレートは「Status」と「Date」で書く
+  const status = adr.header['状態'] ?? adr.header['Status'] ?? '';
+  const wholeBy = replacements.whole.get(adr.id) ?? (/^(置き換え|Superseded)/.test(status) ? (status.match(/ADR-\d{4}/) ?? ['ほかのADR'])[0] : null);
+  const date = (`${status} ${adr.header['Date'] ?? ''}`.match(DATE) ?? [])[1] ?? '';
   return adr.decisions.map((d) => {
     const rep = replacements.replaced.get(`${adr.id}/${d.num}`);
     return {
