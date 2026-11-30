@@ -3,6 +3,7 @@
 - 機能名: first-slice
 - 確認のページ: https://claude.ai/artifact/6hN723fZxgmnP59cujyHr8
 - 進み具合: docs/discussions/first-slice.progress.json
+- 置き換えた論点: login、environments、push-verification、cognito-mail-delivery、ses-visible-from-reply、prod-before-erasure、cognito-waf-budget、invite-validation-data、reminder-dlq-manual-recovery、reminder-reschedule-rollback（ADR-0008とfirst-slice-cloudflare）；visual-mood、font（この記録のあとの論点）；who-writes（2026-11-24の分担の変更。docs/agents/how-we-work.md）
 
 ## 背景
 

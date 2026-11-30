@@ -71,6 +71,7 @@ const KNOWN_FIELDS = new Set([
   '反映先',
   '決めた日',
   '前の決定',
+  '領域',
 ]);
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
 const FEATURE_PATTERN = /^[a-z0-9][a-z0-9-]*$/;

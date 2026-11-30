@@ -3,6 +3,7 @@
 - 機能名: cost-and-region
 - 確認のページ: https://claude.ai/artifact/Y8M6nQqf4KMBoH75RmHJtV
 - 進み具合: docs/discussions/cost-and-region.progress.json
+- 置き換え: ADR-0008
 
 ## 背景
 

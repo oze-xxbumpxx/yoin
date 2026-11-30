@@ -4,6 +4,7 @@
 @docs/agents/current-state.md
 @docs/agents/how-we-work.md
 @docs/agents/roles.md
+@docs/agents/human-decisions.md
 @docs/agents/review.md
 @docs/agents/improvement.md
 @docs/agents/session.md
