@@ -6,7 +6,7 @@
 
 番号は出典へのリンクで、論点の記録は`<機能名>/<論点のid>`、ADRは`ADR-0008/3`の形。ADRの選んだ案と推奨と同じかは、ADRの本文と論点の記録にある。
 
-## 大関さんの決定（95件）
+## 大関さんの決定（101件）
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
@@ -97,6 +97,12 @@
 | [human-decisions/hd-register](../discussions/human-decisions.md) | 設計判断 | 決めたことをどこに固めるか | A）決定の台帳（`docs/decisions/register.md`）を1本作り、ADRと論点の記録の決定からスクリプトで作る。大関さんの決定とAIの仮決定を別の段に分け、決定ごとに番号を振る | 同じ | 2026-11-30 |
 | [human-decisions/hd-during](../discussions/human-decisions.md) | 設計判断 | 実装の途中で、設計書に無い判断が出たらどうするか | C）決める範囲のうち戻しにくい判断（DB、認可、データを消す処理、リマインド、費用、秘密の値）は、Aのとおり止まって聞く。ほかはBのとおり仮に決めてPRに書く | 同じ | 2026-11-30 |
 | [human-decisions/hd-review](../discussions/human-decisions.md) | 設計判断 | レビューで、決めたことと差分をどう突き合わせるか | A）PRの雛形に「関わる決定」（台帳の番号）と「新しく決めたこと」の欄を足す。`REVIEW.md`に、台帳の決定と食い違う差分は`must`、「新しく決めたこと」が空でないPRは「必ず見る」に入れる、の2行を足す | 同じ | 2026-11-30 |
+| [human-decisions/hd-tacit](../discussions/human-decisions.md) | 暗黙知 | 大関さんの好みをリポジトリに書くか | A）問いはボードの形、色を使う、短い段落、返事は日本語、の4つを`ask-questions`と`.claude/rules/writing-style.md`に書く。PR #132のマージのあとに、別のPRで足す | 同じ | 2026-12-01 |
+| [human-decisions/hd-redraw](../discussions/human-decisions.md) | 設計判断 | 人が決める範囲を、いつ引き直すか | A）日曜レトロ（`sprint-review`）で、台帳の「推奨と同じか」とスワイプの差し戻しを領域ごとに数える。推奨どおりが続く領域は確認をスワイプに下げ、外れが多い領域はボードに上げる案を出す | 同じ | 2026-12-01 |
+| [swipe-review/sr-what](../discussions/swipe-review.md) | 設計判断 | 何をスワイプで見るか | C）答えが要る問いはボード、推奨で仮に決めた問いと書き上げた項目はスワイプにする | 同じ | 2026-11-30 |
+| [swipe-review/sr-where](../discussions/swipe-review.md) | 設計判断 | どこで開いて、結果をどう返すか | B）claude.aiの非公開のページにswipe-reviewの画面を載せ、結果をページに保存する。Claudeはボードと同じ道で結果を読む | 同じ | 2026-11-30 |
+| [swipe-review/sr-reasons](../discussions/swipe-review.md) | 画面の体験 | 差し戻しの理由をどう選ぶか | A）バッチごとに理由の一覧を渡せるようにする。要件と設計では「別の案にする」「抜けがある」「ほかと食い違う」「読みにくい」「その他」を使う | 同じ | 2026-11-30 |
+| [swipe-review/sr-devin](../discussions/swipe-review.md) | 設計判断 | Devinの実装計画と試験計画にも使うか | A）まず要件と設計だけで使う。実装計画は、要件と設計で2回使ってから決め直す | 同じ | 2026-11-30 |
 | [verification-loop/verify-skill](../discussions/verification-loop.md) | 設計判断 | 動いているアプリを操作して確かめるスキルを、いつ作るか | A）最初の1本の実装計画に、アプリを起動してE2Eの流れを操作するスキルを作るタスクを入れる。Devinが作り、Claude CodeとDevinの両方がPRの前に使う | 同じ | 2026-11-18 |
 | [verification-loop/property-tests](../discussions/verification-loop.md) | 設計判断 | 性質で確かめる試験（fast-check）を道具に入れるか | A）ADR-0004にfast-check（Vitestで動く）を足し、試験計画の観点に「決して破れない決まり・2回流しても同じ」を足す。対象はコアの文脈とリマインドに絞る | 同じ | 2026-11-18 |
 | [verification-loop/review-focus](../discussions/verification-loop.md) | 設計判断 | レビューの重ね方を、人数を増やすのでなく1つの重点の文書で整えるか | A）顔ぶれは今のままにし、リポジトリの直下にREVIEW.mdを置いて、AGENTS.mdの「必ず見る」の中身と、差分で当たったら確かめる項目の一覧をそこにまとめる。Codex・`reviewer`・`review-devin-pr`がそれを読む。委譲の記録で、誰の指摘が採用されたかを数え、3回続けて新しい指摘を出さないレビュアーは外す案を出す | 同じ | 2026-11-18 |
@@ -106,7 +112,7 @@
 | [verification-loop/checks-out-of-reach](../discussions/verification-loop.md) | 設計判断 | 変更が、自分を判定する検査を書き換えられないようにするか | A）REVIEW.md・CIのワークフロー・試験計画の観点を変えるときは、アプリの変更と別のPRにする。アプリのPRがこれらを変えていたら、`review-devin-pr`で`must`にする。DevinのPRで既存の試験のassertを弱めたら「必ず見る」に入れる | 同じ | 2026-11-18 |
 | [verification-loop/fix-dod-commands](../discussions/verification-loop.md) | 設計判断 | 完了条件の文書に残っている、yoinに無い品質コマンドを直すか | 直す。`docs/claude-code/definition-of-done.md`の「実在する品質コマンド」の表は配布元の`npm run lint`などのままで、AGENTS.mdの「品質コマンド: まだ無い」と食い違っている。表をunknownにそろえ、ADR-0004の承認後に実際のコマンドへ書き換える |  | 2026-11-17 |
 
-## AIの仮決定（8件）
+## AIの仮決定（6件）
 
 大関さんが異議なしで承認するか、PRのマージで決定に移るまで、決まったこととして扱わない。
 
@@ -118,8 +124,6 @@
 | [first-slice/ui-tone](../discussions/first-slice.md) | 画面の体験 | 画面の文言を、です・ます調にするか | A）案内や結果の文はです・ます調、ボタンは短い動詞（「保存」「参加する」） | （推奨で仮に決めた） |  |
 | [first-slice/erasure-done-status](../discussions/first-slice.md) | 設計判断 | 解散・退会の記録の状態から`done`を消すか | A）`status`を`running`と`failed`だけにし、一意の決まりも「`status`が`done`でないもの」の条件を外して、すべての行で一意にする | （推奨で仮に決めた） |  |
 | [first-slice/routing-data-tools](../discussions/first-slice.md) |  | 画面の移り方とデータの取り方の道具を何にするか | A）React RouterとTanStack Queryを使う | （推奨で仮に決めた） |  |
-| [human-decisions/hd-tacit](../discussions/human-decisions.md) | 暗黙知 | 大関さんの好みをリポジトリに書くか | A）問いはボードの形、色を使う、短い段落、返事は日本語、の4つを`ask-questions`と`.claude/rules/writing-style.md`に書く。PR #132のマージのあとに、別のPRで足す | （推奨で仮に決めた） |  |
-| [human-decisions/hd-redraw](../discussions/human-decisions.md) | 設計判断 | 人が決める範囲を、いつ引き直すか | A）日曜レトロ（`sprint-review`）で、台帳の「推奨と同じか」とスワイプの差し戻しを領域ごとに数える。推奨どおりが続く領域は確認をスワイプに下げ、外れが多い領域はボードに上げる案を出す | （推奨で仮に決めた） |  |
 
 ## 置き換えた決定（60件）
 
