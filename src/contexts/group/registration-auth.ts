@@ -1,12 +1,17 @@
 import type { GroupDatabase } from "./infrastructure/queries.ts";
 
 const ticketCookie = "__Host-yoin.registration";
+export const sessionCookieName = "__Host-yoin.session_token";
 const claimPrefix = "yoin-registration:";
 
 export type RegistrationSession = { authUserId: string; registrationTicketId: string | null };
 
 export function registrationCookie(ticket: string | null, maxAge: number): string {
   return `${ticketCookie}=${ticket ?? ""}; Path=/; Max-Age=${maxAge}; Secure; HttpOnly; SameSite=Lax`;
+}
+
+export function expireRegistrationSessionCookie(): string {
+  return `${sessionCookieName}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax`;
 }
 
 export function readRegistrationCookie(headers: Headers | null): string | null {

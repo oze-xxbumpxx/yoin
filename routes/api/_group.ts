@@ -1,7 +1,8 @@
 import { defineHandler } from "void";
 import { getSession } from "void/auth";
 import {
-  GroupError, groupAccess, groupRegistration, readRegistrationCookie, registrationAuth, registrationCookie, ticketLifetime,
+  expireRegistrationSessionCookie, GroupError, groupAccess, groupRegistration, readRegistrationCookie, registrationAuth,
+  registrationCookie, ticketLifetime,
 } from "../../src/contexts/group/index.ts";
 import type { GroupDatabase, RegistrationSession } from "../../src/contexts/group/index.ts";
 
@@ -35,9 +36,9 @@ function problem(code: keyof typeof problems) {
   }, { status, headers: { "Content-Type": "application/problem+json", "Cache-Control": "no-store" } });
 }
 
-function json(body: unknown, status = 200, cookie: string | null = null) {
+function json(body: unknown, status = 200, cookies: string[] = []) {
   const headers = new Headers({ "Cache-Control": "no-store" });
-  if (cookie !== null) headers.set("Set-Cookie", cookie);
+  for (const cookie of cookies) headers.append("Set-Cookie", cookie);
   return Response.json(body, { status, headers });
 }
 
@@ -86,16 +87,18 @@ export async function groupRequest(
       case "verifySetup": {
         const result = await register.verifySetup(await body(request));
         return json({ ownerExists: result.ownerExists }, 200,
-          registrationCookie(result.ticket, result.ticket === null ? 0 : ticketLifetime / 1000));
+          [registrationCookie(result.ticket, result.ticket === null ? 0 : ticketLifetime / 1000)]);
       }
       case "completeSetup":
-        return json(await register.completeSetup(session, ticket, await body(request)), 200, registrationCookie(null, 0));
+        return json(await register.completeSetup(session, ticket, await body(request)), 200, [registrationCookie(null, 0)]);
       case "readInvite": {
-        const { ticket: issued, ...result } = await register.readInvite(id, actor);
-        return json(result, 200, issued === null ? null : registrationCookie(issued, ticketLifetime / 1000));
+        const { ticket: issued, restartRegistration, ...result } = await register.readInvite(id, session, ticket);
+        const cookies = issued === null ? [] : [registrationCookie(issued, ticketLifetime / 1000)];
+        if (restartRegistration) cookies.push(expireRegistrationSessionCookie());
+        return json(result, 200, cookies);
       }
       case "acceptInvite":
-        return json(await register.acceptInvite(id, session, ticket, await body(request)), 200, registrationCookie(null, 0));
+        return json(await register.acceptInvite(id, session, ticket, await body(request)), 200, [registrationCookie(null, 0)]);
       case "issueInvite": {
         const { token, status } = await register.issueInvite(actor, id, inviteInput(await body(request)));
         return json({ url: new URL(`/join?token=${token}`, origin).href }, status);

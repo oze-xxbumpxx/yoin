@@ -341,6 +341,47 @@ describe("HTTP entry points", () => {
     expect(closed.headers.get("Set-Cookie")).toContain("Max-Age=0");
   });
 
+  it("A03 allows a provisional browser to restart with a usable second invite without ending a registered session", async () => {
+    using clock = vi.spyOn(Date, "now").mockReturnValue(now);
+    const { groupId } = await owner();
+    const first = await invite(groupId);
+    const second = await invite(groupId);
+    const entry = await service.readInvite(first.token, null);
+    const pending = await registration(entry.ticket, "pending");
+    const winner = await registration(entry.ticket, "winner");
+    const cookie = `__Host-yoin.registration=${entry.ticket}`;
+
+    const requestFirst = () => request("readInvite", { id: first.token, session: pending, cookie });
+    const continuing = await requestFirst();
+    expect(continuing.status).toBe(200);
+    expect(continuing.headers.getSetCookie()).toEqual([]);
+
+    await service.acceptInvite(first.token, winner, entry.ticket, { displayName: "Winner" });
+    const full = await requestFirst();
+    expect(full.status).toBe(409);
+    expect(full.headers.getSetCookie()).toEqual([]);
+
+    const restart = await request("readInvite", { id: second.token, session: pending, cookie });
+    expect(restart.status).toBe(200);
+    expect(await restart.json()).toEqual({ groupName: "Band", usable: true, registered: false, member: false });
+    const [issued, expired] = restart.headers.getSetCookie();
+    expect(expired).toBe("__Host-yoin.session_token=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax");
+    const nextCookie = issued.split(";")[0];
+    const nextTicket = readRegistrationCookie(new Headers({ Cookie: nextCookie }));
+    const next = await registration(nextTicket, "next");
+    expect(next.registrationTicketId).not.toBe(pending.registrationTicketId);
+    expect((await request("acceptInvite", {
+      id: second.token, session: pending, cookie: nextCookie, input: { displayName: "Pending" },
+    })).status).toBe(403);
+    expect((await request("acceptInvite", {
+      id: second.token, session: next, cookie: nextCookie, input: { displayName: "Next" },
+    })).status).toBe(200);
+    expect(discardRegistration).not.toHaveBeenCalled();
+    const registered = await request("readInvite", { id: second.token, session: next });
+    expect(registered.status).toBe(200);
+    expect(registered.headers.getSetCookie()).toEqual([]);
+  });
+
   it("A02 lists only accessible groups and members and maps expiry to and from the public format", async () => {
     const ownerGroup = await owner();
     const session = { authUserId: "owner", registrationTicketId: null };

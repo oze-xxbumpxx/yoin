@@ -187,15 +187,22 @@ export function groupRegistration({ db, secrets, now = Date.now, discardRegistra
       invite.expiresAt > timestamp && invite.usedCount < invite.maxUses;
   }
 
-  async function readInvite(token: string, authUserId: string | null) {
-    const actor = authUserId === null ? null : await user(authUserId);
+  async function readInvite(token: string, session: RegistrationSession | null, registrationTicket: string | null = null) {
+    const actor = session === null ? null : await user(session.authUserId);
     if (actor?.status === "withdrawing") throw new GroupError("account_closing");
     const invite = await findInvite(token, actor?.id ?? null);
     if (invite === null) throw new GroupError("invite_unusable");
     const member = invite.memberStatus === "active" && invite.groupStatus === "active";
     if (!member && !usable(invite, now())) throw new GroupError("invite_unusable");
+    const provisional = actor === null && typeof session?.registrationTicketId === "string";
+    const proof = provisional ? await ticket(registrationTicket) : null;
+    const continuing = proof?.entrance.kind === "invite" && proof.entrance.inviteId === invite.id &&
+      proof.ticketId === session?.registrationTicketId;
+    const restartRegistration = provisional && !continuing;
     return { groupName: invite.groupName, usable: usable(invite, now()), registered: actor !== null, member,
-      ticket: authUserId === null ? await issueRegistrationTicket(secrets.auth, { kind: "invite", inviteId: invite.id }, now()) : null };
+      restartRegistration,
+      ticket: session === null || restartRegistration ?
+        await issueRegistrationTicket(secrets.auth, { kind: "invite", inviteId: invite.id }, now()) : null };
   }
 
   async function acceptInvite(token: string, session: RegistrationSession | null, registrationTicket: string | null, input: unknown) {

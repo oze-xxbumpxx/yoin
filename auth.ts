@@ -2,7 +2,7 @@ import { passkey } from "@better-auth/passkey";
 import type { BetterAuthOptions } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { defineAuth } from "void/auth";
-import { readRegistrationCookie, registrationAuth, verifyRegistrationTicket } from "./src/contexts/group/index.ts";
+import { readRegistrationCookie, registrationAuth, sessionCookieName, verifyRegistrationTicket } from "./src/contexts/group/index.ts";
 import type { GroupDatabase } from "./src/contexts/group/index.ts";
 
 const registrationOptions = "/passkey/generate-register-options";
@@ -71,7 +71,7 @@ export default defineAuth(({ defaults, env, request }) => {
       crossSubDomainCookies: { enabled: false },
       cookies: {
         session_token: {
-          name: "__Host-yoin.session_token",
+          name: sessionCookieName,
         },
         "better-auth-passkey": { name: "__Host-yoin.passkey_challenge" },
       },
