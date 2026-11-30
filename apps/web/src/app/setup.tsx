@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router";
 import { Button } from "../components/ui/button";
 import { useAccount } from "./account-provider";
 import { RegistrationError } from "./registration";
-import { detailClass, fieldClass, labelClass, newRequestId, Notice, PasskeyIcon, RegistrationScreen, requirePasskeySupport, useAction } from "./registration-screen";
+import { ActionProgress, detailClass, fieldClass, labelClass, newRequestId, Notice, PasskeyIcon, RegistrationScreen, requirePasskeySupport, useAction } from "./registration-screen";
 
 export function Setup() {
   const account = useAccount();
@@ -40,7 +40,7 @@ export function Setup() {
           <label className={labelClass}>はじめの合言葉<input name="passphrase" className={fieldClass} required type="password" autoComplete="off" aria-describedby="setup-attempts" aria-invalid={action.message === "合言葉が違います。"} /></label>
           <p id="setup-attempts" className={detailClass}>5回続けて間違えると、1時間は試せません。</p>
           <Notice message={action.message} />
-          <Button className="w-full" type="submit" aria-busy={action.pending} disabled={!account || account.loading || action.pending}>確かめる</Button>
+          <Button className="w-full" type="submit" aria-busy={action.pending} disabled={!account || account.loading || action.pending}>{action.pending ? <ActionProgress>確かめています</ActionProgress> : "確かめる"}</Button>
         </form>
       )}
       {stage === "details" && (
@@ -81,7 +81,7 @@ export function Setup() {
           <p id="setup-display-name" className={detailClass}>グループの仲間に見える名前です。</p>
           {passkeyCreated && <p className="rounded-lg bg-accent-soft p-3 text-[13px]">パスキーは作成済みです。</p>}
           <Notice message={action.message} />
-          <Button className="w-full" type="submit" aria-busy={action.pending} disabled={action.pending}>{passkeyCreated ? "登録を完了する" : <><PasskeyIcon />パスキーを登録して始める</>}</Button>
+          <Button className="w-full" type="submit" aria-busy={action.pending} disabled={action.pending}>{action.pending ? <ActionProgress>登録しています</ActionProgress> : passkeyCreated ? "登録を完了する" : <><PasskeyIcon />パスキーを登録して始める</>}</Button>
         </form>
       )}
       {stage === "closed" && (

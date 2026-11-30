@@ -3,7 +3,7 @@ import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { Button } from "../components/ui/button";
 import { useAccount } from "./account-provider";
 import { inviteNextStep, RegistrationError } from "./registration";
-import { detailClass, fieldClass, labelClass, Notice, RegistrationScreen, registrationMessage, useAction } from "./registration-screen";
+import { ActionProgress, detailClass, fieldClass, labelClass, Notice, RegistrationScreen, registrationMessage, useAction } from "./registration-screen";
 
 export function isIphoneSafariTab(userAgent: string, standalone: boolean) {
   return !standalone && /iPhone/u.test(userAgent) && /Safari\//u.test(userAgent)
@@ -27,7 +27,7 @@ function InviteJoin({ token, search }: { token: string; search: string }) {
   const api = account?.api;
   const [read, setRead] = useState<{ invite?: Awaited<ReturnType<NonNullable<typeof api>["readInvite"]>>; error?: string }>();
   const [rejected, setRejected] = useState(false);
-  const action = useAction();
+  const action = useAction<"accept" | "restart">();
   const state = account?.account;
 
   useEffect(() => {
@@ -80,7 +80,7 @@ function InviteJoin({ token, search }: { token: string; search: string }) {
             const firstRun = step === "enter_name" && needsFirstRun();
             await account.refresh();
             await navigate(`/groups/${encodeURIComponent(groupId)}${firstRun ? "/first-run" : ""}`, { replace: true });
-          });
+          }, "accept");
         }}>
           {step === "enter_name" && (
             <div>
@@ -88,19 +88,19 @@ function InviteJoin({ token, search }: { token: string; search: string }) {
               <p id="join-display-name" className={`mt-2 ${detailClass}`}>グループの仲間に見える名前です。</p>
             </div>
           )}
-          <Button className="w-full" type="submit" aria-busy={action.pending} disabled={action.pending}>参加する</Button>
+          <Button className="w-full" type="submit" aria-busy={action.pendingAction === "accept"} disabled={action.pending}>{action.pendingAction === "accept" ? <ActionProgress>参加しています</ActionProgress> : "参加する"}</Button>
         </form>
       )}
       {rejected && state?.kind === "provisional" && (
-        <Button className="w-full" variant="outline" aria-busy={action.pending} disabled={action.pending} onClick={() => {
+        <Button className="w-full" variant="outline" aria-busy={action.pendingAction === "restart"} disabled={action.pending} onClick={() => {
           if (!account) return;
           void action.run(async () => {
             await account.api.restartInvite(token);
             setRejected(false);
             await account.refresh();
             await navigate(loginPath, { replace: true });
-          });
-        }}>登録をやり直す</Button>
+          }, "restart");
+        }}>{action.pendingAction === "restart" ? <ActionProgress>やり直しの準備をしています</ActionProgress> : "登録をやり直す"}</Button>
       )}
     </RegistrationScreen>
   );

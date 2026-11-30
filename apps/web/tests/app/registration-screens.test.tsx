@@ -211,6 +211,38 @@ describe("W02 registration screens", () => {
     expect(issue.mock.calls[0][0]).toMatchObject({ maxUses: 3 });
   });
 
+  it("shows progress only on the active login action and restores both buttons after failure", async () => {
+    const login = Promise.withResolvers<void>();
+    vi.stubGlobal("PublicKeyCredential", class {});
+    renderApp("/login?returnTo=%2Fjoin%3Ftoken%3Dsample", { signIn: () => login.promise });
+    const register = await screen.findByRole<HTMLButtonElement>("button", { name: "パスキーを登録" });
+    const signIn = screen.getByRole<HTMLButtonElement>("button", { name: "パスキーでログイン" });
+    fireEvent.click(signIn);
+    expect(screen.getByRole("button", { name: "パスキーを確かめています", busy: true })).toBe(signIn);
+    expect(signIn.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+    expect(signIn.disabled).toBe(true);
+    expect(register.disabled).toBe(true);
+    expect(register.getAttribute("aria-busy")).toBe("false");
+    await act(async () => { login.reject(new RegistrationError(400, "AUTH_CANCELLED")); });
+    expect(screen.getByRole("alert").textContent).toContain("取り消しました");
+    expect(screen.getByRole("button", { name: "パスキーでログイン", busy: false })).toBe(signIn);
+    expect([signIn.disabled, register.disabled]).toEqual([false, false]);
+  });
+
+  it("shows issue progress until the invite URL arrives", async () => {
+    const result = Promise.withResolvers<{ url: string }>();
+    render(<InviteForm issue={() => result.promise} />);
+    const issue = screen.getByRole<HTMLButtonElement>("button", { name: "招待リンクを発行" });
+    fireEvent.click(issue);
+    expect(screen.getByRole("button", { name: "発行しています", busy: true })).toBe(issue);
+    expect(issue.disabled).toBe(true);
+    expect(screen.queryByLabelText("招待リンク")).toBeNull();
+    await act(async () => { result.resolve({ url: "https://yoin.example/join?token=fixture" }); });
+    expect(screen.getByRole("button", { name: "招待リンクを発行", busy: false })).toBe(issue);
+    expect(issue.disabled).toBe(false);
+    expect(screen.getByLabelText<HTMLInputElement>("招待リンク").readOnly).toBe(true);
+  });
+
   it("only shows the first-run Safari instructions for a tab and lets a signed-in member skip", async () => {
     expect(isIphoneSafariTab("iPhone Mobile Safari/604.1", false)).toBe(true);
     expect(isIphoneSafariTab("iPhone Mobile Safari/604.1", true)).toBe(false);

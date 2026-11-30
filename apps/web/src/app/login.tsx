@@ -3,7 +3,7 @@ import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { Button } from "../components/ui/button";
 import { useAccount } from "./account-provider";
 import { RegistrationError } from "./registration";
-import { Notice, PasskeyIcon, RegistrationScreen, registrationMessage, requirePasskeySupport, useAction } from "./registration-screen";
+import { ActionProgress, Notice, PasskeyIcon, RegistrationScreen, registrationMessage, requirePasskeySupport, useAction } from "./registration-screen";
 import { safeLoginReturnPath } from "./return-path";
 import { useSession } from "./session-provider";
 
@@ -13,7 +13,7 @@ export function Login() {
   const account = useAccount();
   const api = account?.api;
   const navigate = useNavigate();
-  const action = useAction();
+  const action = useAction<"register" | "signIn">();
   const [destination, setDestination] = useState<string>();
   const [destinationError, setDestinationError] = useState<string | null>(null);
   const origin = typeof window === "undefined" ? null : window.location.origin;
@@ -49,7 +49,7 @@ export function Login() {
           : <>
           {fromInvite && <p className="rounded-lg bg-accent-soft p-3 text-[13px]">招待リンクから来ました。パスキーが無い人は、ここで登録します。終わると招待の画面に戻ります。</p>}
           {account && !account.loading && fromInvite && (
-            <Button aria-busy={action.pending} disabled={action.pending} onClick={() => {
+            <Button aria-busy={action.pendingAction === "register"} disabled={action.pending} onClick={() => {
               if (!account) return;
               void action.run(async () => {
                 requirePasskeySupport();
@@ -58,16 +58,16 @@ export function Login() {
                 await account.api.registerPasskey();
                 await account.refresh();
                 await navigate(returnTo, { replace: true });
-              });
-            }}><PasskeyIcon />パスキーを登録</Button>
+              }, "register");
+            }}>{action.pendingAction === "register" ? <ActionProgress>パスキーを登録しています</ActionProgress> : <><PasskeyIcon />パスキーを登録</>}</Button>
           )}
-          <Button variant={fromInvite ? "outline" : "default"} aria-busy={action.pending} disabled={!account || account.loading || action.pending || session !== null} onClick={() => {
+          <Button variant={fromInvite ? "outline" : "default"} aria-busy={action.pendingAction === "signIn"} disabled={!account || account.loading || action.pending || session !== null} onClick={() => {
             if (!account) return;
             void action.run(async () => {
               requirePasskeySupport();
               await account.signIn();
-            });
-          }}><PasskeyIcon />パスキーでログイン</Button>
+            }, "signIn");
+          }}>{action.pendingAction === "signIn" ? <ActionProgress>パスキーを確かめています</ActionProgress> : <><PasskeyIcon />パスキーでログイン</>}</Button>
         </>}
         {fromInvite && !provisional
           ? <Link to="/" className="grid min-h-11 place-items-center rounded-lg font-bold text-accent-ink focus-visible:outline-2 focus-visible:outline-ring">トップへ戻る</Link>
@@ -93,7 +93,7 @@ export function AccountSettings() {
         <Button variant="outline" aria-busy={action.pending} disabled={!account || action.pending} onClick={() => {
           if (!account) return;
           void action.run(async () => { await account.signOut(); await navigate("/login", { replace: true }); });
-        }}>ログアウト</Button>
+        }}>{action.pending ? <ActionProgress>ログアウトしています</ActionProgress> : "ログアウト"}</Button>
         <Notice message={action.message} />
       </div>
     </RegistrationScreen>

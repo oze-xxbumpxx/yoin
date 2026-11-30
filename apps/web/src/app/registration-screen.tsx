@@ -50,7 +50,7 @@ export function RegistrationScreen({ title, headingRef, eyebrow, description, in
   invitation?: boolean; group?: boolean; back?: boolean; children: ReactNode;
 }) {
   return (
-    <section data-registration-screen="" data-group-shell={group ? "" : undefined} className="flex w-full flex-col gap-6 [&_[data-slot=button]]:min-h-12">
+    <section data-registration-screen="" data-group-shell={group ? "" : undefined} className="flex w-full flex-col gap-6 [&_[data-slot=button]]:min-h-12 [&_[aria-busy=true]:disabled]:opacity-70">
       <div className={back ? "flex items-center gap-4" : invitation ? "rounded-md bg-card p-4" : undefined}>
         {back && <Link to=".." aria-label="グループホームへ戻る" className="grid size-11 shrink-0 place-items-center rounded-full bg-secondary focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"><span aria-hidden="true">❮</span></Link>}
         <div className="min-w-0">
@@ -89,15 +89,25 @@ export function PasskeyIcon() {
   return <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="7.5" cy="16.5" r="4" /><path d="m10.3 13.7 9.2-9.2M16 8l2.5 2.5M13.5 10.5 16 13" /></svg>;
 }
 
-export function useAction() {
-  const [pending, setPending] = useState(false);
+export function ActionProgress({ children }: { children: ReactNode }) {
+  return <>
+    <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5 shrink-0 motion-safe:animate-spin" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+      <circle cx="12" cy="12" r="9" strokeOpacity="0.3" />
+      <path d="M21 12a9 9 0 0 0-9-9" />
+    </svg>
+    {children}
+  </>;
+}
+
+export function useAction<T extends string = never>() {
+  const [active, setActive] = useState<{ name?: T } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  async function run(action: () => Promise<void>) {
-    setPending(true);
+  async function run(action: () => Promise<void>, name?: T) {
+    setActive({ name });
     setMessage(null);
     try { await action(); }
     catch (error) { setMessage(registrationMessage(error)); }
-    finally { setPending(false); }
+    finally { setActive(null); }
   }
-  return { pending, message, setMessage, run };
+  return { pending: active !== null, pendingAction: active?.name, message, setMessage, run };
 }

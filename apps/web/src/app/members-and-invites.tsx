@@ -3,7 +3,7 @@ import { useParams } from "react-router";
 import { Button } from "../components/ui/button";
 import { useAccount } from "./account-provider";
 import { createRegistrationApi, RegistrationError } from "./registration";
-import { detailClass, fieldClass, labelClass, newRequestId, Notice, RegistrationScreen, registrationMessage, useAction } from "./registration-screen";
+import { ActionProgress, detailClass, fieldClass, labelClass, newRequestId, Notice, RegistrationScreen, registrationMessage, useAction } from "./registration-screen";
 import { useSession } from "./session-provider";
 
 const day = 86_400_000;
@@ -39,7 +39,9 @@ export function MembersAndInvites() {
       <Notice message={loadError} />
       {current && <>
         <div className="flex min-w-0 items-center gap-3">
-          <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full border-2 border-accent-ink bg-card font-latin text-sm font-bold">{current.members.length}</span>
+          <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-(image:--member-count-ring)">
+            <span className="grid size-9 place-items-center rounded-full bg-background font-latin font-bold text-foreground">{current.members.length}</span>
+          </span>
           <div className="min-w-0">
             <p className={detailClass}>グループ</p>
             <p className="text-xl font-bold wrap-anywhere">{current.group.name}</p>
@@ -71,6 +73,23 @@ export function MembersAndInvites() {
   );
 }
 
+function InviteSelect({ label, name, initial, max, unit }: {
+  label: string; name: string; initial: number; max: number; unit: string;
+}) {
+  return (
+    <label className={labelClass}>{label}
+      <span className="relative mt-2 block">
+        <select name={name} defaultValue={initial} className={`${fieldClass} mt-0! appearance-none pr-10! dark:bg-secondary`} required>
+          {Array.from({ length: max }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}{unit}</option>)}
+        </select>
+        <svg aria-hidden="true" viewBox="0 0 24 24" className="pointer-events-none absolute right-3.5 top-1/2 size-[18px] -translate-y-1/2" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </span>
+    </label>
+  );
+}
+
 export function InviteForm({ issue }: {
   issue: (data: { id: string; expiresAt: string; maxUses: number }) => Promise<{ url: string }>;
 }) {
@@ -99,19 +118,11 @@ export function InviteForm({ issue }: {
       });
     }}>
       <div className="grid grid-cols-2 gap-3">
-        <label className={labelClass}>有効期限
-          <select name="days" defaultValue="7" className={fieldClass} required>
-            {Array.from({ length: 7 }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}日</option>)}
-          </select>
-        </label>
-        <label className={labelClass}>使える人数
-          <select name="maxUses" defaultValue="1" className={fieldClass} required>
-            {Array.from({ length: 10 }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}人</option>)}
-          </select>
-        </label>
+        <InviteSelect label="有効期限" name="days" initial={7} max={7} unit="日" />
+        <InviteSelect label="使える人数" name="maxUses" initial={1} max={10} unit="人" />
       </div>
       <Notice message={action.message} />
-      <Button className="w-full" type="submit" aria-busy={action.pending} disabled={action.pending}>招待リンクを発行</Button>
+      <Button className="w-full" type="submit" aria-busy={action.pending} disabled={action.pending}>{action.pending ? <ActionProgress>発行しています</ActionProgress> : "招待リンクを発行"}</Button>
       {url !== null && <>
         <label className={labelClass}>招待リンク<input className={fieldClass + " bg-secondary"} value={url} aria-describedby="invite-link-help" readOnly onFocus={(event) => event.currentTarget.select()} /></label>
         <p id="invite-link-help" className={detailClass}>このリンクを、参加してほしい人に渡してください。</p>
