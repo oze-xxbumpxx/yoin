@@ -157,6 +157,25 @@ describe("A02 invitation issuance and visibility", () => {
 });
 
 describe("A03 atomic invitation acceptance", () => {
+  it("discards the bound registration if its invite was removed, but not on an unrelated token", async () => {
+    const { groupId } = await owner();
+    const link = await invite(groupId);
+    const entry = await service.readInvite(link.token, null);
+    const session = await registration(entry.ticket, "pending");
+    sqlite.prepare("DELETE FROM groups_invite_links").run();
+
+    await expect(service.acceptInvite("not-the-link", session, entry.ticket, { displayName: "Pending" }))
+      .rejects.toMatchObject({ code: "invite_unusable" });
+    await expect(service.acceptInvite(link.token, { ...session, registrationTicketId: null }, entry.ticket,
+      { displayName: "Pending" })).rejects.toMatchObject({ code: "invite_unusable" });
+    expect(discardRegistration).not.toHaveBeenCalled();
+
+    await expect(service.acceptInvite(link.token, session, entry.ticket, { displayName: "Pending" }))
+      .rejects.toMatchObject({ code: "invite_unusable" });
+    expect(discardRegistration).toHaveBeenCalledExactlyOnceWith(session);
+    expect(count("groups_users")).toBe(1);
+  });
+
   it("lets only one of two new members claim the last place and discards only the losing registration", async () => {
     const { groupId } = await owner();
     const { token } = await invite(groupId);

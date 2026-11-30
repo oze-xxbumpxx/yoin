@@ -206,7 +206,14 @@ export function groupRegistration({ db, secrets, now = Date.now, discardRegistra
     const actor = await user(session.authUserId);
     if (actor?.status === "withdrawing") throw new GroupError("account_closing");
     const invite = await findInvite(token, actor?.id ?? null);
-    if (invite === null) throw new GroupError("invite_unusable");
+    if (invite === null) {
+      const proof = actor === null ? await ticket(registrationTicket) : null;
+      if (proof?.entrance.kind === "invite" && proof.ticketId === session.registrationTicketId &&
+        token === await makeInviteToken(secrets.invite, proof.entrance.inviteId)) {
+        await discardRegistration(session);
+      }
+      throw new GroupError("invite_unusable");
+    }
     if (invite.memberStatus === "active" && invite.groupStatus === "active") return { groupId: invite.groupId };
     const proof = actor === null ? await requireRegistration(session, registrationTicket, invite.id) : null;
     const label = actor === null ? nameField(displayName) : null;

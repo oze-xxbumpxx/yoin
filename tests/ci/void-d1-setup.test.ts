@@ -20,9 +20,9 @@ it("C04 configures one Worker, two D1 bindings, one scheduled job and secret nam
   expect(worker).not.toHaveProperty("env");
   expect(worker).not.toHaveProperty("vars");
   expect(worker.d1_databases).toEqual([
-    { binding: "DB", database_name: "yoin", database_id: "DB-yoin", migrations_dir: "db/migrations" },
+    { binding: "DB", database_name: "yoin", preview_database_id: "DB-yoin", migrations_dir: "db/migrations" },
     {
-      binding: "SEND_LOG_DB", database_name: "yoin-send-log", database_id: "SEND_LOG_DB-yoin",
+      binding: "SEND_LOG_DB", database_name: "yoin-send-log", preview_database_id: "SEND_LOG_DB-yoin",
       migrations_dir: "db/migrations/send-log",
     },
   ]);

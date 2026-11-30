@@ -7,13 +7,14 @@ export const worker = {
     {
       binding: "DB",
       database_name: "yoin",
-      database_id: "DB-yoin",
+      // Void's local runtime uses Miniflare's <binding>-<worker> ID when no deployed ID exists.
+      preview_database_id: "DB-yoin",
       migrations_dir: "db/migrations",
     },
     {
       binding: "SEND_LOG_DB",
       database_name: "yoin-send-log",
-      database_id: "SEND_LOG_DB-yoin",
+      preview_database_id: "SEND_LOG_DB-yoin",
       migrations_dir: "db/migrations/send-log",
     },
   ],
