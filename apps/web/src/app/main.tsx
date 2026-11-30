@@ -2,6 +2,7 @@ import "../styles/app.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router";
+import { AccountProvider } from "./account-provider";
 import { appRoutes } from "./routes";
 import { createSessionStore } from "./session";
 import { SessionProvider } from "./session-provider";
@@ -14,8 +15,10 @@ const sessionStore = createSessionStore();
 
 createRoot(root).render(
   <StrictMode>
-    <SessionProvider store={sessionStore}>
-      <RouterProvider router={router} />
-    </SessionProvider>
+    <AccountProvider store={sessionStore}>
+      <SessionProvider store={sessionStore}>
+        <RouterProvider router={router} />
+      </SessionProvider>
+    </AccountProvider>
   </StrictMode>,
 );

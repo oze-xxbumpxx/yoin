@@ -1,19 +1,30 @@
+import { useEffect, useRef } from "react";
 import { Link, Navigate, Outlet, useLocation, useRoutes } from "react-router";
 import type { RouteObject } from "react-router";
 import { Button } from "../components/ui/button";
+import { useAccount } from "./account-provider";
+import { FirstRun, Join } from "./join";
+import { AccountSettings, Login } from "./login";
+import { MembersAndInvites } from "./members-and-invites";
 import { safeLoginReturnPath } from "./return-path";
 import { useSession } from "./session-provider";
+import { Setup } from "./setup";
 
 function AppLayout() {
+  const { pathname, search } = useLocation();
+  const main = useRef<HTMLElement>(null);
+  useEffect(() => {
+    main.current?.querySelector("h1")?.focus();
+  }, [pathname, search]);
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col px-4 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]">
-      <header>
+    <div className="group/layout mx-auto flex min-h-dvh w-full max-w-lg flex-col px-4 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] has-[[data-registration-screen]]:pt-[max(3.5rem,env(safe-area-inset-top))]">
+      <header className="group-has-[[data-group-shell]]/layout:hidden">
         <Link to="/" className="inline-flex min-h-11 items-center gap-2 rounded-lg font-latin text-2xl font-bold focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
           <img src="/icons/icon-192.png" alt="" width={40} height={40} className="rounded-lg" />
           yoin
         </Link>
       </header>
-      <main className="my-auto py-12">
+      <main ref={main} className="my-auto py-12 has-[[data-registration-screen]]:my-0 has-[[data-registration-screen]]:py-8 has-[[data-group-shell]]:flex has-[[data-group-shell]]:grow has-[[data-group-shell]]:py-0">
         <Outlet />
       </main>
     </div>
@@ -23,36 +34,19 @@ function AppLayout() {
 function Welcome() {
   return (
     <>
-      <h1 className="mb-2 text-2xl font-bold">ライブの予定を、仲間と。</h1>
+      <h1 tabIndex={-1} className="mb-2 text-2xl font-bold">ライブの予定を、仲間と。</h1>
       <p className="mb-6 text-[13px] text-muted-foreground">公演やチケットの予定を共有できます。</p>
       <Button asChild className="w-full"><Link to="/login">ログインへ</Link></Button>
     </>
   );
 }
 
-function Login({ invitation = false }: { invitation?: boolean }) {
-  const { search } = useLocation();
-  const session = useSession();
-  if (session !== null && !invitation) {
-    const destination = safeLoginReturnPath(new URLSearchParams(search).get("returnTo"), window.location.origin);
-    return <Navigate replace to={destination ?? "/"} />;
-  }
-  return (
-    <section className="rounded-lg bg-card p-6">
-      <h1 className="mb-2 text-2xl font-bold">{invitation ? "招待から参加" : "ログイン"}</h1>
-      <p className="mb-6 text-[13px] text-muted-foreground">
-        {invitation ? "招待からの参加機能は準備中です。" : "ログイン機能は準備中です。"}
-      </p>
-      <Button asChild variant="outline"><Link to="/">トップへ戻る</Link></Button>
-    </section>
-  );
-}
-
 function RequireSession() {
   const { pathname, search, hash } = useLocation();
   const session = useSession();
+  const account = useAccount();
   if (session !== null) return <Outlet />;
-  if (typeof window === "undefined") return <Login />;
+  if (typeof window === "undefined" || account?.loading) return <Login />;
   const returnTo = safeLoginReturnPath(pathname + search + hash, window.location.origin);
   const loginSearch = returnTo === null ? "" : new URLSearchParams({ returnTo }).toString();
   return (
@@ -66,8 +60,12 @@ function RequireSession() {
 function GroupEntry() {
   return (
     <>
-      <h1 className="mb-2 text-2xl font-bold">グループ</h1>
+      <h1 tabIndex={-1} className="mb-2 text-2xl font-bold">グループ</h1>
       <p className="text-[13px] text-muted-foreground">グループの画面は準備中です。</p>
+      <nav className="mt-4 flex flex-wrap gap-2" aria-label="グループの設定">
+        <Button asChild variant="outline"><Link to="members">メンバーと招待</Link></Button>
+        <Button asChild variant="outline"><Link to="account">自分の設定</Link></Button>
+      </nav>
     </>
   );
 }
@@ -75,7 +73,7 @@ function GroupEntry() {
 function NotFound() {
   return (
     <>
-      <h1 className="mb-2 text-2xl font-bold">ページが見つかりません</h1>
+      <h1 tabIndex={-1} className="mb-2 text-2xl font-bold">ページが見つかりません</h1>
       <Button asChild variant="outline" className="mt-4"><Link to="/">トップへ戻る</Link></Button>
     </>
   );
@@ -86,12 +84,16 @@ export const appRoutes: RouteObject[] = [{
   children: [
     { index: true, element: <Welcome /> },
     { path: "login", element: <Login /> },
-    { path: "join", element: <Login invitation /> },
+    { path: "join", element: <Join /> },
+    { path: "setup", element: <Setup /> },
     {
       path: "groups/:groupId",
       element: <RequireSession />,
       children: [
         { index: true, element: <GroupEntry /> },
+        { path: "members", element: <MembersAndInvites /> },
+        { path: "account", element: <AccountSettings /> },
+        { path: "first-run", element: <FirstRun /> },
         { path: "*", element: <NotFound /> },
       ],
     },
