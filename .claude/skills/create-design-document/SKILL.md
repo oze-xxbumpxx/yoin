@@ -83,7 +83,8 @@ description: >
    見出しには結論を書く（`.claude/rules/writing-style.md`）。
 2. 先に`discussion.mjs stage <feature-name> design approval --doc docs/designs/<feature-name>.md`で「承認待ち」にする（ページは作った時点の進み具合を埋め込むため）。
 3. `node .claude/scripts/discussion.mjs page <feature-name> --out <path> --review <断片>`でページを作り、同じURLへ出し直す（ask-questionsの「ユーザーへの出し方」）。PRの説明の先頭に確認のページのURLを書く。
-4. マージされたら`discussion.mjs stage <feature-name> design done --pr <番号>`。仮決定で異議が無かったものを「決定」に移す。
+4. 設計の決定を1つ1枚のカードにして、スワイプでも出す（ask-questionsの「スワイプで出す」）。確認のページは全体を読むため、カードは1つずつ「この決定でよいか」を確かめるために使う。差し戻されたカードは、PRで直してから承認を頼み直す。
+5. マージされたら`discussion.mjs stage <feature-name> design done --pr <番号>`。仮決定で異議が無かったものを「決定」に移す。
 - アーキテクチャ原則に反する設計が含まれていない。
 
 ## 良い例（実タスクの成果物）
