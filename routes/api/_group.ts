@@ -131,7 +131,7 @@ export function groupHandler(operation: Operation, param: "token" | "groupId" | 
     const record = state?.session;
     const registrationTicketId = record && "registrationTicketId" in record && typeof record.registrationTicketId === "string"
       ? record.registrationTicketId : null;
-    const session = state === null ? null : { authUserId: state.user.id, registrationTicketId };
+    const session = state === null ? null : { authSessionId: state.session.id, authUserId: state.user.id, registrationTicketId };
     return groupRequest(operation, c.req.raw, {
       DB: c.env.DB,
       BETTER_AUTH_SECRET: c.env.BETTER_AUTH_SECRET as string,

@@ -247,10 +247,14 @@ export function groupRegistration({ db, secrets, now = Date.now, discardRegistra
           WHERE i.id = ? AND i.expires_at > ? AND i.revoked_at IS NULL AND i.used_count < i.max_uses
             AND g.status = 'active' AND NOT EXISTS (
               SELECT 1 FROM groups_members m WHERE m.group_id = g.id AND m.user_id = ?
-            ) AND ${actor === null ?
-              "NOT EXISTS (SELECT 1 FROM groups_users u WHERE u.auth_user_id = ?)" :
+            ) AND ${proof !== null ?
+              `NOT EXISTS (SELECT 1 FROM groups_users u WHERE u.auth_user_id = ?) AND EXISTS (
+                SELECT 1 FROM auth_session s JOIN auth_passkey p ON p.userId = s.userId
+                WHERE s.id = ? AND s.userId = ? AND s.registrationTicketId = ? AND s.expiresAt > ?
+              )` :
               "EXISTS (SELECT 1 FROM groups_users u WHERE u.auth_user_id = ? AND u.status = 'active')"}`,
-        invite.id, timestamp, userId, session.authUserId),
+        invite.id, timestamp, userId, session.authUserId,
+        ...(proof === null ? [] : [session.authSessionId, session.authUserId, proof.ticketId, timestamp])),
         ...(label === null ? [] : [
           insertUser(userId, session.authUserId, label, timestamp),
           insertGroup(personalId, label, userId, "personal", timestamp),
