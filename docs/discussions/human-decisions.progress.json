@@ -1,0 +1,32 @@
+{
+  "feature": "human-decisions",
+  "title": "人が下す設計判断を固める",
+  "level": "L2",
+  "page": "https://claude.ai/artifact/KK19NEFKbdLaPuw6rWXpJi",
+  "round": 1,
+  "stages": {
+    "requirements": {
+      "state": "skipped",
+      "reason": "L2なので要件定義書は作らない"
+    },
+    "design": {
+      "state": "waiting"
+    },
+    "plan": {
+      "state": "pending"
+    },
+    "implement": {
+      "state": "pending"
+    },
+    "review": {
+      "state": "pending"
+    },
+    "merge": {
+      "state": "pending"
+    },
+    "reflect": {
+      "state": "pending"
+    }
+  },
+  "updated_at": "2026-11-30T02:15:59.658Z"
+}
