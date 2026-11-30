@@ -81,11 +81,12 @@ describe("W02 registration screens", () => {
     const forbidden = new RegistrationError(403, "forbidden");
     const registerPasskey = vi.fn(async () => {});
     const completeSetup = vi.fn(async () => ({ userId: "owner", groupId: "band" }));
+    const signOut = vi.fn(async () => {});
     if (phase === "register") registerPasskey.mockRejectedValueOnce(forbidden);
     else completeSetup.mockRejectedValueOnce(forbidden);
     vi.stubGlobal("PublicKeyCredential", class {});
     const router = renderApp("/setup", {
-      registerPasskey, completeSetup, verifySetup: async () => ({ ownerExists: false }),
+      registerPasskey, completeSetup, signOut, verifySetup: async () => ({ ownerExists: false }),
     });
     const verify = async () => {
       const button = screen.getByRole("button", { name: "確かめる" }) as HTMLButtonElement;
@@ -108,6 +109,7 @@ describe("W02 registration screens", () => {
     await waitFor(() => expect(router.state.location.pathname).not.toBe("/setup"));
     expect(registerPasskey).toHaveBeenCalledTimes(2);
     expect(completeSetup).toHaveBeenCalledTimes(phase === "register" ? 1 : 2);
+    expect(signOut).toHaveBeenCalledTimes(phase === "register" ? 0 : 1);
   });
 
   it("does not offer restart until a provisional participant is rejected", async () => {

@@ -54,16 +54,19 @@ export function Setup() {
             if (!groupName || !displayName) throw new RegistrationError(422, "invalid_input");
             id.current ??= newRequestId();
             let groupId: string;
+            let created = passkeyCreated;
             try {
-              if (!passkeyCreated) {
+              if (!created) {
                 requirePasskeySupport();
                 await account.api.registerPasskey();
+                created = true;
                 setPasskeyCreated(true);
               }
               ({ groupId } = await account.api.completeSetup({ groupId: id.current, groupName, displayName }));
             } catch (error) {
               if (error instanceof RegistrationError && error.code === "setup_closed") setStage("closed");
               if (error instanceof RegistrationError && error.status === 403 && error.code === "forbidden") {
+                if (created) await account.signOut();
                 id.current = null;
                 setPasskeyCreated(false);
                 setStage("verify");
