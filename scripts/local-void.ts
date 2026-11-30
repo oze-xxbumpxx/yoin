@@ -39,7 +39,15 @@ function localD1(project: string, command: string[]): string {
 }
 
 export function migrateLocalDatabases(project = root): string[] {
-  return worker.d1_databases.map(({ binding }) => localD1(project, ["migrations", "apply", binding, "--force"]));
+  const env = localEnv();
+  // The main binding shares Void dev's migration history; Void only migrates that binding.
+  const main = execFileSync(process.execPath, [join(nodeModules, "void", "dist", "cli", "cli.mjs"), "db", "migrate"], {
+    cwd: project,
+    env: { PATH: process.env.PATH, HOME: env.TMPDIR, ...env },
+    encoding: "utf8",
+    timeout: 30_000,
+  });
+  return [main, localD1(project, ["migrations", "apply", "SEND_LOG_DB", "--force"])];
 }
 
 export function queryLocalDatabase(project: string, binding: string, sql: string): unknown {

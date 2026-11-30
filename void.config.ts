@@ -7,13 +7,13 @@ export const worker = {
     {
       binding: "DB",
       database_name: "yoin",
-      preview_database_id: "yoin",
+      database_id: "DB-yoin",
       migrations_dir: "db/migrations",
     },
     {
       binding: "SEND_LOG_DB",
       database_name: "yoin-send-log",
-      preview_database_id: "yoin-send-log",
+      database_id: "SEND_LOG_DB-yoin",
       migrations_dir: "db/migrations/send-log",
     },
   ],
