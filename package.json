@@ -15,10 +15,12 @@
     "db:migrate:local": "node scripts/local-void.ts migrate"
   },
   "devDependencies": {
+    "@better-auth/passkey": "1.7.28",
     "@tailwindcss/vite": "4.2.2",
     "@types/node": "24.19.2",
     "@typescript-eslint/parser": "8.74.0",
     "@void/react": "1.12.2",
+    "better-auth": "1.7.28",
     "eslint": "9.39.5",
     "eslint-import-resolver-typescript": "4.4.5",
     "eslint-plugin-boundaries": "5.4.0",
