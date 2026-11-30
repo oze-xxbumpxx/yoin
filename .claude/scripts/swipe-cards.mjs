@@ -38,7 +38,7 @@ export const REASON_ACTIONS = {
 
 const SWIPE_FILES = ['index.html', 'app.js', 'review.js', 'demo.js', 'style.css'];
 const BATCH_ID = /^[A-Za-z0-9_-]{1,120}$/;
-const CARD_ID = /^[A-Za-z0-9_.-]{1,200}$/;
+const CARD_ID = /^[A-Za-z0-9_.-]{1,150}$/;
 
 const esc = (s = '') => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -137,7 +137,7 @@ export function checkBatch(batch) {
   for (const [i, c] of (batch?.cards ?? []).entries()) {
     const at = `${i + 1}枚目（${c?.id ?? 'idなし'}）`;
     if (!c?.id || !c?.title) problems.push(`${at}: idとtitleが要る`);
-    else if (!CARD_ID.test(c.id)) problems.push(`${at}: idは英数字・_・-・.の200文字までにする（判定の保存先の名前に使う）`);
+    else if (!CARD_ID.test(c.id)) problems.push(`${at}: idは英数字・_・-・.の150文字までにする（判定の保存先の名前に使う）`);
     if (!c?.html) problems.push(`${at}: htmlが要る（説明と図を載せる）`);
     else if (!hasFigure(c.html)) problems.push(`${at}: 図が無い。svg、表、または class="fig" の図を1つ以上載せる`);
     if (!Array.isArray(c?.checklist) || c.checklist.length < 1 || c.checklist.length > 3) problems.push(`${at}: 確認ポイントは1〜3個にする`);
@@ -147,9 +147,9 @@ export function checkBatch(batch) {
 }
 
 /**
- * 埋め込み先からswipe-reviewへ渡す口。判定はカードごとに results/<batchId>/cards/<cardId> へ残す。
- * 束全体を1つの文書に上書きすると、別の端末や画面で開いた古い状態が、ほかの画面の判定を消すため。
- * 同じカードに判定が2つあれば、判定した時刻（reviewedAt）が新しいほうを残す。
+ * 埋め込み先からswipe-reviewへ渡す口。判定は1つずつ results/<batchId>/cards/<cardId>~<reviewedAt> へ足していく。
+ * 1つの文書を上書きすると、別の端末や画面の保存が重なったときに、新しい差し戻しが古い承認で消えるため。
+ * 同じカードの判定が複数あれば、読む側（mergeCardResults）が判定した時刻の新しいものを使う。
  */
 export function hostScript(batch) {
   return `<script>
@@ -161,12 +161,10 @@ export function hostScript(batch) {
     return dbReady;
   }
   function saveCard(d, decision) {
-    var ref = d.doc("results/" + batch.batchId + "/cards/" + decision.cardId);
-    return ref.get().then(function (snap) {
-      var old = snap && snap.exists ? snap.data() : null;
-      if (old && old.reviewedAt && old.reviewedAt >= decision.reviewedAt) return;
-      return ref.set({ cardId: decision.cardId, status: decision.status, reasonCodes: decision.reasonCodes, instruction: decision.instruction, reviewedAt: decision.reviewedAt, title: decision.title || "" });
-    });
+    // 判定ごとに別の文書にし、上書きしない。読む側が判定した時刻の新しいものを選ぶ。
+    // 同じ判定を送り直しても文書の名前が同じなので、同じ中身で置き換わるだけになる。
+    var id = decision.cardId + "~" + decision.reviewedAt;
+    return d.doc("results/" + batch.batchId + "/cards/" + id).set({ cardId: decision.cardId, status: decision.status, reasonCodes: decision.reasonCodes, instruction: decision.instruction, reviewedAt: decision.reviewedAt, title: decision.title || "" });
   }
   window.swipeReviewHost = {
     batch: batch,
@@ -282,7 +280,7 @@ export async function main(argv, { dir = process.env.DISCUSSION_DIR || DEFAULT_D
       if (problems.length) { for (const p of problems) err(`- ${p}`); return 1; }
       const files = buildPage(batch, opts['swipe-review'], opts.out);
       out(`作った: ${files.join(' ')}`);
-      out(`判定の保存先: results/${batch.batchId}/cards`);
+      out(`判定の保存先: results/${batch.batchId}/cards（判定ごとに1文書）`);
       return 0;
     }
     case 'results': {

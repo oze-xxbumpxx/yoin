@@ -110,7 +110,7 @@ test('ページは、swipe-reviewのファイルを変えずに、口を差し�
     const html = readFileSync(join(out, 'index.html'), 'utf8');
     assert.match(html, /href="style\.css"/);
     assert.ok(html.indexOf('swipeReviewHost') < html.indexOf('src="app.js"'));
-    assert.match(html, /"results\/" \+ batch\.batchId \+ "\/cards\/"/);
+    assert.match(html, /"results\/" \+ batch\.batchId \+ "\/cards\/" \+ id/);
     assert.doesNotMatch(html, /試し<\/script>/);
     assert.equal(readFileSync(join(swipe, 'index.html'), 'utf8'), index);
   } finally {
@@ -156,18 +156,23 @@ test('別の画面で付けた判定は両方残り、同じカードは新し�
   assert.deepEqual(merged.pendingCardIds, []);
 });
 
-test('口のスクリプトはカードごとに保存し、古い判定で新しい判定を上書きしない', async () => {
+test('口のスクリプトは判定を上書きせずに足し、保存が重なっても新しい差し戻しが残る', async () => {
   const store = new Map();
-  const d = { doc: (path) => ({ get: async () => ({ exists: store.has(path), data: () => store.get(path) }), set: async (v) => { store.set(path, v); } }) };
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const d = { doc: (path) => ({ set: async (v) => { if (v.status === 'approved' && v.cardId === 'a') await gate; store.set(path, v); } }) };
   const window = { claude: { use: async () => d } };
   const script = hostScript({ batchId: 'b', title: 't', cards: [] }).replace(/^<script>|<\/script>$/g, '');
   new Function('window', script)(window);
   const host = window.swipeReviewHost;
-  await host.submit({ decisions: [{ cardId: 'a', status: 'changes_requested', reasonCodes: ['gap'], instruction: '', reviewedAt: '2026-11-30T00:00:05Z' }] });
-  // 先に開いていた別の画面: aを知らずにbだけ判定し、aの古い承認も持っている
-  await host.submit({ decisions: [{ cardId: 'a', status: 'approved', reasonCodes: [], instruction: '', reviewedAt: '2026-11-30T00:00:01Z' }, { cardId: 'b', status: 'approved', reasonCodes: [], instruction: '', reviewedAt: '2026-11-30T00:00:06Z' }] });
-  assert.equal(store.get('results/b/cards/a').status, 'changes_requested');
-  assert.equal(store.get('results/b/cards/b').status, 'approved');
+  // 先に開いていた画面の古い承認が遅れて届き、新しい差し戻しより後に書き込まれる
+  const slow = host.submit({ decisions: [{ cardId: 'a', status: 'approved', reasonCodes: [], instruction: '', reviewedAt: '2026-11-30T00:00:01.000Z' }] });
+  await host.submit({ decisions: [{ cardId: 'a', status: 'changes_requested', reasonCodes: ['gap'], instruction: '', reviewedAt: '2026-11-30T00:00:05.000Z' }] });
+  release();
+  await slow;
+  assert.equal(store.size, 2);
+  const merged = mergeCardResults({ batchId: 'b', cards: [{ id: 'a', title: 'A' }] }, [...store.values()]);
+  assert.equal(merged.decisions[0].status, 'changes_requested');
 });
 
 test('カードのidは保存先の名前に使える文字に限る', () => {
