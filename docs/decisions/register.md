@@ -6,7 +6,7 @@
 
 番号は出典へのリンクで、論点の記録は`<機能名>/<論点のid>`、ADRは`ADR-0008/3`の形。ADRの選んだ案と推奨と同じかは、ADRの本文と論点の記録にある。
 
-## 大関さんの決定（96件）
+## 大関さんの決定（95件）
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
@@ -80,7 +80,6 @@
 | [first-slice/dark-mode](../discussions/first-slice.md) | 画面の体験 | 暗い表示（ダークモード）をどう扱うか | A）端末の設定に合わせ、明るい表示と暗い表示の両方を作る | 同じ | 2026-11-22 |
 | [first-slice/ui-toolkit](../discussions/first-slice.md) | 設計判断 | 画面の部品を何で作るか | A）Tailwind CSSとshadcn/ui。ダイアログ・選択・日時の入力などの部品の元のコードをリポジトリに写して、色と形を直して使う | 同じ | 2026-11-22 |
 | [first-slice/pwa-icon](../discussions/first-slice.md) | 画面の体験 | ホーム画面のアイコンと名前をどうするか | Claude Designで決める | 違う | 2026-11-22 |
-| [first-slice/reminder-reschedule-rollback](../discussions/first-slice.md) | 設計判断 | 送信時刻の変更でDBを保存できなかったとき、元の予約を残すか | A）新しい送信予約と見張りを先に別名で作り、DBで有効な予約を切り替えたあとに古い組を消す／決定の補足: （元の予約を残す） |  |  |
 | [first-slice/payment-reminder-near-deadline](../discussions/first-slice.md) | 設計判断 | 締切直前の入金通知を作るか | 予約が入金締切に間に合わないときは通知を作らない。締切の1分前を切って保存した人は、通知が無くても締切を知っているため。 |  |  |
 | [first-slice/delete-missing-contract](../discussions/first-slice.md) | 設計判断 | 削除対象が存在しないとき、どちらの応答にそろえるか | B）行が無い場合は404とし、E-07を削除にも適用する。／決定の補足: （404 `not_found`のまま。2026-11-24に再確認） |  |  |
 | [first-slice/invite-max-expiry](../discussions/first-slice.md) | 設計判断 | 招待リンクは最長何日使えるか | 発行時点より後で最長7日。24時間から延ばす。 |  |  |
@@ -122,7 +121,7 @@
 | [human-decisions/hd-tacit](../discussions/human-decisions.md) | 暗黙知 | 大関さんの好みをリポジトリに書くか | A）問いはボードの形、色を使う、短い段落、返事は日本語、の4つを`ask-questions`と`.claude/rules/writing-style.md`に書く。PR #132のマージのあとに、別のPRで足す | （推奨で仮に決めた） |  |
 | [human-decisions/hd-redraw](../discussions/human-decisions.md) | 設計判断 | 人が決める範囲を、いつ引き直すか | A）日曜レトロ（`sprint-review`）で、台帳の「推奨と同じか」とスワイプの差し戻しを領域ごとに数える。推奨どおりが続く領域は確認をスワイプに下げ、外れが多い領域はボードに上げる案を出す | （推奨で仮に決めた） |  |
 
-## 置き換えた決定（59件）
+## 置き換えた決定（60件）
 
 あとの決定で置き換えたもの。いまの実装の根拠にしない。
 
@@ -180,6 +179,7 @@
 | [first-slice/visual-mood](../discussions/first-slice.md) | 画面の雰囲気と色の方向をどれにするか | 今の音楽系のアプリを参考に、詳しく分析してから決める | この記録のあとの論点 |
 | [first-slice/font](../discussions/first-slice.md) | 書体をどうするか | 市場分析を優先して決める | この記録のあとの論点 |
 | [first-slice/push-verification](../discussions/first-slice.md) | 結合検証の環境で、iPhoneに届くことを誰がどう確かめるか | A）大関さんが、ホーム画面に追加したiPhoneで、結果発表日時を数分後にした申込と、入金期限をその日の数時間後にした申込を作り、届くこと・押して申込が開くことを見る。入金の通知は、前日20時を過ぎてから登録すると送信の決まり（期限前なら1分後に予約）で1分後に届く。もう1人分は、2つ目の端末かパソコンのブラウザで招待から登録する | ADR-0008とfirst-slice-cloudflare |
+| [first-slice/reminder-reschedule-rollback](../discussions/first-slice.md) | 送信時刻の変更でDBを保存できなかったとき、元の予約を残すか | A）新しい送信予約と見張りを先に別名で作り、DBで有効な予約を切り替えたあとに古い組を消す／決定の補足: （元の予約を残す） | ADR-0008とfirst-slice-cloudflare |
 | [first-slice/reminder-dlq-manual-recovery](../discussions/first-slice.md) | 失敗キューから通知を手で復旧するか | 手動復旧の手順は作らない。キューに入ったらアラームのメールで知らせ、メッセージは4日で自動的に消える。通知はキューから送り直さず、オーナーが必要なら本人に伝える。 | ADR-0008とfirst-slice-cloudflare |
 | [first-slice/cognito-mail-delivery](../discussions/first-slice.md) | メールのコードを送る仕組みをどれにするか | A）メールOTPを維持し、Cognito EssentialsからシンガポールのAmazon SESで送る／決定の補足: （コード＋SES。解除申請者はオーナー。送信元は当初、既存メールアドレスを選んだが、下の論点でyoin専用の無料メールのアドレスに更新） | ADR-0008とfirst-slice-cloudflare |
 | [first-slice/ses-visible-from-reply](../discussions/first-slice.md) | 認証メールにどのアドレスを表示し返信を受けるか | B）yoin専用に使えるアドレスをFrom・返信先・問い合わせ先にそろえる／決定の補足: （yoin専用に作る無料メールのアドレスを送信元・返信先・問い合わせ先にする。独自ドメインは取らない） | ADR-0008とfirst-slice-cloudflare |
