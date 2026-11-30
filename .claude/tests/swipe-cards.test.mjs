@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseRecord } from '../scripts/discussion.mjs';
-import { DESIGN_REASONS, buildPage, hasFigure, checkBatch, formatResults, hostScript, provisionalBatch, provisionalCardHtml } from '../scripts/swipe-cards.mjs';
+import { DESIGN_REASONS, buildPage, hasFigure, checkBatch, formatResults, mergeCardResults, hostScript, provisionalBatch, provisionalCardHtml } from '../scripts/swipe-cards.mjs';
 
 const RECORD = `# 論点の記録: 試し
 
@@ -110,7 +110,7 @@ test('ページは、swipe-reviewのファイルを変えずに、口を差し�
     const html = readFileSync(join(out, 'index.html'), 'utf8');
     assert.match(html, /href="style\.css"/);
     assert.ok(html.indexOf('swipeReviewHost') < html.indexOf('src="app.js"'));
-    assert.match(html, /results\/" \+ batch\.batchId/);
+    assert.match(html, /"results\/" \+ batch\.batchId \+ "\/cards\/"/);
     assert.doesNotMatch(html, /試し<\/script>/);
     assert.equal(readFileSync(join(swipe, 'index.html'), 'utf8'), index);
   } finally {
@@ -132,23 +132,47 @@ test('口の無い古いswipe-reviewでは作らない', () => {
 
 test('結果は論点の名前と直し方を添えて並べ、未確認は承認にしない', () => {
   const record = parseRecord(RECORD);
-  const lines = formatResults({
-    data: {
-      type: 'swipe-review-results', batchId: 'trial-provisional-r1', exportedAt: '2026-11-30T00:00:00Z', complete: false,
-      summary: { total: 3, approved: 1, changesRequested: 1, pending: 1 },
-      decisions: [
-        { cardId: 'invite-ttl', status: 'changes_requested', reasonCodes: ['other_option'], instruction: 'Bにする' },
-        { cardId: 'x', title: 'X', status: 'approved', reasonCodes: [], instruction: '' },
-      ],
-      pendingCardIds: ['y'],
-    },
-  }, record).join('\n');
+  const batch = { batchId: 'trial-provisional-r1', cards: [{ id: 'invite-ttl', title: 'T' }, { id: 'x', title: 'X' }, { id: 'y', title: 'Y' }] };
+  const merged = mergeCardResults(batch, [
+    { data: { cardId: 'invite-ttl', status: 'changes_requested', reasonCodes: ['other_option'], instruction: 'Bにする', reviewedAt: '2026-11-30T00:00:00Z' } },
+    { cardId: 'x', status: 'approved', reasonCodes: [], instruction: '', reviewedAt: '2026-11-30T00:00:01Z' },
+  ]);
+  const lines = formatResults(merged, record).join('\n');
   assert.match(lines, /招待の期限を何日にするか \[invite-ttl\]: 差し戻し（別の案にする）。自由記述: Bにする/);
   assert.match(lines, /論点の記録の決定を変える/);
   assert.match(lines, /X \[x\]: 承認/);
-  assert.match(lines, /y \[y\]: 未確認/);
+  assert.match(lines, /Y \[y\]: 未確認/);
   assert.match(lines, /未確認は承認として扱わない/);
-  assert.match(formatResults({ type: 'swipe-review-recovery' }).join(''), /復旧用/);
+});
+
+test('別の画面で付けた判定は両方残り、同じカードは新しいほうを使う', () => {
+  const batch = { batchId: 'b', cards: [{ id: 'a', title: 'A' }, { id: 'b', title: 'B' }] };
+  const merged = mergeCardResults(batch, [
+    { cardId: 'a', status: 'changes_requested', reasonCodes: ['gap'], reviewedAt: '2026-11-30T00:00:05Z' },
+    { cardId: 'a', status: 'approved', reasonCodes: [], reviewedAt: '2026-11-30T00:00:01Z' },
+    { cardId: 'b', status: 'approved', reasonCodes: [], reviewedAt: '2026-11-30T00:00:02Z' },
+  ]);
+  assert.deepEqual(merged.decisions.map((d) => [d.cardId, d.status]), [['a', 'changes_requested'], ['b', 'approved']]);
+  assert.deepEqual(merged.pendingCardIds, []);
+});
+
+test('口のスクリプトはカードごとに保存し、古い判定で新しい判定を上書きしない', async () => {
+  const store = new Map();
+  const d = { doc: (path) => ({ get: async () => ({ exists: store.has(path), data: () => store.get(path) }), set: async (v) => { store.set(path, v); } }) };
+  const window = { claude: { use: async () => d } };
+  const script = hostScript({ batchId: 'b', title: 't', cards: [] }).replace(/^<script>|<\/script>$/g, '');
+  new Function('window', script)(window);
+  const host = window.swipeReviewHost;
+  await host.submit({ decisions: [{ cardId: 'a', status: 'changes_requested', reasonCodes: ['gap'], instruction: '', reviewedAt: '2026-11-30T00:00:05Z' }] });
+  // 先に開いていた別の画面: aを知らずにbだけ判定し、aの古い承認も持っている
+  await host.submit({ decisions: [{ cardId: 'a', status: 'approved', reasonCodes: [], instruction: '', reviewedAt: '2026-11-30T00:00:01Z' }, { cardId: 'b', status: 'approved', reasonCodes: [], instruction: '', reviewedAt: '2026-11-30T00:00:06Z' }] });
+  assert.equal(store.get('results/b/cards/a').status, 'changes_requested');
+  assert.equal(store.get('results/b/cards/b').status, 'approved');
+});
+
+test('カードのidは保存先の名前に使える文字に限る', () => {
+  const batch = { schemaVersion: 1, batchId: 'b', reasons: DESIGN_REASONS, cards: [{ id: 'a/b', title: 't', html: '<svg></svg>', checklist: ['x'], source: { taskId: 't/a' } }] };
+  assert.match(checkBatch(batch).join(''), /id/);
 });
 
 test('口のスクリプトはバッチを閉じタグで途切れさせない', () => {

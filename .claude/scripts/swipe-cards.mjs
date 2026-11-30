@@ -9,9 +9,9 @@
 //     手で書いたカード（書き上げた項目）の形を確かめる。
 //   node .claude/scripts/swipe-cards.mjs page <batch.json> --swipe-review <swipe-reviewのクローン> --out <ディレクトリ>
 //     swipe-reviewの画面にカードと結果の送り先を埋め込み、Artifactで出すファイル一式を作る。
-//   node .claude/scripts/swipe-cards.mjs results <保存した結果のJSON> [<機能名>]
-//     ArtifactDataで保存した結果（results/<batchId>）を、論点と並べて読む。
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+//   node .claude/scripts/swipe-cards.mjs results <batch.json> <保存したカードのディレクトリ> [<機能名>]
+//     ArtifactDataで保存したカードごとの判定（results/<batchId>/cards）を、論点と並べて読む。
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { DEFAULT_DIR, UsageError, choiceKey, embedJson, parseRecord } from './discussion.mjs';
@@ -38,6 +38,7 @@ export const REASON_ACTIONS = {
 
 const SWIPE_FILES = ['index.html', 'app.js', 'review.js', 'demo.js', 'style.css'];
 const BATCH_ID = /^[A-Za-z0-9_-]{1,120}$/;
+const CARD_ID = /^[A-Za-z0-9_.-]{1,200}$/;
 
 const esc = (s = '') => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -136,6 +137,7 @@ export function checkBatch(batch) {
   for (const [i, c] of (batch?.cards ?? []).entries()) {
     const at = `${i + 1}枚目（${c?.id ?? 'idなし'}）`;
     if (!c?.id || !c?.title) problems.push(`${at}: idとtitleが要る`);
+    else if (!CARD_ID.test(c.id)) problems.push(`${at}: idは英数字・_・-・.の200文字までにする（判定の保存先の名前に使う）`);
     if (!c?.html) problems.push(`${at}: htmlが要る（説明と図を載せる）`);
     else if (!hasFigure(c.html)) problems.push(`${at}: 図が無い。svg、表、または class="fig" の図を1つ以上載せる`);
     if (!Array.isArray(c?.checklist) || c.checklist.length < 1 || c.checklist.length > 3) problems.push(`${at}: 確認ポイントは1〜3個にする`);
@@ -144,7 +146,11 @@ export function checkBatch(batch) {
   return problems;
 }
 
-/** 埋め込み先からswipe-reviewへ渡す口。結果はページのデータベースの results/<batchId> に、その時点の全体を上書きで残す。 */
+/**
+ * 埋め込み先からswipe-reviewへ渡す口。判定はカードごとに results/<batchId>/cards/<cardId> へ残す。
+ * 束全体を1つの文書に上書きすると、別の端末や画面で開いた古い状態が、ほかの画面の判定を消すため。
+ * 同じカードに判定が2つあれば、判定した時刻（reviewedAt）が新しいほうを残す。
+ */
 export function hostScript(batch) {
   return `<script>
 (function () {
@@ -154,13 +160,21 @@ export function hostScript(batch) {
     if (!dbReady) dbReady = window.claude && window.claude.use ? window.claude.use("db") : Promise.reject(new Error("no db"));
     return dbReady;
   }
+  function saveCard(d, decision) {
+    var ref = d.doc("results/" + batch.batchId + "/cards/" + decision.cardId);
+    return ref.get().then(function (snap) {
+      var old = snap && snap.exists ? snap.data() : null;
+      if (old && old.reviewedAt && old.reviewedAt >= decision.reviewedAt) return;
+      return ref.set({ cardId: decision.cardId, status: decision.status, reasonCodes: decision.reasonCodes, instruction: decision.instruction, reviewedAt: decision.reviewedAt, title: decision.title || "" });
+    });
+  }
   window.swipeReviewHost = {
     batch: batch,
     submitLabel: "Claudeに送信済み",
     submit: function (results) {
       return db().then(function (d) {
         if (!d) throw new Error("no db");
-        return d.doc("results/" + batch.batchId).set(results);
+        return Promise.all((results.decisions || []).map(function (decision) { return saveCard(d, decision); }));
       });
     }
   };
@@ -189,15 +203,32 @@ export function buildPage(batch, swipeDir, outDir) {
   return SWIPE_FILES.map((f) => join(outDir, f));
 }
 
-/** 保存した結果を読み、カードごとに判定と直し方を並べる。 */
-export function formatResults(raw, record = null) {
-  const data = raw?.data ?? raw;
-  if (data?.type === 'swipe-review-recovery') return ['復旧用の結果です。最新の判定として使わず、指示だけを読む'];
-  if (data?.type !== 'swipe-review-results') return ['swipe-reviewの結果ではない'];
+/** カードごとに保存した判定を、束のカードの順に並べる。同じカードが2つあれば、判定した時刻が新しいほうを使う。 */
+export function mergeCardResults(batch, docs) {
+  const latest = new Map();
+  for (const raw of docs) {
+    const d = raw?.data ?? raw;
+    if (!d?.cardId || !['approved', 'changes_requested'].includes(d.status)) continue;
+    const prev = latest.get(d.cardId);
+    if (!prev || String(prev.reviewedAt) < String(d.reviewedAt)) latest.set(d.cardId, d);
+  }
+  const decisions = [];
+  const pending = [];
+  for (const c of batch.cards) {
+    if (latest.has(c.id)) decisions.push({ title: c.title, reasonCodes: [], instruction: '', ...latest.get(c.id) });
+    else pending.push(c.id);
+  }
+  return { batchId: batch.batchId, decisions, pendingCardIds: pending, cardTitles: Object.fromEntries(batch.cards.map((c) => [c.id, c.title])) };
+}
+
+/** 保存した結果を読み、カードごとに判定と直し方を並べる。未確認は承認として扱わない。 */
+export function formatResults(merged, record = null) {
   const titles = new Map((record?.points ?? []).map((p) => [p.id, p.title]));
   const label = (id) => DESIGN_REASONS.find((r) => r.id === id)?.label ?? id;
-  const lines = [`${data.batchId}（${data.exportedAt}）承認${data.summary.approved}・差し戻し${data.summary.changesRequested}・未確認${data.summary.pending}${data.complete ? '' : '。未確認は承認として扱わない'}`];
-  for (const d of data.decisions ?? []) {
+  const approved = merged.decisions.filter((d) => d.status === 'approved').length;
+  const pendingNote = merged.pendingCardIds.length ? '。未確認は承認として扱わない' : '';
+  const lines = [`${merged.batchId}: 承認${approved}・差し戻し${merged.decisions.length - approved}・未確認${merged.pendingCardIds.length}${pendingNote}`];
+  for (const d of merged.decisions) {
     const name = titles.get(d.cardId) ?? d.title ?? d.cardId;
     if (d.status === 'approved') lines.push(`- ${name} [${d.cardId}]: 承認${d.instruction ? `。メモ: ${d.instruction}` : ''}`);
     else {
@@ -205,7 +236,7 @@ export function formatResults(raw, record = null) {
       for (const r of d.reasonCodes) if (REASON_ACTIONS[r]) lines.push(`  → ${REASON_ACTIONS[r]}`);
     }
   }
-  for (const id of data.pendingCardIds ?? []) lines.push(`- ${titles.get(id) ?? id} [${id}]: 未確認`);
+  for (const id of merged.pendingCardIds) lines.push(`- ${titles.get(id) ?? merged.cardTitles?.[id] ?? id} [${id}]: 未確認`);
   return lines;
 }
 
@@ -251,13 +282,16 @@ export async function main(argv, { dir = process.env.DISCUSSION_DIR || DEFAULT_D
       if (problems.length) { for (const p of problems) err(`- ${p}`); return 1; }
       const files = buildPage(batch, opts['swipe-review'], opts.out);
       out(`作った: ${files.join(' ')}`);
-      out(`結果の保存先: results/${batch.batchId}`);
+      out(`判定の保存先: results/${batch.batchId}/cards`);
       return 0;
     }
     case 'results': {
-      if (!positional[0]) throw new UsageError('使い方: swipe-cards.mjs results <保存した結果のJSON> [<機能名>]');
-      const record = positional[1] ? loadRecord(dir, positional[1]) : null;
-      for (const line of formatResults(readJson(positional[0]), record)) out(line);
+      if (positional.length < 2) throw new UsageError('使い方: swipe-cards.mjs results <batch.json> <保存したカードのディレクトリ> [<機能名>]');
+      const batch = readJson(positional[0]);
+      const cardDir = positional[1];
+      const docs = existsSync(cardDir) ? readdirSync(cardDir).filter((f) => f.endsWith('.json')).map((f) => readJson(join(cardDir, f))) : [];
+      const record = positional[2] ? loadRecord(dir, positional[2]) : null;
+      for (const line of formatResults(mergeCardResults(batch, docs), record)) out(line);
       return 0;
     }
     default:
