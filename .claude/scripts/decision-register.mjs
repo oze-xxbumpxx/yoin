@@ -31,11 +31,14 @@ export function parseReplacements(adrs) {
   for (const adr of adrs) {
     const line = adr.header['置き換えるもの'];
     if (!line) continue;
+    // 「ADR-0002の決定1、決定3」のように読点で続けた区間は、直前のADRの決定として読む
+    let last = null;
     for (const seg of line.split('、')) {
       const m = seg.match(/ADR-(\d{4})の(.+)/);
-      if (!m) continue;
-      const target = `ADR-${m[1]}`;
-      const rest = m[2];
+      if (m) last = `ADR-${m[1]}`;
+      else if (!last || !/^\s*決定\d/.test(seg)) continue;
+      const target = last;
+      const rest = m ? m[2] : seg;
       if (/全部/.test(rest)) {
         whole.set(target, adr.id);
         continue;

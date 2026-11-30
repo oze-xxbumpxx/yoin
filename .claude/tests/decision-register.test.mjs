@@ -158,6 +158,13 @@ test('置き換えた側の範囲で置き換えを読み、置き換えられ�
   assert.match(rows[1].note, /一部はADR-0002/);
 });
 
+test('置き換えるものを読点で続けて書いても、直前のADRの決定として読む', () => {
+  const old = parseAdr(ADR_OLD, 'ADR-0001-old.md');
+  const neu = parseAdr(ADR_NEW.replace('ADR-0001の決定1〜2', 'ADR-0001の決定1、決定3、2026-11-21の追記'), 'ADR-0002-new.md');
+  const rows = rowsFromAdr(old, parseReplacements([old, neu]));
+  assert.deepEqual(rows.map((r) => [r.id, r.replacedBy]), [['ADR-0001/1', 'ADR-0002'], ['ADR-0001/2', null], ['ADR-0001/3', 'ADR-0002']]);
+});
+
 test('表の中の縦棒はエスケープする', () => {
   const md = renderRegister([{ id: 'a/b', domain: '設計判断', title: 'A|B', chosen: '', same: '', date: '', source: 'x.md', provisional: false, replacedBy: null, note: '' }]);
   assert.match(md, /A\\\|B/);
