@@ -382,6 +382,30 @@ describe("HTTP entry points", () => {
     expect(registered.headers.getSetCookie()).toEqual([]);
   });
 
+  it("A04 allows reopening the same valid invite after the provisional ticket expires", async () => {
+    using clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+    const { groupId } = await owner();
+    const link = await invite(groupId);
+    const entry = await service.readInvite(link.token, null);
+    const pending = await registration(entry.ticket, "pending");
+    const oldCookie = `__Host-yoin.registration=${entry.ticket}`;
+    const input = { displayName: "Member" };
+    now += 600_000;
+
+    expect((await request("acceptInvite", {
+      id: link.token, session: pending, cookie: oldCookie, input,
+    })).status).toBe(403);
+
+    const reopened = await request("readInvite", { id: link.token, session: pending });
+    expect(reopened.status).toBe(200);
+    const [issued, expired] = reopened.headers.getSetCookie();
+    expect(expired).toBe("__Host-yoin.session_token=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax");
+    const cookie = issued.split(";")[0];
+    const next = await registration(readRegistrationCookie(new Headers({ Cookie: cookie })), "next");
+    expect((await request("acceptInvite", { id: link.token, session: pending, cookie, input })).status).toBe(403);
+    expect((await request("acceptInvite", { id: link.token, session: next, cookie, input })).status).toBe(200);
+  });
+
   it("A02 lists only accessible groups and members and maps expiry to and from the public format", async () => {
     const ownerGroup = await owner();
     const session = { authUserId: "owner", registrationTicketId: null };
