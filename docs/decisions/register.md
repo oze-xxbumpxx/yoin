@@ -6,7 +6,7 @@
 
 番号は出典へのリンクで、論点の記録は`<機能名>/<論点のid>`、ADRは`ADR-0008/3`の形。ADRの選んだ案と推奨と同じかは、ADRの本文と論点の記録にある。
 
-## 大関さんの決定（101件）
+## 大関さんの決定（103件）
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
@@ -83,6 +83,8 @@
 | [first-slice/payment-reminder-near-deadline](../discussions/first-slice.md) | 設計判断 | 締切直前の入金通知を作るか | 予約が入金締切に間に合わないときは通知を作らない。締切の1分前を切って保存した人は、通知が無くても締切を知っているため。 |  |  |
 | [first-slice/delete-missing-contract](../discussions/first-slice.md) | 設計判断 | 削除対象が存在しないとき、どちらの応答にそろえるか | B）行が無い場合は404とし、E-07を削除にも適用する。／決定の補足: （404 `not_found`のまま。2026-11-24に再確認） |  |  |
 | [first-slice/invite-max-expiry](../discussions/first-slice.md) | 設計判断 | 招待リンクは最長何日使えるか | 発行時点より後で最長7日。24時間から延ばす。 |  |  |
+| [first-slice/invite-expiry-clock](../discussions/first-slice.md) | 設計判断 | 招待の期限をどちらの時計で決めるか | A）APIで日数を受け取り、サーバーの時計で期限を決める | 同じ | 2026-12-01 |
+| [first-slice/invite-expiry-storage](../discussions/first-slice.md) | 設計判断 | 招待を送り直したときの判定のために何を保存するか | A）`groups_invite_links`に日数を保存する列（`expires_in_days`）を足す | 同じ | 2026-12-01 |
 | [first-slice/visual-mood-2](../discussions/first-slice.md) | 画面の体験 | 画面の基本の明るさと雰囲気をどれにするか | Spotifyのようなデザインにしたい（暗い地が基本） | 違う（暗い地が基本という点は推奨のAと同じ） | 2026-11-22 |
 | [first-slice/spotify-borrow](../discussions/first-slice.md) | 画面の体験 | Spotifyのどこまでを借りるか | A）骨組みと質感を借りる。ほぼ黒の無彩色の地、明るさの段で重ねる面、丸いボタン、詰めた一覧、上の絞り込み、下のタブ。差し色・書体・アイコンはyoinのものにする | 同じ | 2026-11-22 |
 | [first-slice/color-source](../discussions/first-slice.md) | 画面の体験 | 画面の色を何から出すか | A）アーティストごとに色を1つ決め、公演のカードと公演の画面の上のグラデーションに使う。色はアーティストの名前から自動で決め、あとで選び直せる | 同じ | 2026-11-22 |

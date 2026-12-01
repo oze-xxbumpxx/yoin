@@ -652,6 +652,48 @@ flowchart LR
 - 決定: 発行時点より後で最長7日。24時間から延ばす。
 - 反映先: docs/designs/first-slice.md、docs/api.md
 
+### 招待の期限をどちらの時計で決めるか
+
+<!-- id: invite-expiry-clock -->
+
+- 工程: 実装
+- 種類: API
+- 優先度: 中
+- 状態: 決定
+- なぜ今: 端末の時計が進んでいると、7日の招待がサーバーの上限を超えて発行できない。
+- 根拠: [Issue #131](https://github.com/oze-xxbumpxx/yoin/issues/131)、[Swipe Review](https://Swipe-Review.yoin-live.workers.dev/review?batch=oze-xxbumpxx-yoin-decision-131-704409d01150cadbff69edbb)
+- 選択肢:
+  - A) APIで日数を受け取り、サーバーの時計で期限を決める
+  - B) 画面から、選んだ日数より少し短い期限を送る
+  - C) 今のまま、端末の時計で決めた期限を送る
+- 推奨: A（端末の時計が進んでいても丸7日の招待を発行できる）
+- 決定: A
+- 推奨と同じか: 同じ
+- 理由: 大関さんがSwipe ReviewでAを選んだ。配送ID: `oze-xxbumpxx-yoin-decision-131-704409d01150cadbff69edbb:4`
+- 反映先: docs/api.md、docs/designs/first-slice.md
+- 決めた日: 2026-12-01
+
+### 招待を送り直したときの判定のために何を保存するか
+
+<!-- id: invite-expiry-storage -->
+
+- 工程: 実装
+- 種類: 設計
+- 優先度: 中
+- 状態: 決定
+- なぜ今: 日数を受け取る形に変えると、保存済みの期限だけでは、送り直しの日数が初回と同じか分からない。
+- 根拠: [Issue #131](https://github.com/oze-xxbumpxx/yoin/issues/131)、[Swipe Review](https://Swipe-Review.yoin-live.workers.dev/review?batch=oze-xxbumpxx-yoin-decision-131-2f8bbd9f7028f2068eb3702f)
+- 選択肢:
+  - A) `groups_invite_links`に日数を保存する列（`expires_in_days`）を足す
+  - B) 発行した時刻を保存する列を足し、期限との差から日数を出す
+  - C) 列は足さず、今の期限の送り方のまま、サーバーが受け付ける上限を10分延ばす
+- 推奨: A（送り直しで、最初に選んだ日数をそのまま比べられる）
+- 決定: A
+- 推奨と同じか: 同じ
+- 理由: 大関さんがSwipe ReviewでAを選んだ。配送ID: `oze-xxbumpxx-yoin-decision-131-2f8bbd9f7028f2068eb3702f:1`
+- 反映先: docs/api.md、docs/data-model.md
+- 決めた日: 2026-12-01
+
 ### 日数を保存する前の招待を同じIDで送り直したらどうするか
 
 <!-- id: invite-expiry-legacy-retry -->
