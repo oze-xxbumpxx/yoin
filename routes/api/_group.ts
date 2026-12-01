@@ -50,18 +50,6 @@ async function body(request: Request): Promise<unknown> {
   }
 }
 
-function inviteInput(input: unknown) {
-  if (!input || typeof input !== "object" || !("expiresAt" in input) || typeof input.expiresAt !== "string") {
-    throw new GroupError("invalid_input");
-  }
-  const value = input.expiresAt;
-  const match = /^(\d{4}-\d{2}-\d{2})T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/u.exec(value);
-  if (!match || match[0] !== value) throw new GroupError("invalid_input");
-  const day = new Date(match[1] + "T00:00:00Z");
-  if (!Number.isFinite(+day) || day.toISOString().slice(0, 10) !== match[1]) throw new GroupError("invalid_input");
-  return { ...input, expiresAt: Date.parse(value) };
-}
-
 function japanTime(timestamp: number) {
   return new Date(timestamp + 9 * 60 * 60_000).toISOString().replace(/Z$/u, "+09:00");
 }
@@ -104,7 +92,7 @@ export async function groupRequest(
       case "acceptInvite":
         return json(await register.acceptInvite(id, session, ticket, await body(request)), 200, [registrationCookie(null, 0)]);
       case "issueInvite": {
-        const { token, status } = await register.issueInvite(actor, id, inviteInput(await body(request)));
+        const { token, status } = await register.issueInvite(actor, id, await body(request));
         return json({ url: new URL(`/join?token=${token}`, origin).href }, status);
       }
       case "me":

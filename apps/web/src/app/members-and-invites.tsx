@@ -6,8 +6,6 @@ import { createRegistrationApi, RegistrationError } from "./registration";
 import { ActionProgress, detailClass, fieldClass, labelClass, newRequestId, Notice, RegistrationScreen, registrationMessage, useAction } from "./registration-screen";
 import { useSession } from "./session-provider";
 
-const day = 86_400_000;
-
 export function MembersAndInvites() {
   const { groupId = "" } = useParams();
   const account = useAccount();
@@ -91,28 +89,27 @@ function InviteSelect({ label, name, initial, max, unit }: {
 }
 
 export function InviteForm({ issue }: {
-  issue: (data: { id: string; expiresAt: string; maxUses: number }) => Promise<{ url: string }>;
+  issue: (data: { id: string; expiresInDays: number; maxUses: number }) => Promise<{ url: string }>;
 }) {
-  const attempt = useRef<{ days: number; id: string; expiresAt: string; maxUses: number } | null>(null);
+  const attempt = useRef<Parameters<typeof issue>[0] | null>(null);
   const [url, setUrl] = useState<string | null>(null);
   const action = useAction();
   return (
     <form method="post" className="space-y-4 rounded-md bg-card p-4" onSubmit={(event) => {
       event.preventDefault();
       const data = new FormData(event.currentTarget);
-      const days = Number(data.get("days"));
+      const expiresInDays = Number(data.get("days"));
       const maxUses = Number(data.get("maxUses"));
       void action.run(async () => {
-        if (!Number.isInteger(days) || days < 1 || days > 7 ||
+        if (!Number.isInteger(expiresInDays) || expiresInDays < 1 || expiresInDays > 7 ||
             !Number.isInteger(maxUses) || maxUses < 1 || maxUses > 10) {
           throw new RegistrationError(422, "invalid_input");
         }
-        if (attempt.current?.days !== days || attempt.current.maxUses !== maxUses) {
-          attempt.current = { days, id: newRequestId(), expiresAt: new Date(Date.now() + days * day).toISOString(), maxUses };
+        if (attempt.current?.expiresInDays !== expiresInDays || attempt.current.maxUses !== maxUses) {
+          attempt.current = { id: newRequestId(), expiresInDays, maxUses };
         }
-        const { id, expiresAt } = attempt.current;
         setUrl(null);
-        const result = await issue({ id, expiresAt, maxUses });
+        const result = await issue(attempt.current);
         setUrl(result.url);
         attempt.current = null;
       });

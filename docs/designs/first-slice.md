@@ -320,7 +320,7 @@ APIはVoidの`routes/`にHonoの書き方で置き、Zodで知らないキーと
 |---|---|
 | `GET /me`、`GET /me/groups` | 自分のID・表示名・自分用グループのID、または入っているグループの一覧。起動したときに使う |
 | `GET /groups/{g}`、`GET /groups/{g}/members` | メンバー。グループ名・種類・状態・オーナー、またはメンバーのID・表示名・参加した日・オーナーか |
-| `POST /groups/{g}/invite-links` | `{ id, expiresAt, maxUses }`。仲間と使うグループのオーナーだけ。応答はURL |
+| `POST /groups/{g}/invite-links` | `{ id, expiresInDays, maxUses }`。仲間と使うグループのオーナーだけ。応答はURL |
 | `GET /invites/{token}`、`POST /invites/{token}/accept` | 上の「招待から参加する」 |
 | `POST /setup/verify`、`POST /setup/complete`、`POST /setup/recover` | 上の「はじめの登録」「オーナー本人の戻し方」。`users`の行が無くても呼べる |
 | `POST /groups/{g}/members/{userId}/recovery-links` | 上の「戻すリンク」。オーナーだけ |
@@ -353,7 +353,7 @@ APIはVoidの`routes/`にHonoの書き方で置き、Zodで知らないキーと
 
 | 入力 | 境界 |
 |---|---|
-| 招待の期限 | 今より後で、7日以内 |
+| 招待の期限 | 画面は1〜7の整数の日数を送る。サーバーは発行時の自分の時計に、日数分の時間（1日＝24時間）を足す。同じIDで同じ日数と利用上限を送り直したら、元の期限とURLを使う |
 | 招待の回数 | 1〜10 |
 | 枚数 | 1〜99 |
 | 受付名 | 100字まで |

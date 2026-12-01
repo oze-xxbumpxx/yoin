@@ -6,7 +6,7 @@
 
 番号は出典へのリンクで、論点の記録は`<機能名>/<論点のid>`、ADRは`ADR-0008/3`の形。ADRの選んだ案と推奨と同じかは、ADRの本文と論点の記録にある。
 
-## 大関さんの決定（101件）
+## 大関さんの決定（103件）
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
@@ -83,6 +83,8 @@
 | [first-slice/payment-reminder-near-deadline](../discussions/first-slice.md) | 設計判断 | 締切直前の入金通知を作るか | 予約が入金締切に間に合わないときは通知を作らない。締切の1分前を切って保存した人は、通知が無くても締切を知っているため。 |  |  |
 | [first-slice/delete-missing-contract](../discussions/first-slice.md) | 設計判断 | 削除対象が存在しないとき、どちらの応答にそろえるか | B）行が無い場合は404とし、E-07を削除にも適用する。／決定の補足: （404 `not_found`のまま。2026-11-24に再確認） |  |  |
 | [first-slice/invite-max-expiry](../discussions/first-slice.md) | 設計判断 | 招待リンクは最長何日使えるか | 発行時点より後で最長7日。24時間から延ばす。 |  |  |
+| [first-slice/invite-expiry-clock](../discussions/first-slice.md) | 設計判断 | 招待の期限をどちらの時計で決めるか | A）APIで日数を受け取り、サーバーの時計で期限を決める | 同じ | 2026-12-01 |
+| [first-slice/invite-expiry-storage](../discussions/first-slice.md) | 設計判断 | 招待を送り直したときの判定のために何を保存するか | A）`groups_invite_links`に日数を保存する列（`expires_in_days`）を足す | 同じ | 2026-12-01 |
 | [first-slice/visual-mood-2](../discussions/first-slice.md) | 画面の体験 | 画面の基本の明るさと雰囲気をどれにするか | Spotifyのようなデザインにしたい（暗い地が基本） | 違う（暗い地が基本という点は推奨のAと同じ） | 2026-11-22 |
 | [first-slice/spotify-borrow](../discussions/first-slice.md) | 画面の体験 | Spotifyのどこまでを借りるか | A）骨組みと質感を借りる。ほぼ黒の無彩色の地、明るさの段で重ねる面、丸いボタン、詰めた一覧、上の絞り込み、下のタブ。差し色・書体・アイコンはyoinのものにする | 同じ | 2026-11-22 |
 | [first-slice/color-source](../discussions/first-slice.md) | 画面の体験 | 画面の色を何から出すか | A）アーティストごとに色を1つ決め、公演のカードと公演の画面の上のグラデーションに使う。色はアーティストの名前から自動で決め、あとで選び直せる | 同じ | 2026-11-22 |
@@ -112,7 +114,7 @@
 | [verification-loop/checks-out-of-reach](../discussions/verification-loop.md) | 設計判断 | 変更が、自分を判定する検査を書き換えられないようにするか | A）REVIEW.md・CIのワークフロー・試験計画の観点を変えるときは、アプリの変更と別のPRにする。アプリのPRがこれらを変えていたら、`review-devin-pr`で`must`にする。DevinのPRで既存の試験のassertを弱めたら「必ず見る」に入れる | 同じ | 2026-11-18 |
 | [verification-loop/fix-dod-commands](../discussions/verification-loop.md) | 設計判断 | 完了条件の文書に残っている、yoinに無い品質コマンドを直すか | 直す。`docs/claude-code/definition-of-done.md`の「実在する品質コマンド」の表は配布元の`npm run lint`などのままで、AGENTS.mdの「品質コマンド: まだ無い」と食い違っている。表をunknownにそろえ、ADR-0004の承認後に実際のコマンドへ書き換える |  | 2026-11-17 |
 
-## AIの仮決定（6件）
+## AIの仮決定（7件）
 
 大関さんが異議なしで承認するか、PRのマージで決定に移るまで、決まったこととして扱わない。
 
@@ -124,6 +126,7 @@
 | [first-slice/ui-tone](../discussions/first-slice.md) | 画面の体験 | 画面の文言を、です・ます調にするか | A）案内や結果の文はです・ます調、ボタンは短い動詞（「保存」「参加する」） | （推奨で仮に決めた） |  |
 | [first-slice/erasure-done-status](../discussions/first-slice.md) | 設計判断 | 解散・退会の記録の状態から`done`を消すか | A）`status`を`running`と`failed`だけにし、一意の決まりも「`status`が`done`でないもの」の条件を外して、すべての行で一意にする | （推奨で仮に決めた） |  |
 | [first-slice/routing-data-tools](../discussions/first-slice.md) |  | 画面の移り方とデータの取り方の道具を何にするか | A）React RouterとTanStack Queryを使う | （推奨で仮に決めた） |  |
+| [first-slice/invite-expiry-legacy-retry](../discussions/first-slice.md) | 設計判断 | 日数を保存する前の招待を同じIDで送り直したらどうするか | A）既存の招待行の`expires_in_days`は`NULL`のままにし、旧方式で発行したIDを送り直したら`409 id_conflict`を返す | （推奨で仮に決めた） |  |
 
 ## 置き換えた決定（60件）
 

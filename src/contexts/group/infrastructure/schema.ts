@@ -38,6 +38,7 @@ export const groupInviteLinks = sqliteTable("groups_invite_links", {
   createdBy: text("created_by").notNull(),
   tokenHash: text("token_hash").notNull().unique(),
   expiresAt: integer("expires_at").notNull(),
+  expiresInDays: integer("expires_in_days"),
   maxUses: integer("max_uses").notNull(),
   usedCount: integer("used_count").notNull().default(0),
   revokedAt: integer("revoked_at"),
