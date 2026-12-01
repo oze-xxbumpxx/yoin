@@ -20,6 +20,7 @@
   --accent: #f5b83d;
   --accent-ink: #9a6200;
   --accent-soft: #fff0d1;
+  --member-count-ring: conic-gradient(#c2185b 0 33%, #1565c0 0 66%, #2e7d32 0);
   --danger: #d93a4a;
   --fade-to: #ece9e3;
   --on-accent: #121212;
@@ -71,6 +72,8 @@
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-border: var(--border);

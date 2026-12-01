@@ -3,6 +3,7 @@ import { useRouter } from "@void/react";
 import { useEffect, useMemo, useState } from "react";
 import { Router, createPath } from "react-router";
 import type { Navigator } from "react-router";
+import { AccountProvider } from "./account-provider";
 import { AppRoutes } from "./routes";
 import { createSessionStore } from "./session";
 import { SessionProvider } from "./session-provider";
@@ -30,10 +31,12 @@ export function VoidApp() {
     return () => theme.removeEventListener("change", setThemeColor);
   }, [pathname, search]);
   return (
-    <SessionProvider store={store}>
-      <Router location={{ pathname, search, hash }} navigator={navigator} static={typeof window === "undefined"}>
-        <AppRoutes />
-      </Router>
-    </SessionProvider>
+    <AccountProvider store={store}>
+      <SessionProvider store={store}>
+        <Router location={{ pathname, search, hash }} navigator={navigator} static={typeof window === "undefined"}>
+          <AppRoutes />
+        </Router>
+      </SessionProvider>
+    </AccountProvider>
   );
 }

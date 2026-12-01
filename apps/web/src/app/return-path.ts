@@ -23,6 +23,6 @@ export function safeLoginReturnPath(value: string | null, origin: string): strin
   const path = safeReturnPath(value, origin);
   if (path === null) return null;
   const { pathname } = new URL(path, origin);
-  if (pathname === "/join" || /^\/groups\/[^/]+\/?$/u.test(pathname)) return path;
+  if (pathname === "/join" || /^\/groups\/[^/]+(?:\/(?:members|account|first-run))?\/?$/u.test(pathname)) return path;
   return safeNotificationReturnPath(path, origin);
 }
