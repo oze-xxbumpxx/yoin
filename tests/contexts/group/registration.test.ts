@@ -85,7 +85,7 @@ async function owner() {
 }
 
 async function invite(groupId: string, maxUses = 1) {
-  return service.issueInvite("owner", groupId, { id: newUuid7(now), expiresAt: now + week, maxUses });
+  return service.issueInvite("owner", groupId, { id: newUuid7(now), expiresInDays: 7, maxUses });
 }
 
 function count(table: string) {
@@ -123,9 +123,9 @@ describe("A01 registration entrance and session boundaries", () => {
 describe("A02 invitation issuance and visibility", () => {
   it("validates expiry and count bounds, and stores only the invite hash", async () => {
     const { groupId } = await owner();
-    const input = { id: newUuid7(now), expiresAt: now + 1, maxUses: 1 };
+    const input = { id: newUuid7(now), expiresInDays: 1, maxUses: 1 };
     for (const invalid of [
-      { expiresAt: now }, { expiresAt: now + week + 1 }, { expiresAt: "tomorrow" },
+      { expiresInDays: 0 }, { expiresInDays: 8 }, { expiresInDays: 1.5 }, { expiresInDays: "1" },
       { maxUses: 0 }, { maxUses: 11 }, { maxUses: "1" }, { extra: "unknown" },
     ]) {
       await expect(service.issueInvite("owner", groupId, { ...input, ...invalid }))
@@ -133,19 +133,33 @@ describe("A02 invitation issuance and visibility", () => {
     }
     const first = await service.issueInvite("owner", groupId, input);
     expect(first.status).toBe(201);
+    now++;
     expect(await service.issueInvite("owner", groupId, input)).toEqual({ ...first, status: 200 });
     await expect(service.issueInvite("owner", groupId, { ...input, maxUses: 2 })).rejects.toMatchObject({ code: "id_conflict" });
     const stored = sqlite.prepare("SELECT * FROM groups_invite_links").get();
     expect(stored?.token_hash).toHaveLength(64);
     expect(Object.values(stored ?? {})).not.toContain(first.token);
     expect(await service.readInvite(first.token, null)).toMatchObject({ usable: true, registered: false, ticket: expect.any(String) });
-    now++;
+    now = start + 24 * hour;
     await expect(service.readInvite(first.token, null)).rejects.toMatchObject({ code: "invite_unusable" });
     const another = await invite(groupId, 10);
     sqlite.exec("UPDATE groups_invite_links SET revoked_at = 1");
     await expect(service.readInvite(another.token, null)).rejects.toMatchObject({ code: "invite_unusable" });
     await expect(service.readInvite("missing", null)).rejects.toMatchObject({ code: "invite_unusable" });
     expect(count("groups_invite_links")).toBe(2);
+  });
+
+  it("keeps existing links usable without guessing their original duration", async () => {
+    const { groupId } = await owner();
+    const input = { id: newUuid7(now), expiresInDays: 1, maxUses: 1 };
+    const { token } = await service.issueInvite("owner", groupId, input);
+    const originalExpiry = now + hour;
+    sqlite.prepare("UPDATE groups_invite_links SET expires_in_days = NULL, expires_at = ? WHERE id = ?")
+      .run(originalExpiry, input.id);
+    await expect(service.issueInvite("owner", groupId, input)).rejects.toMatchObject({ code: "id_conflict" });
+    expect(await service.readInvite(token, null)).toMatchObject({ usable: true });
+    now = originalExpiry;
+    await expect(service.readInvite(token, null)).rejects.toMatchObject({ code: "invite_unusable" });
   });
 
   it("restricts reads to members and issuance to shared-group owners", async () => {
@@ -157,7 +171,7 @@ describe("A02 invitation issuance and visibility", () => {
     const { actor, group } = await access.requireGroup("member", groupId);
     expect(group.isOwner).toBe(false);
     const personal = sqlite.prepare("SELECT id FROM groups_groups WHERE kind = 'personal' AND owner_user_id = ?").get(actor.id);
-    const input = { id: newUuid7(now), expiresAt: now + week, maxUses: 10 };
+    const input = { id: newUuid7(now), expiresInDays: 7, maxUses: 10 };
     await expect(service.issueInvite("member", groupId, input)).rejects.toMatchObject({ code: "forbidden" });
     await expect(service.issueInvite("member", String(personal?.id), input)).rejects.toMatchObject({ code: "forbidden" });
     await expect(access.requireGroup("owner", String(personal?.id))).rejects.toMatchObject({ code: "not_found" });
@@ -469,7 +483,7 @@ describe("HTTP entry points", () => {
     expect((await request("acceptInvite", { id: link.token, session: next, cookie, input })).status).toBe(200);
   });
 
-  it("A02 lists only accessible groups and members and maps expiry to and from the public format", async () => {
+  it("A02 lists only accessible groups and members and issues a seven-day invite despite a fast client clock", async () => {
     const ownerGroup = await owner();
     const session: RegistrationSession = { authSessionId: "session-owner", authUserId: "owner", registrationTicketId: null };
     const { groupId } = ownerGroup;
@@ -484,8 +498,10 @@ describe("HTTP entry points", () => {
     const input = { id: newUuid7(now), name: "Another" };
     expect((await request("createGroup", { input, session })).status).toBe(201);
     expect((await request("createGroup", { input, session })).status).toBe(200);
-    const inviteInput = { id: newUuid7(now), expiresAt: new Date(Date.now() + 60_000).toISOString(), maxUses: 1 };
+    const serverBefore = Date.now();
+    const inviteInput = { id: newUuid7(serverBefore + 2 * 60_000), expiresInDays: 7, maxUses: 1 };
     const issued = await request("issueInvite", { input: inviteInput, session, id: groupId });
+    const serverAfter = Date.now();
     expect(issued.status).toBe(201);
     const result = await issued.json();
     if (!result || typeof result !== "object" || !("url" in result) || typeof result.url !== "string") {
@@ -495,7 +511,26 @@ describe("HTTP entry points", () => {
     expect(url.pathname).toBe("/join");
     const invite = await request("readInvite", { id: url.searchParams.get("token") ?? "" });
     expect(await invite.json()).toMatchObject({ usable: true, registered: false });
-    expect((await request("issueInvite", { input: { ...inviteInput, expiresAt: "2027-02-30T12:00:00Z" }, session, id: groupId })).status).toBe(422);
+    const storedInvite = () => sqlite.prepare("SELECT expires_at, expires_in_days FROM groups_invite_links WHERE id = ?")
+      .get(inviteInput.id);
+    const stored = storedInvite();
+    expect(stored?.expires_in_days).toBe(7);
+    expect(stored?.expires_at).toBeGreaterThanOrEqual(serverBefore + week);
+    expect(stored?.expires_at).toBeLessThanOrEqual(serverAfter + week);
+
+    const retry = await request("issueInvite", { input: inviteInput, session, id: groupId });
+    expect(retry.status).toBe(200);
+    expect(await retry.json()).toEqual(result);
+    expect(storedInvite()).toEqual(stored);
+    const conflict = await request("issueInvite", { input: { ...inviteInput, expiresInDays: 6 }, session, id: groupId });
+    expect(conflict.status).toBe(409);
+    expect(await conflict.json()).toMatchObject({ code: "id_conflict" });
+    const { id, maxUses } = inviteInput;
+    for (const invalid of [{ id, maxUses }, ...[0, 8, 1.5].map((expiresInDays) => ({ id, maxUses, expiresInDays }))]) {
+      const response = await request("issueInvite", { input: invalid, session, id: groupId });
+      expect(response.status).toBe(422);
+      expect(await response.json()).toMatchObject({ code: "invalid_input" });
+    }
     expect((await request("members", { session, id: newUuid7(now) })).status).toBe(404);
   });
 });

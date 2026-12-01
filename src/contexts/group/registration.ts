@@ -8,7 +8,7 @@ import {
 } from "./registration-secrets.ts";
 
 const hour = 60 * 60_000;
-const week = 7 * 24 * hour;
+const day = 24 * hour;
 
 type Secrets = { auth: string; invite: string; setup: string };
 type RegistrationOptions = {
@@ -132,41 +132,36 @@ export function groupRegistration({ db, secrets, now = Date.now, discardRegistra
     return { userId, groupId };
   }
 
-  /** The route parses ISO 8601 into UTC milliseconds before passing expiresAt. */
   async function issueInvite(authUserId: string | null, groupId: string, input: unknown) {
     const { actor, group } = await requireGroup(authUserId, groupId);
     if (group.kind !== "shared" || !group.isOwner) throw new GroupError("forbidden");
     if (group.status !== "active") throw new GroupError("group_closing");
-    const { id, expiresAt, maxUses } = fields(input, ["id", "expiresAt", "maxUses"]);
-    if (!isUuid7(id) || typeof expiresAt !== "number" || !Number.isSafeInteger(expiresAt) ||
+    const { id, expiresInDays, maxUses } = fields(input, ["id", "expiresInDays", "maxUses"]);
+    if (!isUuid7(id) || typeof expiresInDays !== "number" || !Number.isInteger(expiresInDays) ||
+      expiresInDays < 1 || expiresInDays > 7 ||
       typeof maxUses !== "number" || !Number.isInteger(maxUses) || maxUses < 1 || maxUses > 10) {
       throw new GroupError("invalid_input");
     }
-    const getExisting = () => query(`SELECT group_id AS groupId, created_by AS createdBy,
-      expires_at AS expiresAt, max_uses AS maxUses FROM groups_invite_links WHERE id = ?`, id)
-      .first<{ groupId: string; createdBy: string; expiresAt: number; maxUses: number }>();
     const token = await makeInviteToken(secrets.invite, id);
     const tokenHash = await hashInviteToken(token);
-    const previouslyCreated = await getExisting();
-    const timestamp = now();
-    if (previouslyCreated === null && (expiresAt <= timestamp || expiresAt > timestamp + week)) {
-      throw new GroupError("invalid_input");
-    }
+    const expiresAt = now() + expiresInDays * day;
     let results: { results: { id: string }[] }[];
     try {
       results = await db.batch<{ id: string }>([
         guard(`${membership} AND g.id = ? AND g.status = 'active' AND g.kind = 'shared' AND g.owner_user_id = ?`, actor.id, groupId, actor.id),
-        query(`INSERT INTO groups_invite_links (id, group_id, created_by, token_hash, expires_at, max_uses)
-          VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING RETURNING id`, id, groupId, actor.id, tokenHash, expiresAt, maxUses),
+        query(`INSERT INTO groups_invite_links (id, group_id, created_by, token_hash, expires_at, expires_in_days, max_uses)
+          VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING RETURNING id`, id, groupId, actor.id, tokenHash, expiresAt, expiresInDays, maxUses),
       ]);
     } catch (error) {
       if (!isGuardFailure(error)) throw error;
       if ((await requireGroup(authUserId, groupId)).group.status !== "active") throw new GroupError("group_closing");
       throw new GroupError("forbidden");
     }
-    const existing = await getExisting();
+    const existing = await query(`SELECT group_id AS groupId, created_by AS createdBy,
+      expires_in_days AS expiresInDays, max_uses AS maxUses FROM groups_invite_links WHERE id = ?`, id)
+      .first<{ groupId: string; createdBy: string; expiresInDays: number | null; maxUses: number }>();
     if (!existing || existing.groupId !== groupId || existing.createdBy !== actor.id ||
-      existing.expiresAt !== expiresAt || existing.maxUses !== maxUses) throw new GroupError("id_conflict");
+      existing.expiresInDays !== expiresInDays || existing.maxUses !== maxUses) throw new GroupError("id_conflict");
     const inserted = results[1].results.length > 0;
     return { token, status: inserted ? 201 : 200 };
   }

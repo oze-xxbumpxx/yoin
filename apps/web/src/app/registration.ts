@@ -87,7 +87,7 @@ export function createRegistrationApi(baseUrl: string, fetcher: typeof fetch = f
     groups: () => call<Group[]>("/api/me/groups", "GET"),
     group: (id: string) => call<Group>(`/api/groups/${encodeURIComponent(id)}`, "GET"),
     members: (id: string) => call<Member[]>(`/api/groups/${encodeURIComponent(id)}/members`, "GET"),
-    issueInvite: (id: string, data: { id: string; expiresAt: string; maxUses: number }) =>
+    issueInvite: (id: string, data: { id: string; expiresInDays: number; maxUses: number }) =>
       call<{ url: string }>(`/api/groups/${encodeURIComponent(id)}/invite-links`, "POST", data),
     verifySetup: (passphrase: string) =>
       call<{ ownerExists: boolean }>("/api/setup/verify", "POST", { passphrase }),

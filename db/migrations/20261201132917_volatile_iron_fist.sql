@@ -1,0 +1,1 @@
+ALTER TABLE `groups_invite_links` ADD `expires_in_days` integer;

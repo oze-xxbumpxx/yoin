@@ -293,7 +293,7 @@ describe("W02 registration screens", () => {
   });
 
   it("defaults to seven days and one person, and reuses the same request after a service error", async () => {
-    const issue = vi.fn<(data: { id: string; expiresAt: string; maxUses: number }) => Promise<{ url: string }>>()
+    const issue = vi.fn<(data: { id: string; expiresInDays: number; maxUses: number }) => Promise<{ url: string }>>()
       .mockRejectedValueOnce(new RegistrationError(503, "request_failed"))
       .mockResolvedValue({ url: "https://yoin.example/join?token=fixture" });
     render(<InviteForm issue={issue} />);
@@ -311,7 +311,27 @@ describe("W02 registration screens", () => {
     fireEvent.click(issueButton);
     expect((await screen.findByLabelText<HTMLInputElement>("招待リンク")).readOnly).toBe(true);
     expect(issue.mock.calls[1][0]).toEqual(issue.mock.calls[0][0]);
-    expect(issue.mock.calls[0][0]).toMatchObject({ maxUses: 3 });
+    expect(issue.mock.calls[0][0]).toMatchObject({ expiresInDays: 2, maxUses: 3 });
+  });
+
+  it("sends seven days rather than a deadline when the browser clock is fast", async () => {
+    const issue = vi.fn<Parameters<typeof InviteForm>[0]["issue"]>()
+      .mockResolvedValue({ url: "https://yoin.example/join?token=fixture" });
+    render(<InviteForm issue={issue} />);
+    const clientNow = Date.now() + 2 * 60_000;
+    const clock = vi.spyOn(Date, "now").mockReturnValue(clientNow);
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "招待リンクを発行" }));
+    } finally {
+      clock.mockRestore();
+    }
+    expect((await screen.findByLabelText<HTMLInputElement>("招待リンク")).value)
+      .toBe("https://yoin.example/join?token=fixture");
+    const timestamp = clientNow.toString(16).padStart(12, "0");
+    expect(issue).toHaveBeenCalledExactlyOnceWith({
+      id: expect.stringMatching(new RegExp(`^${timestamp.slice(0, 8)}-${timestamp.slice(8)}-7`, "u")),
+      expiresInDays: 7, maxUses: 1,
+    });
   });
 
   it("shows progress only on the active login action and restores both buttons after failure", async () => {

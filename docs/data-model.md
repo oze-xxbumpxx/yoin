@@ -156,6 +156,7 @@ yoinに登録した人。Better Authの言葉はこのテーブルの`auth_user_
 | `group_id` | uuid | groups.id |
 | `token_hash` | text | 一意。URLのトークンはハッシュだけを保存する |
 | `expires_at` | timestamptz | 有効期限 |
+| `expires_in_days` | integer | 発行時に指定した1〜7の日数。送り直しのときに比べる。日数を保存する前の行はnullのままとし、元の期限は変えない |
 | `max_uses` | smallint | 利用回数の上限 |
 | `used_count` | smallint |  |
 | `revoked_at` | timestamptz | null可。解散の1段階目でここに時刻を入れる |
