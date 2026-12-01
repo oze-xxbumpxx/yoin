@@ -112,7 +112,7 @@
 | [verification-loop/checks-out-of-reach](../discussions/verification-loop.md) | 設計判断 | 変更が、自分を判定する検査を書き換えられないようにするか | A）REVIEW.md・CIのワークフロー・試験計画の観点を変えるときは、アプリの変更と別のPRにする。アプリのPRがこれらを変えていたら、`review-devin-pr`で`must`にする。DevinのPRで既存の試験のassertを弱めたら「必ず見る」に入れる | 同じ | 2026-11-18 |
 | [verification-loop/fix-dod-commands](../discussions/verification-loop.md) | 設計判断 | 完了条件の文書に残っている、yoinに無い品質コマンドを直すか | 直す。`docs/claude-code/definition-of-done.md`の「実在する品質コマンド」の表は配布元の`npm run lint`などのままで、AGENTS.mdの「品質コマンド: まだ無い」と食い違っている。表をunknownにそろえ、ADR-0004の承認後に実際のコマンドへ書き換える |  | 2026-11-17 |
 
-## AIの仮決定（6件）
+## AIの仮決定（7件）
 
 大関さんが異議なしで承認するか、PRのマージで決定に移るまで、決まったこととして扱わない。
 
@@ -124,6 +124,7 @@
 | [first-slice/ui-tone](../discussions/first-slice.md) | 画面の体験 | 画面の文言を、です・ます調にするか | A）案内や結果の文はです・ます調、ボタンは短い動詞（「保存」「参加する」） | （推奨で仮に決めた） |  |
 | [first-slice/erasure-done-status](../discussions/first-slice.md) | 設計判断 | 解散・退会の記録の状態から`done`を消すか | A）`status`を`running`と`failed`だけにし、一意の決まりも「`status`が`done`でないもの」の条件を外して、すべての行で一意にする | （推奨で仮に決めた） |  |
 | [first-slice/routing-data-tools](../discussions/first-slice.md) |  | 画面の移り方とデータの取り方の道具を何にするか | A）React RouterとTanStack Queryを使う | （推奨で仮に決めた） |  |
+| [first-slice/invite-expiry-legacy-retry](../discussions/first-slice.md) | 設計判断 | 日数を保存する前の招待を同じIDで送り直したらどうするか | A）既存の招待行の`expires_in_days`は`NULL`のままにし、旧方式で発行したIDを送り直したら`409 id_conflict`を返す | （推奨で仮に決めた） |  |
 
 ## 置き換えた決定（60件）
 
