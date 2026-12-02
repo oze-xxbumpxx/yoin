@@ -115,6 +115,8 @@
 | [verification-loop/diff-checklist](../discussions/verification-loop.md) | 設計判断 | 差分の中身で当てる確かめる項目の一覧を作るか | A）既にある事例から10個前後の項目で始め、REVIEW.mdに置く。見逃しが出たら1行足す | 同じ | 2026-11-18 |
 | [verification-loop/checks-out-of-reach](../discussions/verification-loop.md) | 設計判断 | 変更が、自分を判定する検査を書き換えられないようにするか | A）REVIEW.md・CIのワークフロー・試験計画の観点を変えるときは、アプリの変更と別のPRにする。アプリのPRがこれらを変えていたら、`review-devin-pr`で`must`にする。DevinのPRで既存の試験のassertを弱めたら「必ず見る」に入れる | 同じ | 2026-11-18 |
 | [verification-loop/fix-dod-commands](../discussions/verification-loop.md) | 設計判断 | 完了条件の文書に残っている、yoinに無い品質コマンドを直すか | 直す。`docs/claude-code/definition-of-done.md`の「実在する品質コマンド」の表は配布元の`npm run lint`などのままで、AGENTS.mdの「品質コマンド: まだ無い」と食い違っている。表をunknownにそろえ、ADR-0004の承認後に実際のコマンドへ書き換える |  | 2026-11-17 |
+| [verification-loop/multi-review-triage](../discussions/verification-loop.md) | 設計判断 | 複数AIレビューの指摘をどう突き合わせるか | A）2つ以上のレビュアーが同じことを言った指摘は先に直す。1つだけの指摘は、変更していないファイルまで見て確かめてから、直すか、直さない理由を返す。Devinの自動対応にも同じ確認順序を入れる | 同じ | 2026-12-01 |
+| [verification-loop/pstack-adversarial-scope](../discussions/verification-loop.md) | 設計判断 | pstackの敵対的レビューをどこまで採用するか | B）review tier R3相当の高リスクな変更だけ、オーケストレーションくんが既存の専門Botへその変更につき1回の敵対確認を頼む。pstackは入れない | 違う | 2026-12-01 |
 
 ## AIの仮決定（7件）
 
