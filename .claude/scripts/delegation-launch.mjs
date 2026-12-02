@@ -32,7 +32,10 @@ export function parseLaunchArgs(argv) {
 
 export function buildDevinArgs({ runner, model, promptFile, exportFile = null }) {
   if (!['local', 'cloud'].includes(runner) || !isLaunchModel(model)) throw new Error('runner/modelが不正です');
-  return [...(runner === 'cloud' ? ['--cloud'] : []), '--model', model, '--permission-mode', 'dangerous', ...(exportFile === null ? [] : ['--export', exportFile]), '-p', '--prompt-file', promptFile];
+  // 手元の起動は、中身を知っているこのリポジトリの専用クローンだけで行うので、フォルダの信頼の確認を飛ばす（2026-12-02 大関さんの判断）。
+  // Devinの設定全体の確認は変えない。
+  const trust = runner === 'local' ? ['--respect-workspace-trust', 'false'] : [];
+  return [...(runner === 'cloud' ? ['--cloud'] : []), ...trust, '--model', model, '--permission-mode', 'dangerous', ...(exportFile === null ? [] : ['--export', exportFile]), '-p', '--prompt-file', promptFile];
 }
 
 const SESSION = /^[A-Za-z0-9_-]{1,128}$/;
