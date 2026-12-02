@@ -2,7 +2,8 @@ import { lstat, readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 
 export function assertProductionInput(path: string): void {
-  if (/(^|\/)(tests|__tests__)(\/|$)|\.(spec|test)\.[cm]?[jt]sx?$/u.test(path.replaceAll("\\", "/"))) {
+  const input = path.replaceAll("\\", "/").replace(/^\0+/u, "").split("?")[0];
+  if (/(^|\/)(tests|__tests__)(\/|$)|\.(spec|test)\.[cm]?[jt]sx?$/u.test(input)) {
     throw new Error(`Test input is not allowed in a production bundle: ${path}`);
   }
 }
