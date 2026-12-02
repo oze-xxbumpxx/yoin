@@ -323,7 +323,7 @@ APIはVoidの`routes/`にHonoの書き方で置き、Zodで知らないキーと
 | `POST /groups/{g}/invite-links` | `{ id, expiresInDays, maxUses }`。仲間と使うグループのオーナーだけ。応答はURL |
 | `GET /invites/{token}`、`POST /invites/{token}/accept` | 上の「招待から参加する」 |
 | `POST /setup/verify`、`POST /setup/complete`、`POST /setup/recover` | 上の「はじめの登録」「オーナー本人の戻し方」。`users`の行が無くても呼べる |
-| `POST /groups/{g}/members/{userId}/recovery-links` | 上の「戻すリンク」。オーナーだけ |
+| `POST /groups/{g}/members/{userId}/recovery-links` | 上の「戻すリンク」。最初のオーナー（`groups_setup_state.owner_user_id`）だけ（2026-12-03、論点fs-recoverの追記） |
 | `GET /recovery/{token}`、`POST /recovery/{token}/complete` | 上の「戻すリンク」。`users`の行の確かめは、戻す相手の行で行う |
 | `GET /groups/{g}/held-reminders` | オーナーだけ。`held`のリマインドごとに、ID・宛先の表示名・期限の種類・届ける予定だった時刻・公演名。0件なら空の配列（止めたリマインドの画面の入口を出さない） |
 | `PUT /groups/{g}/held-reminders/{reminderId}` | `{ decision }`（`send`か`cancel`）。オーナーだけ。決めたあとの2回目は何も変えず200（E-22） |
