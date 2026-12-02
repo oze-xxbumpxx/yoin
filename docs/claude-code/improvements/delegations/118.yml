@@ -1,0 +1,11 @@
+issue: 118
+title: '製品のVoidビルドをCIにつなぐときに、入力モジュールも検査する（ci-and-deploy）'
+agent: 'devin'
+model: 'swe-2-1-high'
+runner: 'local'
+change_level: null
+delegated_at: '2026-11-28T06:57:01Z'
+reviews: []
+escalations: 0
+outcome: null
+gh: null

@@ -1,0 +1,12 @@
+issue: 146
+title: 'account-recovery: 端末をなくしたメンバーとオーナーがアカウントを戻せるようにする'
+agent: 'devin'
+model: 'swe-2-1-high'
+runner: 'local'
+change_level: null
+delegated_at: '2026-12-02T09:56:43Z'
+reviews: []
+escalations: 0
+outcome: null
+gh: null
+task_key: 'first-slice:account-recovery'
