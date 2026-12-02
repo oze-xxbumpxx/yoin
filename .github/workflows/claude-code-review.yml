@@ -246,6 +246,7 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_REF: ${{ github.base_ref }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           REVIEWED_OUTCOME: ${{ steps.reviewed.outcome }}
           CHECKOUT_OUTCOME: ${{ steps.checkout.outcome }}
@@ -264,6 +265,13 @@ jobs:
           else
             posted="なし"
           fi
+          # workflowを変えるPRではレビュー本体が飛ばされるので、成功の完了印にせずskippedとする。
+          workflow_changed="false"
+          if [ -d .git ] && git rev-parse --verify "refs/remotes/origin/${BASE_REF}" >/dev/null 2>&1; then
+            if git diff --name-only "refs/remotes/origin/${BASE_REF}" HEAD -- .github/workflows/claude-code-review.yml | grep -q .; then
+              workflow_changed="true"
+            fi
+          fi
           result="${CLAUDE_OUTCOME:-skipped}"
           mark="✅"
           for outcome in "$REVIEWED_OUTCOME" "$CHECKOUT_OUTCOME" "$BASE_OUTCOME" "$INPUT_OUTCOME" "$CLAUDE_OUTCOME"; do
@@ -274,8 +282,15 @@ jobs:
             fi
           done
           if [ "$result" = "success" ] && [ "$posted" = "なし" ]; then
-            result="failure"
-            mark="❌"
+            if [ "$workflow_changed" = "true" ]; then
+              result="skipped"
+            else
+              result="failure"
+              mark="❌"
+            fi
+          fi
+          if [ "$result" = "skipped" ]; then
+            mark="⏭️"
           fi
           if [ -n "$finished" ] && printf '%s\n' "$finished" | grep -F -q "結果: success"; then
             echo "success comment already exists for ${HEAD_SHA}"

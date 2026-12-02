@@ -169,6 +169,31 @@
 - 反映先: .github/workflows/claude-code-review.yml
 - 決めた日: 2026-12-02
 
+### workflowを変えるPRのClaudeレビュー完了印をどう扱うか
+
+<!-- id: workflow-pr-claude-gate -->
+
+- 工程: 設計
+- 種類: 設計
+- 優先度: 高
+- 状態: 決定
+- なぜ今: `.github/workflows/claude-code-review.yml`を変えるPRでは、ActionsのClaudeレビューが既定ブランチと一致するまで動かない。それなのに、マージ判断が「成功かつメインコメントあり」の完了印を要求すると、正規の方法では通れない。
+- 根拠: PR #144で、メインコメント無しのまま成功の完了印が出たことを直したあとも、workflow変更PRではメインコメントが出ないことを確認。2026-12-02のスワイプレビュー（batch `oze-xxbumpxx-yoin-decision-140-032c2c12858296710ff7ae2a`）で選ばれた2
+- 選択肢:
+  - A) Claude Codeのセッション側レビューで、同じheadに`source=session`の本コメントを付ける（スワイプの1）
+    - 利点: 今の「成功かつメインコメントあり」の条件を変えない。レビュー本文も残る
+    - 欠点: workflowを変えるPRのたびに手元のClaude Codeが要る。依頼と確認の往復が増える
+  - B) workflow変更PRはActionsレビュー対象外とし、品質・セキュリティBotの敵対確認と人レビューで判定する（スワイプの2）
+    - 利点: 仕組み上取れない完了印を要求しない。検査そのものを変えるPRの確認責任を、実装担当と別のBotと人に明確に置ける
+    - 欠点: ActionsのClaudeレビューの代わりに、敵対確認と人レビューを必須にしなければならない
+- 推奨: B（workflow変更PRで必ず起きる行き止まりを無くし、確認の責任を明確にできる）
+- 決定: B
+- 推奨と同じか: 同じ
+- 理由: スワイプレビューで2（この記録のB）を選択
+- 選ばなかった理由: A（workflowを変えるPRのたびに手元のClaude Codeが要り、依頼と確認の往復が増える）
+- 反映先: docs/agents/review.md、docs/agents/bot-roles.md、.github/AGENTS.md、.github/workflows/claude-code-review.yml、.claude/skills/review-devin-pr/SKILL.md、.agents/skills/devin-workflow/SKILL.md
+- 決めた日: 2026-12-02
+
 ### ActionsのClaudeが見つけたセキュリティの指摘を、PRにどう書くか
 
 <!-- id: claude-security-disclosure -->
