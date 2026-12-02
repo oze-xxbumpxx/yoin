@@ -168,14 +168,15 @@ describe("W02 registration screens", () => {
     expect(verifySetup).toHaveBeenCalledTimes(3);
   });
 
-  it("moves focus to the closed notice after verifying an already completed setup", async () => {
+  it("moves focus to owner recovery after verifying an already completed setup", async () => {
     renderApp("/setup", { verifySetup: async () => ({ ownerExists: true }) });
     const verify = screen.getByRole("button", { name: "確かめる" }) as HTMLButtonElement;
     await waitFor(() => expect(verify.disabled).toBe(false));
     fireEvent.change(screen.getByLabelText("はじめの合言葉"), { target: { value: "fixture" } });
     fireEvent.click(verify);
-    const notice = await screen.findByText("オーナーはすでに登録されています。");
-    expect(document.activeElement).toBe(notice);
+    const heading = await screen.findByRole("heading", { name: "オーナーを戻す" });
+    expect(screen.getByRole("button", { name: /新しいパスキーで戻る/u })).toBeTruthy();
+    expect(document.activeElement).toBe(heading);
   });
 
   it.each(["register", "complete"] as const)("returns to the passphrase when the setup ticket is rejected during %s", async (phase) => {
@@ -364,6 +365,97 @@ describe("W02 registration screens", () => {
     expect(screen.getByRole("button", { name: "招待リンクを発行", busy: false })).toBe(issue);
     expect(issue.disabled).toBe(false);
     expect(screen.getByLabelText<HTMLInputElement>("招待リンク").readOnly).toBe(true);
+  });
+
+  it("shows the recovery display name and finishes from a reread after the registration response is lost", async () => {
+    const token = "a".repeat(64);
+    const registerPasskey = vi.fn(async () => { throw new RegistrationError(500, "request_failed"); });
+    const completeRecovery = vi.fn(async () => ({ recovered: true }));
+    const groups = vi.fn(async () => [{ id: "band", name: "Band", kind: "shared" as const, status: "active", isOwner: false }]);
+    vi.stubGlobal("PublicKeyCredential", class {});
+    const router = renderApp(`/recover/${token}`, {
+      readAccount: async () => ({ kind: "registered", user: { userId: "member", displayName: "Member", personalGroupId: "personal" } }),
+      readRecovery: async () => ({ displayName: "Member" }),
+      registerPasskey, completeRecovery, groups,
+    });
+    await screen.findByText("Member");
+    fireEvent.click(screen.getByRole("button", { name: /パスキーを登録して戻る/u }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band"));
+    expect(completeRecovery).toHaveBeenCalledExactlyOnceWith(token);
+    expect(groups).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets a person retry member recovery after cancelling passkey registration", async () => {
+    const token = "c".repeat(64);
+    const registerPasskey = vi.fn(async () => { throw new RegistrationError(0, "AUTH_CANCELLED"); });
+    const completeRecovery = vi.fn(async () => ({ recovered: false }));
+    vi.stubGlobal("PublicKeyCredential", class {});
+    renderApp(`/recover/${token}`, {
+      readRecovery: async () => ({ displayName: "Member" }), registerPasskey, completeRecovery,
+    });
+    await screen.findByText("Member");
+    const button = screen.getByRole("button", { name: /パスキーを登録して戻る/u }) as HTMLButtonElement;
+    fireEvent.click(button);
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("取り消しました"));
+    expect(completeRecovery).toHaveBeenCalledExactlyOnceWith(token);
+    expect(button.disabled).toBe(false);
+  });
+
+  it("shows the shared recovery problem for an unusable or malformed recovery link", async () => {
+    renderApp(`/recover/${"b".repeat(64)}`, {
+      readRecovery: async () => { throw new RegistrationError(409, "recovery_unusable"); },
+    });
+    expect((await screen.findByRole("alert")).textContent).toBe("このリンクではアカウントを戻せません。新しいリンクを受け取ってください。");
+    cleanup();
+    renderApp("/recover/not-a-token", {});
+    expect((await screen.findByRole("alert")).textContent).toBe("このリンクではアカウントを戻せません。新しいリンクを受け取ってください。");
+  });
+
+  it("lets only an owner issue a member recovery link and reuses the request ID after failure", async () => {
+    const requests: { input?: unknown; count: number } = { count: 0 };
+    const members = [
+      { userId: "owner", displayName: "Owner", joinedAt: "2026-01-01T00:00:00+09:00", isOwner: true },
+      { userId: "member", displayName: "Member", joinedAt: "2026-01-02T00:00:00+09:00", isOwner: false },
+    ];
+    let owner = true;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init);
+      switch (new URL(request.url).pathname) {
+        case "/api/me":
+          return Response.json({ userId: owner ? "owner" : "member", displayName: owner ? "Owner" : "Member", personalGroupId: "personal" });
+        case "/api/groups/band":
+          return Response.json({ id: "band", name: "Band", isOwner: owner, status: "active", kind: "shared" });
+        case "/api/groups/band/members":
+          return Response.json(members);
+        case "/api/groups/band/members/member/recovery-links":
+          requests.count += 1;
+          requests.input = await request.json();
+          if (requests.count === 1) return Response.json({ code: "request_failed" }, { status: 503 });
+          return Response.json({ url: "https://yoin.example/recover/recovery-token" }, { status: 201 });
+        default:
+          throw new Error(`Unexpected fixture request ${new URL(request.url).pathname}`);
+      }
+    });
+    const readMemberAccount = async () => ({
+      kind: "registered" as const,
+      user: { userId: owner ? "owner" : "member", displayName: owner ? "Owner" : "Member", personalGroupId: "personal" },
+    });
+    renderApp("/groups/band/members", { readAccount: readMemberAccount });
+    const issue = await screen.findByRole("button", { name: "戻すリンク" });
+    expect(screen.getAllByRole("button", { name: "戻すリンク" })).toHaveLength(1);
+    fireEvent.click(issue);
+    expect((await screen.findByRole("alert")).textContent).toBe("時間をおいてやり直してください。");
+    fireEvent.click(issue);
+    const link = await screen.findByLabelText<HTMLInputElement>("アカウントを戻すリンク");
+    expect(link.value).toBe("https://yoin.example/recover/recovery-token");
+    expect(link.readOnly).toBe(true);
+    expect(requests.count).toBe(2);
+    cleanup();
+
+    owner = false;
+    renderApp("/groups/band/members", { readAccount: readMemberAccount });
+    await screen.findByText("Member");
+    expect(screen.queryByRole("button", { name: "戻すリンク" })).toBeNull();
   });
 
   it("only shows the first-run Safari instructions for a tab and lets a signed-in member skip", async () => {

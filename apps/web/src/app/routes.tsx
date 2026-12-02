@@ -6,6 +6,7 @@ import { useAccount } from "./account-provider";
 import { FirstRun, Join } from "./join";
 import { AccountSettings, Login } from "./login";
 import { MembersAndInvites } from "./members-and-invites";
+import { Recovery } from "./recovery";
 import { safeLoginReturnPath } from "./return-path";
 import { useSession } from "./session-provider";
 import { Setup } from "./setup";
@@ -97,6 +98,7 @@ export const appRoutes: RouteObject[] = [{
     { path: "login", element: <Login /> },
     { path: "join", element: <Join /> },
     { path: "setup", element: <Setup /> },
+    { path: "recover/:token", element: <Recovery /> },
     {
       path: "groups/:groupId",
       element: <RequireSession />,

@@ -13,7 +13,9 @@ const week = 7 * 24 * hour;
 const start = Date.UTC(2027, 0, 1);
 const secrets = { auth: "fixture-auth", invite: "fixture-invite", setup: "fixture-setup" };
 let sqlite: DatabaseSync;
+let sendSqlite: DatabaseSync;
 let db: GroupDatabase;
+let sendDb: GroupDatabase;
 let now: number;
 let service: ReturnType<typeof groupRegistration>;
 type DiscardRegistration = Parameters<typeof groupRegistration>[0]["discardRegistration"];
@@ -53,17 +55,22 @@ beforeEach(() => {
     sqlite.exec(readFileSync(join(migrations, file), "utf8"));
   }
   db = database(sqlite);
+  sendSqlite = new DatabaseSync(":memory:");
+  for (const file of readdirSync(join(migrations, "send-log")).filter((file) => file.endsWith(".sql")).sort()) {
+    sendSqlite.exec(readFileSync(join(migrations, "send-log", file), "utf8"));
+  }
+  sendDb = database(sendSqlite);
   now = start;
   discardRegistration = vi.fn<DiscardRegistration>().mockResolvedValue(undefined);
   service = groupRegistration({ db, secrets, now: () => now, discardRegistration });
 });
 
-afterEach(() => sqlite.close());
+afterEach(() => { sqlite.close(); sendSqlite.close(); });
 
 async function registration(ticket: string | null, authUserId: string) {
   const proof = await service.verifyTicket(ticket);
   if (!proof) throw new Error("fixture ticket missing");
-  return { authSessionId: `session-${authUserId}`, authUserId, registrationTicketId: proof.ticketId };
+  return { authSessionId: `session-${authUserId}`, authUserId, registrationTicketId: proof.ticketId, recoveryId: null };
 }
 
 async function persistedRegistration(ticket: string | null, authUserId: string) {
@@ -231,7 +238,7 @@ describe("A03 atomic invitation acceptance", () => {
     const second = await invite(groupId);
     const entry = await service.readInvite(first.token, null);
     const pending = await persistedRegistration(entry.ticket, "pending");
-    const discard = registrationAuth(db).discard;
+    const discard = registrationAuth(db, sendDb).discard;
     const restart = groupRegistration({ db, secrets, now: () => now, discardRegistration: discard });
     const accept = groupRegistration({
       db: {
@@ -299,7 +306,9 @@ describe("A04 first registration", () => {
     expect(count("groups_groups")).toBe(2);
     expect(count("groups_members")).toBe(2);
     expect(count("write_guards")).toBe(0);
-    expect(await service.verifySetup({ passphrase: secrets.setup })).toEqual({ ownerExists: true, ticket: null });
+    const recovery = await service.verifySetup({ passphrase: secrets.setup });
+    expect(recovery.ownerExists).toBe(true);
+    expect(await service.verifyTicket(recovery.ticket)).toMatchObject({ entrance: { kind: "recovery" } });
   });
 });
 
@@ -315,7 +324,7 @@ it("C06 enforces foreign keys and one personal group per user in the generated s
 });
 
 it("A01/C06 atomically marks a ticket used and discards only its unclaimed auth credentials", async () => {
-  const auth = registrationAuth(db);
+  const auth = registrationAuth(db, sendDb);
   const { ticket } = await service.verifySetup({ passphrase: secrets.setup });
   const pending = await registration(ticket, "pending");
   const ticketId = pending.registrationTicketId;
@@ -352,8 +361,8 @@ describe("HTTP entry points", () => {
     return groupRequest(operation, new Request(origin + "/api/test", {
       headers, ...(options.input === undefined ? {} : { method: "POST", body: JSON.stringify(options.input) }),
     }), {
-      DB: options.database ?? db, BETTER_AUTH_SECRET: secrets.auth, INVITE_TOKEN_SECRET: secrets.invite,
-      SETUP_PASSPHRASE: secrets.setup, MAINTENANCE: "0",
+      DB: options.database ?? db, SEND_LOG_DB: sendDb, BETTER_AUTH_SECRET: secrets.auth, INVITE_TOKEN_SECRET: secrets.invite,
+      RECOVERY_TOKEN_SECRET: "fixture-recovery", SETUP_PASSPHRASE: secrets.setup, MAINTENANCE: "0",
     }, options.session ?? null, options.id ?? "");
   }
 
@@ -369,7 +378,7 @@ describe("HTTP entry points", () => {
       const dbError = new Error("synthetic-sensitive-fixture");
       const response = await request("me", {
         database: { ...db, prepare: () => { throw dbError; } },
-        session: { authSessionId: "session-owner", authUserId: "owner", registrationTicketId: null },
+        session: { authSessionId: "session-owner", authUserId: "owner", registrationTicketId: null, recoveryId: null },
       });
       expect(response.headers.get("Content-Type")).toBe("application/problem+json");
       expect(response.headers.get("Cache-Control")).toBe("no-store");
@@ -391,7 +400,8 @@ describe("HTTP entry points", () => {
     await owner();
     const closed = await request("verifySetup", { input });
     expect(await closed.json()).toEqual({ ownerExists: true });
-    expect(closed.headers.get("Set-Cookie")).toContain("Max-Age=0");
+    expect(closed.headers.get("Set-Cookie")).toContain("Max-Age=600");
+    expect(closed.headers.get("Set-Cookie")).toContain("recovery.");
   });
 
   it("A03 allows a provisional browser to restart with a usable second invite without ending a registered session", async () => {
@@ -485,7 +495,7 @@ describe("HTTP entry points", () => {
 
   it("A02 lists only accessible groups and members and issues a seven-day invite despite a fast client clock", async () => {
     const ownerGroup = await owner();
-    const session: RegistrationSession = { authSessionId: "session-owner", authUserId: "owner", registrationTicketId: null };
+    const session: RegistrationSession = { authSessionId: "session-owner", authUserId: "owner", registrationTicketId: null, recoveryId: null };
     const { groupId } = ownerGroup;
     expect(await (await request("me", { session })).json()).toMatchObject({ personalGroupId: expect.any(String) });
     expect(await (await request("myGroups", { session })).json()).toEqual(expect.arrayContaining([

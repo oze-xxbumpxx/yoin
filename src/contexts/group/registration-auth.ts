@@ -4,7 +4,12 @@ const ticketCookie = "__Host-yoin.registration";
 export const sessionCookieName = "__Host-yoin.session_token";
 const claimPrefix = "yoin-registration:";
 
-export type RegistrationSession = { authSessionId: string; authUserId: string; registrationTicketId: string | null };
+export type RegistrationSession = {
+  authSessionId: string;
+  authUserId: string;
+  registrationTicketId: string | null;
+  recoveryId: string | null;
+};
 
 export function registrationCookie(ticket: string | null, maxAge: number): string {
   return `${ticketCookie}=${ticket ?? ""}; Path=/; Max-Age=${maxAge}; Secure; HttpOnly; SameSite=Lax`;
@@ -20,7 +25,7 @@ export function readRegistrationCookie(headers: Headers | null): string | null {
   return cookies.length === 1 ? cookies[0].slice(ticketCookie.length + 1) : null;
 }
 
-export function registrationAuth(db: GroupDatabase) {
+export function registrationAuth(db: GroupDatabase, sendLogDb: GroupDatabase) {
   const claimId = (ticketId: string) => claimPrefix + ticketId;
 
   function isUsed(ticketId: string) {
@@ -49,10 +54,68 @@ export function registrationAuth(db: GroupDatabase) {
     ]);
   }
 
-  function canSignIn(credentialId: string) {
-    return db.prepare(`SELECT 1 FROM auth_passkey p JOIN groups_users u ON u.auth_user_id = p.userId
-      WHERE p.credentialID = ? AND u.status = 'active'`).bind(credentialId).first().then((row) => row !== null);
+  async function hasPendingRevocation(authUserId: string): Promise<boolean> {
+    try {
+      const row = await sendLogDb.prepare("SELECT 1 FROM revocations WHERE auth_user_id = ? AND status = 'pending' LIMIT 1")
+        .bind(authUserId).first();
+      return row !== null;
+    } catch {
+      return true;
+    }
   }
 
-  return { isUsed, claim, discard, canSignIn };
+  async function recoveryAttemptPending(recoveryId: string): Promise<boolean> {
+    try {
+      const member = await db.prepare(`SELECT 1 FROM groups_recovery_links rl, json_each(rl.recovery_attempts) je
+        WHERE je.key = ? LIMIT 1`).bind(recoveryId).first();
+      if (member !== null) return true;
+      const owner = await db.prepare(`SELECT 1 FROM groups_setup_state s, json_each(s.recovery_attempts) je
+        WHERE je.key = ? LIMIT 1`).bind(recoveryId).first();
+      return owner !== null;
+    } catch {
+      return true;
+    }
+  }
+
+  async function recoveryPasskeyPending(passkey: { id: string; credentialID: string; userId: string }): Promise<boolean> {
+    try {
+      const member = await db.prepare(`SELECT 1 FROM groups_users u
+        JOIN groups_recovery_links rl ON rl.user_id = u.id, json_each(rl.recovery_attempts) je
+        WHERE u.auth_user_id = ? AND json_extract(je.value, '$.passkey_id') IN (?, ?) LIMIT 1`)
+        .bind(passkey.userId, passkey.id, passkey.credentialID).first();
+      if (member !== null) return true;
+      const owner = await db.prepare(`SELECT 1 FROM groups_users u
+        JOIN groups_setup_state s ON s.owner_user_id = u.id, json_each(s.recovery_attempts) je
+        WHERE u.auth_user_id = ? AND json_extract(je.value, '$.passkey_id') IN (?, ?) LIMIT 1`)
+        .bind(passkey.userId, passkey.id, passkey.credentialID).first();
+      return owner !== null;
+    } catch {
+      return true;
+    }
+  }
+
+  async function signInBlock(credentialId: string): Promise<"recovery_pending" | "forbidden" | null> {
+    try {
+      const passkey = await db.prepare(`SELECT p.id, p.userId, p.credentialID FROM auth_passkey p
+        JOIN groups_users u ON u.auth_user_id = p.userId
+        WHERE p.credentialID = ? AND u.status = 'active'`).bind(credentialId)
+        .first<{ id: string; userId: string; credentialID: string }>();
+      if (passkey === null) return "forbidden";
+      if (await hasPendingRevocation(passkey.userId)) return "recovery_pending";
+      return await recoveryPasskeyPending(passkey) ? "recovery_pending" : null;
+    } catch {
+      return "forbidden";
+    }
+  }
+
+  async function canSignIn(credentialId: string): Promise<boolean> {
+    return await signInBlock(credentialId) === null;
+  }
+
+  async function canUseSession(session: RegistrationSession): Promise<boolean> {
+    if (await hasPendingRevocation(session.authUserId)) return false;
+    return session.recoveryId === null || !await recoveryAttemptPending(session.recoveryId);
+  }
+
+  return { isUsed, claim, discard, canSignIn, signInBlock, canUseSession, hasPendingRevocation, recoveryAttemptPending };
 }

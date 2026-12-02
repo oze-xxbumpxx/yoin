@@ -7,6 +7,8 @@ const messages: Record<string, string> = {
   account_closing: "退会の手続き中です。",
   invite_unusable: "この招待は使えません。新しい招待リンクを受け取ってください。",
   setup_closed: "オーナーはすでに登録されています。",
+  recovery_unusable: "このリンクではアカウントを戻せません。新しいリンクを受け取ってください。",
+  recovery_pending: "アカウントを戻す手続き中です。完了までお待ちください。",
   too_many_attempts: "1時間たってから、もう一度お試しください。",
   not_registered: "招待リンクから参加してください。",
   unauthenticated: "もう一度ログインしてください。",

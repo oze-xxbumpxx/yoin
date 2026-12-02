@@ -5,7 +5,7 @@ const uuid7Pattern = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0
 const noncePattern = /^[0-9a-f-]{36}$/u;
 const toHex = (bytes: Uint8Array) => Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 
-export type Entrance = { kind: "setup" } | { kind: "invite"; inviteId: string };
+export type Entrance = { kind: "setup" } | { kind: "invite"; inviteId: string } | { kind: "recovery"; recoveryId: string };
 
 export function isUuid7(value: unknown): value is string {
   return typeof value === "string" && value.length === 36 && uuid7Pattern.test(value);
@@ -56,21 +56,22 @@ async function ticketKey(secret: string): Promise<CryptoKey> {
 
 /** The ticket is sent only in the registration entrance's HttpOnly cookie. */
 export async function issueRegistrationTicket(secret: string, entrance: Entrance, now: number): Promise<string> {
-  const target = entrance.kind === "setup" ? setupTarget : entrance.inviteId;
+  const target = entrance.kind === "setup" ? setupTarget : entrance.kind === "invite" ? entrance.inviteId : entrance.recoveryId;
   const payload = [entrance.kind, target, now + ticketLifetime, crypto.randomUUID()].join(".");
   const signature = await crypto.subtle.sign("HMAC", await ticketKey(secret), encoder.encode(payload));
   return `${payload}.${toHex(new Uint8Array(signature))}`;
 }
 
 export async function verifyRegistrationTicket(secret: string, value: string | null, now: number) {
-  if (!value || value.length > 160) return null;
+  if (!value || value.length > 192) return null;
   const [kind, target, timestamp, ticketId, signature, extra] = value.split(".");
   if (extra !== undefined || !timestamp || !ticketId || !signature ||
     !noncePattern.test(ticketId) || signature.length !== 64 || !/^[0-9a-f]+$/u.test(signature)) return null;
   const expiresAt = Number(timestamp);
   if (!Number.isSafeInteger(expiresAt) || expiresAt <= now || expiresAt > now + ticketLifetime) return null;
   const entrance: Entrance | null = kind === "setup" && target === setupTarget ? { kind } :
-    kind === "invite" && isUuid7(target) ? { kind, inviteId: target } : null;
+    kind === "invite" && isUuid7(target) ? { kind, inviteId: target } :
+      kind === "recovery" && isUuid7(target) ? { kind, recoveryId: target } : null;
   if (entrance === null || !await crypto.subtle.verify("HMAC", await ticketKey(secret),
     Uint8Array.from(signature.match(/../gu) ?? [], (byte) => Number.parseInt(byte, 16)),
     encoder.encode([kind, target, timestamp, ticketId].join(".")))) return null;

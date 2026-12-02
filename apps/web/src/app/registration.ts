@@ -8,6 +8,8 @@ type Invite = { groupName: string; usable: boolean; registered: boolean; member:
 export type Account = { kind: "anonymous" } | { kind: "provisional" } | { kind: "registered"; user: CurrentUser };
 type Group = { id: string; name: string; kind: "shared" | "personal"; status: string; isOwner: boolean };
 type Member = { userId: string; displayName: string; joinedAt: string; isOwner: boolean };
+type Recovery = { displayName: string };
+type RecoveryResult = { recovered: boolean };
 
 export class RegistrationError extends Error {
   constructor(readonly status: number, readonly code: string) {
@@ -77,9 +79,9 @@ export function createRegistrationApi(baseUrl: string, fetcher: typeof fetch = f
     if (error) throw new RegistrationError(error.status, errorCode(error, "sign_out_failed"));
   }
 
-  function invitePath(token: string) {
-    if (!/^[0-9a-f]{64}$/u.test(token)) throw new RegistrationError(409, "invite_unusable");
-    return `/api/invites/${token}`;
+  function tokenPath(kind: "invites" | "recovery", token: string, code: string) {
+    if (!/^[0-9a-f]{64}$/u.test(token)) throw new RegistrationError(409, code);
+    return `/api/${kind}/${token}`;
   }
 
   return {
@@ -93,10 +95,16 @@ export function createRegistrationApi(baseUrl: string, fetcher: typeof fetch = f
       call<{ ownerExists: boolean }>("/api/setup/verify", "POST", { passphrase }),
     completeSetup: (data: { groupId: string; groupName: string; displayName: string }) =>
       call<{ userId: string; groupId: string }>("/api/setup/complete", "POST", data),
-    readInvite: async (token: string) => call<Invite>(invitePath(token), "GET"),
+    readInvite: async (token: string) => call<Invite>(tokenPath("invites", token, "invite_unusable"), "GET"),
     acceptInvite: async (token: string, displayName?: string) =>
-      call<{ groupId: string }>(invitePath(token) + "/accept", "POST", displayName === undefined ? {} : { displayName }),
-    restartInvite: async (token: string) => call<{ registered: false }>(invitePath(token) + "/restart", "POST"),
+      call<{ groupId: string }>(tokenPath("invites", token, "invite_unusable") + "/accept", "POST", displayName === undefined ? {} : { displayName }),
+    restartInvite: async (token: string) => call<{ registered: false }>(tokenPath("invites", token, "invite_unusable") + "/restart", "POST"),
+    issueRecoveryLink: (groupId: string, userId: string, data: { id: string }) =>
+      call<{ url: string }>(`/api/groups/${encodeURIComponent(groupId)}/members/${encodeURIComponent(userId)}/recovery-links`, "POST", data),
+    readRecovery: async (token: string) => call<Recovery>(tokenPath("recovery", token, "recovery_unusable"), "GET"),
+    completeRecovery: async (token: string) =>
+      call<RecoveryResult>(tokenPath("recovery", token, "recovery_unusable") + "/complete", "POST", {}),
+    recoverOwner: () => call<RecoveryResult>("/api/setup/recover", "POST", {}),
   };
 }
 

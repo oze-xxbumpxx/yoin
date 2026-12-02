@@ -2,7 +2,8 @@ import { groupQueries } from "./infrastructure/queries.ts";
 import type { GroupDatabase } from "./infrastructure/queries.ts";
 
 type GroupErrorCode = "unauthenticated" | "not_registered" | "account_closing" | "not_found" |
-  "forbidden" | "group_closing" | "invalid_input" | "id_conflict" | "invite_unusable" | "setup_closed" | "too_many_attempts";
+  "forbidden" | "group_closing" | "invalid_input" | "id_conflict" | "invite_unusable" | "setup_closed" | "too_many_attempts" |
+  "recovery_unusable" | "recovery_pending";
 
 export class GroupError extends Error {
   constructor(readonly code: GroupErrorCode) {
