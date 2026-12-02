@@ -6,7 +6,7 @@
 
 番号は出典へのリンクで、論点の記録は`<機能名>/<論点のid>`、ADRは`ADR-0008/3`の形。ADRの選んだ案と推奨と同じかは、ADRの本文と論点の記録にある。
 
-## 大関さんの決定（104件）
+## 大関さんの決定（105件）
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
@@ -61,6 +61,7 @@
 | [codex-review/codex-rereview-trigger](../discussions/codex-review.md) | 設計判断 | 直したあとの見直しを、誰がいつ頼むか | A）`review-devin-pr`で、Devinの直しを確かめるround 1以降の最初に、Claude Codeが`@codex review`をコメントする。Claude Codeが自分で出したPRは今どおり | 同じ | 2026-11-26 |
 | [codex-review/claude-auto-scope](../discussions/codex-review.md) | 設計判断 | 自動で動くClaudeのレビューに、どこまでさせるか | A）今のworkflowを広げ、`review-devin-pr`の1回のレビュー（`REVIEW.md`・設計書・試験計画との突き合わせ、`must`と`nit`の投稿）までをGitHub Actionsでする。完了の印とマージ判断の取りまとめは、今どおりClaude Codeが確かめてから出す | 同じ | 2026-11-26 |
 | [codex-review/claude-auto-trigger](../discussions/codex-review.md) | 設計判断 | 自動のClaudeのレビューを、いつ動かすか | A）開いたときと、pushのたび（`synchronize`）に動かす。同じPRで前の実行が動いていたら止め、最新の版だけを見る。pushのあとは前回のレビューからの差分を見る | 同じ | 2026-11-26 |
+| [codex-review/actions-multi-review-triage](../discussions/codex-review.md) | 設計判断 | Actionsにも複数レビューの突き合わせを入れるか | A）Actionsにも同じルールを入れる | 同じ | 2026-12-02 |
 | [codex-review/claude-security-disclosure](../discussions/codex-review.md) | 設計判断 | ActionsのClaudeが見つけたセキュリティの指摘を、PRにどう書くか | A）中身は書かず、「セキュリティの指摘あり、持ち主の確認待ち」とだけ公開のコメントに書く。中身は、Claude Codeが手元で同じPRを見て、プロジェクトのスレッドで大関さんに渡す | 同じ | 2026-12-02 |
 | [dev-tools/language](../discussions/dev-tools.md) | 設計判断 | LambdaとPWAを、どの言語で書くか | A）LambdaもPWAもTypeScript（Node.js） | 同じ | 2026-11-17 |
 | [dev-tools/db-library](../discussions/dev-tools.md) | 設計判断 | DBを読み書きする道具に、何を使うか | A）Drizzle ORM（スキーマをTypeScriptで書き、drizzle-kitでSQLのマイグレーションを作る） | 同じ | 2026-11-17 |
