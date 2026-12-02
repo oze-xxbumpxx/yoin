@@ -36,6 +36,7 @@ Webアプリのコードは`apps/web/`にある。
 - `main`へ直接コミットしない。`main`へ直接pushしない。マージは人が行う。
 - 秘密の値をコミットしない。VAPIDの秘密鍵、招待トークンを作る値、Better Authの秘密の値は、Workersのsecret（`void secret put`）に置く。CIが使う`CLOUDFLARE_API_TOKEN`はGitHubのSecretsに置く（ADR-0008）。
 - Devinは、PRの説明の「人が重点的に見るべきファイル」を毎回書く。雛形は`.github/pull_request_template.md`。パス、必要なら行、理由1行。危険の高い順。無ければ理由。空欄にしない。
+- Devinは、PRの説明の「マージに必要な証拠」に、Issueの同じ節の各項目を結果つきで書く。Issueにその節が無ければ、`.github/ISSUE_TEMPLATE/devin-task.md`の項目を使う。該当しない項目は「対象外」と理由を書く。空欄にしない。
 
 ## してはいけないこと
 
