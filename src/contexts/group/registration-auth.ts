@@ -11,6 +11,8 @@ export type RegistrationSession = {
   recoveryId: string | null;
 };
 
+type SignInBlock = "recovery_pending" | "forbidden" | null;
+
 export function registrationCookie(ticket: string | null, maxAge: number): string {
   return `${ticketCookie}=${ticket ?? ""}; Path=/; Max-Age=${maxAge}; Secure; HttpOnly; SameSite=Lax`;
 }
@@ -94,7 +96,7 @@ export function registrationAuth(db: GroupDatabase, sendLogDb: GroupDatabase) {
     }
   }
 
-  async function signInBlock(credentialId: string): Promise<"recovery_pending" | "forbidden" | null> {
+  async function signInBlock(credentialId: string): Promise<SignInBlock> {
     try {
       const passkey = await db.prepare(`SELECT p.id, p.userId, p.credentialID FROM auth_passkey p
         JOIN groups_users u ON u.auth_user_id = p.userId
@@ -108,14 +110,56 @@ export function registrationAuth(db: GroupDatabase, sendLogDb: GroupDatabase) {
     }
   }
 
+  async function latestCompletedRevocation(authUserId: string) {
+    return sendLogDb.prepare(`SELECT session_id AS sessionId, revoked_at AS revokedAt, created_at AS createdAt
+      FROM revocations WHERE auth_user_id = ? AND status = 'completed'
+      ORDER BY COALESCE(revoked_at, created_at) DESC, id DESC LIMIT 1`).bind(authUserId)
+      .first<{ sessionId: string; revokedAt: number | null; createdAt: number }>();
+  }
+
   async function canSignIn(credentialId: string): Promise<boolean> {
     return await signInBlock(credentialId) === null;
   }
 
   async function canUseSession(session: RegistrationSession): Promise<boolean> {
-    if (await hasPendingRevocation(session.authUserId)) return false;
-    return session.recoveryId === null || !await recoveryAttemptPending(session.recoveryId);
+    try {
+      if (await hasPendingRevocation(session.authUserId)) return false;
+      const stored = await db.prepare("SELECT createdAt FROM auth_session WHERE id = ? AND userId = ?")
+        .bind(session.authSessionId, session.authUserId).first<{ createdAt: number }>();
+      if (stored === null) return false;
+      const latest = await latestCompletedRevocation(session.authUserId);
+      if (latest !== null) {
+        const completedAt = latest.revokedAt ?? latest.createdAt;
+        if (session.authSessionId !== latest.sessionId && stored.createdAt < completedAt) return false;
+      }
+      return session.recoveryId === null || !await recoveryAttemptPending(session.recoveryId);
+    } catch {
+      return false;
+    }
   }
 
-  return { isUsed, claim, discard, canSignIn, signInBlock, canUseSession, hasPendingRevocation, recoveryAttemptPending };
+  /** Revalidate a passkey sign-in after Better Auth has created its session; invalid sessions are removed. */
+  async function confirmSignInSession(credentialId: string, authSessionId: string): Promise<SignInBlock> {
+    let block: SignInBlock = "forbidden";
+    try {
+      const authSession = await db.prepare("SELECT userId FROM auth_session WHERE id = ?").bind(authSessionId)
+        .first<{ userId: string }>();
+      const passkey = await db.prepare("SELECT userId FROM auth_passkey WHERE credentialID = ?").bind(credentialId)
+        .first<{ userId: string }>();
+      if (authSession !== null && passkey !== null && authSession.userId === passkey.userId) {
+        block = await signInBlock(credentialId);
+      }
+    } catch {
+      block = "forbidden";
+    }
+    if (block !== null) {
+      await db.batch([db.prepare("DELETE FROM auth_session WHERE id = ?").bind(authSessionId)]);
+    }
+    return block;
+  }
+
+  return {
+    isUsed, claim, discard, canSignIn, signInBlock, canUseSession, confirmSignInSession,
+    hasPendingRevocation, recoveryAttemptPending,
+  };
 }

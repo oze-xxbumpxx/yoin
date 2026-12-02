@@ -51,6 +51,7 @@ type LinkRow = {
   usedAt: number | null; revokedAt: number | null; recoveryAttempts: string; completedRecoveryId: string | null;
   displayName: string; authUserId: string; userStatus: string; groupStatus: string; groupOwnerUserId: string;
   targetMemberStatus: string | null; ownerMemberStatus: string | null; ownerUserStatus: string | null;
+  setupOwnerUserId: string | null;
 };
 
 export type RecoverySource = {
@@ -97,20 +98,22 @@ export function groupRecovery({ db, sendLogDb, secrets, now = Date.now }: Recove
       rl.recovery_attempts AS recoveryAttempts, rl.completed_recovery_id AS completedRecoveryId,
       u.display_name AS displayName, u.auth_user_id AS authUserId, u.status AS userStatus,
       g.status AS groupStatus, g.owner_user_id AS groupOwnerUserId,
-      tm.status AS targetMemberStatus, om.status AS ownerMemberStatus, ou.status AS ownerUserStatus
+      tm.status AS targetMemberStatus, om.status AS ownerMemberStatus, ou.status AS ownerUserStatus,
+      ss.owner_user_id AS setupOwnerUserId
       FROM groups_recovery_links rl
       JOIN groups_users u ON u.id = rl.user_id
       JOIN groups_groups g ON g.id = rl.group_id
       LEFT JOIN groups_members tm ON tm.group_id = rl.group_id AND tm.user_id = rl.user_id
       LEFT JOIN groups_members om ON om.group_id = rl.group_id AND om.user_id = rl.created_by
       LEFT JOIN groups_users ou ON ou.id = rl.created_by
+      LEFT JOIN groups_setup_state ss ON ss.id = 1
       WHERE rl.token_hash = ?`, hash).first<LinkRow>();
   }
 
   function usableLink(row: LinkRow, timestamp: number): boolean {
     return row.userStatus === "active" && row.groupStatus === "active" && row.targetMemberStatus === "active" &&
       row.ownerMemberStatus === "active" && row.ownerUserStatus === "active" && row.groupOwnerUserId === row.createdBy &&
-      row.usedAt === null && row.revokedAt === null && row.expiresAt > timestamp;
+      row.setupOwnerUserId === row.createdBy && row.usedAt === null && row.revokedAt === null && row.expiresAt > timestamp;
   }
 
   async function issueRecoveryLink(authUserId: string | null, groupId: string, targetUserId: string, input: unknown) {
@@ -128,27 +131,32 @@ export function groupRecovery({ db, sendLogDb, secrets, now = Date.now }: Recove
     if (target === null || target.userStatus !== "active" || target.memberStatus !== "active") {
       throw new GroupError("not_found");
     }
+    const setupOwner = await query("SELECT owner_user_id AS ownerUserId FROM groups_setup_state WHERE id = 1")
+      .first<{ ownerUserId: string | null }>();
+    if (setupOwner?.ownerUserId !== actor.id) throw new GroupError("forbidden");
     const token = await makeInviteToken(secrets.recovery, id);
     const tokenHash = await hashInviteToken(token);
     if (tokenHash === null) internal();
     const existing = await query(`SELECT user_id AS userId, group_id AS groupId, created_by AS createdBy
       FROM groups_recovery_links WHERE id = ?`, id)
       .first<{ userId: string; groupId: string; createdBy: string }>();
-    if (existing !== null) {
-      if (existing.userId !== targetUserId || existing.groupId !== groupId || existing.createdBy !== actor.id) {
-        throw new GroupError("id_conflict");
-      }
-      return { token, status: 200 };
+    if (existing !== null &&
+      (existing.userId !== targetUserId || existing.groupId !== groupId || existing.createdBy !== actor.id)) {
+      throw new GroupError("id_conflict");
     }
     const timestamp = now();
     let inserted: { id: string }[] = [];
     try {
       const results = await db.batch<{ id: string }>([
-        guard(`${membership} AND g.id = ? AND g.status = 'active' AND g.kind = 'shared' AND g.owner_user_id = ?`, actor.id, groupId, actor.id),
+        guard(`${membership} AND g.id = ? AND g.status = 'active' AND g.kind = 'shared' AND g.owner_user_id = ?
+          AND EXISTS (SELECT 1 FROM groups_setup_state ss WHERE ss.id = 1 AND ss.owner_user_id = ?)`,
+          actor.id, groupId, actor.id, actor.id),
         guard(`SELECT 1 FROM groups_users u JOIN groups_members m ON m.user_id = u.id AND m.group_id = ?
           WHERE u.id = ? AND u.status = 'active' AND m.status = 'active'`, groupId, targetUserId),
-        query(`UPDATE groups_recovery_links SET revoked_at = ?
-          WHERE user_id = ? AND id <> ? AND revoked_at IS NULL AND used_at IS NULL`, timestamp, targetUserId, id),
+        query(`UPDATE groups_recovery_links AS rl SET revoked_at = ?
+          WHERE rl.user_id = ? AND rl.created_by = ? AND rl.id <> ? AND rl.revoked_at IS NULL AND rl.used_at IS NULL
+            AND NOT EXISTS (SELECT 1 FROM groups_recovery_links existing WHERE existing.id = ?)`,
+          timestamp, targetUserId, actor.id, id, id),
         query(`INSERT INTO groups_recovery_links
           (id, user_id, group_id, created_by, token_hash, expires_at, recovery_attempts, created_at)
           VALUES (?, ?, ?, ?, ?, ?, '{}', ?) ON CONFLICT(id) DO NOTHING RETURNING id`,
@@ -195,13 +203,15 @@ export function groupRecovery({ db, sendLogDb, secrets, now = Date.now }: Recove
       rl.group_id AS groupId, rl.created_by AS createdBy, rl.expires_at AS expiresAt, rl.used_at AS usedAt,
       rl.revoked_at AS revokedAt, rl.recovery_attempts AS recoveryAttempts, rl.completed_recovery_id AS completedRecoveryId,
       u.display_name AS displayName, u.status AS userStatus, g.status AS groupStatus, g.owner_user_id AS groupOwnerUserId,
-      tm.status AS targetMemberStatus, om.status AS ownerMemberStatus, ou.status AS ownerUserStatus
+      tm.status AS targetMemberStatus, om.status AS ownerMemberStatus, ou.status AS ownerUserStatus,
+      ss.owner_user_id AS setupOwnerUserId
       FROM groups_recovery_links rl
       JOIN groups_users u ON u.id = rl.user_id
       JOIN groups_groups g ON g.id = rl.group_id
       LEFT JOIN groups_members tm ON tm.group_id = rl.group_id AND tm.user_id = rl.user_id
       LEFT JOIN groups_members om ON om.group_id = rl.group_id AND om.user_id = rl.created_by
-      LEFT JOIN groups_users ou ON ou.id = rl.created_by,
+      LEFT JOIN groups_users ou ON ou.id = rl.created_by
+      LEFT JOIN groups_setup_state ss ON ss.id = 1,
       json_each(rl.recovery_attempts) je
       WHERE je.key = ?`, recoveryId)
       .first<LinkRow & { linkId: string; userId: string; authUserId: string; attemptValue: string }>();
@@ -242,7 +252,9 @@ export function groupRecovery({ db, sendLogDb, secrets, now = Date.now }: Recove
     const member = source.kind === "member";
     const condition = member ?
       `SELECT 1 FROM groups_recovery_links rl
-        JOIN groups_users u ON u.id = rl.user_id, json_each(rl.recovery_attempts) je
+        JOIN groups_users u ON u.id = rl.user_id
+        JOIN groups_setup_state ss ON ss.id = 1 AND ss.owner_user_id = rl.created_by,
+        json_each(rl.recovery_attempts) je
         WHERE rl.id = ? AND je.key = ? AND u.auth_user_id = ? AND u.status = 'active'
         AND json_extract(je.value, '$.passkey_id') IS NULL AND json_extract(je.value, '$.session_id') IS NULL` :
       `SELECT 1 FROM groups_setup_state s
@@ -344,7 +356,8 @@ export function groupRecovery({ db, sendLogDb, secrets, now = Date.now }: Recove
           JOIN groups_groups g ON g.id = rl.group_id
           JOIN groups_members tm ON tm.group_id = rl.group_id AND tm.user_id = rl.user_id
           JOIN groups_members om ON om.group_id = rl.group_id AND om.user_id = rl.created_by
-          JOIN groups_users ou ON ou.id = rl.created_by,
+          JOIN groups_users ou ON ou.id = rl.created_by
+          JOIN groups_setup_state ss ON ss.id = 1 AND ss.owner_user_id = rl.created_by,
           json_each(rl.recovery_attempts) je
           WHERE rl.id = ? AND je.key = ? AND rl.expires_at > ? AND rl.used_at IS NULL AND rl.revoked_at IS NULL
             AND u.status = 'active' AND ou.status = 'active' AND g.status = 'active'
@@ -536,10 +549,16 @@ export function groupRecovery({ db, sendLogDb, secrets, now = Date.now }: Recove
     const passkeyId = source.attempt.passkeyId ?? "";
     const sessionId = source.attempt.sessionId ?? "";
     const path = `$.${source.recoveryId}`;
+    const unchanged = `json_extract(je.value, '$.ticket_issued_at') = ?
+      AND COALESCE(json_extract(je.value, '$.passkey_id'), '') = ?
+      AND COALESCE(json_extract(je.value, '$.session_id'), '') = ?`;
     const exists = source.kind === "member" ?
-      `SELECT 1 FROM groups_recovery_links rl, json_each(rl.recovery_attempts) je WHERE rl.id = ? AND je.key = ?` :
-      `SELECT 1 FROM groups_setup_state s, json_each(s.recovery_attempts) je WHERE je.key = ?`;
-    const guardValues = source.kind === "member" ? [source.recoveryLinkId, source.recoveryId] : [source.recoveryId];
+      `SELECT 1 FROM groups_recovery_links rl, json_each(rl.recovery_attempts) je
+        WHERE rl.id = ? AND je.key = ? AND ${unchanged}` :
+      `SELECT 1 FROM groups_setup_state s, json_each(s.recovery_attempts) je WHERE je.key = ? AND ${unchanged}`;
+    const guardValues = source.kind === "member" ?
+      [source.recoveryLinkId, source.recoveryId, source.attempt.ticketIssuedAt, passkeyId, sessionId] :
+      [source.recoveryId, source.attempt.ticketIssuedAt, passkeyId, sessionId];
     const update = source.kind === "member" ?
       query("UPDATE groups_recovery_links SET recovery_attempts = json_remove(recovery_attempts, ?) WHERE id = ?",
         path, source.recoveryLinkId) :

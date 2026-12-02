@@ -61,9 +61,9 @@ function addPasskey(authUserId: string, id: string, credentialId: string) {
     VALUES (?, ?, 'public', ?, 0, 'singleDevice', 0)`).run(id, authUserId, credentialId);
 }
 
-function addSession(authUserId: string, id: string, recoveryId: string | null = null) {
+function addSession(authUserId: string, id: string, recoveryId: string | null = null, createdAt = now) {
   sqlite.prepare(`INSERT INTO auth_session (id, userId, token, expiresAt, createdAt, updatedAt, recoveryId)
-    VALUES (?, ?, ?, ?, ?, ?, ?)`).run(id, authUserId, `token-${id}`, now + week, now, now, recoveryId);
+    VALUES (?, ?, ?, ?, ?, ?, ?)`).run(id, authUserId, `token-${id}`, now + week, createdAt, createdAt, recoveryId);
 }
 
 function addAuthUser(authUserId: string) {
@@ -96,9 +96,13 @@ function createMember(groupId: string, authUserId = "auth-member", displayName =
   const userId = newUuid7(now);
   sqlite.prepare(`INSERT INTO groups_users (id, auth_user_id, display_name, status, created_at)
     VALUES (?, ?, ?, 'active', ?)`).run(userId, authUserId, displayName, now);
+  addMembership(groupId, userId);
+  return { userId, authUserId, displayName };
+}
+
+function addMembership(groupId: string, userId: string) {
   sqlite.prepare(`INSERT INTO groups_members (group_id, user_id, joined_at, status)
     VALUES (?, ?, ?, 'active')`).run(groupId, userId, now);
-  return { userId, authUserId, displayName };
 }
 
 async function memberRecovery() {
@@ -208,6 +212,57 @@ describe("A05 member recovery links", () => {
     expect((await recovery.readRecoveryLink(second.token)).displayName).toBe("Member");
   });
 
+  it("limits replacement invalidation to links issued by the first owner", async () => {
+    const ownerData = await createOwner();
+    const target = createMember(ownerData.groupId, "auth-target", "Target");
+    const outsider = createMember(ownerData.groupId, "auth-outsider", "Outsider");
+    const otherGroupId = newUuid7(now);
+    await registration.createGroup(outsider.authUserId, { id: otherGroupId, name: "Other band" });
+    addMembership(otherGroupId, target.userId);
+    const first = await recovery.issueRecoveryLink(ownerData.authUserId, ownerData.groupId, target.userId, { id: newUuid7(now) });
+    const otherLinkId = newUuid7(now);
+    sqlite.prepare(`INSERT INTO groups_recovery_links
+      (id, user_id, group_id, created_by, token_hash, expires_at, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)`)
+      .run(otherLinkId, target.userId, otherGroupId, outsider.userId, `other-token-${otherLinkId}`, now + 24 * 60 * 60_000, now);
+
+    now += 1;
+    const second = await recovery.issueRecoveryLink(ownerData.authUserId, ownerData.groupId, target.userId, { id: newUuid7(now) });
+    expect(second.status).toBe(201);
+    await expect(recovery.readRecoveryLink(first.token)).rejects.toMatchObject({ code: "recovery_unusable" });
+    await expect(recovery.readRecoveryLink(second.token)).resolves.toMatchObject({ displayName: "Target" });
+    expect(sqlite.prepare("SELECT revoked_at AS revokedAt FROM groups_recovery_links WHERE id = ?").get(otherLinkId)?.revokedAt).toBeNull();
+  });
+
+  it("does not let a same-id retry revoke a replacement that commits first", async () => {
+    const ownerData = await createOwner();
+    const member = createMember(ownerData.groupId);
+    const input = { id: newUuid7(now) };
+    const original = await recovery.issueRecoveryLink(ownerData.authUserId, ownerData.groupId, member.userId, input);
+    expect(original.status).toBe(201);
+    let replacementToken = "";
+    let raced = false;
+    const racingDb: GroupDatabase = {
+      prepare: (sql) => db.prepare(sql),
+      batch: async <T>(statements: GroupStatement[]) => {
+        if (!raced) {
+          raced = true;
+          now += 1;
+          const replacement = await recovery.issueRecoveryLink(ownerData.authUserId, ownerData.groupId, member.userId, { id: newUuid7(now) });
+          replacementToken = replacement.token;
+        }
+        return db.batch<T>(statements);
+      },
+    };
+    const racingRecovery = groupRecovery({ db: racingDb, sendLogDb: sendDb, secrets, now: () => now });
+
+    await expect(racingRecovery.issueRecoveryLink(ownerData.authUserId, ownerData.groupId, member.userId, input))
+      .resolves.toEqual({ token: original.token, status: 200 });
+    expect(raced).toBe(true);
+    await expect(recovery.readRecoveryLink(replacementToken)).resolves.toMatchObject({ displayName: "Member" });
+    await expect(recovery.readRecoveryLink(original.token)).rejects.toMatchObject({ code: "recovery_unusable" });
+  });
+
   it("rejects expired and used links with the same problem and completes recovery for the original user", async () => {
     const fixture = await memberRecovery();
     const auth = registrationAuth(db, sendDb);
@@ -266,6 +321,23 @@ describe("A05/A06 recovery HTTP entry points", () => {
       revocations: sendSqlite.prepare("SELECT COUNT(*) AS count FROM revocations").get()?.count,
     };
   }
+
+  it("rejects issuance by a shared-group owner who is not the first owner", async () => {
+    const ownerData = await createOwner();
+    const target = createMember(ownerData.groupId, "auth-target", "Target");
+    const outsider = createMember(ownerData.groupId, "auth-outsider", "Outsider");
+    const otherGroupId = newUuid7(now);
+    await registration.createGroup(outsider.authUserId, { id: otherGroupId, name: "Other band" });
+    addMembership(otherGroupId, target.userId);
+    const first = await recovery.issueRecoveryLink(ownerData.authUserId, ownerData.groupId, target.userId, { id: newUuid7(now) });
+    expect(first.status).toBe(201);
+
+    const response = await request("issueRecoveryLink", {
+      id: otherGroupId, resourceId: target.userId, input: { id: newUuid7(now) }, session: session(outsider.authUserId),
+    });
+    expect(response.status).toBe(403);
+    await expect(recovery.readRecoveryLink(first.token)).resolves.toMatchObject({ displayName: "Target" });
+  });
 
   it("authorizes link issue, returns a host-only recovery ticket, and rereads completion without writes", async () => {
     const ownerData = await createOwner();
@@ -394,6 +466,37 @@ describe("A06 recovery tickets and cleanup", () => {
   });
 
 
+  it("does not clean an attempt whose recovery credentials change during cleanup", async () => {
+    const fixture = await memberRecovery();
+    const link = latestLink();
+    if (!link) throw new Error("link missing");
+    setMemberTicketTime(link.id, fixture.recoveryId, sendTime() - recoveryRecordWindow);
+    const racingDb: GroupDatabase = {
+      prepare: (sql) => db.prepare(sql),
+      batch: async <T>(statements: GroupStatement[]) => {
+        await registerRecoveryPasskey(fixture.member.authUserId, fixture.recoveryId, "racing-cleanup");
+        return db.batch<T>(statements);
+      },
+    };
+    const racingRecovery = groupRecovery({ db: racingDb, sendLogDb: sendDb, secrets, now: () => now });
+
+    expect(await racingRecovery.cleanupExpiredAttempts()).toBe(0);
+    expect(JSON.parse(latestLink()?.recoveryAttempts ?? "{}")[fixture.recoveryId]).toBeDefined();
+    expect(passkeyIds(fixture.member.authUserId)).toEqual([
+      `passkey-old-${fixture.member.authUserId}`,
+      "passkey-racing-cleanup",
+    ]);
+    expect(sessionIds(fixture.member.authUserId)).toEqual([
+      `session-old-${fixture.member.authUserId}`,
+      "session-racing-cleanup",
+    ]);
+
+    expect(await recovery.cleanupExpiredAttempts()).toBe(1);
+    expect(JSON.parse(latestLink()?.recoveryAttempts ?? "{}")).toEqual({});
+    expect(passkeyIds(fixture.member.authUserId)).toEqual([`passkey-old-${fixture.member.authUserId}`]);
+    expect(sessionIds(fixture.member.authUserId)).toEqual([`session-old-${fixture.member.authUserId}`]);
+  });
+
   it("starts a new round instead of reissuing a ticket whose first issue time reached eleven minutes", async () => {
     const fixture = await memberRecovery();
     const link = latestLink();
@@ -506,6 +609,146 @@ describe("A11 revocation processing", () => {
     expect(await auth.canSignIn(registered.credentialId)).toBe(true);
     expect(await auth.signInBlock(registered.credentialId)).toBeNull();
     expect(await auth.canUseSession(session(fixture.member.authUserId, registered.sessionId, fixture.recoveryId))).toBe(true);
+  });
+
+  it("keeps revocation pending after an uncertain main write and does not widen retry deletion", async () => {
+    const fixture = await memberRecovery();
+    const firstRegistered = await registerRecoveryPasskey(fixture.member.authUserId, fixture.recoveryId, "uncertain-first");
+    let failOnce = true;
+    const uncertainDb: GroupDatabase = {
+      prepare: (sql) => db.prepare(sql),
+      batch: async <T>(statements: GroupStatement[]) => {
+        if (failOnce) {
+          failOnce = false;
+          throw new Error("main outcome unknown");
+        }
+        return db.batch<T>(statements);
+      },
+    };
+    const uncertainRecovery = groupRecovery({ db: uncertainDb, sendLogDb: sendDb, secrets, now: () => now });
+    await expect(uncertainRecovery.finalizeRecovery(fixture.recoveryId, firstRegistered.credentialId))
+      .rejects.toThrow("main outcome unknown");
+    expect(revocation(fixture.recoveryId)).toMatchObject({
+      status: "pending", keptPasskeyId: firstRegistered.passkeyId, sessionId: firstRegistered.sessionId,
+    });
+    expect(passkeyIds(fixture.member.authUserId)).toEqual([
+      `passkey-old-${fixture.member.authUserId}`, firstRegistered.passkeyId,
+    ].sort());
+    expect(sessionIds(fixture.member.authUserId)).toEqual([
+      `session-old-${fixture.member.authUserId}`, firstRegistered.sessionId,
+    ].sort());
+
+    const secondRead = await recovery.readRecoveryLink(fixture.issued.token);
+    const secondProof = await verifyRegistrationTicket(secrets.auth, secondRead.ticket, now);
+    if (secondProof?.entrance.kind !== "recovery") throw new Error("second recovery ticket missing");
+    expect(secondProof.entrance.recoveryId).not.toBe(fixture.recoveryId);
+    const secondRegistered = await registerRecoveryPasskey(fixture.member.authUserId, secondProof.entrance.recoveryId, "uncertain-second");
+
+    await recovery.runMaintenance();
+    expect(revocation(fixture.recoveryId)?.status).toBe("completed");
+    expect(passkeyIds(fixture.member.authUserId)).toEqual([firstRegistered.passkeyId, secondRegistered.passkeyId].sort());
+    expect(sessionIds(fixture.member.authUserId)).toEqual([firstRegistered.sessionId, secondRegistered.sessionId].sort());
+    const auth = registrationAuth(db, sendDb);
+    expect(await auth.canSignIn(firstRegistered.credentialId)).toBe(true);
+    expect(await auth.canSignIn(secondRegistered.credentialId)).toBe(false);
+  });
+
+  it("does not let another round overwrite the pending revocation or kept credentials", async () => {
+    const fixture = await memberRecovery();
+    const firstRegistered = await registerRecoveryPasskey(fixture.member.authUserId, fixture.recoveryId, "pending-first");
+    const link = latestLink();
+    if (!link) throw new Error("link missing");
+    sendSqlite.prepare(`INSERT INTO revocations
+      (id, auth_user_id, kept_passkey_id, session_id, recovery_link_id, status, created_at)
+      VALUES (?, ?, ?, ?, ?, 'pending', ?)`)
+      .run(fixture.recoveryId, fixture.member.authUserId, firstRegistered.passkeyId, firstRegistered.sessionId, link.id, now);
+
+    const secondRead = await recovery.readRecoveryLink(fixture.issued.token);
+    const secondProof = await verifyRegistrationTicket(secrets.auth, secondRead.ticket, now);
+    if (secondProof?.entrance.kind !== "recovery") throw new Error("second recovery ticket missing");
+    const secondRegistered = await registerRecoveryPasskey(fixture.member.authUserId, secondProof.entrance.recoveryId, "pending-second");
+    await expect(recovery.finalizeRecovery(secondProof.entrance.recoveryId, secondRegistered.credentialId))
+      .rejects.toMatchObject({ code: "recovery_unusable" });
+
+    expect(revocation(fixture.recoveryId)).toMatchObject({
+      status: "pending", keptPasskeyId: firstRegistered.passkeyId, sessionId: firstRegistered.sessionId,
+    });
+    expect(revocation(secondProof.entrance.recoveryId)).toBeUndefined();
+    const attempts = JSON.parse(latestLink()?.recoveryAttempts ?? "{}");
+    expect(attempts[fixture.recoveryId]).toBeDefined();
+    expect(attempts[secondProof.entrance.recoveryId]).toBeDefined();
+    expect(passkeyIds(fixture.member.authUserId)).toEqual([
+      `passkey-old-${fixture.member.authUserId}`, firstRegistered.passkeyId, secondRegistered.passkeyId,
+    ].sort());
+  });
+
+  it("rereads an uncompleted revocation as pending until cron completes it", async () => {
+    const fixture = await memberRecovery();
+    const registered = await registerRecoveryPasskey(fixture.member.authUserId, fixture.recoveryId, "stopped-after-main");
+    const stoppingSendDb: GroupDatabase = {
+      prepare: (sql) => {
+        if (sql.includes("UPDATE revocations SET status = 'completed'")) throw new Error("synthetic stop");
+        return sendDb.prepare(sql);
+      },
+      batch: async <T>(statements: GroupStatement[]) => sendDb.batch<T>(statements),
+    };
+    const stoppingRecovery = groupRecovery({ db, sendLogDb: stoppingSendDb, secrets, now: () => now });
+    await expect(stoppingRecovery.finalizeRecovery(fixture.recoveryId, registered.credentialId))
+      .rejects.toThrow("synthetic stop");
+
+    expect(latestLink()?.completedRecoveryId).toBe(fixture.recoveryId);
+    expect(revocation(fixture.recoveryId)?.status).toBe("pending");
+    expect(await recovery.readMemberResult(fixture.issued.token, fixture.ticket)).toEqual({ recovered: false });
+    const auth = registrationAuth(db, sendDb);
+    expect(await auth.canSignIn(registered.credentialId)).toBe(false);
+
+    await recovery.runMaintenance();
+    expect(revocation(fixture.recoveryId)?.status).toBe("completed");
+    expect(await recovery.readMemberResult(fixture.issued.token, fixture.ticket)).toEqual({ recovered: true });
+    expect(await auth.canSignIn(registered.credentialId)).toBe(true);
+  });
+
+  it("removes a session created after recovery confirmation wins the sign-in race", async () => {
+    const fixture = await memberRecovery();
+    const registered = await registerRecoveryPasskey(fixture.member.authUserId, fixture.recoveryId, "sign-in-race");
+    const auth = registrationAuth(db, sendDb);
+    const oldCredential = `credential-old-${fixture.member.authUserId}`;
+    expect(await auth.signInBlock(oldCredential)).toBeNull();
+    await recovery.finalizeRecovery(fixture.recoveryId, registered.credentialId);
+
+    const racedSessionId = "session-racing-old-key";
+    addSession(fixture.member.authUserId, racedSessionId);
+    expect(await auth.confirmSignInSession(oldCredential, racedSessionId)).toBe("forbidden");
+    expect(sessionIds(fixture.member.authUserId)).not.toContain(racedSessionId);
+    const origin = "https://yoin.example";
+    const response = await groupRequest("me", new Request(`${origin}/api/test`, {
+      headers: new Headers({ Origin: origin }),
+    }), {
+      DB: db, SEND_LOG_DB: sendDb, BETTER_AUTH_SECRET: secrets.auth, INVITE_TOKEN_SECRET: secrets.invite,
+      RECOVERY_TOKEN_SECRET: secrets.recovery, SETUP_PASSPHRASE: secrets.setup, MAINTENANCE: "0",
+    }, session(fixture.member.authUserId, racedSessionId), "", "");
+    expect(response.status).toBe(401);
+  });
+
+  it("denies a pre-completion session that remains after revocation completion", async () => {
+    const fixture = await memberRecovery();
+    const registered = await registerRecoveryPasskey(fixture.member.authUserId, fixture.recoveryId, "remaining-race");
+    const remainingSessionId = "session-remaining-old-key";
+    const createdBeforeCompletion = sendTime() - 1000;
+    await recovery.finalizeRecovery(fixture.recoveryId, registered.credentialId);
+    addSession(fixture.member.authUserId, remainingSessionId, null, createdBeforeCompletion);
+
+    expect(sessionIds(fixture.member.authUserId)).toContain(remainingSessionId);
+    const auth = registrationAuth(db, sendDb);
+    expect(await auth.canUseSession(session(fixture.member.authUserId, remainingSessionId))).toBe(false);
+    const origin = "https://yoin.example";
+    const response = await groupRequest("me", new Request(`${origin}/api/test`, {
+      headers: new Headers({ Origin: origin }),
+    }), {
+      DB: db, SEND_LOG_DB: sendDb, BETTER_AUTH_SECRET: secrets.auth, INVITE_TOKEN_SECRET: secrets.invite,
+      RECOVERY_TOKEN_SECRET: secrets.recovery, SETUP_PASSPHRASE: secrets.setup, MAINTENANCE: "0",
+    }, session(fixture.member.authUserId, remainingSessionId), "", "");
+    expect(response.status).toBe(401);
   });
 
   it("does not confirm the main database when the revocation record cannot be written", async () => {

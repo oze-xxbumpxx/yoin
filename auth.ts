@@ -238,6 +238,12 @@ export default defineAuth(({ defaults, env, request }) => {
           return ctx.json({ success: true });
         }
         if (ctx.path === authenticationVerification) {
+          const id = credentialId(ctx.body);
+          const refs = sessionRefs(result);
+          if (id === null || refs === null) throw forbidden();
+          const block = await recoveryServices().db.confirmSignInSession(id, refs.sessionId);
+          if (block === "recovery_pending") throw new APIError("UNAUTHORIZED", { code: "recovery_pending" });
+          if (block !== null) throw forbidden();
           return ctx.json({ success: true });
         }
       }),

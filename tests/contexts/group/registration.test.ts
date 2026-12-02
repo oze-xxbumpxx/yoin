@@ -87,7 +87,7 @@ async function persistedRegistration(ticket: string | null, authUserId: string) 
 
 async function owner() {
   const setup = await service.verifySetup({ passphrase: secrets.setup });
-  const session = await registration(setup.ticket, "owner");
+  const session = await persistedRegistration(setup.ticket, "owner");
   return service.completeSetup(session, setup.ticket, { groupId: newUuid7(now), groupName: "Band", displayName: "Owner" });
 }
 
@@ -373,11 +373,19 @@ describe("HTTP entry points", () => {
     ] as const) {
       expect((await request(operation, { input })).status).toBe(401);
     }
+    await owner();
     const log = vi.spyOn(console, "error");
     try {
       const dbError = new Error("synthetic-sensitive-fixture");
+      const brokenDb: GroupDatabase = {
+        ...db,
+        prepare: (sql) => {
+          if (sql === "SELECT createdAt FROM auth_session WHERE id = ? AND userId = ?") return db.prepare(sql);
+          throw dbError;
+        },
+      };
       const response = await request("me", {
-        database: { ...db, prepare: () => { throw dbError; } },
+        database: brokenDb,
         session: { authSessionId: "session-owner", authUserId: "owner", registrationTicketId: null, recoveryId: null },
       });
       expect(response.headers.get("Content-Type")).toBe("application/problem+json");
@@ -455,7 +463,7 @@ describe("HTTP entry points", () => {
     expect(next.registrationTicketId).not.toBe(pending.registrationTicketId);
     expect((await request("acceptInvite", {
       id: second.token, session: pending, cookie: nextCookie, input: { displayName: "Pending" },
-    })).status).toBe(403);
+    })).status).toBe(401);
     expect((await request("acceptInvite", {
       id: second.token, session: next, cookie: nextCookie, input: { displayName: "Next" },
     })).status).toBe(200);
@@ -471,7 +479,7 @@ describe("HTTP entry points", () => {
     const { groupId } = await owner();
     const link = await invite(groupId);
     const entry = await service.readInvite(link.token, null);
-    const pending = await registration(entry.ticket, "pending");
+    const pending = await persistedRegistration(entry.ticket, "pending");
     const oldCookie = `__Host-yoin.registration=${entry.ticket}`;
     const input = { displayName: "Member" };
     now += 600_000;
@@ -489,7 +497,7 @@ describe("HTTP entry points", () => {
     expect(expired).toBe("__Host-yoin.session_token=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax");
     const cookie = issued.split(";")[0];
     const next = await persistedRegistration(readRegistrationCookie(new Headers({ Cookie: cookie })), "next");
-    expect((await request("acceptInvite", { id: link.token, session: pending, cookie, input })).status).toBe(403);
+    expect((await request("acceptInvite", { id: link.token, session: pending, cookie, input })).status).toBe(401);
     expect((await request("acceptInvite", { id: link.token, session: next, cookie, input })).status).toBe(200);
   });
 
