@@ -210,11 +210,11 @@ sequenceDiagram
 
 ### 戻すリンク（F-05a、E-20、B-13）
 
-パスキーの端末をすべてなくしたメンバーは、オーナーが出す「戻すリンク」で新しいパスキーを登録し、前のアカウントに戻る。
+パスキーの端末をすべてなくしたメンバーは、最初のオーナー（`groups_setup_state.owner_user_id`）が出す「戻すリンク」で新しいパスキーを登録し、前のアカウントに戻る。
 
 #### オーナーがリンクを出す
 
-オーナーは、メンバーと招待の画面（S-21）で、メンバーごとに`POST /groups/{g}/members/{userId}/recovery-links`を呼ぶ。本文は`{ id }`で、応答はリンクのURL（`/recover/{token}`）である。
+最初のオーナーは、メンバーと招待の画面（S-21）で、メンバーごとに`POST /groups/{g}/members/{userId}/recovery-links`を呼ぶ。ほかのグループのオーナーには、ボタンを出さず、APIも`forbidden`で断る。本文は`{ id }`で、応答はリンクのURL（`/recover/{token}`）である。
 
 | 決まり | 中身 |
 |---|---|
@@ -323,7 +323,7 @@ APIはVoidの`routes/`にHonoの書き方で置き、Zodで知らないキーと
 | `POST /groups/{g}/invite-links` | `{ id, expiresInDays, maxUses }`。仲間と使うグループのオーナーだけ。応答はURL |
 | `GET /invites/{token}`、`POST /invites/{token}/accept` | 上の「招待から参加する」 |
 | `POST /setup/verify`、`POST /setup/complete`、`POST /setup/recover` | 上の「はじめの登録」「オーナー本人の戻し方」。`users`の行が無くても呼べる |
-| `POST /groups/{g}/members/{userId}/recovery-links` | 上の「戻すリンク」。オーナーだけ |
+| `POST /groups/{g}/members/{userId}/recovery-links` | 上の「戻すリンク」。最初のオーナー（`groups_setup_state.owner_user_id`）だけ（2026-12-03、論点fs-recoverの追記） |
 | `GET /recovery/{token}`、`POST /recovery/{token}/complete` | 上の「戻すリンク」。`users`の行の確かめは、戻す相手の行で行う |
 | `GET /groups/{g}/held-reminders` | オーナーだけ。`held`のリマインドごとに、ID・宛先の表示名・期限の種類・届ける予定だった時刻・公演名。0件なら空の配列（止めたリマインドの画面の入口を出さない） |
 | `PUT /groups/{g}/held-reminders/{reminderId}` | `{ decision }`（`send`か`cancel`）。オーナーだけ。決めたあとの2回目は何も変えず200（E-22） |
@@ -572,7 +572,7 @@ APIとBetter Authのログインは、次のどちらかのとき、すべて503
 
 同じ利用者の2回分の鍵とセッションが本体に戻り、片方だけが別D1で中止になっていれば、中止した回だけを片づける。もう片方が未確定なら、その回の鍵とセッションは残すが、ログインもAPI利用も通さない。
 
-完了した回でも、新しい鍵を登録する前に本体を戻すと、その鍵は残らない。古い鍵は失効したままにし、全体の再開後にいつもの手順で鍵を登録し直す。メンバーにはオーナーが新しい戻すリンクを出す。オーナー本人は合言葉で新しい札を出す。
+完了した回でも、新しい鍵を登録する前に本体を戻すと、その鍵は残らない。古い鍵は失効したままにし、全体の再開後にいつもの手順で鍵を登録し直す。メンバーには最初のオーナーが新しい戻すリンクを出す。オーナー本人は合言葉で新しい札を出す。
 
 オーナーの札を出したあと、新しい鍵を登録する前に本体を戻すと、前の回の項目も戻る。完了した失効を当て直すとき、復旧IDが一致する項目だけを外す。再開後は新しい回の札を出した時刻から11分を数える。
 
