@@ -4,6 +4,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { voidReact } from "@void/react/plugin";
 import { defineConfig } from "vite";
 import { voidPlugin } from "void";
+import { productionInputs } from "./scripts/production-inputs.ts";
 
 const webRequire = createRequire(new URL("./apps/web/package.json", import.meta.url));
 
@@ -18,5 +19,5 @@ export default defineConfig({
       { find: "react", replacement: dirname(webRequire.resolve("react/package.json")) },
     ],
   },
-  plugins: [voidPlugin(), voidReact(), tailwindcss()],
+  plugins: [voidPlugin(), voidReact(), tailwindcss(), productionInputs()],
 });

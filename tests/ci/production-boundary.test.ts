@@ -3,7 +3,9 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { build, resolveConfig } from "vite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { assertProductionFiles, assertVoidProductionFiles } from "../../scripts/production-boundary.ts";
+import { assertProductionFiles, assertProductionInput, assertVoidProductionFiles } from "../../scripts/production-boundary.ts";
+import { productionInputs } from "../../scripts/production-inputs.ts";
+import config from "../../vite.config.ts";
 
 const configFile = resolve("apps/web/vite.config.ts");
 const checkProduction = resolve("scripts/check-production.ts");
@@ -93,6 +95,87 @@ describe("production build guards", () => {
       fixture,
       ["https://test-issuer.invalid", "test-jwt-key-marker"],
     )).rejects.toThrow(message);
+  });
+});
+
+function pluginNames(option: unknown): string[] {
+  if (Array.isArray(option)) return option.flatMap(pluginNames);
+  if (option !== null && typeof option === "object" && "name" in option) {
+    const name = (option as { name?: unknown }).name;
+    if (typeof name === "string") return [name];
+  }
+  return [];
+}
+
+describe("production input module guard", () => {
+  it.each([
+    ["test helper directory", "/product/tests/support/auth.ts"],
+    ["test file", "/product/src/auth.test.ts"],
+    ["test helper with a query", "/product/tests/support/auth.ts?import"],
+    ["virtual test module", "\0/product/tests/support/auth.ts"],
+  ])("rejects %s", (_name, path) => {
+    expect(() => assertProductionInput(path)).toThrow("Test input is not allowed in a production bundle");
+  });
+
+  it("allows production paths that only contain similar words", () => {
+    expect(() => assertProductionInput("/product/src/latest/contest-results.ts")).not.toThrow();
+  });
+
+  it("rejects test helper code in a Vite input graph", async () => {
+    await mkdir(join(fixture, "tests/support"), { recursive: true });
+    await writeFile(join(fixture, "tests/support/auth-entry.ts"), 'export const issuer = "test";');
+    await writeViteEntry('import { issuer } from "./tests/support/auth-entry.ts"; document.title = issuer;');
+
+    await expect(build({
+      root: fixture,
+      configFile: false,
+      logLevel: "silent",
+      plugins: [productionInputs()],
+      build: { outDir: "out" },
+    })).rejects.toThrow("Test input is not allowed in a production bundle");
+  });
+
+  it("builds clean production inputs", async () => {
+    await writeViteEntry('document.title = "production";');
+
+    await expect(build({
+      root: fixture,
+      configFile: false,
+      logLevel: "silent",
+      plugins: [productionInputs()],
+      build: { outDir: "out" },
+    })).resolves.toBeDefined();
+  });
+
+  it("is wired into the root Void build", () => {
+    expect(pluginNames(config.plugins)).toContain("production-inputs");
+  });
+});
+
+describe("Void CI build", () => {
+  it("builds the Void Worker and assets before scanning production outputs", async () => {
+    const workflow = await readFile(resolve(".github/workflows/ci.yml"), "utf8");
+    const step = workflow.indexOf("- name: Build the Void Worker and static assets");
+    const build = workflow.indexOf("run: pnpm build:void");
+    const scan = workflow.indexOf("node scripts/check-production.ts");
+    expect(step).toBeGreaterThanOrEqual(0);
+    expect(build).toBeGreaterThanOrEqual(0);
+    expect(scan).toBeGreaterThanOrEqual(0);
+    expect(build).toBeLessThan(scan);
+    expect(workflow).toContain("detect void test -f void.config.ts");
+    const voidStep = workflow.slice(step, scan);
+    for (const variable of [
+      "CF_SEND_TELEMETRY",
+      "WRANGLER_SEND_METRICS",
+      "WRANGLER_SEND_ERROR_REPORTS",
+      "CLOUDFLARE_CF_FETCH_ENABLED",
+      "VOID_REMOTE",
+    ]) {
+      expect(voidStep).toContain(variable);
+    }
+
+    const packageJson: unknown = JSON.parse(await readFile(resolve("package.json"), "utf8"));
+    expect(packageJson).toMatchObject({ scripts: { "build:void": "vite build" } });
   });
 });
 
