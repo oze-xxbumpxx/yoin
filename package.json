@@ -11,6 +11,7 @@
     "type-check": "tsc --noEmit",
     "test": "vitest run",
     "build:web": "pnpm --filter @yoin/web exec vite build",
+    "build:void": "vite build",
     "dev:void": "node scripts/local-void.ts dev",
     "db:migrate:local": "node scripts/local-void.ts migrate"
   },
