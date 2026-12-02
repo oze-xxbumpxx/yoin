@@ -175,6 +175,8 @@ describe("A02 invitation issuance and visibility", () => {
     const { ticket } = await service.readInvite(token, null);
     await service.acceptInvite(token, await persistedRegistration(ticket, "member"), ticket, { displayName: "Member" });
     const access = groupAccess(db);
+    expect((await access.me("owner")).canIssueRecoveryLinks).toBe(true);
+    expect((await access.me("member")).canIssueRecoveryLinks).toBe(false);
     const { actor, group } = await access.requireGroup("member", groupId);
     expect(group.isOwner).toBe(false);
     const personal = sqlite.prepare("SELECT id FROM groups_groups WHERE kind = 'personal' AND owner_user_id = ?").get(actor.id);
@@ -505,7 +507,7 @@ describe("HTTP entry points", () => {
     const ownerGroup = await owner();
     const session: RegistrationSession = { authSessionId: "session-owner", authUserId: "owner", registrationTicketId: null, recoveryId: null };
     const { groupId } = ownerGroup;
-    expect(await (await request("me", { session })).json()).toMatchObject({ personalGroupId: expect.any(String) });
+    expect(await (await request("me", { session })).json()).toMatchObject({ personalGroupId: expect.any(String), canIssueRecoveryLinks: true });
     expect(await (await request("myGroups", { session })).json()).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: groupId, isOwner: true, memberCount: 1 }),
     ]));

@@ -3,7 +3,7 @@ import { createAuthClient } from "void/client";
 import { sameOriginFetch } from "./api";
 import type { SessionStore } from "./session";
 
-type CurrentUser = { userId: string; displayName: string; personalGroupId: string };
+type CurrentUser = { userId: string; displayName: string; personalGroupId: string; canIssueRecoveryLinks: boolean };
 type Invite = { groupName: string; usable: boolean; registered: boolean; member: boolean };
 export type Account = { kind: "anonymous" } | { kind: "provisional" } | { kind: "registered"; user: CurrentUser };
 type Group = { id: string; name: string; kind: "shared" | "personal"; status: string; isOwner: boolean };

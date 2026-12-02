@@ -11,6 +11,7 @@ import { newUuid7 } from "../../../src/contexts/group/registration-secrets.ts";
 
 const migrations = "db/migrations";
 const week = 7 * 24 * 60 * 60_000;
+const recoveryLinkRetention = week;
 const secrets = { auth: "fixture-auth", invite: "fixture-invite", setup: "fixture-setup", recovery: "fixture-recovery" };
 let sqlite: DatabaseSync;
 let sendSqlite: DatabaseSync;
@@ -495,6 +496,83 @@ describe("A06 recovery tickets and cleanup", () => {
     expect(JSON.parse(latestLink()?.recoveryAttempts ?? "{}")).toEqual({});
     expect(passkeyIds(fixture.member.authUserId)).toEqual([`passkey-old-${fixture.member.authUserId}`]);
     expect(sessionIds(fixture.member.authUserId)).toEqual([`session-old-${fixture.member.authUserId}`]);
+  });
+
+  it("deletes terminal recovery links at seven days while keeping pending attempts", async () => {
+    const ownerData = await createOwner();
+    const member = createMember(ownerData.groupId);
+    const insertLink = (id: string, values: {
+      usedAt?: number | null; revokedAt?: number | null; expiresAt: number; attempts?: string;
+    }) => {
+      sqlite.prepare(`INSERT INTO groups_recovery_links
+        (id, user_id, group_id, created_by, token_hash, expires_at, used_at, revoked_at, recovery_attempts, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(id, member.userId, ownerData.groupId, ownerData.userId, `token-${id}`, values.expiresAt,
+          values.usedAt ?? null, values.revokedAt ?? null, values.attempts ?? "{}", now - recoveryLinkRetention - 1);
+    };
+    const boundary = now - recoveryLinkRetention;
+    insertLink("11111111-1111-7111-8111-111111111111", { usedAt: boundary, expiresAt: now + 1000 });
+    insertLink("22222222-2222-7222-8222-222222222222", { revokedAt: boundary, expiresAt: now + 1000 });
+    insertLink("33333333-3333-7333-8333-333333333333", { expiresAt: boundary });
+    insertLink("44444444-4444-7444-8444-444444444444", { usedAt: boundary + 1, expiresAt: now + 1000 });
+    insertLink("55555555-5555-7555-8555-555555555555", { expiresAt: boundary, attempts: `{"pending":{"ticket_issued_at":${sendTime()}}}` });
+    insertLink("66666666-6666-7666-8666-666666666666", { expiresAt: now + 1000 });
+    const linkIds = () => sqlite.prepare("SELECT id FROM groups_recovery_links ORDER BY id").all().map((row) => row.id);
+
+    const maintenance = await recovery.runMaintenance();
+    expect(maintenance.deletedLinks).toBe(3);
+    expect(linkIds()).not.toContain("11111111-1111-7111-8111-111111111111");
+    expect(linkIds()).not.toContain("22222222-2222-7222-8222-222222222222");
+    expect(linkIds()).not.toContain("33333333-3333-7333-8333-333333333333");
+    expect(linkIds()).toEqual(expect.arrayContaining([
+      "44444444-4444-7444-8444-444444444444", "55555555-5555-7555-8555-555555555555", "66666666-6666-7666-8666-666666666666",
+    ]));
+    expect((await recovery.runMaintenance()).deletedLinks).toBe(0);
+
+    now += 1;
+    expect(await recovery.cleanupFinishedRecoveryLinks()).toBe(1);
+    expect(linkIds()).not.toContain("44444444-4444-7444-8444-444444444444");
+    expect(linkIds()).toEqual(expect.arrayContaining([
+      "55555555-5555-7555-8555-555555555555", "66666666-6666-7666-8666-666666666666",
+    ]));
+  });
+
+  it("keeps an expired recovery link while its revocation record is pending", async () => {
+    const ownerData = await createOwner();
+    const member = createMember(ownerData.groupId);
+    const linkId = "88888888-8888-7888-8888-888888888888";
+    sqlite.prepare(`INSERT INTO groups_recovery_links
+      (id, user_id, group_id, created_by, token_hash, expires_at, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)`)
+      .run(linkId, member.userId, ownerData.groupId, ownerData.userId, "pending-revocation-token", now - recoveryLinkRetention, now - recoveryLinkRetention - 1);
+    sendSqlite.prepare(`INSERT INTO revocations (id, auth_user_id, kept_passkey_id, session_id, recovery_link_id, status, created_at)
+      VALUES ('pending-link-cleanup', ?, 'kept-passkey', 'kept-session', ?, 'pending', ?)`)
+      .run(member.authUserId, linkId, now);
+
+    expect(await recovery.cleanupFinishedRecoveryLinks()).toBe(0);
+    expect(sqlite.prepare("SELECT COUNT(*) AS count FROM groups_recovery_links WHERE id = ?").get(linkId)?.count).toBe(1);
+
+    sendSqlite.prepare("UPDATE revocations SET status = 'aborted' WHERE id = 'pending-link-cleanup'").run();
+    expect(await recovery.cleanupFinishedRecoveryLinks()).toBe(1);
+    expect(sqlite.prepare("SELECT COUNT(*) AS count FROM groups_recovery_links WHERE id = ?").get(linkId)?.count).toBe(0);
+  });
+
+  it("caps each recovery-link cleanup run and repeats idempotently", async () => {
+    const ownerData = await createOwner();
+    const member = createMember(ownerData.groupId);
+    const insertExpired = (index: number) => {
+      const id = `77777777-7777-7777-8777-${String(index).padStart(12, "0")}`;
+      sqlite.prepare(`INSERT INTO groups_recovery_links
+        (id, user_id, group_id, created_by, token_hash, expires_at, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)`)
+        .run(id, member.userId, ownerData.groupId, ownerData.userId, `expired-token-${index}`, now - recoveryLinkRetention, now - recoveryLinkRetention - index);
+    };
+    for (let index = 0; index < 3; index++) insertExpired(index);
+
+    expect(await recovery.cleanupFinishedRecoveryLinks(2)).toBe(2);
+    expect(sqlite.prepare("SELECT COUNT(*) AS count FROM groups_recovery_links").get()?.count).toBe(1);
+    expect(await recovery.cleanupFinishedRecoveryLinks(2)).toBe(1);
+    expect(await recovery.cleanupFinishedRecoveryLinks(2)).toBe(0);
   });
 
   it("starts a new round instead of reissuing a ticket whose first issue time reached eleven minutes", async () => {

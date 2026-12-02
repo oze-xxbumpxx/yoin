@@ -32,7 +32,7 @@ export function MembersAndInvites() {
     return () => { active = false; };
   }, [api, groupId]);
   const current = screen?.groupId === groupId ? screen : undefined;
-  const currentUserId = account?.account?.kind === "registered" ? account.account.user.userId : null;
+  const currentUser = account?.account?.kind === "registered" ? account.account.user : null;
   return (
     <RegistrationScreen title="メンバーと招待" group back>
       <Notice message={loadError} />
@@ -58,7 +58,7 @@ export function MembersAndInvites() {
                 <p className={detailClass}><time className="font-latin" dateTime={member.joinedAt}>{member.joinedAt.slice(0, 10).replaceAll("-", ".")}</time> 参加</p>
               </div>
               {member.isOwner && <span className="shrink-0 rounded-full bg-accent-soft px-2 py-1 text-[13px] font-bold text-accent-ink">オーナー</span>}
-              {api && current.group.isOwner && currentUserId !== null && member.userId !== currentUserId && (
+              {api && current.group.isOwner && currentUser?.canIssueRecoveryLinks === true && member.userId !== currentUser.userId && (
                 <MemberRecovery issue={(data) => api.issueRecoveryLink(groupId, member.userId, data)} />
               )}
             </li>)}

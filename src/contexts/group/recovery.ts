@@ -7,6 +7,7 @@ import { hashInviteToken, issueRegistrationTicket, isUuid7, makeInviteToken, new
 
 const hour = 60 * 60_000;
 const day = 24 * hour;
+const recoveryLinkRetention = 7 * day;
 export { recoveryRecordWindow };
 const sendLogNow = "CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)";
 
@@ -631,14 +632,43 @@ export function groupRecovery({ db, sendLogDb, secrets, now = Date.now }: Recove
     return cleaned;
   }
 
+  async function cleanupFinishedRecoveryLinks(limit = 50): Promise<number> {
+    const cutoff = now() - recoveryLinkRetention;
+    const candidates = await query(`SELECT id FROM groups_recovery_links
+      WHERE NOT EXISTS (SELECT 1 FROM json_each(groups_recovery_links.recovery_attempts))
+        AND (used_at <= ? OR revoked_at <= ? OR expires_at <= ?)
+      ORDER BY created_at, id LIMIT ?`, cutoff, cutoff, cutoff, limit * 2).all<{ id: string }>();
+    if (candidates.results.length === 0) return 0;
+    const candidateIds = candidates.results.map((row) => row.id);
+    const candidateHolders = candidateIds.map(() => "?").join(", ");
+    let pending: { results: { id: string }[] };
+    try {
+      pending = await sendLogDb.prepare(`SELECT recovery_link_id AS id FROM revocations
+        WHERE status = 'pending' AND recovery_link_id IN (${candidateHolders})`).bind(...candidateIds).all<{ id: string }>();
+    } catch {
+      return 0;
+    }
+    const pendingIds = new Set(pending.results.map((row) => row.id));
+    const targetIds = candidateIds.filter((id) => !pendingIds.has(id)).slice(0, limit);
+    if (targetIds.length === 0) return 0;
+    const targetHolders = targetIds.map(() => "?").join(", ");
+    const deleted = await query(`DELETE FROM groups_recovery_links
+      WHERE id IN (${targetHolders})
+        AND NOT EXISTS (SELECT 1 FROM json_each(groups_recovery_links.recovery_attempts))
+        AND (used_at <= ? OR revoked_at <= ? OR expires_at <= ?)
+      RETURNING id`, ...targetIds, cutoff, cutoff, cutoff).all<{ id: string }>();
+    return deleted.results.length;
+  }
+
   async function runMaintenance() {
     const resumed = await resumePendingRevocations();
     const cleaned = await cleanupExpiredAttempts();
-    return { ...resumed, cleaned };
+    const deletedLinks = await cleanupFinishedRecoveryLinks();
+    return { ...resumed, cleaned, deletedLinks };
   }
 
   return {
     issueRecoveryLink, readRecoveryLink, resolveUser, writeRegisteredCredentials, finalizeRecovery, readMemberResult, readOwnerResult,
-    findRecoverySource, runMaintenance, cleanupExpiredAttempts, resumePendingRevocations, mainRecoveryComplete,
+    findRecoverySource, runMaintenance, cleanupExpiredAttempts, cleanupFinishedRecoveryLinks, resumePendingRevocations, mainRecoveryComplete,
   };
 }

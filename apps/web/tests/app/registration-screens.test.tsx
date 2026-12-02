@@ -47,7 +47,7 @@ describe("W02 registration screens", () => {
       const request = new Request(input, init);
       switch (new URL(request.url).pathname) {
         case "/api/me":
-          return signedIn ? Response.json({ userId: "owner", displayName: "Owner", personalGroupId: "personal" })
+          return signedIn ? Response.json({ userId: "owner", displayName: "Owner", personalGroupId: "personal", canIssueRecoveryLinks: true })
             : Response.json({ code: "unauthenticated" }, { status: 401 });
         case "/api/groups/band":
           return Response.json({ id: "band", name: "Band", isOwner: true, status: "active", kind: "shared" });
@@ -118,7 +118,7 @@ describe("W02 registration screens", () => {
     vi.stubGlobal("BroadcastChannel", undefined);
     const signOut = vi.fn(async () => {});
     const router = renderApp("/groups/band/account", {
-      signOut, readAccount: async () => ({ kind: "registered", user: { userId: "owner", displayName: "Owner", personalGroupId: "personal" } }),
+      signOut, readAccount: async () => ({ kind: "registered", user: { userId: "owner", displayName: "Owner", personalGroupId: "personal", canIssueRecoveryLinks: true } }),
     });
     fireEvent.click(await screen.findByRole("button", { name: "ログアウト" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
@@ -374,7 +374,7 @@ describe("W02 registration screens", () => {
     const groups = vi.fn(async () => [{ id: "band", name: "Band", kind: "shared" as const, status: "active", isOwner: false }]);
     vi.stubGlobal("PublicKeyCredential", class {});
     const router = renderApp(`/recover/${token}`, {
-      readAccount: async () => ({ kind: "registered", user: { userId: "member", displayName: "Member", personalGroupId: "personal" } }),
+      readAccount: async () => ({ kind: "registered", user: { userId: "member", displayName: "Member", personalGroupId: "personal", canIssueRecoveryLinks: false } }),
       readRecovery: async () => ({ displayName: "Member" }),
       registerPasskey, completeRecovery, groups,
     });
@@ -411,20 +411,24 @@ describe("W02 registration screens", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("このリンクではアカウントを戻せません。新しいリンクを受け取ってください。");
   });
 
-  it("lets only an owner issue a member recovery link and reuses the request ID after failure", async () => {
+  it("lets only the first owner issue a member recovery link and reuses the request ID after failure", async () => {
     const requests: { input?: unknown; count: number } = { count: 0 };
     const members = [
       { userId: "owner", displayName: "Owner", joinedAt: "2026-01-01T00:00:00+09:00", isOwner: true },
       { userId: "member", displayName: "Member", joinedAt: "2026-01-02T00:00:00+09:00", isOwner: false },
     ];
-    let owner = true;
+    let groupOwner = true;
+    let firstOwner = true;
     vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
       const request = new Request(input, init);
       switch (new URL(request.url).pathname) {
         case "/api/me":
-          return Response.json({ userId: owner ? "owner" : "member", displayName: owner ? "Owner" : "Member", personalGroupId: "personal" });
+          return Response.json({
+            userId: groupOwner ? "owner" : "member", displayName: groupOwner ? "Owner" : "Member",
+            personalGroupId: "personal", canIssueRecoveryLinks: firstOwner,
+          });
         case "/api/groups/band":
-          return Response.json({ id: "band", name: "Band", isOwner: owner, status: "active", kind: "shared" });
+          return Response.json({ id: "band", name: "Band", isOwner: groupOwner, status: "active", kind: "shared" });
         case "/api/groups/band/members":
           return Response.json(members);
         case "/api/groups/band/members/member/recovery-links":
@@ -438,7 +442,10 @@ describe("W02 registration screens", () => {
     });
     const readMemberAccount = async () => ({
       kind: "registered" as const,
-      user: { userId: owner ? "owner" : "member", displayName: owner ? "Owner" : "Member", personalGroupId: "personal" },
+      user: {
+        userId: groupOwner ? "owner" : "member", displayName: groupOwner ? "Owner" : "Member",
+        personalGroupId: "personal", canIssueRecoveryLinks: firstOwner,
+      },
     });
     renderApp("/groups/band/members", { readAccount: readMemberAccount });
     const issue = await screen.findByRole("button", { name: "戻すリンク" });
@@ -452,7 +459,13 @@ describe("W02 registration screens", () => {
     expect(requests.count).toBe(2);
     cleanup();
 
-    owner = false;
+    firstOwner = false;
+    renderApp("/groups/band/members", { readAccount: readMemberAccount });
+    await screen.findByText("Member");
+    expect(screen.queryByRole("button", { name: "戻すリンク" })).toBeNull();
+    cleanup();
+
+    groupOwner = false;
     renderApp("/groups/band/members", { readAccount: readMemberAccount });
     await screen.findByText("Member");
     expect(screen.queryByRole("button", { name: "戻すリンク" })).toBeNull();
@@ -463,7 +476,7 @@ describe("W02 registration screens", () => {
     expect(isIphoneSafariTab("iPhone Mobile Safari/604.1", true)).toBe(false);
     expect(isIphoneSafariTab("iPhone CriOS/154 Mobile Safari/604.1", false)).toBe(false);
     const router = renderApp("/groups/band/first-run", {
-      readAccount: async () => ({ kind: "registered", user: { userId: "member", displayName: "Member", personalGroupId: "personal" } }),
+      readAccount: async () => ({ kind: "registered", user: { userId: "member", displayName: "Member", personalGroupId: "personal", canIssueRecoveryLinks: false } }),
     });
     await screen.findByRole("heading", { name: "ホーム画面に追加する" });
     expect(document.activeElement).toBe(screen.getByRole("heading", { name: "ホーム画面に追加する" }));
