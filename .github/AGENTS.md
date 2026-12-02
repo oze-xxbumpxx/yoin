@@ -4,4 +4,4 @@
 
 - `.github/workflows/`とPRの雛形は、検査そのものである。アプリのコードと別のPRにする。
 - `claude-code-review.yml`は、PRを開いたとき、下書きを解除したとき、追加のpushのたびに動く。pushのあとは前回のレビューからの差分を見る。下書き、fork、ラベル`skip-claude-review`は除く。
-- `.github/workflows/claude-code-review.yml`を変えたPRでは、actionは既定ブランチと内容が一致するまでレビューを飛ばす。飛ばしているあいだ、ジョブは成功になる。
+- `.github/workflows/claude-code-review.yml`を変えたPRでは、actionは既定ブランチと内容が一致するまでレビューを飛ばす。飛ばしているあいだ、ジョブは成功になるが、レビュー成功の完了印にはしない。このPRのマージ判定は、品質・セキュリティBotの敵対確認と人レビューで行う。

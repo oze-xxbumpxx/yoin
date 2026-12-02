@@ -151,7 +151,7 @@ summaryの先頭には、最初にその指摘を出したレビュアーを`[cl
 
 ## レビュー完了のコメント
 
-対象スレッドの解決と、行外指摘の確認を全件確かめる。
+対象スレッドの解決と、行外指摘の確認を全件確かめる。`.github/workflows/claude-code-review.yml`を変えるPRでは、この完了の印をマージの条件にしない。品質・セキュリティBotの敵対確認と人レビューでマージ判断へ渡す（2026-12-02 ユーザーの判断）。
 
 1. 完全な40桁のhead SHAを取得する。
 2. `<!-- claude-review-done sha=<完全なSHA> verdict=<merge|fix|escalate> -->`を先頭に入れたコメントを`gh pr comment <PR> --body-file <ファイル>`で新規投稿する。指摘本文やsecurityの有無は書かない。
