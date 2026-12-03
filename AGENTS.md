@@ -22,7 +22,7 @@ Webアプリのコードは`apps/web/`にある。
 
 - 依存は`pnpm install --frozen-lockfile`で入れる。
 - `bash .claude/scripts/run-quality-gates.sh`を引数なしで実行すると、ハーネス試験、`pnpm lint`、`pnpm type-check`、`pnpm test`が動く。
-- Webのビルドは`pnpm build:web`。Lambdaのビルドは`pnpm build:lambda`だが、対象のコードがあるときだけ実行する。どちらも上の品質確認には含まれない。
+- Webのビルドは`pnpm build:web`。上の品質確認には含まれない。
 - ハーネス試験を全部見るときは`node --test .claude/tests/*.test.mjs`。
 - 依存を足すのは、依頼がその依存を含めているときだけにする。足すときはpnpmとロックファイルを入れる（ADR-0004）。
 - コードの名前には、用語集の英語名をそのまま使う（例: `Concert`、`Attendance`、`TicketApplication`、`MerchItem`）。

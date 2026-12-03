@@ -86,8 +86,8 @@ L2/L3の実装に着手する前に、以下が揃っていることを確認す
 - `definition-of-done.md`の表の品質コマンドが通っている（未導入のゲートは`unknown`）
 - スコープ外の変更が混入していない
 - L2/L3の新規review packetがcurrentで、open `BLOCK`と高影響の未検証が0
-- Gate Bへ渡す人間項目が3件以下で、各項目に推奨と証拠参照がある
-- `review-readiness`の機械チェックは`AGENTS.md`で休眠。指摘と検証結果はPRと日次ログに残す。承認を意味する語は書かない
+- Gate Bは未作成である。扱いは上の「Review state」と`.claude/AGENTS.md`の休眠の節
+- `review-readiness`は`.claude/AGENTS.md`で休眠である。指摘と検証結果はPRと日次ログに残す。承認を意味する語は書かない
 - ユーザー確認が必要な判断（下記）が解決済み
 
 ## ユーザーへ確認すべき条件

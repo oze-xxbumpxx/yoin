@@ -579,6 +579,15 @@ test('open-task: 承認済みの計画から区間を取り出し、印つきの
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('open-task: 進め方のブランチ名は手順の1行と同じ形', () => {
+  const skillPath = join(dirname(fileURLToPath(import.meta.url)), '../../.agents/skills/devin-workflow/SKILL.md');
+  const skill = readFileSync(skillPath, 'utf8');
+  const format = skill.match(/`(devin\/<内容>-<[^`]+>)`/);
+  assert.ok(format, '手順にブランチ名の形が無い');
+  const body = taskIssueBody('polish:fix-date', 'a'.repeat(64), '## 目的');
+  assert.match(body, new RegExp(format[1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+});
+
 test('open-task: 同じ印の開いたIssueがあれば作らず、本文が違えば止める', () => {
   const digest = 'a'.repeat(64);
   const body = taskIssueBody('polish:fix-date', digest, '## 目的');

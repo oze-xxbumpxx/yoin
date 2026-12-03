@@ -1,3 +1,5 @@
+> これはyoinの現行ルールではない。新しいリポジトリ用のひな形。
+
 # CLAUDE.md断片: コーディング規約（TypeScript）
 
 `harness-core`同梱のテンプレート断片。**Pluginは`.claude/rules/`に相当する配布
