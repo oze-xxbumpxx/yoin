@@ -52,4 +52,4 @@ labels: []
 
 ## 進め方
 
-`.agents/skills/devin-workflow/SKILL.md`に従う。ブランチは`devin/<内容>-<この Issue の番号>`。PR本文に`Closes #<この Issue の番号>`を書く。
+`.agents/skills/devin-workflow/SKILL.md`に従う。ブランチ名は、その手順の着手前の1行を見る。PR本文に`Closes #<この Issue の番号>`を書く。
