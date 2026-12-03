@@ -2,6 +2,7 @@ import { GroupError, groupAccess } from "./group-access.ts";
 import { isGuardFailure } from "./infrastructure/queries.ts";
 import { parseRecoveryAttempts, reusableRecoveryAttempt } from "./recovery-attempts.ts";
 import type { LinkRow, RecoveryDeps } from "./recovery-types.ts";
+import { fields } from "./registration.ts";
 import { hashInviteToken, isUuid7, issueRegistrationTicket, makeInviteToken, newUuid7 } from "./registration-secrets.ts";
 
 function invalidInput(): never {
@@ -50,9 +51,7 @@ export function recoveryLinks(deps: RecoveryDeps) {
     if (group.kind !== "shared" || !group.isOwner) throw new GroupError("forbidden");
     if (group.status !== "active") throw new GroupError("group_closing");
     if (targetUserId === actor.id) throw new GroupError("forbidden");
-    if (input === null || typeof input !== "object" || Array.isArray(input) ||
-      Object.keys(input).some((key) => key !== "id")) invalidInput();
-    const { id } = input as { id?: unknown };
+    const { id } = fields(input, ["id"]);
     if (!isUuid7(id)) invalidInput();
     const target = await query(`SELECT u.status AS userStatus, m.status AS memberStatus
       FROM groups_users u JOIN groups_members m ON m.user_id = u.id AND m.group_id = ?

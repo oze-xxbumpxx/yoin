@@ -7,9 +7,7 @@ import {
   hashInviteToken, issueRegistrationTicket, isUuid7, makeInviteToken, matchesPassphrase, newUuid7,
   verifyRegistrationTicket,
 } from "./registration-secrets.ts";
-
-const hour = 60 * 60_000;
-const day = 24 * hour;
+import { day, hour } from "./duration.ts";
 
 type Secrets = { auth: string; invite: string; setup: string };
 type RegistrationOptions = {
@@ -24,7 +22,7 @@ type Invite = {
   usedCount: number; revokedAt: number | null; groupStatus: string; memberStatus: "active" | "leaving" | null;
 };
 
-function fields(input: unknown, allowed: string[]): Record<string, unknown> {
+export function fields(input: unknown, allowed: string[]): Record<string, unknown> {
   if (input === null || typeof input !== "object" || Array.isArray(input) ||
     Object.keys(input).some((key) => !allowed.includes(key))) throw new GroupError("invalid_input");
   return input as Record<string, unknown>;

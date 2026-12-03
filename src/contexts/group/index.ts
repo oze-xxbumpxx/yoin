@@ -10,4 +10,3 @@ export type { RegistrationSession } from "./registration-auth.ts";
 export { deleteAbandonedAuthUsers } from "./registration-cleanup.ts";
 export { ticketLifetime, verifyRegistrationTicket } from "./registration-secrets.ts";
 export { groupRecovery, recoveryRecordWindow } from "./recovery.ts";
-export type { RecoverySource } from "./recovery.ts";

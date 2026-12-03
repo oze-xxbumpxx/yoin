@@ -1,6 +1,5 @@
+import { hour } from "./duration.ts";
 import type { GroupDatabase } from "./infrastructure/queries.ts";
-
-const hour = 60 * 60_000;
 
 const abandonedAuthUserIds = `SELECT auth_user.id FROM auth_user
   WHERE auth_user.createdAt < ?
