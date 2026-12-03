@@ -328,7 +328,7 @@ APIはVoidの`routes/`にHonoの書き方で置き、Zodで知らないキーと
 | `GET /groups/{g}/held-reminders` | オーナーだけ。`held`のリマインドごとに、ID・宛先の表示名・期限の種類・届ける予定だった時刻・公演名。0件なら空の配列（止めたリマインドの画面の入口を出さない） |
 | `PUT /groups/{g}/held-reminders/{reminderId}` | `{ decision }`（`send`か`cancel`）。オーナーだけ。決めたあとの2回目は何も変えず200（E-22） |
 | `GET /groups/{g}/artists`、`GET /groups/{g}/venues` | メンバー。選ぶための一覧。アーティストは色、会場は最寄り駅を含む |
-| `GET`・`POST /groups/{g}/concert-drafts`、`PATCH`・`DELETE /groups/{g}/concert-drafts/{draftId}` | 本人の下書き。作るときは`id`と公演1件（ツアーなし）。直す・消すのは作った人だけ |
+| `GET`・`POST /groups/{g}/concert-drafts`、`PATCH`・`DELETE /groups/{g}/concert-drafts/{draftId}` | 本人の下書き。作るときは`id`と公演1件（ツアーなし）。直す・消すのは作った人だけ。他人の下書きのIDは、無いIDと同じ404にする（2026-12-04） |
 | `POST /groups/{g}/concert-drafts/{draftId}/confirm` | 作った人だけ。`{ concertIds }`（UUIDv7を1件）。2回目は、全部のIDがこのグループにあれば同じ応答 |
 | `GET /groups/{g}/concerts`、`GET /groups/{g}/concerts/{concertId}` | メンバー。`when=upcoming`か`when=past`の公演一覧、または公演の詳細 |
 | `GET`・`POST /groups/{g}/ticket-applications` | 一覧は`concertId`と`applicant=me`で絞れる。作る人が申込者 |
@@ -358,6 +358,10 @@ APIはVoidの`routes/`にHonoの書き方で置き、Zodで知らないキーと
 | 枚数 | 1〜99 |
 | 受付名 | 100字まで |
 | 座席と整理番号 | 200字まで |
+| 公演の名前・会場・アーティストなどの名前 | 200字まで（2026-12-04） |
+| 公演のメモ | 1000字まで（2026-12-04） |
+| 公演のURL | 2048字まで（2026-12-04） |
+| 公演の出演者 | 20人まで。上限を超えたら`invalid_input`（2026-12-04） |
 
 ## DB設計
 
