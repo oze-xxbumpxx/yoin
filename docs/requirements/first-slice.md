@@ -2,7 +2,7 @@
 
 - task-id: first-slice / 変更レベル: L3（ユーザー承認: 必要。PRのマージで、そのときの文書の中身をすべて承認したことになる）
 - 作成日: 2026-11-23
-- 書いた人: Claude Code。設計書・実装計画・試験計画から先はDevinが書く（2026-11-23、大関さんの判断）
+- 書いた人: Claude Code。設計書・実装計画・試験計画から先はDevinが書く（2026-11-23、大関さんの判断）。2026-11-24の判断で、要件定義書と設計書はClaude Codeが書き、実装計画・試験計画・実装はDevinに渡す（`docs/agents/how-we-work.md`）
 - 論点の記録: [docs/discussions/first-slice.md](../discussions/first-slice.md)、Cloudflareとパスキーに合わせた直し: [docs/discussions/first-slice-cloudflare.md](../discussions/first-slice-cloudflare.md)
 - 2026-11-28に、ADR-0008（AWSとNeonからCloudflareへ移す。ログインはパスキー）に合わせて直した。直した項目は、末尾の「2026-11-28の直し」に並べた
 - 見た目の決まり: [docs/ui-guidelines.md](../ui-guidelines.md)、見本の画面の書き出し: [docs/design-assets/screens/](../design-assets/screens/)。文言とデータは見本で、要件ではない
@@ -29,7 +29,7 @@ T-04（公演ごとの申込状況）は、公演の画面の申込の一覧が�
 
 ## 背景
 
-設計の工程1〜6は2026-11-22にすべて確定した（AGENTS.md「現在の状態」）。最初の実装は、登録からチケットのリマインドがiPhoneに届くまでを1本で通し、本番と同じ構成の環境で動かすと決めている（AGENTS.md「進め方の決まり」）。
+設計の工程1〜6は2026-11-22にすべて確定した（`docs/agents/current-state.md`）。最初の実装は、登録からチケットのリマインドがiPhoneに届くまでを1本で通し、本番と同じ構成の環境で動かすと決めている（`docs/agents/how-we-work.md`）。
 
 この1本で、Cloudflare（Workers・D1・Cron）・Void・Better Authのパスキー・Web Pushの共通の仕組みと、デプロイの流れ（マイグレーションを含む）と、E2Eを一緒に作る。
 

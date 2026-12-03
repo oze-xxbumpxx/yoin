@@ -3,23 +3,18 @@
 タスクを「完了」と報告してよい条件を変更レベル別に定める。`development-workflow.md`の
 完了条件をLevel別に具体化したもの。**実在するコマンドだけ**をゲートに含める。
 
-## このリポジトリで実在する品質コマンド（2026-11-18時点）
+## このリポジトリで実在する品質コマンド
 
-アプリのコードがまだ無いので、ハーネス試験のほかは`unknown`。道具はADR-0004（Vitest・Playwright・ESLint・Prettier。fast-checkは足す予定）で決め、承認後に実際のコマンドへ書き換える。
+実在する品質コマンドの一覧は、直下の`AGENTS.md`の「セットアップと確認」にある。ここに同じコマンドは再掲しない。実行は`bash .claude/scripts/run-quality-gates.sh`。実在しないコマンドは実行せず`unavailable`と報告する。
 
-| ゲート             | コマンド                                 |
-| ------------------ | ---------------------------------------- |
-| Lint               | `unknown`                                |
-| Type check         | `unknown`                                |
-| Build              | `unknown`                                |
-| Format check       | `unknown`                                |
-| Unit / Integration | `unknown`                                |
-| E2E                | `unknown`                                |
-| Harness            | `node --test .claude/tests/*.test.mjs`   |
+アプリのコードは`apps/web/`、`src/`、`routes/`にある。
 
-> ゲートは`bash .claude/scripts/run-quality-gates.sh`で実行する。ロックファイルから
-> パッケージマネージャーを検出し、既定では休眠中の試験を除いて回る。
-> 実在しないコマンドは実行せず`unavailable`と報告する（推測で通過扱いにしない）。
+まだコマンドが無いゲートだけを、次の表に残す。
+
+| ゲート | コマンド |
+| --- | --- |
+| Format check | コマンド無し。`package.json`のscriptsにformatは無い |
+| E2E | コマンド無し。`package.json`にE2Eのscriptは無く、`playwright.config.ts`も無い。`.github/workflows/ci.yml`は、`playwright.config.ts`があるときだけ`pnpm exec playwright test`を実行する |
 
 ## Review readinessの共通契約
 
@@ -75,7 +70,7 @@ AI作業の完了報告と、Gate Bでの人間のマージ受容を混同しな
 
 - `docs/designs/<feature>.md` / `docs/implementation-plans/<feature>.md` /
   `docs/tests/<feature>.md`を作成・更新（必須セクション非空、対象外は「対象外」と明記）。
-- 上の表のLint・Type check・Unit / Integrationが成功（変更パッケージの対応テスト追加を含む）。必要に応じBuildも。`unknown`のものは報告にそう書く。
+- Lint・Type check・Unitは、`AGENTS.md`の「セットアップと確認」のコマンドが成功（変更パッケージの対応テスト追加を含む）。必要に応じBuildも。上の表のコマンド無しのゲートは、報告にそう書く。
 - アプリを起動して操作する確かめのスキルができてからは、変えた流れをそれで動かし、結果をPRの「確かめたこと」に書く。
 - 独立Reviewerのopen `BLOCK`が0、critical / highの未検証が0。
 - review文書をstructured packetで作成・更新した場合だけ、packetがcurrentで
@@ -95,7 +90,7 @@ Level 2に加えて：
 - 異常系・部分失敗・冪等性を試験観点に含む。
 - `review-readiness`が休眠のあいだは、レビュー指摘と検証結果をPRと日次ログに残す。packetを作った場合は`docs/reviews/<feature>.md`にcurrentなstructured packetとレビュー監査ログ。
 - review tier `R3`のtriggerと、専門レビュー・rollbackの証拠を記録。
-- 振り返り（`docs/claude-code/improvements/candidates/<task-id>.md`）は、改善サイクルが休眠のあいだは完了条件にしない。ユーザーが頼んだとき、このセッションが`reflect-task`で書く。
+- 振り返り（`docs/claude-code/improvements/candidates/<task-id>.md`）は、改善のサイクル（`docs/agents/improvement.md`）に従う。L2 / L3のPRがマージされたら、このセッションが`reflect-task`で書く。
 
 ## 判定の原則
 

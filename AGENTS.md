@@ -22,7 +22,7 @@ Webアプリのコードは`apps/web/`にある。
 
 - 依存は`pnpm install --frozen-lockfile`で入れる。
 - `bash .claude/scripts/run-quality-gates.sh`を引数なしで実行すると、ハーネス試験、`pnpm lint`、`pnpm type-check`、`pnpm test`が動く。
-- Webのビルドは`pnpm build:web`。Lambdaのビルドは`pnpm build:lambda`だが、対象のコードがあるときだけ実行する。どちらも上の品質確認には含まれない。
+- Webのビルドは`pnpm build:web`。上の品質確認には含まれない。
 - ハーネス試験を全部見るときは`node --test .claude/tests/*.test.mjs`。
 - 依存を足すのは、依頼がその依存を含めているときだけにする。足すときはpnpmとロックファイルを入れる（ADR-0004）。
 - コードの名前には、用語集の英語名をそのまま使う（例: `Concert`、`Attendance`、`TicketApplication`、`MerchItem`）。
@@ -42,7 +42,7 @@ Webアプリのコードは`apps/web/`にある。
 ## してはいけないこと
 
 - Cloudflareのアカウント（D1、R2、Queues、Workers、secret）、本番、結合検証へ接続しない。もとのAWSとNeonにも接続しない。
-- `void deploy`、`void secret put`、D1のマイグレーションの適用（`--remote`）、D1を過去の時点に戻す操作をしない。`terraform apply`、`terraform destroy`もしない。
+- 禁止の一覧は`docs/agents/command-scope.md`。
 - 秘密の値を、リポジトリ、設定ファイル、PR、ログに書かない。ログに名前、メールアドレス、通知の内容も書かない。
 - Gitが追跡しないディレクトリの書き換えで、不具合を直したことにしない。
 - コマンドの範囲の全文は`docs/agents/command-scope.md`。
@@ -51,6 +51,7 @@ Webアプリのコードは`apps/web/`にある。
 
 指摘は日本語で書く。識別子、ファイルパス、API名、`P0`、`P1`は原文のままにする。
 出すのは不具合、セキュリティ、データの消失、認可、境界の取りこぼしのP0とP1だけにする。体裁、命名、整形だけの指摘は出さない。
+細かい指摘をPRに出すかは`docs/agents/review.md`、見る項目は`REVIEW.md`、この節は破ってはいけないことに限る。
 
 ### 認可
 

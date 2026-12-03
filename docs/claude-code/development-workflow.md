@@ -15,10 +15,10 @@
   ├─(L0)→ 読んで答える。広い探索だけ Explore
   ├─(L1)→ implement-change。振る舞いが変わるなら reviewer
   ├─(L2/L3)→ ask-questions → 〔L3は要件〕設計 → ユーザーの承認
-  │         → 実装計画と試験計画 → implement-change
-  │         → reviewer
+  │         → 実装計画・試験計画・実装はDevin（docs/agents/how-we-work.md）
+  │         → レビューはreview-devin-pr。このセッションはコードを直さない
   │         →〔security-reviewer。条件は orchestration-policy〕
-  └─(頼まれたとき)→ reflect-task。改善サイクルは休眠
+  └─(頼まれたとき)→ reflect-task。改善のサイクルはdocs/agents/improvement.md。休止にしない
   │
   ▼
 このセッション … 矛盾を解消し、完了条件を見てユーザーへ報告
@@ -58,32 +58,7 @@ Gate Aは設計で意思決定が必要な場合だけ発生する。既存ル�
 
 ## Review state
 
-L2/L3の新しいレビュー記録は`docs/reviews/<feature>.md`にcurrent-state packetと監査ログを
-同居させる。
-
-```text
-draft ──証拠生成──┬── open BLOCK ──────────> ai_blocked
-                  ├── 高影響の未検証 ─────> evidence_pending
-                  └── 上記なし ───────────> human_review_requested
-
-review subject が変化: いずれの保存状態からも stale → 再検証
-human_review_requested: Gate B で人間が受容または差し戻し
-```
-
-- `human_review_requested`はAIの承認ではなく、人間へ渡せる状態。
-- Reviewerは候補指摘をintroduced-by-diff / evidence / CI重複 / 根本原因重複で検証する。
-- 指摘はaction / impact / evidence / statusの4軸で記録する。
-- 人間項目は`subjective` / `irreversible` / `unknown`だけ、最大3件。
-- subject digestはstaged index（ローカル）またはbase-to-head diff（CI）から計算する。
-- 詳細は[reviews README](../reviews/README.md)を正典とする。
-
-### L3のsubject freeze
-
-L3のcandidate / metricsはreview結果を入力にする一方、review文書と違ってdigest対象である。
-そのため、意味 / security reviewの指摘解消後にcandidate / metricsを確定し、全非review変更を
-stageしてfinal subjectを作る。Reviewerは前回からの差分をclosure reviewし、その後は
-`docs/reviews/<feature>.md`だけを生成する。非reviewファイルをさらに変えたらfinal subjectを
-再計算する。人間はclosureの途中ではなく、current packetができたGate Bで1回判断する。
+Gate B（マージ前の人手確認の説明書）は未作成である。`docs/reviews/README.md`は無い。手順の場所は`.claude/AGENTS.md`の休眠の節。アプリのL2 / L3が複数回回るまで、この確認を必須にしない。
 
 ## 実装前に必ず満たす条件
 
@@ -111,8 +86,8 @@ L2/L3の実装に着手する前に、以下が揃っていることを確認す
 - `definition-of-done.md`の表の品質コマンドが通っている（未導入のゲートは`unknown`）
 - スコープ外の変更が混入していない
 - L2/L3の新規review packetがcurrentで、open `BLOCK`と高影響の未検証が0
-- Gate Bへ渡す人間項目が3件以下で、各項目に推奨と証拠参照がある
-- `review-readiness`の機械チェックは`AGENTS.md`で休眠。指摘と検証結果はPRと日次ログに残す。承認を意味する語は書かない
+- Gate Bは未作成である。扱いは上の「Review state」と`.claude/AGENTS.md`の休眠の節
+- `review-readiness`は`.claude/AGENTS.md`で休眠である。指摘と検証結果はPRと日次ログに残す。承認を意味する語は書かない
 - ユーザー確認が必要な判断（下記）が解決済み
 
 ## ユーザーへ確認すべき条件

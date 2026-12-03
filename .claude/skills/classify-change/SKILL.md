@@ -52,7 +52,7 @@ description: >
 - **ユーザー承認**（必要 / 不要）
   - L0 / L1: 不要。小さな修正は直接進める。
   - L2 / L3: 必要。設計書の承認後に実装へ進む。ADR級の決定（スタック・アーキテクチャ・後方互換）もユーザーが決める。
-  - 正典は`AGENTS.md`の「作業分担（AI駆動開発）」。
+  - 作業分担の全文は`docs/agents/roles.md`。
 - **このセッションで読むスキルと、起動する検証役**
 - **必要成果物**（document-policyのレベル別成果物）
 - **省略する工程と理由**（過剰工程を避けるため、何を作らないか）
@@ -63,8 +63,8 @@ description: >
 | ----- | --- | --- | --- |
 | 0 | コードを読む。広ければ探索を子に渡す（`Explore`） | なし | なし（必要なら提案） |
 | 1 | `implement-change` | 振る舞いが変わるなら`reviewer` | なし（報告に変更理由） |
-| 2 | `ask-questions`、`create-design-document`、`create-implementation-plan`、`create-test-plan`、承認後`implement-change` | `reviewer`。`security-reviewer`は条件付き | designs / implementation-plans / tests |
-| 3 | L2に加え`create-requirements-document`。ADR級なら`create-adr` | `reviewer`と`security-reviewer` | requirements / designs / implementation-plans / tests / decisions(ADR) |
+| 2 | `ask-questions`、`create-design-document`。承認後の実装計画・試験計画・実装はDevin（`docs/agents/how-we-work.md`） | L2のコードは直さない。レビューは`review-devin-pr`。`security-reviewer`は条件付き | designs。implementation-plansとtestsはDevinが書く |
+| 3 | L2に加え`create-requirements-document`。ADR級なら`create-adr`。実装はDevin | `review-devin-pr`と`security-reviewer` | requirements / designs。implementation-plansとtestsはDevin。ADR級ならdecisions |
 
 契約の形は設計書のContract節に書く。専用の契約役は無い。改善サイクルの振り返りは、ユーザーが頼んだときだけ`reflect-task`。無い工程は飛ばし、飛ばした旨を報告に書く。
 
