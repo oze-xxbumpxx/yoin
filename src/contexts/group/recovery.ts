@@ -6,7 +6,6 @@ import { recoveryMaintenance } from "./recovery-maintenance.ts";
 import type { RecoveryDeps } from "./recovery-types.ts";
 import { day } from "./duration.ts";
 
-export type { RecoveryPasskeyRow, RecoverySessionRow } from "./recovery-types.ts";
 export { recoveryRecordWindow } from "./recovery-attempts.ts";
 
 const recoveryLinkRetention = 7 * day;
