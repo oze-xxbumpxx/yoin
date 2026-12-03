@@ -98,6 +98,7 @@ beforeEach(() => {
   }
   sendDb = database(sendSqlite);
   now = start;
+  vi.spyOn(Date, "now").mockReturnValue(now);
   idClock = 0;
   insertFixtures();
 });
@@ -221,6 +222,44 @@ describe("A07 concert draft authorization and idempotent writes", () => {
     expect(patched.body).toMatchObject({ title: null, date: input.date, startsAt: input.startsAt });
     const stored = sqlite.prepare("SELECT payload FROM catalog_drafts WHERE id = ?").get(input.id);
     expect(JSON.parse(String(stored?.payload))).toMatchObject({ title: null, date: input.date });
+  });
+
+  it("merges concurrent PATCHes instead of overwriting fields the request omitted", async () => {
+    const input = completeInput();
+    await api("createConcertDraft", { input });
+    const [renamed, moved] = await Promise.all([
+      api("updateConcertDraft", { resourceId: input.id, input: { title: "Changed title" }, method: "PATCH" }),
+      api("updateConcertDraft", { resourceId: input.id, input: { date: "2027-01-11" }, method: "PATCH" }),
+    ]);
+    expect(renamed.status).toBe(200);
+    expect(moved.status).toBe(200);
+    const drafts = await api("listConcertDrafts");
+    expect(drafts.body).toMatchObject([{ id: input.id, title: "Changed title", date: "2027-01-11", startsAt: input.startsAt }]);
+  });
+
+  it("confirms the newest draft when an update commits during confirmation", async () => {
+    const input = completeInput();
+    await api("createConcertDraft", { input });
+    const concertId = id();
+    const originalBatch = db.batch.bind(db);
+    db.batch = async <T,>(statements: GroupStatement[]) => {
+      const writesConcert = statements.some((statement) => ((statement as { sql?: string }).sql ?? "").includes("INSERT INTO catalog_concerts"));
+      if (writesConcert) {
+        const row = sqlite.prepare("SELECT payload FROM catalog_drafts WHERE id = ?").get(input.id) as { payload?: string } | undefined;
+        if (row?.payload !== undefined) {
+          const payload = JSON.parse(row.payload) as Record<string, unknown>;
+          payload.title = "Changed during confirm";
+          sqlite.prepare("UPDATE catalog_drafts SET payload = ? WHERE id = ?").run(JSON.stringify(payload), input.id);
+        }
+      }
+      return originalBatch<T>(statements);
+    };
+    const confirmed = await api("confirmConcertDraft", { resourceId: input.id, input: { concertIds: [concertId] } });
+    expect(confirmed.status).toBe(201);
+    expect(count("catalog_drafts")).toBe(0);
+    expect(count("catalog_concerts")).toBe(1);
+    const detail = await api("concert", { resourceId: concertId });
+    expect(detail.body).toMatchObject({ id: concertId, title: "Changed during confirm" });
   });
 
   it("rejects cross-group venue and artist IDs as not found on create and update", async () => {
@@ -355,8 +394,27 @@ describe("A07 concert draft authorization and idempotent writes", () => {
 });
 
 describe("W03 concert list boundaries", () => {
+  it("loads artists for a concert list in one grouped query", async () => {
+    const venue = id();
+    sqlite.prepare("INSERT INTO catalog_venues (id, group_id, name) VALUES (?, ?, 'Hall')").run(venue, groupId);
+    for (const title of ["One", "Two", "Three"]) {
+      sqlite.prepare("INSERT INTO catalog_concerts (id, group_id, venue_id, title, date) VALUES (?, ?, ?, ?, '2027-01-10')")
+        .run(id(), groupId, venue, title);
+    }
+    const originalPrepare = db.prepare;
+    let artistQueries = 0;
+    db.prepare = (sql: string) => {
+      if (sql.includes("FROM catalog_concert_artists")) artistQueries += 1;
+      return originalPrepare(sql);
+    };
+    const list = await api("concerts", { query: "?when=upcoming" });
+    expect(list.status).toBe(200);
+    expect(list.body).toHaveLength(3);
+    expect(artistQueries).toBe(1);
+  });
+
   it("uses Japan time for today and sorts upcoming and past concerts in the required directions", async () => {
-    vi.spyOn(Date, "now").mockReturnValue(Date.UTC(2027, 0, 10, 15, 0, 0));
+    vi.mocked(Date.now).mockReturnValue(Date.UTC(2027, 0, 10, 15, 0, 0));
     const venue = id();
     sqlite.prepare("INSERT INTO catalog_venues (id, group_id, name) VALUES (?, ?, 'Hall')").run(venue, groupId);
     const concerts = [

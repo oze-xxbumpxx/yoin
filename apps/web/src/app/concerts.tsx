@@ -253,6 +253,7 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
   })));
   const action = useAction<"save" | "confirm" | "delete">();
   const draftAttempt = useRef<{ key: string; id: string } | null>(null);
+  const savedDraftId = useRef(draft?.id ?? null);
   const concertAttempt = useRef<string | null>(null);
 
   function payload(): ConcertDraftPayload {
@@ -270,10 +271,12 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
 
   async function save() {
     const value = payload();
-    if (draft !== null) return api.updateConcertDraft(groupId, draft.id, value);
+    if (savedDraftId.current !== null) return api.updateConcertDraft(groupId, savedDraftId.current, value);
     const key = JSON.stringify(value);
     if (draftAttempt.current?.key !== key) draftAttempt.current = { key, id: newRequestId() };
-    return api.createConcertDraft(groupId, { id: draftAttempt.current.id, ...value });
+    const created = await api.createConcertDraft(groupId, { id: draftAttempt.current.id, ...value });
+    savedDraftId.current = created.id;
+    return created;
   }
 
   async function saveAndNavigate() {
@@ -282,9 +285,16 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
   }
 
   async function confirm() {
-    const saved = await save();
+    let draftId: string;
+    try {
+      draftId = (await save()).id;
+    } catch (error) {
+      const existingId = savedDraftId.current;
+      if (existingId === null || !(error instanceof RegistrationError) || error.status !== 404) throw error;
+      draftId = existingId;
+    }
     concertAttempt.current ??= newRequestId();
-    const result = await api.confirmConcertDraft(groupId, saved.id, { concertIds: [concertAttempt.current] });
+    const result = await api.confirmConcertDraft(groupId, draftId, { concertIds: [concertAttempt.current] });
     const concertId = result.concertIds[0];
     if (concertId !== undefined) await navigate(`/groups/${groupId}/concerts/${concertId}`);
   }

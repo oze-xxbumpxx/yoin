@@ -145,6 +145,34 @@ describe("W03 concert list and detail", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band/concerts/00000000-0000-7000-8000-000000000103"));
   });
 
+  it("retries an uncertain confirmation without creating the draft again", async () => {
+    const concertId = "00000000-0000-7000-8000-000000000104";
+    const createConcertDraft = vi.fn(async () => draft());
+    const updateConcertDraft = vi.fn(async () => {
+      throw new RegistrationError(404, "not_found");
+    });
+    const confirmConcertDraft = vi.fn()
+      .mockRejectedValueOnce(new RegistrationError(0, "request_failed"))
+      .mockResolvedValueOnce({ concertIds: [concertId] });
+    const router = renderApp("/groups/band/concert-drafts/new", {
+      venues: async () => [], artists: async () => [], createConcertDraft, updateConcertDraft, confirmConcertDraft,
+    }).router;
+    fireEvent.change(await screen.findByLabelText("公演名"), { target: { value: "New Live" } });
+    fireEvent.change(screen.getByLabelText("公演日"), { target: { value: "2027-01-10" } });
+    fireEvent.change(screen.getByLabelText("会場の選択"), { target: { value: "new" } });
+    fireEvent.change(screen.getByLabelText("会場名"), { target: { value: "New Hall" } });
+    fireEvent.click(screen.getByRole("button", { name: "公演を確定する" }));
+    await waitFor(() => expect(confirmConcertDraft).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: "公演を確定する" }));
+    await waitFor(() => expect(confirmConcertDraft).toHaveBeenCalledTimes(2));
+    expect(createConcertDraft).toHaveBeenCalledTimes(1);
+    expect(updateConcertDraft).toHaveBeenCalledTimes(1);
+    const firstIds = (confirmConcertDraft.mock.calls[0] as unknown as [string, string, { concertIds: string[] }])[2].concertIds;
+    const secondIds = (confirmConcertDraft.mock.calls[1] as unknown as [string, string, { concertIds: string[] }])[2].concertIds;
+    expect(secondIds).toEqual(firstIds);
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/groups/band/concerts/${concertId}`));
+  });
+
   it("shows the missing fields returned when confirmation is invalid", async () => {
     const confirmConcertDraft = vi.fn(async () => {
       throw new RegistrationError(422, "invalid_input", [{ path: "title", code: "required" }, { path: "venue", code: "required" }]);

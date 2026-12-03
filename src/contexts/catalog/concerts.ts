@@ -192,6 +192,8 @@ function japanToday(now: number) {
   return new Date(now + 9 * 60 * 60_000).toISOString().slice(0, 10);
 }
 
+class DraftPayloadChanged extends Error {}
+
 export function catalogConcerts({ db, now = Date.now }: { db: GroupDatabase; now?: () => number }) {
   const query: Query = (sql, ...values) => db.prepare(sql).bind(...values);
   const access = groupAccess(db);
@@ -234,6 +236,12 @@ export function catalogConcerts({ db, now = Date.now }: { db: GroupDatabase; now
     return query(`INSERT INTO write_guards (ok) SELECT 0 WHERE NOT EXISTS (
       SELECT 1 FROM catalog_drafts WHERE id = ? AND group_id = ? AND created_by = ?
     )`, draftId, groupId, createdBy);
+  }
+
+  function draftPayloadGuard(groupId: string, draftId: string, createdBy: string, payload: string) {
+    return query(`INSERT INTO write_guards (ok) SELECT 0 WHERE NOT EXISTS (
+      SELECT 1 FROM catalog_drafts WHERE id = ? AND group_id = ? AND created_by = ? AND payload = ?
+    )`, draftId, groupId, createdBy, payload);
   }
 
   async function handleDraftGuardFailure(error: unknown, authUserId: string | null, groupId: string, draftId: string) {
@@ -292,24 +300,33 @@ export function catalogConcerts({ db, now = Date.now }: { db: GroupDatabase; now
   }
 
   async function updateDraft(authUserId: string | null, groupId: string, draftId: string, input: unknown) {
-    const { actor, row } = await draftForWrite(authUserId, groupId, draftId);
+    const { actor } = await draftForWrite(authUserId, groupId, draftId);
     const data = fields(input, draftFields);
-    const payload = canonical(payloadFrom(data, parsePayload(row.payload)));
-    await validateReferences(groupId, payload);
-    const stored = JSON.stringify(payload);
-    try {
-      await db.batch([
-        access.membershipGuard(actor.id, groupId),
-        draftGuard(groupId, draftId, actor.id),
-        query("UPDATE catalog_drafts SET payload = ? WHERE id = ? AND group_id = ?", stored, draftId, groupId),
-      ]);
-    } catch (error) {
-      if (isGuardFailure(error)) await handleDraftGuardFailure(error, authUserId, groupId, draftId);
-      throw error;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const row = await draftById(draftId);
+      if (row === null || row.groupId !== groupId) throw new GroupError("not_found");
+      if (row.createdBy !== actor.id) throw new GroupError("forbidden");
+      const payload = canonical(payloadFrom(data, parsePayload(row.payload)));
+      await validateReferences(groupId, payload);
+      const stored = JSON.stringify(payload);
+      try {
+        const result = await db.batch<{ id: string }>([
+          access.membershipGuard(actor.id, groupId),
+          draftGuard(groupId, draftId, actor.id),
+          query(`UPDATE catalog_drafts SET payload = ? WHERE id = ? AND group_id = ? AND payload = ? RETURNING id`,
+            stored, draftId, groupId, row.payload),
+        ]);
+        if (result[2].results.length === 1) {
+          const updated = await draftById(draftId);
+          if (updated === null) throw new GroupError("not_found");
+          return mapDraft(updated);
+        }
+      } catch (error) {
+        if (isGuardFailure(error)) await handleDraftGuardFailure(error, authUserId, groupId, draftId);
+        throw error;
+      }
     }
-    const updated = await draftById(draftId);
-    if (updated === null) throw new GroupError("not_found");
-    return mapDraft(updated);
+    throw new GroupError("id_conflict");
   }
 
   async function deleteDraft(authUserId: string | null, groupId: string, draftId: string) {
@@ -365,10 +382,6 @@ export function catalogConcerts({ db, now = Date.now }: { db: GroupDatabase; now
     };
   }
 
-  async function mapConcerts(rows: ConcertRow[]) {
-    return Promise.all(rows.map(async (row) => mapConcert(row, await concertArtists(row.id))));
-  }
-
   async function listConcerts(authUserId: string | null, groupId: string, input: { when?: string | null; year?: string | null }) {
     await readGroup(authUserId, groupId);
     const when = input.when ?? "upcoming";
@@ -388,7 +401,19 @@ export function catalogConcerts({ db, now = Date.now }: { db: GroupDatabase; now
       LEFT JOIN catalog_tours t ON t.group_id = c.group_id AND t.id = c.tour_id
       WHERE c.group_id = ? AND c.date ${comparison} ? ${yearFilter}
       ORDER BY c.date ${direction}, c.id`, ...values).all<ConcertRow>();
-    return mapConcerts(results);
+    if (results.length === 0) return [];
+    const { results: artistRows } = await query(`SELECT ca.concert_id AS concertId, a.id, a.name, a.color, ca.position
+      FROM catalog_concert_artists ca
+      JOIN catalog_artists a ON a.id = ca.artist_id
+      JOIN catalog_concerts c ON c.id = ca.concert_id
+      WHERE c.group_id = ? AND c.date ${comparison} ? ${yearFilter}
+      ORDER BY ca.concert_id, ca.position, a.id`, ...values).all<ConcertArtist & { concertId: string }>();
+    const artistsByConcert = new Map<string, ConcertArtist[]>();
+    for (const row of artistRows) {
+      const { concertId, ...artist } = row;
+      artistsByConcert.set(concertId, [...artistsByConcert.get(concertId) ?? [], artist]);
+    }
+    return results.map((row) => mapConcert(row, artistsByConcert.get(row.id) ?? []));
   }
 
   async function readConcert(authUserId: string | null, groupId: string, concertId: string) {
@@ -467,7 +492,7 @@ export function catalogConcerts({ db, now = Date.now }: { db: GroupDatabase; now
     try {
       await db.batch([
         access.membershipGuard(actor.id, groupId),
-        draftGuard(groupId, draftId, actor.id),
+        draftPayloadGuard(groupId, draftId, actor.id, row.payload),
         ...(venue.insert === null ? [] : [venue.insert]),
         ...artists.flatMap((artist) => artist.insert === null ? [] : [artist.insert]),
         query(`INSERT INTO catalog_concerts
@@ -483,7 +508,10 @@ export function catalogConcerts({ db, now = Date.now }: { db: GroupDatabase; now
       if (isGuardFailure(error)) {
         await checkGuardFailure(error, authUserId, groupId);
         if (await concertsExist(groupId, concertIds)) return { concertIds, status: 200 };
-        if (await draftById(draftId) === null) throw new GroupError("not_found");
+        const latest = await draftById(draftId);
+        if (latest === null || latest.groupId !== groupId) throw new GroupError("not_found");
+        if (latest.createdBy !== actor.id) throw new GroupError("forbidden");
+        if (latest.payload !== row.payload) throw new DraftPayloadChanged();
         throw new GroupError("forbidden");
       }
       if (isUniqueFailure(error, "catalog_concerts.id")) throw new GroupError("id_conflict");
@@ -502,12 +530,20 @@ export function catalogConcerts({ db, now = Date.now }: { db: GroupDatabase; now
       if (await concertsExist(groupId, concertIds)) return { concertIds, status: 200 };
       throw new GroupError("not_found");
     }
-    try {
-      return await confirmOnce(authUserId, groupId, draftId, concertIds);
-    } catch (error) {
-      if (!isUniqueFailure(error, "catalog_artists")) throw error;
-      return confirmOnce(authUserId, groupId, draftId, concertIds);
+    let retriedArtistConflict = false;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        return await confirmOnce(authUserId, groupId, draftId, concertIds);
+      } catch (error) {
+        if (error instanceof DraftPayloadChanged) continue;
+        if (!retriedArtistConflict && isUniqueFailure(error, "catalog_artists")) {
+          retriedArtistConflict = true;
+          continue;
+        }
+        throw error;
+      }
     }
+    throw new GroupError("id_conflict");
   }
 
   return {
