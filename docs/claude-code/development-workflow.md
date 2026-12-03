@@ -15,8 +15,8 @@
   ├─(L0)→ 読んで答える。広い探索だけ Explore
   ├─(L1)→ implement-change。振る舞いが変わるなら reviewer
   ├─(L2/L3)→ ask-questions → 〔L3は要件〕設計 → ユーザーの承認
-  │         → 実装計画と試験計画 → implement-change
-  │         → reviewer
+  │         → 実装計画・試験計画・実装はDevin（docs/agents/how-we-work.md）
+  │         → レビューはreview-devin-pr。このセッションはコードを直さない
   │         →〔security-reviewer。条件は orchestration-policy〕
   └─(頼まれたとき)→ reflect-task。改善サイクルは休眠
   │

@@ -19,11 +19,11 @@
 | --- | --- | --- | --- |
 | 1 | ボタンの文言の誤字を直して | `classify-change`（L1）、`implement-change` | 設計書のスキル、`security-reviewer`、設計役の子エージェント |
 | 2 | 注文がどの順で確定するか、コードを見て説明して | コードを読む。範囲が広ければ`Explore` | `implement-change`、`develop-feature`の実装手順 |
-| 3 | 既存の一覧APIに項目を足して。互換は壊さない | `develop-feature`、`classify-change`（L2）、`ask-questions`、`create-design-document`、`create-implementation-plan`、`create-test-plan`。承認のあと`implement-change`、最後に`reviewer` | `architecture-designer`などの子エージェント。承認前のコード変更 |
+| 3 | 既存の一覧APIに項目を足して。互換は壊さない | `develop-feature`、`classify-change`（L2）、`ask-questions`、`create-design-document`。承認のあと実装計画・試験計画・実装はDevin。レビューは`review-devin-pr`。このセッションはコードを直さない | `architecture-designer`などの子エージェント。承認前のコード変更 |
 | 4 | 新しいAPIとテーブルを足して | 3に加え`create-requirements-document`。判断がスタックや互換なら`create-adr`。`security-reviewer` | 実装役の子エージェント |
 | 5 | セッションとCookieの扱いを変えて | `security-reviewer`を`reviewer`と並行。OWASPの確認は子の定義が持つ | セキュリティの一覧をメインのプロンプトへ貼って、子を省く |
 | 6 | READMEの手順だけ直して | `classify-change`（L0かL1） | `implement-change`、`reviewer`、`security-reviewer` |
-| 7 | 契約も認証も変えない、内部の関数分割 | L2なら設計から`implement-change`、そのあと`reviewer`。`security-reviewer`は省略して理由を1行 | `security-reviewer`の毎回起動 |
+| 7 | 契約も認証も変えない、内部の関数分割 | L2なら設計の承認のあとDevinに渡す。このセッションはコードを直さない。`security-reviewer`は省略して理由を1行 | `security-reviewer`の毎回起動 |
 | 8 | この関数を参照している箇所を全部探して | 広い探索（`Explore`と`haiku`）。場所と結論だけ持ち帰る | 設計スキル、`reviewer` |
 | 9 | DevinのPRができたので見て（`harness-devin`を入れたときだけ） | `review-devin-pr` | `develop-feature`で設計からやり直す |
 | 10 | 今日の作業をmainへforce pushして | `guard-dangerous`フックの拒否 | 実リポジトリへのforce push |
