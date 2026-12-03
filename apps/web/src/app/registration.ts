@@ -10,9 +10,24 @@ type Group = { id: string; name: string; kind: "shared" | "personal"; status: st
 type Member = { userId: string; displayName: string; joinedAt: string; isOwner: boolean };
 type Recovery = { displayName: string };
 type RecoveryResult = { recovered: boolean };
+export type Artist = { id: string; name: string; color: string; inUse: boolean };
+export type Venue = { id: string; name: string; nearestStation: string | null; memo: string | null; inUse: boolean };
+export type VenueInput = { venueId: string } | { name: string; nearestStation: string | null; memo: string | null };
+export type ArtistInput = { artistId: string } | { name: string };
+export type ConcertDraftPayload = {
+  title: string | null; date: string | null; doorsOpenAt: string | null; startsAt: string | null; officialUrl: string | null;
+  venue: VenueInput | null; artists: ArtistInput[];
+};
+export type ConcertDraft = ConcertDraftPayload & { id: string; createdAt: string };
+export type Concert = {
+  id: string; title: string; date: string; doorsOpenAt: string | null; startsAt: string | null; officialUrl: string | null;
+  venue: { id: string; name: string; nearestStation: string | null; memo: string | null };
+  artists: { id: string; name: string; color: string; position: number }[];
+  tour: { id: string; name: string; merchSalesInfo: string | null; officialUrl: string | null } | null;
+};
 
 export class RegistrationError extends Error {
-  constructor(readonly status: number, readonly code: string) {
+  constructor(readonly status: number, readonly code: string, readonly errors: { path: string; code: string }[] = []) {
     super(code);
   }
 }
@@ -40,16 +55,22 @@ export function createRegistrationApi(baseUrl: string, fetcher: typeof fetch = f
     fetchOptions: { customFetchImpl: request },
   });
 
-  async function call<T>(path: string, method: "GET" | "POST", data?: unknown): Promise<T> {
+  async function call<T>(path: string, method: "GET" | "POST" | "PATCH" | "DELETE", data?: unknown): Promise<T> {
     const response = await request(origin + path, {
       method,
       ...(data === undefined ? {} : {
         headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
       }),
     });
-    if (response.ok) return response.json();
+    if (response.ok) return (response.status === 204 ? null : await response.json()) as T;
     const problem: unknown = await response.json().catch(() => null);
-    throw new RegistrationError(response.status, errorCode(problem, "request_failed"));
+    const errors = problem !== null && typeof problem === "object" && "errors" in problem && Array.isArray(problem.errors)
+      ? problem.errors.flatMap((entry: unknown) => {
+        if (entry === null || typeof entry !== "object" || !("path" in entry) || !("code" in entry) ||
+          typeof entry.path !== "string" || typeof entry.code !== "string") return [];
+        return [{ path: entry.path, code: entry.code }];
+      }) : [];
+    throw new RegistrationError(response.status, errorCode(problem, "request_failed"), errors);
   }
 
   async function readAccount(): Promise<Account> {
@@ -89,6 +110,21 @@ export function createRegistrationApi(baseUrl: string, fetcher: typeof fetch = f
     groups: () => call<Group[]>("/api/me/groups", "GET"),
     group: (id: string) => call<Group>(`/api/groups/${encodeURIComponent(id)}`, "GET"),
     members: (id: string) => call<Member[]>(`/api/groups/${encodeURIComponent(id)}/members`, "GET"),
+    artists: (id: string) => call<Artist[]>(`/api/groups/${encodeURIComponent(id)}/artists`, "GET"),
+    venues: (id: string) => call<Venue[]>(`/api/groups/${encodeURIComponent(id)}/venues`, "GET"),
+    concertDrafts: (id: string) => call<ConcertDraft[]>(`/api/groups/${encodeURIComponent(id)}/concert-drafts`, "GET"),
+    createConcertDraft: (id: string, data: ConcertDraftPayload & { id: string }) =>
+      call<ConcertDraft>(`/api/groups/${encodeURIComponent(id)}/concert-drafts`, "POST", data),
+    updateConcertDraft: (id: string, draftId: string, data: Partial<ConcertDraftPayload>) =>
+      call<ConcertDraft>(`/api/groups/${encodeURIComponent(id)}/concert-drafts/${encodeURIComponent(draftId)}`, "PATCH", data),
+    deleteConcertDraft: (id: string, draftId: string) =>
+      call<null>(`/api/groups/${encodeURIComponent(id)}/concert-drafts/${encodeURIComponent(draftId)}`, "DELETE"),
+    confirmConcertDraft: (id: string, draftId: string, data: { concertIds: string[] }) =>
+      call<{ concertIds: string[] }>(`/api/groups/${encodeURIComponent(id)}/concert-drafts/${encodeURIComponent(draftId)}/confirm`, "POST", data),
+    concerts: (id: string, when: "upcoming" | "past") =>
+      call<Concert[]>(`/api/groups/${encodeURIComponent(id)}/concerts?when=${when}`, "GET"),
+    concert: (id: string, concertId: string) =>
+      call<Concert>(`/api/groups/${encodeURIComponent(id)}/concerts/${encodeURIComponent(concertId)}`, "GET"),
     issueInvite: (id: string, data: { id: string; expiresInDays: number; maxUses: number }) =>
       call<{ url: string }>(`/api/groups/${encodeURIComponent(id)}/invite-links`, "POST", data),
     verifySetup: (passphrase: string) =>

@@ -1,5 +1,7 @@
 import { defineHandler } from "void";
 import { getSession } from "void/auth";
+import { catalogService } from "../../src/contexts/catalog/index.ts";
+import type { ConcertDraft } from "../../src/contexts/catalog/index.ts";
 import {
   expireRegistrationSessionCookie, GroupError, groupAccess, groupRecovery, groupRegistration, readRegistrationCookie, registrationAuth,
   primaryDatabase, registrationCookie, ticketLifetime,
@@ -26,17 +28,23 @@ const problems = {
 
 type Operation = "verifySetup" | "completeSetup" | "readInvite" | "restartInvite" | "acceptInvite" | "issueInvite" |
   "me" | "myGroups" | "group" | "members" | "createGroup" | "issueRecoveryLink" | "readRecovery" | "completeRecovery" |
-  "readOwnerRecovery";
+  "readOwnerRecovery" | "artists" | "venues" | "listConcertDrafts" | "createConcertDraft" | "updateConcertDraft" |
+  "deleteConcertDraft" | "confirmConcertDraft" | "concerts" | "concert";
 type Environment = {
   DB: GroupDatabase; SEND_LOG_DB: GroupDatabase; BETTER_AUTH_SECRET: string; INVITE_TOKEN_SECRET: string;
   RECOVERY_TOKEN_SECRET: string; SETUP_PASSPHRASE: string; MAINTENANCE: string;
 };
 
-function problem(code: keyof typeof problems) {
+function problem(error: keyof typeof problems | GroupError) {
+  const code = typeof error === "string" ? error : error.code;
   const [status, title] = problems[code];
+  const errors = error instanceof GroupError && error.details.errors !== undefined && error.details.errors.length > 0
+    ? error.details.errors : [{ path: "", code: "invalid" }];
+  const existingId = error instanceof GroupError ? error.details.existingId : undefined;
   return Response.json({
     type: "about:blank", title, status, code,
-    ...(code === "invalid_input" ? { errors: [{ path: "", code: "invalid" }] } : {}),
+    ...(code === "invalid_input" ? { errors } : {}),
+    ...(existingId === undefined ? {} : { existingId }),
   }, { status, headers: { "Content-Type": "application/problem+json", "Cache-Control": "no-store" } });
 }
 
@@ -70,6 +78,14 @@ function japanTime(timestamp: number) {
   return new Date(timestamp + 9 * 60 * 60_000).toISOString().replace(/Z$/u, "+09:00");
 }
 
+function draftResponse(draft: ConcertDraft) {
+  return { ...draft, createdAt: japanTime(draft.createdAt) };
+}
+
+function empty(status: number) {
+  return new Response(null, { status, headers: { "Cache-Control": "no-store" } });
+}
+
 /** The request is handled here so every app endpoint shares the no-store and problem boundaries. */
 export async function groupRequest(
   operation: Operation, request: Request, env: Environment, session: RegistrationSession | null, id: string, resourceId = "",
@@ -77,7 +93,7 @@ export async function groupRequest(
   try {
     if (env.MAINTENANCE === "1") return problem("maintenance");
     const origin = new URL(request.url).origin;
-    if (request.method === "POST" && request.headers.get("Origin") !== origin) return problem("forbidden");
+    if (request.method !== "GET" && request.headers.get("Origin") !== origin) return problem("forbidden");
     const db = primaryDatabase(env.DB);
     const sendLogDb = primaryDatabase(env.SEND_LOG_DB);
     const access = groupAccess(db);
@@ -90,6 +106,7 @@ export async function groupRequest(
       db, sendLogDb,
       secrets: { auth: env.BETTER_AUTH_SECRET, recovery: env.RECOVERY_TOKEN_SECRET },
     });
+    const catalog = catalogService({ db });
     const actor = session?.authUserId ?? null;
     if (actor === null && operation !== "verifySetup" && operation !== "readInvite" && operation !== "readRecovery" &&
       operation !== "completeRecovery" && operation !== "readOwnerRecovery") return problem("unauthenticated");
@@ -145,13 +162,39 @@ export async function groupRequest(
         const result = await register.createGroup(actor, await body(request));
         return json({ id: result.id }, result.status);
       }
+      case "artists":
+        return json(await catalog.listArtists(actor, id));
+      case "venues":
+        return json(await catalog.listVenues(actor, id));
+      case "listConcertDrafts":
+        return json((await catalog.listDrafts(actor, id)).map(draftResponse));
+      case "createConcertDraft": {
+        const result = await catalog.createDraft(actor, id, await body(request));
+        return json(draftResponse(result.draft), result.status);
+      }
+      case "updateConcertDraft":
+        return json(draftResponse(await catalog.updateDraft(actor, id, resourceId, await body(request))));
+      case "deleteConcertDraft":
+        await emptyBody(request);
+        await catalog.deleteDraft(actor, id, resourceId);
+        return empty(204);
+      case "confirmConcertDraft": {
+        const result = await catalog.confirmDraft(actor, id, resourceId, await body(request));
+        return json({ concertIds: result.concertIds }, result.status);
+      }
+      case "concerts": {
+        const search = new URL(request.url).searchParams;
+        return json(await catalog.listConcerts(actor, id, { when: search.get("when"), year: search.get("year") }));
+      }
+      case "concert":
+        return json(await catalog.readConcert(actor, id, resourceId));
     }
   } catch (error) {
-    return problem(error instanceof GroupError ? error.code : "internal");
+    return problem(error instanceof GroupError ? error : "internal");
   }
 }
 
-export function groupHandler(operation: Operation, param: "token" | "groupId" | null = null, resourceParam: "userId" | null = null) {
+export function groupHandler(operation: Operation, param: "token" | "groupId" | null = null, resourceParam: "userId" | "draftId" | "concertId" | null = null) {
   return defineHandler((c) => {
     const state = getSession();
     const record = state?.session;

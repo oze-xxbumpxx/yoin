@@ -5,6 +5,7 @@ import { Button } from "../components/ui/button";
 import { useAccount } from "./account-provider";
 import { FirstRun, Join } from "./join";
 import { AccountSettings, Login } from "./login";
+import { ConcertDetail, ConcertDraftScreen, ConcertList } from "./concerts";
 import { MembersAndInvites } from "./members-and-invites";
 import { Recovery } from "./recovery";
 import { safeLoginReturnPath } from "./return-path";
@@ -75,6 +76,7 @@ function GroupEntry() {
       <h1 tabIndex={-1} className="mb-2 text-2xl font-bold">グループ</h1>
       <p className="text-[13px] text-muted-foreground">グループの画面は準備中です。</p>
       <nav className="mt-4 flex flex-wrap gap-2" aria-label="グループの設定">
+        <Button asChild><Link to="concerts">公演一覧</Link></Button>
         <Button asChild variant="outline"><Link to="members">メンバーと招待</Link></Button>
         <Button asChild variant="outline"><Link to="account">自分の設定</Link></Button>
       </nav>
@@ -105,6 +107,10 @@ export const appRoutes: RouteObject[] = [{
       children: [
         { index: true, element: <GroupEntry /> },
         { path: "members", element: <MembersAndInvites /> },
+        { path: "concerts", element: <ConcertList /> },
+        { path: "concerts/:concertId", element: <ConcertDetail /> },
+        { path: "concert-drafts/new", element: <ConcertDraftScreen /> },
+        { path: "concert-drafts/:draftId", element: <ConcertDraftScreen /> },
         { path: "account", element: <AccountSettings /> },
         { path: "first-run", element: <FirstRun /> },
         { path: "*", element: <NotFound /> },

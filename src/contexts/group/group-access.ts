@@ -5,8 +5,13 @@ type GroupErrorCode = "unauthenticated" | "not_registered" | "account_closing" |
   "forbidden" | "group_closing" | "invalid_input" | "id_conflict" | "invite_unusable" | "setup_closed" | "too_many_attempts" |
   "recovery_unusable" | "recovery_pending";
 
+type GroupErrorDetails = {
+  errors?: { path: string; code: string }[];
+  existingId?: string;
+};
+
 export class GroupError extends Error {
-  constructor(readonly code: GroupErrorCode) {
+  constructor(readonly code: GroupErrorCode, readonly details: GroupErrorDetails = {}) {
     super(code);
   }
 }

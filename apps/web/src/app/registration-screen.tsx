@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { Link } from "react-router";
+import { Link, useParams } from "react-router";
 import { RegistrationError } from "./registration";
 
 const messages: Record<string, string> = {
@@ -14,7 +14,7 @@ const messages: Record<string, string> = {
   unauthenticated: "もう一度ログインしてください。",
   invalid_input: "入力内容を確かめてください。",
   not_found: "グループが見つかりません。",
-  group_closing: "このグループでは招待を発行できません。",
+  group_closing: "このグループでは書き込めません。",
   AUTH_CANCELLED: "パスキーの操作を取り消しました。もう一度お試しください。",
   REGISTRATION_CANCELLED: "パスキーの操作を取り消しました。もう一度お試しください。",
   ERROR_CEREMONY_ABORTED: "パスキーの操作を取り消しました。もう一度お試しください。",
@@ -51,10 +51,13 @@ export function RegistrationScreen({ title, headingRef, eyebrow, description, in
   title: string; headingRef?: (heading: HTMLHeadingElement | null) => void; eyebrow?: string; description?: string;
   invitation?: boolean; group?: boolean; back?: boolean; children: ReactNode;
 }) {
+  const { groupId } = useParams();
+  const groupHome = groupId === undefined ? ".." : `/groups/${groupId}`;
+  const groupAccount = groupId === undefined ? "../account" : `/groups/${groupId}/account`;
   return (
     <section data-registration-screen="" data-group-shell={group ? "" : undefined} className="flex w-full flex-col gap-6 [&_[data-slot=button]]:min-h-12 [&_[aria-busy=true]:disabled]:opacity-70">
       <div className={back ? "flex items-center gap-4" : invitation ? "rounded-md bg-card p-4" : undefined}>
-        {back && <Link to=".." aria-label="グループホームへ戻る" className="grid size-11 shrink-0 place-items-center rounded-full bg-secondary focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"><span aria-hidden="true">❮</span></Link>}
+        {back && <Link to=".." aria-label="戻る" className="grid size-11 shrink-0 place-items-center rounded-full bg-secondary focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"><span aria-hidden="true">❮</span></Link>}
         <div className="min-w-0">
           {eyebrow && <p className="mb-2 font-latin text-[11px] font-bold tracking-[0.14em] text-muted-foreground">{eyebrow}</p>}
           <h1 ref={headingRef} tabIndex={-1} className={`${headingClass} ${invitation ? "text-xl" : "text-2xl"}`}>{title}</h1>
@@ -64,11 +67,11 @@ export function RegistrationScreen({ title, headingRef, eyebrow, description, in
       {children}
       {group && (
         <nav aria-label="グループのナビゲーション" className="mt-auto flex justify-around border-t border-border/20 pt-2 text-[13px]">
-          <Link to=".." className="flex min-h-11 min-w-16 flex-col items-center justify-center rounded-lg text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring">
+          <Link to={groupHome} className="flex min-h-11 min-w-16 flex-col items-center justify-center rounded-lg text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring">
             <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round"><path d="m3 10 9-7 9 7v10h-6v-6H9v6H3z" /></svg>
             ホーム
           </Link>
-          <Link to="../account" aria-current={back ? undefined : "page"} className="flex min-h-11 min-w-16 flex-col items-center justify-center rounded-lg font-bold focus-visible:outline-2 focus-visible:outline-ring">
+          <Link to={groupAccount} aria-current={back ? undefined : "page"} className="flex min-h-11 min-w-16 flex-col items-center justify-center rounded-lg font-bold focus-visible:outline-2 focus-visible:outline-ring">
             <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="currentColor"><circle cx="12" cy="7" r="4" /><path d="M4 21a8 8 0 0 1 16 0z" /></svg>
             自分
           </Link>
@@ -104,11 +107,11 @@ export function ActionProgress({ children }: { children: ReactNode }) {
 export function useAction<T extends string = never>() {
   const [active, setActive] = useState<{ name?: T } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  async function run(action: () => Promise<void>, name?: T) {
+  async function run(action: () => Promise<void>, name?: T, formatError: (error: unknown) => string = registrationMessage) {
     setActive({ name });
     setMessage(null);
     try { await action(); }
-    catch (error) { setMessage(registrationMessage(error)); }
+    catch (error) { setMessage(formatError(error)); }
     finally { setActive(null); }
   }
   return { pending: active !== null, pendingAction: active?.name, message, setMessage, run };

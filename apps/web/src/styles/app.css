@@ -93,3 +93,54 @@
     font-variant-numeric: tabular-nums;
   }
 }
+
+@layer components {
+  .concert-ticket {
+    --ticket-stub-width: 5.5rem;
+    color: var(--ticket-ink);
+    background: linear-gradient(150deg, var(--ticket-light), var(--ticket-color) 10%);
+    -webkit-mask-image:
+      radial-gradient(circle 14px at calc(100% - var(--ticket-stub-width)) 0, transparent 13px, black 14px),
+      radial-gradient(circle 14px at calc(100% - var(--ticket-stub-width)) 100%, transparent 13px, black 14px);
+    -webkit-mask-composite: source-in;
+    mask-image:
+      radial-gradient(circle 14px at calc(100% - var(--ticket-stub-width)) 0, transparent 13px, black 14px),
+      radial-gradient(circle 14px at calc(100% - var(--ticket-stub-width)) 100%, transparent 13px, black 14px);
+    mask-composite: intersect;
+  }
+
+  .concert-ticket-stub {
+    background: var(--ticket-color);
+  }
+
+  [data-countdown-separator] {
+    animation: countdown-separator-blink 1s steps(2, jump-none) infinite;
+  }
+
+  @keyframes countdown-separator-blink {
+    50% { opacity: 0.25; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    [data-countdown-separator] {
+      animation: none;
+    }
+  }
+
+  .ticket-barcode {
+    background: repeating-linear-gradient(90deg,
+      currentColor 0 1px, transparent 1px 3px,
+      currentColor 3px 5px, transparent 5px 6px,
+      currentColor 6px 7px, transparent 7px 10px);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    .concert-ticket {
+      background: linear-gradient(150deg, var(--ticket-light), var(--ticket-color) 10%, var(--ticket-dark));
+    }
+
+    .concert-ticket-stub {
+      background: var(--ticket-stub);
+    }
+  }
+}
