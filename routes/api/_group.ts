@@ -1,12 +1,13 @@
 import { defineHandler } from "void";
 import { getSession } from "void/auth";
+import { isCrossOriginPost } from "../../src/http/cross-origin-post.ts";
 import {
   expireRegistrationSessionCookie, GroupError, groupAccess, groupRecovery, groupRegistration, readRegistrationCookie, registrationAuth,
   primaryDatabase, registrationCookie, ticketLifetime,
 } from "../../src/contexts/group/index.ts";
 import type { GroupDatabase, RegistrationSession } from "../../src/contexts/group/index.ts";
 
-const problems = {
+export const problems = {
   unauthenticated: [401, "Unauthorized"],
   not_registered: [403, "Forbidden"],
   account_closing: [403, "Forbidden"],
@@ -77,7 +78,7 @@ export async function groupRequest(
   try {
     if (env.MAINTENANCE === "1") return problem("maintenance");
     const origin = new URL(request.url).origin;
-    if (request.method === "POST" && request.headers.get("Origin") !== origin) return problem("forbidden");
+    if (isCrossOriginPost(request.method, request.headers.get("Origin"), origin)) return problem("forbidden");
     const db = primaryDatabase(env.DB);
     const sendLogDb = primaryDatabase(env.SEND_LOG_DB);
     const access = groupAccess(db);
