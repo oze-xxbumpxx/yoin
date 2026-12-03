@@ -435,6 +435,8 @@ describe("A07 concert draft authorization and idempotent writes", () => {
       const payload = JSON.parse(row.payload) as StoredPayload;
       mutation.change(payload);
       sqlite.prepare("UPDATE catalog_drafts SET payload = ? WHERE id = ?").run(JSON.stringify(payload), input.id);
+      expect((await api("listConcertDrafts")).status).toBe(200);
+      expect((await api("readConcertDraft", { resourceId: input.id })).status).toBe(200);
       const before = {
         drafts: count("catalog_drafts"), concerts: count("catalog_concerts"),
         venues: count("catalog_venues"), artists: count("catalog_artists"),

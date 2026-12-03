@@ -45,6 +45,7 @@ const nameMaxLength = 200;
 const memoMaxLength = 1000;
 const urlMaxLength = 2048;
 const artistsMaxLength = 20;
+type LimitValidation = "strict" | "lenient";
 
 function invalid(path: string, code = "invalid"): never {
   throw new GroupError("invalid_input", { errors: [{ path, code }] });
@@ -56,15 +57,19 @@ function fields(input: unknown, allowed: readonly string[]): Record<string, unkn
   return input as Record<string, unknown>;
 }
 
-function optionalText(value: unknown, path: string, maxLength?: number): string | null {
+function lengthLimit(mode: LimitValidation, maxLength: number): number | null {
+  return mode === "strict" ? maxLength : null;
+}
+
+function optionalText(value: unknown, path: string, maxLength: number | null = null): string | null {
   if (value === undefined || value === null) return null;
   if (typeof value !== "string") invalid(path);
   const trimmed = value.trim();
-  if (maxLength !== undefined && [...trimmed].length > maxLength) invalid(path, "too_big");
+  if (maxLength !== null && [...trimmed].length > maxLength) invalid(path, "too_big");
   return trimmed === "" ? null : trimmed;
 }
 
-function requiredText(value: unknown, path: string, maxLength?: number): string {
+function requiredText(value: unknown, path: string, maxLength: number | null = null): string {
   const text = optionalText(value, path, maxLength);
   if (text === null) invalid(path, "required");
   return text;
@@ -88,8 +93,8 @@ function validTime(value: unknown, path: string): string | null {
   return text;
 }
 
-function validUrl(value: unknown, path: string): string | null {
-  const text = optionalText(value, path, urlMaxLength);
+function validUrl(value: unknown, path: string, mode: LimitValidation): string | null {
+  const text = optionalText(value, path, lengthLimit(mode, urlMaxLength));
   if (text === null) return null;
   try {
     const url = new URL(text);
@@ -100,7 +105,7 @@ function validUrl(value: unknown, path: string): string | null {
   }
 }
 
-function venueInput(value: unknown): VenueInput | null {
+function venueInput(value: unknown, mode: LimitValidation): VenueInput | null {
   if (value === undefined || value === null) return null;
   if (typeof value !== "object" || Array.isArray(value)) invalid("venue");
   const record = value as Record<string, unknown>;
@@ -111,13 +116,13 @@ function venueInput(value: unknown): VenueInput | null {
   }
   fields(record, ["name", "nearestStation", "memo"]);
   return {
-    name: requiredText(record.name, "venue.name", nameMaxLength),
-    nearestStation: optionalText(record.nearestStation, "venue.nearestStation", nameMaxLength),
-    memo: optionalText(record.memo, "venue.memo", memoMaxLength),
+    name: requiredText(record.name, "venue.name", lengthLimit(mode, nameMaxLength)),
+    nearestStation: optionalText(record.nearestStation, "venue.nearestStation", lengthLimit(mode, nameMaxLength)),
+    memo: optionalText(record.memo, "venue.memo", lengthLimit(mode, memoMaxLength)),
   };
 }
 
-function artistInput(value: unknown, index: number): ArtistInput {
+function artistInput(value: unknown, index: number, mode: LimitValidation): ArtistInput {
   if (value === null || typeof value !== "object" || Array.isArray(value)) invalid(`artists.${index}`);
   const record = value as Record<string, unknown>;
   if ("artistId" in record) {
@@ -126,14 +131,14 @@ function artistInput(value: unknown, index: number): ArtistInput {
     return { artistId: record.artistId };
   }
   fields(record, ["name"]);
-  return { name: requiredText(record.name, `artists.${index}.name`, nameMaxLength) };
+  return { name: requiredText(record.name, `artists.${index}.name`, lengthLimit(mode, nameMaxLength)) };
 }
 
-function artistsInput(value: unknown): ArtistInput[] {
+function artistsInput(value: unknown, mode: LimitValidation): ArtistInput[] {
   if (value === undefined) return [];
   if (!Array.isArray(value)) invalid("artists");
-  if (value.length > artistsMaxLength) invalid("artists", "too_big");
-  const artists = value.map((artist, index) => artistInput(artist, index));
+  if (mode === "strict" && value.length > artistsMaxLength) invalid("artists", "too_big");
+  const artists = value.map((artist, index) => artistInput(artist, index, mode));
   const keys = new Set<string>();
   for (const artist of artists) {
     const key = "artistId" in artist ? `id:${artist.artistId}` : `name:${normalizeArtistName(artist.name)}`;
@@ -143,20 +148,22 @@ function artistsInput(value: unknown): ArtistInput[] {
   return artists;
 }
 
-function payloadFrom(input: Record<string, unknown>, base?: ConcertDraftPayload): ConcertDraftPayload {
+function payloadFrom(
+  input: Record<string, unknown>, base?: ConcertDraftPayload, mode: LimitValidation = "strict",
+): ConcertDraftPayload {
   const useBase = base !== undefined;
   const value = <T>(key: keyof ConcertDraftPayload, read: (value: unknown, path: string) => T, fallback: T): T => {
     if (key in input) return read(input[key], key);
     return useBase ? base[key] as T : fallback;
   };
   return {
-    title: value("title", (title, path) => optionalText(title, path, nameMaxLength), null),
+    title: value("title", (title, path) => optionalText(title, path, lengthLimit(mode, nameMaxLength)), null),
     date: value("date", validDate, null),
     doorsOpenAt: value("doorsOpenAt", validTime, null),
     startsAt: value("startsAt", validTime, null),
-    officialUrl: value("officialUrl", validUrl, null),
-    venue: value("venue", (venue) => venueInput(venue), null),
-    artists: value("artists", (artists) => artistsInput(artists), []),
+    officialUrl: value("officialUrl", (url, path) => validUrl(url, path, mode), null),
+    venue: value("venue", (venue) => venueInput(venue, mode), null),
+    artists: value("artists", (artists) => artistsInput(artists, mode), []),
   };
 }
 
@@ -176,9 +183,9 @@ function canonical(payload: ConcertDraftPayload): ConcertDraftPayload {
   };
 }
 
-function parsePayload(text: string): ConcertDraftPayload {
+function parsePayload(text: string, mode: LimitValidation = "lenient"): ConcertDraftPayload {
   const parsed: unknown = JSON.parse(text);
-  return canonical(payloadFrom(fields(parsed, draftFields)));
+  return canonical(payloadFrom(fields(parsed, draftFields), undefined, mode));
 }
 
 function errorIs(error: unknown, fragment: string) {
@@ -485,7 +492,7 @@ export function catalogConcerts({ db, now = Date.now }: { db: GroupDatabase; now
 
   async function confirmOnce(authUserId: string | null, groupId: string, draftId: string, concertIds: string[]) {
     const { actor, row } = await draftForWrite(authUserId, groupId, draftId);
-    const payload = parsePayload(row.payload);
+    const payload = parsePayload(row.payload, "strict");
     const errors = [
       ...(payload.title === null ? [{ path: "title", code: "required" }] : []),
       ...(payload.date === null ? [{ path: "date", code: "required" }] : []),
