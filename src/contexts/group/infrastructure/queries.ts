@@ -11,6 +11,15 @@ export interface GroupDatabase {
   batch<T>(statements: GroupStatement[]): Promise<{ results: T[] }[]>;
 }
 
+type D1WithSession = GroupDatabase & {
+  withSession?: (constraint: "first-primary") => GroupDatabase;
+};
+
+export function primaryDatabase(database: GroupDatabase): GroupDatabase {
+  const binding = database as D1WithSession;
+  return typeof binding.withSession === "function" ? binding.withSession("first-primary") : database;
+}
+
 export function groupQueries(db: GroupDatabase) {
   const query = (sql: string, ...values: BindValue[]) => db.prepare(sql).bind(...values);
   const guard = (condition: string, ...values: BindValue[]) =>

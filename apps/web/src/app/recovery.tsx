@@ -1,0 +1,59 @@
+import { useEffect, useState } from "react";
+import { useNavigate, useParams } from "react-router";
+import { Button } from "../components/ui/button";
+import { useAccount } from "./account-provider";
+import { ActionProgress, Notice, PasskeyIcon, RegistrationScreen, registrationMessage, requirePasskeySupport, useAction } from "./registration-screen";
+
+type RecoveryState = { status: "loading" } | { status: "error"; message: string } | { status: "ready"; displayName: string };
+
+export function Recovery() {
+  const { token = "" } = useParams();
+  const account = useAccount();
+  const navigate = useNavigate();
+  const action = useAction();
+  const [state, setState] = useState<RecoveryState>({ status: "loading" });
+
+  useEffect(() => {
+    if (!account) return;
+    let active = true;
+    setState({ status: "loading" });
+    account.api.readRecovery(token).then((recovery) => {
+      if (active) setState({ status: "ready", displayName: recovery.displayName });
+    }).catch((error: unknown) => {
+      if (active) setState({ status: "error", message: registrationMessage(error) });
+    });
+    return () => { active = false; };
+  }, [account, token]);
+
+  return (
+    <RegistrationScreen title="アカウントを戻す" description="新しいパスキーを登録すると、古いパスキーと他の端末のログインは使えなくなります。">
+      {state.status === "loading" && <p className="text-[13px] text-muted-foreground">リンクを確かめています。</p>}
+      {state.status === "error" && <Notice message={state.message} />}
+      {state.status === "ready" && (
+        <div className="space-y-4">
+          <div className="rounded-md bg-card p-4">
+            <p className="text-[13px] text-muted-foreground">表示名</p>
+            <p className="mt-1 text-xl font-bold wrap-anywhere">{state.displayName}</p>
+          </div>
+          <Notice message={action.message} />
+          <Button className="w-full" type="button" aria-busy={action.pending} disabled={!account || account.loading || action.pending} onClick={() => {
+            if (!account) return;
+            void action.run(async () => {
+              requirePasskeySupport();
+              try {
+                await account.api.registerPasskey();
+              } catch (error) {
+                const result = await account.api.completeRecovery(token).catch(() => ({ recovered: false }));
+                if (!result.recovered) throw error;
+              }
+              if (await account.refresh() === null) return;
+              const groups = await account.api.groups();
+              const group = groups.find((item) => item.kind === "shared");
+              await navigate(group ? `/groups/${encodeURIComponent(group.id)}` : "/login", { replace: true });
+            });
+          }}>{action.pending ? <ActionProgress>パスキーを登録しています</ActionProgress> : <><PasskeyIcon />パスキーを登録して戻る</>}</Button>
+        </div>
+      )}
+    </RegistrationScreen>
+  );
+}

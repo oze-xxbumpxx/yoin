@@ -8,7 +8,7 @@ import { ActionProgress, detailClass, fieldClass, labelClass, newRequestId, Noti
 export function Setup() {
   const account = useAccount();
   const navigate = useNavigate();
-  const [stage, setStage] = useState<"verify" | "details" | "closed">("verify");
+  const [stage, setStage] = useState<"verify" | "details" | "recover" | "closed">("verify");
   const [passkeyCreated, setPasskeyCreated] = useState(false);
   const id = useRef<string | null>(null);
   const nextStage = useRef<HTMLHeadingElement | HTMLParagraphElement>(null);
@@ -16,8 +16,8 @@ export function Setup() {
   useEffect(() => { nextStage.current?.focus(); }, [stage]);
   return (
     <RegistrationScreen
-      title={stage === "details" ? "最初のオーナーになる" : "はじめの登録"}
-      headingRef={stage === "closed" ? undefined : (heading) => { nextStage.current = heading; }}
+      title={stage === "details" ? "最初のオーナーになる" : stage === "recover" ? "オーナーを戻す" : "はじめの登録"}
+      headingRef={(heading) => { nextStage.current = heading; }}
       eyebrow={stage === "verify" ? "STEP 1 / 2" : stage === "details" ? "STEP 2 / 2" : undefined}
       description={stage === "verify" ? "最初のオーナーを作ります。配置のときに決めた、はじめの合言葉を入れてください。" : undefined}>
       {stage === "verify" && (
@@ -30,7 +30,7 @@ export function Setup() {
           void action.run(async () => {
             try {
               const { ownerExists } = await account.api.verifySetup(phrase);
-              setStage(ownerExists ? "closed" : "details");
+              setStage(ownerExists ? "recover" : "details");
             } catch (error) {
               if (!(error instanceof RegistrationError) || error.code !== "forbidden") throw error;
               action.setMessage("合言葉が違います。");
@@ -86,6 +86,28 @@ export function Setup() {
           <Notice message={action.message} />
           <Button className="w-full" type="submit" aria-busy={action.pending} disabled={action.pending}>{action.pending ? <ActionProgress>登録しています</ActionProgress> : passkeyCreated ? "登録を完了する" : <><PasskeyIcon />パスキーを登録して始める</>}</Button>
         </form>
+      )}
+      {stage === "recover" && (
+        <div className="space-y-4">
+          <p className="rounded-lg bg-secondary p-3 text-[13px]">オーナーはすでに登録されています。新しいパスキーを登録すると、古いパスキーと他の端末のログインは使えなくなります。</p>
+          <Notice message={action.message} />
+          <Button className="w-full" type="button" aria-busy={action.pending} disabled={!account || account.loading || action.pending} onClick={() => {
+            if (!account) return;
+            void action.run(async () => {
+              requirePasskeySupport();
+              try {
+                await account.api.registerPasskey();
+              } catch (error) {
+                const result = await account.api.recoverOwner().catch(() => ({ recovered: false }));
+                if (!result.recovered) throw error;
+              }
+              if (await account.refresh() === null) return;
+              const groups = await account.api.groups();
+              const group = groups.find((item) => item.kind === "shared");
+              await navigate(group ? `/groups/${encodeURIComponent(group.id)}` : "/login", { replace: true });
+            });
+          }}>{action.pending ? <ActionProgress>パスキーを登録しています</ActionProgress> : <><PasskeyIcon />新しいパスキーで戻る</>}</Button>
+        </div>
       )}
       {stage === "closed" && (
         <>

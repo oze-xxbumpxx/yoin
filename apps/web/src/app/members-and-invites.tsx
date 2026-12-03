@@ -32,6 +32,7 @@ export function MembersAndInvites() {
     return () => { active = false; };
   }, [api, groupId]);
   const current = screen?.groupId === groupId ? screen : undefined;
+  const currentUser = account?.account?.kind === "registered" ? account.account.user : null;
   return (
     <RegistrationScreen title="メンバーと招待" group back>
       <Notice message={loadError} />
@@ -57,6 +58,9 @@ export function MembersAndInvites() {
                 <p className={detailClass}><time className="font-latin" dateTime={member.joinedAt}>{member.joinedAt.slice(0, 10).replaceAll("-", ".")}</time> 参加</p>
               </div>
               {member.isOwner && <span className="shrink-0 rounded-full bg-accent-soft px-2 py-1 text-[13px] font-bold text-accent-ink">オーナー</span>}
+              {api && current.group.isOwner && currentUser?.canIssueRecoveryLinks === true && member.userId !== currentUser.userId && (
+                <MemberRecovery issue={(data) => api.issueRecoveryLink(groupId, member.userId, data)} />
+              )}
             </li>)}
           </ul>
         </section>
@@ -68,6 +72,26 @@ export function MembersAndInvites() {
         )}
       </>}
     </RegistrationScreen>
+  );
+}
+
+function MemberRecovery({ issue }: { issue: (data: { id: string }) => Promise<{ url: string }> }) {
+  const attempt = useRef<string | null>(null);
+  const [url, setUrl] = useState<string | null>(null);
+  const action = useAction();
+  return (
+    <div className="grid shrink-0 gap-2">
+      <Button variant="outline" className="min-h-9 px-3 text-[13px]" aria-busy={action.pending} disabled={action.pending} onClick={() => {
+        void action.run(async () => {
+          attempt.current ??= newRequestId();
+          const result = await issue({ id: attempt.current });
+          setUrl(result.url);
+          attempt.current = null;
+        });
+      }}>{action.pending ? <ActionProgress>発行中</ActionProgress> : "戻すリンク"}</Button>
+      {url !== null && <input aria-label="アカウントを戻すリンク" className="w-40 rounded-md border border-input bg-secondary px-2 py-1 text-[13px]" value={url} readOnly onFocus={(event) => event.currentTarget.select()} />}
+      <Notice message={action.message} />
+    </div>
   );
 }
 

@@ -1,4 +1,5 @@
-export { groupInviteLinks, groupMembers, groups, groupSetupState, groupUsers, writeGuards } from "./infrastructure/schema.ts";
+export { groupInviteLinks, groupMembers, groupRecoveryLinks, groups, groupSetupState, groupUsers, writeGuards } from "./infrastructure/schema.ts";
+export { primaryDatabase } from "./infrastructure/queries.ts";
 export type { GroupDatabase, GroupStatement } from "./infrastructure/queries.ts";
 export { GroupError, groupAccess } from "./group-access.ts";
 export { groupRegistration } from "./registration.ts";
@@ -7,3 +8,5 @@ export {
 } from "./registration-auth.ts";
 export type { RegistrationSession } from "./registration-auth.ts";
 export { ticketLifetime, verifyRegistrationTicket } from "./registration-secrets.ts";
+export { groupRecovery, recoveryRecordWindow } from "./recovery.ts";
+export type { RecoverySource } from "./recovery.ts";

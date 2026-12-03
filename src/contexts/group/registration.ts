@@ -2,6 +2,7 @@ import { GroupError, groupAccess } from "./group-access.ts";
 import { groupQueries, isGuardFailure } from "./infrastructure/queries.ts";
 import type { GroupDatabase } from "./infrastructure/queries.ts";
 import type { RegistrationSession } from "./registration-auth.ts";
+import { parseRecoveryAttempts, reusableRecoveryAttempt } from "./recovery-attempts.ts";
 import {
   hashInviteToken, issueRegistrationTicket, isUuid7, makeInviteToken, matchesPassphrase, newUuid7,
   verifyRegistrationTicket,
@@ -94,8 +95,24 @@ export function groupRegistration({ db, secrets, now = Date.now, discardRegistra
     if (row === null || row.lockedUntil !== null) throw new GroupError("too_many_attempts");
     if (!correct) throw new GroupError("forbidden");
     const existing = await query("SELECT 1 FROM groups_users LIMIT 1").first();
-    return { ownerExists: existing !== null, ticket: existing === null ?
-      await issueRegistrationTicket(secrets.auth, { kind: "setup" }, now()) : null };
+    const ownerExists = existing !== null;
+    if (!ownerExists) {
+      return { ownerExists, ticket: await issueRegistrationTicket(secrets.auth, { kind: "setup" }, timestamp) };
+    }
+    const state = await query(`SELECT recovery_attempts AS recoveryAttempts, completed_recovery_id AS completedRecoveryId
+      FROM groups_setup_state WHERE id = 1`).first<{ recoveryAttempts: string; completedRecoveryId: string | null }>();
+    if (state === null) throw new Error("Group setup state missing");
+    const attempts = parseRecoveryAttempts(state.recoveryAttempts);
+    const reused = reusableRecoveryAttempt(attempts, timestamp);
+    const recoveryId = reused ?? newUuid7(timestamp);
+    if (reused === null) {
+      await db.batch([query("UPDATE groups_setup_state SET recovery_attempts = json_set(recovery_attempts, ?, json(?)) WHERE id = 1",
+        `$.${recoveryId}`, JSON.stringify({
+          ticket_issued_at: timestamp,
+          previous_completed_recovery_id: state.completedRecoveryId,
+        }))]);
+    }
+    return { ownerExists, ticket: await issueRegistrationTicket(secrets.auth, { kind: "recovery", recoveryId }, timestamp) };
   }
 
   async function completeSetup(session: RegistrationSession | null, registrationTicket: string | null, input: unknown) {

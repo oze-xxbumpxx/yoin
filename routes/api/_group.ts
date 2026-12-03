@@ -1,8 +1,8 @@
 import { defineHandler } from "void";
 import { getSession } from "void/auth";
 import {
-  expireRegistrationSessionCookie, GroupError, groupAccess, groupRegistration, readRegistrationCookie, registrationAuth,
-  registrationCookie, ticketLifetime,
+  expireRegistrationSessionCookie, GroupError, groupAccess, groupRecovery, groupRegistration, readRegistrationCookie, registrationAuth,
+  primaryDatabase, registrationCookie, ticketLifetime,
 } from "../../src/contexts/group/index.ts";
 import type { GroupDatabase, RegistrationSession } from "../../src/contexts/group/index.ts";
 
@@ -16,6 +16,8 @@ const problems = {
   id_conflict: [409, "Conflict"],
   invite_unusable: [409, "Conflict"],
   setup_closed: [409, "Conflict"],
+  recovery_unusable: [409, "Conflict"],
+  recovery_pending: [401, "Unauthorized"],
   invalid_input: [422, "Unprocessable Content"],
   too_many_attempts: [429, "Too Many Requests"],
   internal: [500, "Internal Server Error"],
@@ -23,9 +25,11 @@ const problems = {
 } as const;
 
 type Operation = "verifySetup" | "completeSetup" | "readInvite" | "restartInvite" | "acceptInvite" | "issueInvite" |
-  "me" | "myGroups" | "group" | "members" | "createGroup";
+  "me" | "myGroups" | "group" | "members" | "createGroup" | "issueRecoveryLink" | "readRecovery" | "completeRecovery" |
+  "readOwnerRecovery";
 type Environment = {
-  DB: GroupDatabase; BETTER_AUTH_SECRET: string; INVITE_TOKEN_SECRET: string; SETUP_PASSPHRASE: string; MAINTENANCE: string;
+  DB: GroupDatabase; SEND_LOG_DB: GroupDatabase; BETTER_AUTH_SECRET: string; INVITE_TOKEN_SECRET: string;
+  RECOVERY_TOKEN_SECRET: string; SETUP_PASSPHRASE: string; MAINTENANCE: string;
 };
 
 function problem(code: keyof typeof problems) {
@@ -50,26 +54,46 @@ async function body(request: Request): Promise<unknown> {
   }
 }
 
+async function emptyBody(request: Request): Promise<void> {
+  const text = await request.text();
+  if (text.trim() === "") return;
+  try {
+    const value: unknown = JSON.parse(text);
+    if (value !== null && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === 0) return;
+  } catch {
+    throw new GroupError("invalid_input");
+  }
+  throw new GroupError("invalid_input");
+}
+
 function japanTime(timestamp: number) {
   return new Date(timestamp + 9 * 60 * 60_000).toISOString().replace(/Z$/u, "+09:00");
 }
 
 /** The request is handled here so every app endpoint shares the no-store and problem boundaries. */
 export async function groupRequest(
-  operation: Operation, request: Request, env: Environment, session: RegistrationSession | null, id: string,
+  operation: Operation, request: Request, env: Environment, session: RegistrationSession | null, id: string, resourceId = "",
 ) {
   try {
     if (env.MAINTENANCE === "1") return problem("maintenance");
     const origin = new URL(request.url).origin;
     if (request.method === "POST" && request.headers.get("Origin") !== origin) return problem("forbidden");
-    const db = env.DB;
+    const db = primaryDatabase(env.DB);
+    const sendLogDb = primaryDatabase(env.SEND_LOG_DB);
     const access = groupAccess(db);
+    const auth = registrationAuth(db, sendLogDb);
     const register = groupRegistration({
-      db, discardRegistration: registrationAuth(db).discard,
+      db, discardRegistration: auth.discard,
       secrets: { auth: env.BETTER_AUTH_SECRET, invite: env.INVITE_TOKEN_SECRET, setup: env.SETUP_PASSPHRASE },
     });
+    const recovery = groupRecovery({
+      db, sendLogDb,
+      secrets: { auth: env.BETTER_AUTH_SECRET, recovery: env.RECOVERY_TOKEN_SECRET },
+    });
     const actor = session?.authUserId ?? null;
-    if (actor === null && operation !== "verifySetup" && operation !== "readInvite") return problem("unauthenticated");
+    if (actor === null && operation !== "verifySetup" && operation !== "readInvite" && operation !== "readRecovery" &&
+      operation !== "completeRecovery" && operation !== "readOwnerRecovery") return problem("unauthenticated");
+    if (actor !== null && session !== null && !await auth.canUseSession(session)) return problem("recovery_pending");
     const ticket = readRegistrationCookie(request.headers);
     switch (operation) {
       case "verifySetup": {
@@ -95,6 +119,20 @@ export async function groupRequest(
         const { token, status } = await register.issueInvite(actor, id, await body(request));
         return json({ url: new URL(`/join?token=${token}`, origin).href }, status);
       }
+      case "issueRecoveryLink": {
+        const { token, status } = await recovery.issueRecoveryLink(actor, id, resourceId, await body(request));
+        return json({ url: new URL(`/recover/${token}`, origin).href }, status);
+      }
+      case "readRecovery": {
+        const { ticket: issued, ...result } = await recovery.readRecoveryLink(id);
+        return json(result, 200, [registrationCookie(issued, ticketLifetime / 1000)]);
+      }
+      case "completeRecovery":
+        await emptyBody(request);
+        return json(await recovery.readMemberResult(id, ticket));
+      case "readOwnerRecovery":
+        await emptyBody(request);
+        return json(await recovery.readOwnerResult(ticket));
       case "me":
         return json(await access.me(actor));
       case "myGroups":
@@ -113,19 +151,24 @@ export async function groupRequest(
   }
 }
 
-export function groupHandler(operation: Operation, param: "token" | "groupId" | null = null) {
+export function groupHandler(operation: Operation, param: "token" | "groupId" | null = null, resourceParam: "userId" | null = null) {
   return defineHandler((c) => {
     const state = getSession();
     const record = state?.session;
     const registrationTicketId = record && "registrationTicketId" in record && typeof record.registrationTicketId === "string"
       ? record.registrationTicketId : null;
-    const session = state === null ? null : { authSessionId: state.session.id, authUserId: state.user.id, registrationTicketId };
+    const recoveryId = record && "recoveryId" in record && typeof record.recoveryId === "string" ? record.recoveryId : null;
+    const session = state === null ? null : {
+      authSessionId: state.session.id, authUserId: state.user.id, registrationTicketId, recoveryId,
+    };
     return groupRequest(operation, c.req.raw, {
       DB: c.env.DB,
       BETTER_AUTH_SECRET: c.env.BETTER_AUTH_SECRET as string,
       INVITE_TOKEN_SECRET: c.env.INVITE_TOKEN_SECRET as string,
+      RECOVERY_TOKEN_SECRET: c.env.RECOVERY_TOKEN_SECRET as string,
+      SEND_LOG_DB: c.env.SEND_LOG_DB as GroupDatabase,
       SETUP_PASSPHRASE: c.env.SETUP_PASSPHRASE as string,
       MAINTENANCE: c.env.MAINTENANCE as string,
-    }, session, param === null ? "" : c.req.param(param) ?? "");
+    }, session, param === null ? "" : c.req.param(param) ?? "", resourceParam === null ? "" : c.req.param(resourceParam) ?? "");
   });
 }

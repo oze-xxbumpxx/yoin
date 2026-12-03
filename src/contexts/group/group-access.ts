@@ -2,7 +2,8 @@ import { groupQueries } from "./infrastructure/queries.ts";
 import type { GroupDatabase } from "./infrastructure/queries.ts";
 
 type GroupErrorCode = "unauthenticated" | "not_registered" | "account_closing" | "not_found" |
-  "forbidden" | "group_closing" | "invalid_input" | "id_conflict" | "invite_unusable" | "setup_closed" | "too_many_attempts";
+  "forbidden" | "group_closing" | "invalid_input" | "id_conflict" | "invite_unusable" | "setup_closed" | "too_many_attempts" |
+  "recovery_unusable" | "recovery_pending";
 
 export class GroupError extends Error {
   constructor(readonly code: GroupErrorCode) {
@@ -42,7 +43,12 @@ export function groupAccess(db: GroupDatabase) {
     const personal = await query(`SELECT id FROM groups_groups WHERE owner_user_id = ? AND kind = 'personal'`, actor.id)
       .first<{ id: string }>();
     if (personal === null) throw new Error("Personal group missing");
-    return { userId: actor.id, displayName: actor.displayName, personalGroupId: personal.id };
+    const setup = await query("SELECT owner_user_id AS ownerUserId FROM groups_setup_state WHERE id = 1")
+      .first<{ ownerUserId: string | null }>();
+    return {
+      userId: actor.id, displayName: actor.displayName, personalGroupId: personal.id,
+      canIssueRecoveryLinks: setup?.ownerUserId === actor.id,
+    };
   }
 
   async function myGroups(authUserId: string | null) {

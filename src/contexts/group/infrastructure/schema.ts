@@ -46,6 +46,20 @@ export const groupInviteLinks = sqliteTable("groups_invite_links", {
   check("groups_invite_limits", sql`${t.maxUses} BETWEEN 1 AND 10 AND ${t.usedCount} BETWEEN 0 AND ${t.maxUses}`),
 ]);
 
+export const groupRecoveryLinks = sqliteTable("groups_recovery_links", {
+  id: text().primaryKey(),
+  userId: text("user_id").notNull().references(() => groupUsers.id, { onDelete: "cascade" }),
+  groupId: text("group_id").notNull().references(() => groups.id, { onDelete: "cascade" }),
+  createdBy: text("created_by").notNull().references(() => groupUsers.id, { onDelete: "restrict" }),
+  tokenHash: text("token_hash").notNull().unique(),
+  expiresAt: integer("expires_at").notNull(),
+  usedAt: integer("used_at"),
+  revokedAt: integer("revoked_at"),
+  recoveryAttempts: text("recovery_attempts").notNull().default("{}"),
+  completedRecoveryId: text("completed_recovery_id"),
+  createdAt: integer("created_at").notNull(),
+}, (t) => [check("groups_recovery_different_user", sql`${t.userId} <> ${t.createdBy}`)]);
+
 export const groupSetupState = sqliteTable("groups_setup_state", {
   id: integer().primaryKey(),
   failedCount: integer("failed_count").notNull().default(0),

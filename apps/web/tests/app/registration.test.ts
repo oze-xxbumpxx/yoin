@@ -5,7 +5,7 @@ import { createSessionStore } from "../../src/app/session";
 const origin = "https://yoin.example";
 const firstToken = "a".repeat(64);
 const secondToken = "b".repeat(64);
-const user = { userId: "member-id", displayName: "Member", personalGroupId: "personal-id" };
+const user = { userId: "member-id", displayName: "Member", personalGroupId: "personal-id", canIssueRecoveryLinks: false };
 const invite = { groupName: "Band", usable: true, registered: false, member: false };
 
 describe("registration API", () => {
