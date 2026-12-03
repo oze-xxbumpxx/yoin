@@ -41,6 +41,10 @@ const draftFields = ["title", "date", "doorsOpenAt", "startsAt", "officialUrl", 
 const createFields = ["id", ...draftFields] as const;
 const japanDate = /^(\d{4})-(\d{2})-(\d{2})$/u;
 const japanTime = /^([01]\d|2[0-3]):[0-5]\d$/u;
+const nameMaxLength = 200;
+const memoMaxLength = 1000;
+const urlMaxLength = 2048;
+const artistsMaxLength = 20;
 
 function invalid(path: string, code = "invalid"): never {
   throw new GroupError("invalid_input", { errors: [{ path, code }] });
@@ -52,15 +56,16 @@ function fields(input: unknown, allowed: readonly string[]): Record<string, unkn
   return input as Record<string, unknown>;
 }
 
-function optionalText(value: unknown, path: string): string | null {
+function optionalText(value: unknown, path: string, maxLength?: number): string | null {
   if (value === undefined || value === null) return null;
   if (typeof value !== "string") invalid(path);
   const trimmed = value.trim();
+  if (maxLength !== undefined && [...trimmed].length > maxLength) invalid(path, "too_big");
   return trimmed === "" ? null : trimmed;
 }
 
-function requiredText(value: unknown, path: string): string {
-  const text = optionalText(value, path);
+function requiredText(value: unknown, path: string, maxLength?: number): string {
+  const text = optionalText(value, path, maxLength);
   if (text === null) invalid(path, "required");
   return text;
 }
@@ -84,7 +89,7 @@ function validTime(value: unknown, path: string): string | null {
 }
 
 function validUrl(value: unknown, path: string): string | null {
-  const text = optionalText(value, path);
+  const text = optionalText(value, path, urlMaxLength);
   if (text === null) return null;
   try {
     const url = new URL(text);
@@ -106,9 +111,9 @@ function venueInput(value: unknown): VenueInput | null {
   }
   fields(record, ["name", "nearestStation", "memo"]);
   return {
-    name: requiredText(record.name, "venue.name"),
-    nearestStation: optionalText(record.nearestStation, "venue.nearestStation"),
-    memo: optionalText(record.memo, "venue.memo"),
+    name: requiredText(record.name, "venue.name", nameMaxLength),
+    nearestStation: optionalText(record.nearestStation, "venue.nearestStation", nameMaxLength),
+    memo: optionalText(record.memo, "venue.memo", memoMaxLength),
   };
 }
 
@@ -121,12 +126,13 @@ function artistInput(value: unknown, index: number): ArtistInput {
     return { artistId: record.artistId };
   }
   fields(record, ["name"]);
-  return { name: requiredText(record.name, `artists.${index}.name`) };
+  return { name: requiredText(record.name, `artists.${index}.name`, nameMaxLength) };
 }
 
 function artistsInput(value: unknown): ArtistInput[] {
   if (value === undefined) return [];
   if (!Array.isArray(value)) invalid("artists");
+  if (value.length > artistsMaxLength) invalid("artists", "too_big");
   const artists = value.map((artist, index) => artistInput(artist, index));
   const keys = new Set<string>();
   for (const artist of artists) {
@@ -144,7 +150,7 @@ function payloadFrom(input: Record<string, unknown>, base?: ConcertDraftPayload)
     return useBase ? base[key] as T : fallback;
   };
   return {
-    title: value("title", optionalText, null),
+    title: value("title", (title, path) => optionalText(title, path, nameMaxLength), null),
     date: value("date", validDate, null),
     doorsOpenAt: value("doorsOpenAt", validTime, null),
     startsAt: value("startsAt", validTime, null),
@@ -227,8 +233,7 @@ export function catalogConcerts({ db, now = Date.now }: { db: GroupDatabase; now
   async function draftForWrite(authUserId: string | null, groupId: string, draftId: string) {
     const result = await readGroup(authUserId, groupId, true);
     const row = await draftById(draftId);
-    if (row === null || row.groupId !== groupId) throw new GroupError("not_found");
-    if (row.createdBy !== result.actor.id) throw new GroupError("forbidden");
+    if (row === null || row.groupId !== groupId || row.createdBy !== result.actor.id) throw new GroupError("not_found");
     return { ...result, row };
   }
 
@@ -244,10 +249,9 @@ export function catalogConcerts({ db, now = Date.now }: { db: GroupDatabase; now
     )`, draftId, groupId, createdBy, payload);
   }
 
-  async function handleDraftGuardFailure(error: unknown, authUserId: string | null, groupId: string, draftId: string) {
+  async function handleDraftGuardFailure(error: unknown, authUserId: string | null, groupId: string) {
     await checkGuardFailure(error, authUserId, groupId);
-    if (await draftById(draftId) === null) throw new GroupError("not_found");
-    throw new GroupError("forbidden");
+    throw new GroupError("not_found");
   }
 
   async function validateReferences(groupId: string, payload: ConcertDraftPayload) {
@@ -299,13 +303,19 @@ export function catalogConcerts({ db, now = Date.now }: { db: GroupDatabase; now
     return results.map(mapDraft);
   }
 
+  async function readDraft(authUserId: string | null, groupId: string, draftId: string) {
+    const { actor } = await readGroup(authUserId, groupId);
+    const row = await draftById(draftId);
+    if (row === null || row.groupId !== groupId || row.createdBy !== actor.id) throw new GroupError("not_found");
+    return mapDraft(row);
+  }
+
   async function updateDraft(authUserId: string | null, groupId: string, draftId: string, input: unknown) {
     const { actor } = await draftForWrite(authUserId, groupId, draftId);
     const data = fields(input, draftFields);
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const row = await draftById(draftId);
-      if (row === null || row.groupId !== groupId) throw new GroupError("not_found");
-      if (row.createdBy !== actor.id) throw new GroupError("forbidden");
+      if (row === null || row.groupId !== groupId || row.createdBy !== actor.id) throw new GroupError("not_found");
       const payload = canonical(payloadFrom(data, parsePayload(row.payload)));
       await validateReferences(groupId, payload);
       const stored = JSON.stringify(payload);
@@ -322,7 +332,7 @@ export function catalogConcerts({ db, now = Date.now }: { db: GroupDatabase; now
           return mapDraft(updated);
         }
       } catch (error) {
-        if (isGuardFailure(error)) await handleDraftGuardFailure(error, authUserId, groupId, draftId);
+        if (isGuardFailure(error)) await handleDraftGuardFailure(error, authUserId, groupId);
         throw error;
       }
     }
@@ -338,7 +348,7 @@ export function catalogConcerts({ db, now = Date.now }: { db: GroupDatabase; now
         query("DELETE FROM catalog_drafts WHERE id = ? AND group_id = ?", draftId, groupId),
       ]);
     } catch (error) {
-      if (isGuardFailure(error)) await handleDraftGuardFailure(error, authUserId, groupId, draftId);
+      if (isGuardFailure(error)) await handleDraftGuardFailure(error, authUserId, groupId);
       throw error;
     }
   }
@@ -509,10 +519,9 @@ export function catalogConcerts({ db, now = Date.now }: { db: GroupDatabase; now
         await checkGuardFailure(error, authUserId, groupId);
         if (await concertsExist(groupId, concertIds)) return { concertIds, status: 200 };
         const latest = await draftById(draftId);
-        if (latest === null || latest.groupId !== groupId) throw new GroupError("not_found");
-        if (latest.createdBy !== actor.id) throw new GroupError("forbidden");
+        if (latest === null || latest.groupId !== groupId || latest.createdBy !== actor.id) throw new GroupError("not_found");
         if (latest.payload !== row.payload) throw new DraftPayloadChanged();
-        throw new GroupError("forbidden");
+        throw new GroupError("not_found");
       }
       if (isUniqueFailure(error, "catalog_concerts.id")) throw new GroupError("id_conflict");
       throw error;
@@ -547,7 +556,7 @@ export function catalogConcerts({ db, now = Date.now }: { db: GroupDatabase; now
   }
 
   return {
-    createDraft, listDrafts, updateDraft, deleteDraft, confirmDraft,
+    createDraft, listDrafts, readDraft, updateDraft, deleteDraft, confirmDraft,
     listArtists, listVenues, listConcerts, readConcert,
   };
 }
