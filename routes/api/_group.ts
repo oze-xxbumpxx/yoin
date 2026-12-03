@@ -2,13 +2,14 @@ import { defineHandler } from "void";
 import { getSession } from "void/auth";
 import { catalogService } from "../../src/contexts/catalog/index.ts";
 import type { ConcertDraft } from "../../src/contexts/catalog/index.ts";
+import { isCrossOriginPost } from "../../src/http/cross-origin-post.ts";
 import {
   expireRegistrationSessionCookie, GroupError, groupAccess, groupRecovery, groupRegistration, readRegistrationCookie, registrationAuth,
   primaryDatabase, registrationCookie, ticketLifetime,
 } from "../../src/contexts/group/index.ts";
 import type { GroupDatabase, RegistrationSession } from "../../src/contexts/group/index.ts";
 
-const problems = {
+export const problems = {
   unauthenticated: [401, "Unauthorized"],
   not_registered: [403, "Forbidden"],
   account_closing: [403, "Forbidden"],
@@ -93,7 +94,10 @@ export async function groupRequest(
   try {
     if (env.MAINTENANCE === "1") return problem("maintenance");
     const origin = new URL(request.url).origin;
-    if (request.method !== "GET" && request.headers.get("Origin") !== origin) return problem("forbidden");
+    const originHeader = request.headers.get("Origin");
+    // 下書きの PATCH と DELETE も、POST と同じオリジン判定に乗せる。比較は共有の関数に置く。
+    const originMethod = request.method === "PATCH" || request.method === "DELETE" ? "POST" : request.method;
+    if (isCrossOriginPost(originMethod, originHeader, origin)) return problem("forbidden");
     const db = primaryDatabase(env.DB);
     const sendLogDb = primaryDatabase(env.SEND_LOG_DB);
     const access = groupAccess(db);
