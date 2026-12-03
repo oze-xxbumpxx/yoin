@@ -1,0 +1,194 @@
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import runFirstSlice, { cron } from "../../../crons/first-slice.ts";
+import { deleteAbandonedAuthUsers } from "../../../src/contexts/group/registration-cleanup.ts";
+import type { GroupDatabase, GroupStatement } from "../../../src/contexts/group/index.ts";
+
+const migrations = "db/migrations";
+const hour = 60 * 60_000;
+const day = 24 * hour;
+const start = Date.UTC(2027, 0, 1);
+let sqlite: DatabaseSync;
+let sendSqlite: DatabaseSync;
+let db: GroupDatabase;
+let sendDb: GroupDatabase;
+let sqlLog: string[];
+
+function database(target: DatabaseSync): GroupDatabase {
+  class Statement implements GroupStatement {
+    constructor(readonly sql: string, readonly values: (string | number | null)[] = []) {}
+    bind(...values: (string | number | null)[]): Statement { return new Statement(this.sql, values); }
+    async first<T>(): Promise<T | null> {
+      return (target.prepare(this.sql).get(...this.values) as T | undefined) ?? null;
+    }
+    async all<T>(): Promise<{ results: T[] }> { return this.execute<T>(); }
+    execute<T>(): { results: T[] } {
+      return { results: target.prepare(this.sql).all(...this.values) as T[] };
+    }
+  }
+  return {
+    prepare: (sql) => {
+      sqlLog.push(sql);
+      return new Statement(sql);
+    },
+    async batch<T>(statements: GroupStatement[]) {
+      target.exec("BEGIN");
+      try {
+        const results = statements.map((stmt) => (stmt as Statement).execute<T>());
+        target.exec("COMMIT");
+        return results;
+      } catch (error) {
+        target.exec("ROLLBACK");
+        throw error;
+      }
+    },
+  };
+}
+
+function applyMigrations(target: DatabaseSync, directory: string) {
+  target.exec("PRAGMA foreign_keys = ON");
+  for (const file of readdirSync(directory).filter((name) => name.endsWith(".sql")).sort()) {
+    target.exec(readFileSync(join(directory, file), "utf8"));
+  }
+}
+
+beforeEach(() => {
+  sqlLog = [];
+  sqlite = new DatabaseSync(":memory:");
+  applyMigrations(sqlite, migrations);
+  sendSqlite = new DatabaseSync(":memory:");
+  applyMigrations(sendSqlite, join(migrations, "send-log"));
+  db = database(sqlite);
+  sendDb = database(sendSqlite);
+});
+
+afterEach(() => { sqlite.close(); sendSqlite.close(); });
+
+function ids(table: string): string[] {
+  return (sqlite.prepare(`SELECT id FROM ${table} ORDER BY id`).all() as { id: string }[]).map((row) => row.id);
+}
+
+function insertAuth(id: string, createdAt: number, member: "active" | "withdrawing" | null = null) {
+  sqlite.prepare(`INSERT INTO auth_user (id, name, email, emailVerified, createdAt, updatedAt)
+    VALUES (?, 'Fixture', ?, 0, ?, ?)`).run(id, `${id}@example.invalid`, createdAt, createdAt);
+  sqlite.prepare(`INSERT INTO auth_passkey (id, userId, publicKey, credentialID, counter, deviceType, backedUp)
+    VALUES (?, ?, ?, ?, 0, 'singleDevice', 0)`).run(`passkey-${id}`, id, `pk-${id}`, `cred-${id}`);
+  sqlite.prepare(`INSERT INTO auth_session (id, userId, token, expiresAt, createdAt, updatedAt)
+    VALUES (?, ?, ?, ?, ?, ?)`).run(`session-${id}`, id, `token-${id}`, createdAt + day, createdAt, createdAt);
+  sqlite.prepare(`INSERT INTO auth_account (id, accountId, providerId, userId, createdAt, updatedAt)
+    VALUES (?, ?, 'credential', ?, ?, ?)`).run(`account-${id}`, `account-${id}`, id, createdAt, createdAt);
+  if (member !== null) {
+    sqlite.prepare(`INSERT INTO groups_users (id, auth_user_id, display_name, status, created_at)
+      VALUES (?, ?, 'Fixture', ?, ?)`).run(`member-${id}`, id, member, createdAt);
+  }
+}
+
+describe("abandoned registration auth users", () => {
+  it("keeps an auth user created less than one hour ago when no groups_users row points at them", async () => {
+    insertAuth("young", start - hour + 1);
+    expect(await deleteAbandonedAuthUsers(db, () => start)).toBe(0);
+    expect(ids("auth_user")).toEqual(["young"]);
+    expect(ids("auth_passkey")).toEqual(["passkey-young"]);
+    expect(ids("auth_session")).toEqual(["session-young"]);
+    expect(ids("auth_account")).toEqual(["account-young"]);
+  });
+
+  it("deletes auth users created more than one hour ago only when no groups_users row points at them", async () => {
+    insertAuth("young", start - hour + 1);
+    insertAuth("old-a", start - hour - 1);
+    insertAuth("old-b", start - 2 * hour);
+    insertAuth("member", start - 2 * hour, "active");
+    expect(await deleteAbandonedAuthUsers(db, () => start)).toBe(2);
+    expect(ids("auth_user")).toEqual(["member", "young"]);
+    expect(ids("auth_passkey")).toEqual(["passkey-member", "passkey-young"]);
+    expect(ids("auth_session")).toEqual(["session-member", "session-young"]);
+    expect(ids("auth_account")).toEqual(["account-member", "account-young"]);
+    expect(ids("groups_users")).toEqual(["member-member"]);
+    expect(await deleteAbandonedAuthUsers(db, () => start)).toBe(0);
+    expect(ids("auth_user")).toEqual(["member", "young"]);
+  });
+
+  it("keeps auth users that a groups_users row points at, including withdrawing users", async () => {
+    insertAuth("active-member", start - 2 * hour, "active");
+    insertAuth("withdrawing-member", start - 2 * hour, "withdrawing");
+    expect(await deleteAbandonedAuthUsers(db, () => start)).toBe(0);
+    expect(ids("auth_user")).toEqual(["active-member", "withdrawing-member"]);
+    expect(ids("auth_passkey")).toEqual(["passkey-active-member", "passkey-withdrawing-member"]);
+    expect(ids("auth_session")).toEqual(["session-active-member", "session-withdrawing-member"]);
+    expect(ids("auth_account")).toEqual(["account-active-member", "account-withdrawing-member"]);
+    expect(ids("groups_users")).toEqual(["member-active-member", "member-withdrawing-member"]);
+  });
+
+  it("keeps an auth user created exactly one hour ago", async () => {
+    insertAuth("exact", start - hour);
+    expect(await deleteAbandonedAuthUsers(db, () => start)).toBe(0);
+    expect(ids("auth_user")).toEqual(["exact"]);
+    expect(ids("auth_passkey")).toEqual(["passkey-exact"]);
+  });
+
+  it("does not log names, email addresses, or credential material", async () => {
+    const secretName = "DoNotLogName";
+    const secretEmail = "do-not-log@example.invalid";
+    const secretKey = "DoNotLogPublicKey";
+    const secretToken = "DoNotLogSessionToken";
+    sqlite.prepare(`INSERT INTO auth_user (id, name, email, emailVerified, createdAt, updatedAt)
+      VALUES ('secret-user', ?, ?, 0, ?, ?)`).run(secretName, secretEmail, start - 2 * hour, start - 2 * hour);
+    sqlite.prepare(`INSERT INTO auth_passkey (id, userId, publicKey, credentialID, counter, deviceType, backedUp)
+      VALUES ('secret-passkey', 'secret-user', ?, 'secret-credential', 0, 'singleDevice', 0)`).run(secretKey);
+    sqlite.prepare(`INSERT INTO auth_session (id, userId, token, expiresAt, createdAt, updatedAt)
+      VALUES ('secret-session', 'secret-user', ?, ?, ?, ?)`).run(secretToken, start + day, start, start);
+    const calls: unknown[][] = [];
+    const methods = ["log", "info", "warn", "error", "debug"] as const;
+    const spies = methods.map((method) => vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
+      calls.push(args);
+    }));
+    try {
+      expect(await deleteAbandonedAuthUsers(db, () => start)).toBe(1);
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
+    expect(ids("auth_user")).toEqual([]);
+    const logged = JSON.stringify(calls);
+    expect(logged).not.toContain(secretName);
+    expect(logged).not.toContain(secretEmail);
+    expect(logged).not.toContain(secretKey);
+    expect(logged).not.toContain(secretToken);
+    expect(calls).toEqual([]);
+  });
+
+  it("runs recovery maintenance before deleting abandoned auth users", async () => {
+    expect(cron).toBe("* * * * *");
+    const now = Date.now();
+    insertAuth("orphan", now - 2 * hour);
+    insertAuth("young", now - 30 * 60_000);
+    insertAuth("subject", now - 2 * hour, "active");
+    insertAuth("owner", now - 2 * hour, "active");
+    sqlite.prepare(`INSERT INTO groups_groups (id, name, owner_user_id, kind, status, created_at)
+      VALUES ('group-1', 'Fixture', 'member-owner', 'shared', 'active', ?)`).run(now);
+    sqlite.prepare(`INSERT INTO groups_recovery_links
+      (id, user_id, group_id, created_by, token_hash, expires_at, recovery_attempts, created_at)
+      VALUES ('link-old', 'member-subject', 'group-1', 'member-owner', 'hash-old', ?, '{}', ?)`).run(now - 8 * day, now);
+    sqlLog = [];
+    const env = {
+      DB: db,
+      SEND_LOG_DB: sendDb,
+      BETTER_AUTH_SECRET: "fixture-auth",
+      RECOVERY_TOKEN_SECRET: "fixture-recovery",
+    };
+    await runFirstSlice(
+      {} as Parameters<typeof runFirstSlice>[0],
+      env as unknown as Parameters<typeof runFirstSlice>[1],
+      {} as Parameters<typeof runFirstSlice>[2],
+    );
+    const recoveryDelete = sqlLog.findIndex((sql) => sql.includes("DELETE FROM groups_recovery_links"));
+    const authDelete = sqlLog.findIndex((sql) => sql.includes("DELETE FROM auth_user"));
+    expect(recoveryDelete).toBeGreaterThanOrEqual(0);
+    expect(authDelete).toBeGreaterThan(recoveryDelete);
+    expect(ids("groups_recovery_links")).toEqual([]);
+    expect(ids("auth_user")).toEqual(["owner", "subject", "young"]);
+    expect(ids("auth_passkey")).toEqual(["passkey-owner", "passkey-subject", "passkey-young"]);
+    expect(ids("groups_users")).toEqual(["member-owner", "member-subject"]);
+  });
+});
