@@ -113,8 +113,6 @@ export function createRegistrationApi(baseUrl: string, fetcher: typeof fetch = f
     artists: (id: string) => call<Artist[]>(`/api/groups/${encodeURIComponent(id)}/artists`, "GET"),
     venues: (id: string) => call<Venue[]>(`/api/groups/${encodeURIComponent(id)}/venues`, "GET"),
     concertDrafts: (id: string) => call<ConcertDraft[]>(`/api/groups/${encodeURIComponent(id)}/concert-drafts`, "GET"),
-    concertDraft: (id: string, draftId: string) =>
-      call<ConcertDraft>(`/api/groups/${encodeURIComponent(id)}/concert-drafts/${encodeURIComponent(draftId)}`, "GET"),
     createConcertDraft: (id: string, data: ConcertDraftPayload & { id: string }) =>
       call<ConcertDraft>(`/api/groups/${encodeURIComponent(id)}/concert-drafts`, "POST", data),
     updateConcertDraft: (id: string, draftId: string, data: Partial<ConcertDraftPayload>) =>

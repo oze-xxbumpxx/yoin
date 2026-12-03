@@ -29,7 +29,7 @@ export const problems = {
 
 type Operation = "verifySetup" | "completeSetup" | "readInvite" | "restartInvite" | "acceptInvite" | "issueInvite" |
   "me" | "myGroups" | "group" | "members" | "createGroup" | "issueRecoveryLink" | "readRecovery" | "completeRecovery" |
-  "readOwnerRecovery" | "artists" | "venues" | "listConcertDrafts" | "createConcertDraft" | "readConcertDraft" | "updateConcertDraft" |
+  "readOwnerRecovery" | "artists" | "venues" | "listConcertDrafts" | "createConcertDraft" | "updateConcertDraft" |
   "deleteConcertDraft" | "confirmConcertDraft" | "concerts" | "concert";
 type Environment = {
   DB: GroupDatabase; SEND_LOG_DB: GroupDatabase; BETTER_AUTH_SECRET: string; INVITE_TOKEN_SECRET: string;
@@ -176,8 +176,6 @@ export async function groupRequest(
         const result = await catalog.createDraft(actor, id, await body(request));
         return json(draftResponse(result.draft), result.status);
       }
-      case "readConcertDraft":
-        return json(draftResponse(await catalog.readDraft(actor, id, resourceId)));
       case "updateConcertDraft":
         return json(draftResponse(await catalog.updateDraft(actor, id, resourceId, await body(request))));
       case "deleteConcertDraft":

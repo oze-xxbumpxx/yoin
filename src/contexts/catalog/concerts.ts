@@ -94,15 +94,17 @@ function validTime(value: unknown, path: string): string | null {
 }
 
 function validUrl(value: unknown, path: string, mode: LimitValidation): string | null {
-  const text = optionalText(value, path, lengthLimit(mode, urlMaxLength));
+  const text = optionalText(value, path);
   if (text === null) return null;
+  let url: URL;
   try {
-    const url = new URL(text);
-    if (url.protocol !== "https:" && url.protocol !== "http:") invalid(path);
-    return url.href;
+    url = new URL(text);
   } catch {
     invalid(path);
   }
+  if (url.protocol !== "https:" && url.protocol !== "http:") invalid(path);
+  if (mode === "strict" && [...url.href].length > urlMaxLength) invalid(path, "too_big");
+  return url.href;
 }
 
 function venueInput(value: unknown, mode: LimitValidation): VenueInput | null {
@@ -308,13 +310,6 @@ export function catalogConcerts({ db, now = Date.now }: { db: GroupDatabase; now
       FROM catalog_drafts WHERE group_id = ? AND created_by = ? ORDER BY created_at DESC, id`, groupId, actor.id)
       .all<DraftRow>();
     return results.map(mapDraft);
-  }
-
-  async function readDraft(authUserId: string | null, groupId: string, draftId: string) {
-    const { actor } = await readGroup(authUserId, groupId);
-    const row = await draftById(draftId);
-    if (row === null || row.groupId !== groupId || row.createdBy !== actor.id) throw new GroupError("not_found");
-    return mapDraft(row);
   }
 
   async function updateDraft(authUserId: string | null, groupId: string, draftId: string, input: unknown) {
@@ -563,7 +558,7 @@ export function catalogConcerts({ db, now = Date.now }: { db: GroupDatabase; now
   }
 
   return {
-    createDraft, listDrafts, readDraft, updateDraft, deleteDraft, confirmDraft,
+    createDraft, listDrafts, updateDraft, deleteDraft, confirmDraft,
     listArtists, listVenues, listConcerts, readConcert,
   };
 }
