@@ -66,7 +66,7 @@ description: >
 | 2 | `ask-questions`、`create-design-document`。承認後の実装計画・試験計画・実装はDevin（`docs/agents/how-we-work.md`） | L2のコードは直さない。レビューは`review-devin-pr`。`security-reviewer`は条件付き | designs。implementation-plansとtestsはDevinが書く |
 | 3 | L2に加え`create-requirements-document`。ADR級なら`create-adr`。実装はDevin | `review-devin-pr`と`security-reviewer` | requirements / designs。implementation-plansとtestsはDevin。ADR級ならdecisions |
 
-契約の形は設計書のContract節に書く。専用の契約役は無い。改善サイクルの振り返りは、ユーザーが頼んだときだけ`reflect-task`。無い工程は飛ばし、飛ばした旨を報告に書く。
+契約の形は設計書のContract節に書く。専用の契約役は無い。改善サイクルの振り返りは`docs/agents/improvement.md`に従う。L2 / L3のPRがマージされたとき、設計の工程を閉じたとき、ユーザーが頼んだときに、このセッションが`reflect-task`で書く。無い工程は飛ばし、飛ばした旨を報告に書く。
 
 ## 注意
 

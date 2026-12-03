@@ -10,7 +10,7 @@ description: >
 
 `reflection-agent`、`agent-improvement-manager`、`agent-evaluator`は起動しない。手順の詳細は[improvement-cycle.md](../../../docs/claude-code/improvement-cycle.md)。記録の置き場は[improvements/README.md](../../../docs/claude-code/improvements/README.md)。
 
-`AGENTS.md`で改善サイクルが休眠のあいだは、ユーザーが頼んだときだけ実行する。
+改善のサイクルは回す（`docs/agents/improvement.md`）。この手順は、ユーザーが候補を採用したときに使う。
 
 ## 手順
 

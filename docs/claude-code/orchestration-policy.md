@@ -39,7 +39,7 @@
 
 Level 2に、要件定義書を足す。外部入出力か大量データなら、設計書の性能の節を厚く書く。契約が変わるなら設計書にContract節を書く。`security-reviewer`は原則起動する。結合やE2Eは、試験計画に観点があり`e2e/playwright.config.ts`があるとき、このセッションがテストを足す。
 
-改善サイクル（振り返り、横断分析、回帰評価）は`AGENTS.md`で休眠。ユーザーが頼んだときだけ`reflect-task`と`improve-harness`をこのセッションで読む。
+改善サイクル（振り返り、横断分析、回帰評価）は回す（`docs/agents/improvement.md`）。L2 / L3のPRがマージされたときと、設計の工程を閉じたときに、このセッションが`reflect-task`を読む。`improve-harness`は、ユーザーが候補を採用したときに読む。
 
 ## 実装ルート
 

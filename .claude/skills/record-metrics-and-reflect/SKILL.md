@@ -26,7 +26,7 @@ description: >
 このスキルは以下に依存する。いずれかが無い環境ではスキップしてよい。
 
 - `.claude/scripts/record-task-metrics.sh` / `collect-task-metrics.mjs`
-- `reflect-task`スキル（改善サイクルが休眠のあいだは、ユーザーが頼んだときだけ）
+- `reflect-task`スキル（L2 / L3のPRがマージされたとき、設計の工程を閉じたとき、ユーザーが頼んだとき。`docs/agents/improvement.md`）
 - `docs/claude-code/improvements/`の構造
 
 ## 手順
@@ -49,10 +49,10 @@ description: >
    - `review.active_time_bucket/confidence/full_diff_opened`だけは人間の任意回答。計時や回答を
      完了条件にせず、未回答を推測しない。
 2. **振り返り**（L2/L3のPRがマージされたとき）: `reflect-task`スキルをこのセッションで読み、
-   candidateを作成する。`AGENTS.md`で改善サイクルが休眠のあいだ（ユーザーが頼んだときを除く）、およびL0/L1はスキップする。
+   candidateを作成する。L0 / L1はスキップする。
 3. **引き渡しpacket確認**（人間マージ判断へ渡すL2/L3）:
    `docs/reviews/<feature>.md`をstructured packetで作ったときだけ
-   （`review-readiness`は`AGENTS.md`で休眠）
+   （`review-readiness`は`.claude/AGENTS.md`で休眠）
    `node .claude/scripts/review-readiness.mjs handoff-check --feature <feature> --base origin/main`
    を実行する。失敗時はメトリクス記録自体は続けてよいが、完了報告では
    「人間レビュー待ち」と書かず持ち越しにする（正典: close-session手順5）。
