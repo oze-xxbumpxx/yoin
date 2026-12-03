@@ -154,7 +154,7 @@ const completeInput = () => ({
 });
 
 describe("A07 concert draft authorization and idempotent writes", () => {
-  it("lets members read catalog data but shows and permits draft writes only for the creator", async () => {
+  it("lets members read catalog data, shows drafts only to the creator, and returns the same 404 for another member's draft and a missing ID", async () => {
     for (const operation of ["artists", "venues", "listConcertDrafts", "concerts"] as const) {
       const response = await api(operation, { as: null });
       expect(response.status).toBe(401);
@@ -172,26 +172,43 @@ describe("A07 concert draft authorization and idempotent writes", () => {
       venue: input.venue, artists: input.artists,
     });
     expect(created.body).toMatchObject({ createdAt: expect.stringMatching(/\+09:00$/u) });
+    const writeOperations = [
+      ["updateConcertDraft", "PATCH", { title: "Changed" }],
+      ["deleteConcertDraft", "DELETE", {}],
+      ["confirmConcertDraft", "POST", { concertIds: [id()] }],
+    ] as const;
+    for (const [operation, method, inputFor] of writeOperations) {
+      expect((await api(operation, { as: null, resourceId: input.id, input: inputFor, method })).status).toBe(401);
+      expect((await api(operation, { as: "c", resourceId: input.id, input: inputFor, method })).status).toBe(404);
+    }
 
     const ownerList = await api("listConcertDrafts");
     const memberList = await api("listConcertDrafts", { as: "b" });
     expect(ownerList.body).toEqual([created.body]);
     expect(memberList.body).toEqual([]);
 
-    for (const [operation, method] of [["updateConcertDraft", "PATCH"], ["deleteConcertDraft", "DELETE"], ["confirmConcertDraft", "POST"]] as const) {
-      const inputFor = operation === "confirmConcertDraft" ? { concertIds: [id()] } : operation === "updateConcertDraft" ? { title: "Changed" } : {};
+    for (const [operation, method, inputFor] of writeOperations) {
       const denied = await api(operation, {
         as: "b", resourceId: input.id, input: inputFor, method,
       });
-      expect(denied.status).toBe(403);
-      expect(denied.body).toMatchObject({ code: "forbidden" });
-    }
-    for (const [operation, method] of [["updateConcertDraft", "PATCH"], ["deleteConcertDraft", "DELETE"], ["confirmConcertDraft", "POST"]] as const) {
       const missing = await api(operation, {
-        resourceId: id(), input: operation === "confirmConcertDraft" ? { concertIds: [id()] } : operation === "updateConcertDraft" ? { title: "Changed" } : {}, method,
+        resourceId: id(), input: inputFor, method,
       });
+      expect(denied.status).toBe(404);
       expect(missing.status).toBe(404);
+      expect(denied.body).toEqual(missing.body);
     }
+
+    const ownInput = { ...completeInput(), id: id() };
+    expect((await api("createConcertDraft", { input: ownInput })).status).toBe(201);
+    const ownList = await api("listConcertDrafts");
+    expect(ownList.body).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: ownInput.id, title: ownInput.title }),
+    ]));
+    const ownUpdate = await api("updateConcertDraft", { resourceId: ownInput.id, input: { title: "Own change" }, method: "PATCH" });
+    expect(ownUpdate.status).toBe(200);
+    const ownDelete = await api("deleteConcertDraft", { resourceId: ownInput.id, input: {}, method: "DELETE" });
+    expect(ownDelete.status).toBe(204);
 
     const repeated = await api("createConcertDraft", { input });
     expect(repeated.status).toBe(200);
@@ -222,6 +239,102 @@ describe("A07 concert draft authorization and idempotent writes", () => {
     expect(patched.body).toMatchObject({ title: null, date: input.date, startsAt: input.startsAt });
     const stored = sqlite.prepare("SELECT payload FROM catalog_drafts WHERE id = ?").get(input.id);
     expect(JSON.parse(String(stored?.payload))).toMatchObject({ title: null, date: input.date });
+  });
+
+  it("accepts name 200, memo 1000, URL 2048, artists 20 and rejects name 201, memo 1001, URL 2049, artists 21", async () => {
+    const exactName = "🎸".repeat(200);
+    const overName = "🎸".repeat(201);
+    const exactMemo = "🎹".repeat(1000);
+    const overMemo = "🎹".repeat(1001);
+    const urlPrefix = "https://example.test/";
+    const exactUrl = `${urlPrefix}${"a".repeat(2048 - [...urlPrefix].length)}`;
+    const overUrl = `${exactUrl}a`;
+    const exactArtists = Array.from({ length: 20 }, (_, index) => ({ name: `Act ${index}` }));
+    const overArtists = [...exactArtists, { name: "Act 20" }];
+    const venueWith = (values: Record<string, unknown>) => ({ name: "Hall", nearestStation: "Shibuya", memo: null, ...values });
+    expect(exactName.length).toBe(400);
+    expect([...exactName]).toHaveLength(200);
+    expect([...exactMemo]).toHaveLength(1000);
+    expect([...exactUrl]).toHaveLength(2048);
+
+    const cases: { path: string; valid: Record<string, unknown>; invalid: Record<string, unknown> }[] = [
+      { path: "title", valid: { title: exactName }, invalid: { title: overName } },
+      { path: "venue.name", valid: { venue: venueWith({ name: exactName }) }, invalid: { venue: venueWith({ name: overName }) } },
+      {
+        path: "venue.nearestStation",
+        valid: { venue: venueWith({ nearestStation: exactName }) },
+        invalid: { venue: venueWith({ nearestStation: overName }) },
+      },
+      { path: "venue.memo", valid: { venue: venueWith({ memo: exactMemo }) }, invalid: { venue: venueWith({ memo: overMemo }) } },
+      { path: "artists.0.name", valid: { artists: [{ name: exactName }] }, invalid: { artists: [{ name: overName }] } },
+      { path: "officialUrl", valid: { officialUrl: exactUrl }, invalid: { officialUrl: overUrl } },
+      { path: "artists", valid: { artists: exactArtists }, invalid: { artists: overArtists } },
+    ];
+    for (const item of cases) {
+      const accepted = await api("createConcertDraft", { input: { ...completeInput(), ...item.valid } });
+      expect(accepted.status).toBe(201);
+      const rejected = await api("createConcertDraft", { input: { ...completeInput(), ...item.invalid } });
+      expect(rejected.status).toBe(422);
+      expect(rejected.body).toMatchObject({ code: "invalid_input", errors: [{ path: item.path, code: "too_big" }] });
+    }
+    expect(count("catalog_drafts")).toBe(cases.length);
+
+    const input = completeInput();
+    expect((await api("createConcertDraft", { input })).status).toBe(201);
+    const rejectedPatch = await api("updateConcertDraft", { resourceId: input.id, input: { title: overName }, method: "PATCH" });
+    expect(rejectedPatch.status).toBe(422);
+    expect(rejectedPatch.body).toMatchObject({ code: "invalid_input", errors: [{ path: "title", code: "too_big" }] });
+    const stored = sqlite.prepare("SELECT payload FROM catalog_drafts WHERE id = ?").get(input.id);
+    expect(JSON.parse(String(stored?.payload))).toMatchObject({ title: input.title });
+    const acceptedPatch = await api("updateConcertDraft", { resourceId: input.id, input: { title: exactName }, method: "PATCH" });
+    expect(acceptedPatch.status).toBe(200);
+    expect(acceptedPatch.body).toMatchObject({ title: exactName });
+
+    const boundaryInput = {
+      ...completeInput(), title: exactName, officialUrl: exactUrl,
+      venue: { name: exactName, nearestStation: exactName, memo: exactMemo }, artists: exactArtists,
+    };
+    expect((await api("createConcertDraft", { input: boundaryInput })).status).toBe(201);
+    const confirmed = await api("confirmConcertDraft", { resourceId: boundaryInput.id, input: { concertIds: [id()] } });
+    expect(confirmed.status).toBe(201);
+  });
+
+  it("checks the 2048 code point URL limit after normalization on create, update, and confirm", async () => {
+    const urlPrefix = "https://example.test/";
+    const expandingUrl = `${urlPrefix}${"公".repeat(227)}`;
+    const expandedUrl = new URL(expandingUrl).href;
+    const exactInputUrl = `${urlPrefix}公${"a".repeat(2048 - [...urlPrefix].length - 9)}`;
+    const exactUrl = new URL(exactInputUrl).href;
+    expect([...expandingUrl].length).toBeLessThan(2048);
+    expect([...expandedUrl].length).toBeGreaterThan(2048);
+    expect([...exactUrl]).toHaveLength(2048);
+
+    const beforeDrafts = count("catalog_drafts");
+    const rejectedCreate = await api("createConcertDraft", { input: { ...completeInput(), officialUrl: expandingUrl } });
+    expect(rejectedCreate.status).toBe(422);
+    expect(rejectedCreate.body).toMatchObject({ code: "invalid_input", errors: [{ path: "officialUrl", code: "too_big" }] });
+    expect(count("catalog_drafts")).toBe(beforeDrafts);
+
+    const input = { ...completeInput(), officialUrl: exactInputUrl };
+    const created = await api("createConcertDraft", { input });
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({ officialUrl: exactUrl });
+
+    const rejectedPatch = await api("updateConcertDraft", {
+      resourceId: input.id, input: { officialUrl: expandingUrl }, method: "PATCH",
+    });
+    expect(rejectedPatch.status).toBe(422);
+    expect(rejectedPatch.body).toMatchObject({ code: "invalid_input", errors: [{ path: "officialUrl", code: "too_big" }] });
+    const stored = sqlite.prepare("SELECT payload FROM catalog_drafts WHERE id = ?").get(input.id);
+    expect(JSON.parse(String(stored?.payload))).toMatchObject({ officialUrl: exactUrl });
+
+    const acceptedPatch = await api("updateConcertDraft", {
+      resourceId: input.id, input: { officialUrl: exactInputUrl }, method: "PATCH",
+    });
+    expect(acceptedPatch.status).toBe(200);
+    expect(acceptedPatch.body).toMatchObject({ officialUrl: exactUrl });
+    const confirmed = await api("confirmConcertDraft", { resourceId: input.id, input: { concertIds: [id()] } });
+    expect(confirmed.status).toBe(201);
   });
 
   it("merges concurrent PATCHes instead of overwriting fields the request omitted", async () => {
@@ -300,6 +413,116 @@ describe("A07 concert draft authorization and idempotent writes", () => {
       const response = await api(operation, { resourceId: otherDraft, input, method });
       expect(response.status).toBe(404);
       expect(response.body).toMatchObject({ code: "not_found" });
+    }
+  });
+
+  it("returns the same not_found when the write guard rejects another member's draft", async () => {
+    for (const [operation, method] of [["updateConcertDraft", "PATCH"], ["deleteConcertDraft", "DELETE"], ["confirmConcertDraft", "POST"]] as const) {
+      const input = completeInput();
+      expect((await api("createConcertDraft", { input })).status).toBe(201);
+      const operationInput = operation === "confirmConcertDraft" ? { concertIds: [id()] } : operation === "updateConcertDraft" ? { title: "Changed" } : {};
+      const originalBatch = db.batch.bind(db);
+      db.batch = async <T,>(statements: GroupStatement[]) => {
+        const hasGuard = statements.some((statement) => ((statement as { sql?: string }).sql ?? "").includes("INSERT INTO write_guards"));
+        if (hasGuard) sqlite.prepare("UPDATE catalog_drafts SET created_by = ? WHERE id = ?").run(users.b.user, input.id);
+        return originalBatch<T>(statements);
+      };
+      const guarded = await api(operation, { resourceId: input.id, input: operationInput, method });
+      db.batch = originalBatch;
+      const missing = await api(operation, { resourceId: id(), input: operationInput, method });
+      expect(guarded.status).toBe(404);
+      expect(missing.status).toBe(404);
+      expect(guarded.body).toEqual(missing.body);
+    }
+    expect(count("catalog_concerts")).toBe(0);
+    expect(count("catalog_venues")).toBe(0);
+    expect(count("catalog_artists")).toBe(0);
+  });
+
+  it("keeps stored drafts over the limits readable and patchable, while confirm rejects them without writing", async () => {
+    type StoredPayload = {
+      title: string | null;
+      date: string | null;
+      doorsOpenAt: string | null;
+      startsAt: string | null;
+      officialUrl: string | null;
+      venue: { name: string; nearestStation: string | null; memo: string | null } | null;
+      artists: { name: string }[];
+    };
+    const overName = "🎸".repeat(201);
+    const overMemo = "🎹".repeat(1001);
+    const urlPrefix = "https://example.test/";
+    const overUrl = `${urlPrefix}${"a".repeat(2049 - [...urlPrefix].length)}`;
+    const validVenue = () => ({ name: "Hall", nearestStation: "Shibuya", memo: null });
+    const validArtists = () => ({ artists: [{ name: "Fixed Act" }] });
+    const storedPayload = (): StoredPayload => ({
+      title: "Spring Live",
+      date: "2027-01-10",
+      doorsOpenAt: "17:30",
+      startsAt: "18:00",
+      officialUrl: "https://example.test/live",
+      venue: validVenue(),
+      artists: [{ name: "First Act" }, { name: "Second Act" }],
+    });
+    const editVenue = (payload: StoredPayload, edit: (venue: NonNullable<StoredPayload["venue"]>) => void) => {
+      if (payload.venue === null) throw new Error("venue missing");
+      edit(payload.venue);
+    };
+    const mutations: { path: string; change: (payload: StoredPayload) => void; fix: Record<string, unknown> }[] = [
+      { path: "title", change: (payload) => { payload.title = overName; }, fix: { title: "Fixed title" } },
+      {
+        path: "venue.name",
+        change: (payload) => editVenue(payload, (venue) => { venue.name = overName; }),
+        fix: { venue: validVenue() },
+      },
+      {
+        path: "venue.nearestStation",
+        change: (payload) => editVenue(payload, (venue) => { venue.nearestStation = overName; }),
+        fix: { venue: validVenue() },
+      },
+      {
+        path: "venue.memo",
+        change: (payload) => editVenue(payload, (venue) => { venue.memo = overMemo; }),
+        fix: { venue: validVenue() },
+      },
+      { path: "artists.0.name", change: (payload) => { payload.artists = [{ name: overName }]; }, fix: validArtists() },
+      {
+        path: "officialUrl",
+        change: (payload) => { payload.officialUrl = overUrl; },
+        fix: { officialUrl: "https://example.test/fixed" },
+      },
+      {
+        path: "artists",
+        change: (payload) => { payload.artists = Array.from({ length: 21 }, (_, index) => ({ name: `Act ${index}` })); },
+        fix: validArtists(),
+      },
+    ];
+
+    for (const mutation of mutations) {
+      const draftId = id();
+      const payload = storedPayload();
+      mutation.change(payload);
+      sqlite.prepare(`INSERT INTO catalog_drafts (id, group_id, created_by, source, payload, created_at)
+        VALUES (?, ?, ?, 'manual', ?, ?)`).run(draftId, groupId, users.a.user, JSON.stringify(payload), now);
+
+      const list = await api("listConcertDrafts");
+      expect(list.status).toBe(200);
+      expect(list.body).toEqual(expect.arrayContaining([expect.objectContaining({ id: draftId })]));
+      const before = {
+        drafts: count("catalog_drafts"), concerts: count("catalog_concerts"),
+        venues: count("catalog_venues"), artists: count("catalog_artists"),
+      };
+      const response = await api("confirmConcertDraft", { resourceId: draftId, input: { concertIds: [id()] } });
+      expect(response.status).toBe(422);
+      expect(response.body).toMatchObject({ code: "invalid_input", errors: [{ path: mutation.path, code: "too_big" }] });
+      expect({
+        drafts: count("catalog_drafts"), concerts: count("catalog_concerts"),
+        venues: count("catalog_venues"), artists: count("catalog_artists"),
+      }).toEqual(before);
+
+      const shortened = await api("updateConcertDraft", { resourceId: draftId, input: mutation.fix, method: "PATCH" });
+      expect(shortened.status).toBe(200);
+      expect(shortened.body).toMatchObject(mutation.fix);
     }
   });
 
