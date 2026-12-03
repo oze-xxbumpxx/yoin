@@ -676,7 +676,7 @@ export function taskIssueBody(taskKey, digest, body) {
     '',
     '## 進め方',
     '',
-    '`.agents/skills/devin-workflow/SKILL.md`に従う。ブランチは`devin/<内容>-<このIssueの番号>`。PR本文に`Closes #<このIssueの番号>`を書く。',
+    '`.agents/skills/devin-workflow/SKILL.md`に従う。ブランチは`devin/<内容>-<この Issue の番号>`。PR本文に`Closes #<この Issue の番号>`を書く。',
     '',
   ].join('\n');
 }

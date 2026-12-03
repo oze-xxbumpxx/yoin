@@ -90,7 +90,7 @@ Level 2に加えて：
 - 異常系・部分失敗・冪等性を試験観点に含む。
 - `review-readiness`が休眠のあいだは、レビュー指摘と検証結果をPRと日次ログに残す。packetを作った場合は`docs/reviews/<feature>.md`にcurrentなstructured packetとレビュー監査ログ。
 - review tier `R3`のtriggerと、専門レビュー・rollbackの証拠を記録。
-- 振り返り（`docs/claude-code/improvements/candidates/<task-id>.md`）は、改善サイクルが休眠のあいだは完了条件にしない。ユーザーが頼んだとき、このセッションが`reflect-task`で書く。
+- 振り返り（`docs/claude-code/improvements/candidates/<task-id>.md`）は、改善のサイクル（`docs/agents/improvement.md`）に従う。L2 / L3のPRがマージされたら、このセッションが`reflect-task`で書く。
 
 ## 判定の原則
 

@@ -1,3 +1,5 @@
+> これはyoinの現行ルールではない。新しいリポジトリ用のひな形。
+
 # <プロダクト名>開発ルール
 
 Claude Code（とDevin）は、このリポジトリの同じルール・成果物を利用する。
@@ -59,5 +61,5 @@ AIが実装し、ユーザーは要件提示・設計判断・レビュー・マ
 
 - Claude Code: `CLAUDE.md`、`.claude/skills/`、検証用の`.claude/agents/`（`reviewer`と`security-reviewer`）、`.claude/settings.json`のフックを使う。ハーネスの状態を扱うコマンドをClaude Codeの外で実行するときは、settingsの`env.HARNESS_NAMESPACE`と同じ値を付ける。
 <!-- harness-devinを入れたときだけ残す -->
-- Devin: 本ファイルと`.agents/skills/devin-workflow/SKILL.md`を使う。担当はIssue起点のL0 / L1とPRのレビューへの対応。L2 / L3は設計承認後だけ。ブランチは`devin/<内容>`。Claude Codeのフックは動かないため、本ファイルのブランチ運用と破壊的操作の事前確認を守る。
+- Devin: 本ファイルと`.agents/skills/devin-workflow/SKILL.md`を使う。担当はIssue起点のL0 / L1とPRのレビューへの対応。L2 / L3は設計承認後だけ。ブランチは`devin/<内容>-<この Issue の番号>`。Claude Codeのフックは動かないため、本ファイルのブランチ運用と破壊的操作の事前確認を守る。
 - Devinへの委譲とDevinのPRのレビューは`.claude/skills/review-devin-pr/SKILL.md`。マージ判断をユーザーへ渡す前に、現在headの完全SHAに対するClaudeの完了のコメントを確かめる。マージはユーザーが行う。
