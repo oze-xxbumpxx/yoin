@@ -3,6 +3,7 @@ import type { BetterAuthOptions } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { defineAuth } from "void/auth";
 import { captureRegistrationWrites } from "./auth-registration-capture.ts";
+import { isCrossOriginPost } from "./src/http/cross-origin-post.ts";
 import {
   GroupError, groupRecovery, primaryDatabase, readRegistrationCookie, registrationAuth, sessionCookieName, verifyRegistrationTicket,
 } from "./src/contexts/group/index.ts";
@@ -199,7 +200,7 @@ export default defineAuth(({ defaults, env, request }) => {
       before: createAuthMiddleware(async (ctx) => {
         if (!ctx.path || !enabledPaths.has(ctx.path)) throw new APIError("NOT_FOUND", { code: "not_found" });
         if (ctx.request && env.MAINTENANCE === "1") throw new APIError("SERVICE_UNAVAILABLE", { code: "maintenance" });
-        if (ctx.request?.method === "POST" && ctx.headers?.get("origin") !== origin.origin) throw forbidden();
+        if (isCrossOriginPost(ctx.request?.method ?? "", ctx.headers?.get("origin") ?? null, origin.origin)) throw forbidden();
         if (ctx.path === registrationOptions || ctx.path === registrationVerification) {
           const { ticketId } = await proof(ctx.headers ?? null);
           if (await recoveryServices().db.isUsed(ticketId)) throw forbidden();
