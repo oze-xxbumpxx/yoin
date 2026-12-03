@@ -2,7 +2,7 @@
 
 - task-id: first-slice / 変更レベル: L3（ユーザー承認: 必要。PRのマージで、そのときの文書の中身をすべて承認したことになる）
 - 作成日: 2026-11-23
-- 書いた人: Claude Code。設計書・実装計画・試験計画から先はDevinが書く（2026-11-23、大関さんの判断）
+- 書いた人: Claude Code。設計書・実装計画・試験計画から先はDevinが書く（2026-11-23、大関さんの判断）。2026-11-24の判断で、要件定義書と設計書はClaude Codeが書き、実装計画・試験計画・実装はDevinに渡す（`docs/agents/how-we-work.md`）
 - 論点の記録: [docs/discussions/first-slice.md](../discussions/first-slice.md)、Cloudflareとパスキーに合わせた直し: [docs/discussions/first-slice-cloudflare.md](../discussions/first-slice-cloudflare.md)
 - 2026-11-28に、ADR-0008（AWSとNeonからCloudflareへ移す。ログインはパスキー）に合わせて直した。直した項目は、末尾の「2026-11-28の直し」に並べた
 - 見た目の決まり: [docs/ui-guidelines.md](../ui-guidelines.md)、見本の画面の書き出し: [docs/design-assets/screens/](../design-assets/screens/)。文言とデータは見本で、要件ではない
