@@ -119,7 +119,7 @@
 | [verification-loop/multi-review-triage](../discussions/verification-loop.md) | 設計判断 | 複数AIレビューの指摘をどう突き合わせるか | A）2つ以上のレビュアーが同じことを言った指摘は先に直す。1つだけの指摘は、変更していないファイルまで見て確かめてから、直すか、直さない理由を返す。Devinの自動対応にも同じ確認順序を入れる | 同じ | 2026-12-01 |
 | [verification-loop/pstack-adversarial-scope](../discussions/verification-loop.md) | 設計判断 | pstackの敵対的レビューをどこまで採用するか | B）review tier R3相当の高リスクな変更だけ、オーケストレーションくんが既存の専門Botへその変更につき1回の敵対確認を頼む。pstackは入れない | 違う | 2026-12-01 |
 
-## AIの仮決定（7件）
+## AIの仮決定（11件）
 
 大関さんが異議なしで承認するか、PRのマージで決定に移るまで、決まったこととして扱わない。
 
@@ -132,6 +132,10 @@
 | [first-slice/erasure-done-status](../discussions/first-slice.md) | 設計判断 | 解散・退会の記録の状態から`done`を消すか | A）`status`を`running`と`failed`だけにし、一意の決まりも「`status`が`done`でないもの」の条件を外して、すべての行で一意にする | （推奨で仮に決めた） |  |
 | [first-slice/routing-data-tools](../discussions/first-slice.md) |  | 画面の移り方とデータの取り方の道具を何にするか | A）React RouterとTanStack Queryを使う | （推奨で仮に決めた） |  |
 | [first-slice/invite-expiry-legacy-retry](../discussions/first-slice.md) | 設計判断 | 日数を保存する前の招待を同じIDで送り直したらどうするか | A）既存の招待行の`expires_in_days`は`NULL`のままにし、旧方式で発行したIDを送り直したら`409 id_conflict`を返す | （推奨で仮に決めた） |  |
+| [first-slice/concert-draft-payload-shape](../discussions/first-slice.md) | 設計判断 | 単発の公演の下書きのJSONをどう入れるか | A）公演1件の欄（`title`、`date`、`doorsOpenAt`、`startsAt`、`officialUrl`、`venue`、`artists`）を本文の1段目に置く。会場は`{ venueId }`か`{ name, nearestStation, memo }`、アーティストは`{ artistId }`か`{ name }`にする | （推奨で仮に決めた） |  |
+| [first-slice/concert-screen-paths](../discussions/first-slice.md) | 画面の体験 | 公演の画面のパスをどうするか | A）`/groups/{groupId}/concerts`、`/groups/{groupId}/concerts/{concertId}`、`/groups/{groupId}/concert-drafts/new`、`/groups/{groupId}/concert-drafts/{draftId}` | （推奨で仮に決めた） |  |
+| [first-slice/concert-draft-empty-date](../discussions/first-slice.md) | 設計判断 | 下書きで公演日を空にできるか | A）下書きでは空にでき、確定するときに`invalid_input`で断る | （推奨で仮に決めた） |  |
+| [first-slice/concert-ticket-serial](../discussions/first-slice.md) | 画面の体験 | 公演の券の通し番号の後ろ4桁をどう作るか | A）UUIDのハイフンを除いた末尾4桁の16進数を10,000で割った余りを、0埋めした4桁にする | （推奨で仮に決めた） |  |
 
 ## 置き換えた決定（60件）
 

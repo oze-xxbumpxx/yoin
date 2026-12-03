@@ -72,6 +72,20 @@ describe("group API origin check", () => {
     expect(await codeOf(response)).toBe("forbidden");
   });
 
+  it("rejects a PATCH or DELETE from a different origin with forbidden", async () => {
+    for (const method of ["PATCH", "DELETE"]) {
+      const response = await call(method, other);
+      expect(response.status).toBe(403);
+      expect(await codeOf(response)).toBe("forbidden");
+    }
+  });
+
+  it("does not reject a same-origin PATCH at the origin check", async () => {
+    const response = await call("PATCH", site);
+    expect(response.status).toBe(401);
+    expect(await codeOf(response)).toBe("unauthenticated");
+  });
+
   it("keeps maintenance ahead of the origin check", async () => {
     const response = await call("POST", other, "1");
     expect(response.status).toBe(503);
