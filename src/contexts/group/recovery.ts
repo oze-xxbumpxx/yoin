@@ -4,12 +4,11 @@ import { recoveryConfirmation } from "./recovery-confirmation.ts";
 import { recoveryLinks } from "./recovery-links.ts";
 import { recoveryMaintenance } from "./recovery-maintenance.ts";
 import type { RecoveryDeps } from "./recovery-types.ts";
+import { day } from "./duration.ts";
 
-export type { RecoveryPasskeyRow, RecoverySessionRow, RecoverySource } from "./recovery-types.ts";
+export type { RecoveryPasskeyRow, RecoverySessionRow } from "./recovery-types.ts";
 export { recoveryRecordWindow } from "./recovery-attempts.ts";
 
-const hour = 60 * 60_000;
-const day = 24 * hour;
 const recoveryLinkRetention = 7 * day;
 const sendLogNow = "CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)";
 

@@ -213,6 +213,19 @@ describe("A05 member recovery links", () => {
     expect((await recovery.readRecoveryLink(second.token)).displayName).toBe("Member");
   });
 
+  it("accepts an id-only body and rejects an extra key, an array, and null with invalid_input", async () => {
+    const ownerData = await createOwner();
+    const member = createMember(ownerData.groupId);
+    const issue = (input: unknown) => recovery.issueRecoveryLink(
+      ownerData.authUserId, ownerData.groupId, member.userId, input,
+    );
+
+    await expect(issue({ id: newUuid7(now) })).resolves.toMatchObject({ status: 201 });
+    await expect(issue({ id: newUuid7(now), note: "extra" })).rejects.toMatchObject({ code: "invalid_input" });
+    await expect(issue([{ id: newUuid7(now) }])).rejects.toMatchObject({ code: "invalid_input" });
+    await expect(issue(null)).rejects.toMatchObject({ code: "invalid_input" });
+  });
+
   it("limits replacement invalidation to links issued by the first owner", async () => {
     const ownerData = await createOwner();
     const target = createMember(ownerData.groupId, "auth-target", "Target");

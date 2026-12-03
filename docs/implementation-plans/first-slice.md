@@ -37,8 +37,8 @@ CLIの通信を止める試験（C02）は[開発元の回答](../reviews/first-
 | Voidの試作 | `docs/implementation-plans/first-slice.md`、`docs/reviews/first-slice-void-spike.md`、`.github/workflows/ci.yml`、`scripts/check-production.ts`、`scripts/production-boundary.ts`、`tests/ci/production-boundary.test.ts`、`tests/support/production-markers.json`、`docs/ci-artifacts.md` | CLIの通信を止める | medium | C03 | 登録前の確認、Cookie、Cronの起動結果 |
 | VoidとD1の準備 | `void.config.ts`、`void.lock.json`、`package.json`、`pnpm-lock.yaml`、`vitest.config.ts`、`vite.config.ts`、`db/schema.ts`、`db/migrations/` | AWSの片づけとCI、Voidの試作 | high | C04 | D1の分離、適用順、資源名とsecret名 |
 | 画面の共通部分 | `pages/index.tsx`、`public/`、`apps/web/tests/app/` | VoidとD1の準備 | high | W01の一部 | Cookieを使う通信、利用者交代、通知からの戻り先 |
-| 登録と招待 | `routes/{auth,setup,invites,me,groups}/`、`src/contexts/group/`と対応試験、`pages/join/`、`db/migrations/` | 画面の共通部分 | high | A01–A04、W01の一部、W02、H01–H02、C06 | パスキー、札、認可、招待・オーナーの書き込み |
-| アカウントを戻す | `routes/{auth,setup,recovery,groups}/`、`src/contexts/group/`と対応試験、`pages/recovery/`、`db/migrations/` | 登録と招待 | high | A05–A06、A11、W01の一部、H09、C06 | 古い鍵・セッションの失効、2つのD1への書き込み順 |
+| 登録と招待 | `routes/{auth,setup,invites,me,groups}/`、`src/contexts/group/`と対応試験、`pages/join.tsx`、`db/migrations/` | 画面の共通部分 | high | A01–A04、W01の一部、W02、H01–H02、C06 | パスキー、札、認可、招待・オーナーの書き込み |
+| アカウントを戻す | `routes/{auth,setup,recovery,groups}/`、`src/contexts/group/`と対応試験、`apps/web/src/app/recovery.tsx`、`db/migrations/` | 登録と招待 | high | A05–A06、A11、W01の一部、H09、C06 | 古い鍵・セッションの失効、2つのD1への書き込み順 |
 | 公演を下書きから確定 | `routes/groups/`の公演・下書き・選択用一覧、`src/contexts/catalog/`と対応試験、`pages/concert/`、`db/migrations/` | アカウントを戻す | high | A07、W03、C06 | 下書きの所有者、別グループの資源、確定時のSQL |
 | 申込とリマインド予約 | `routes/groups/`の申込、`src/contexts/{ticket,notification}/`と対応試験、`pages/{ticket,home}/`、`db/migrations/` | 公演を下書きから確定 | high | A08、W04–W05、N01–N03、H10–H11、C06 | 申込の認可、状態遷移、申込と予約を同時に書くSQL |
 | 通知先とCron | `routes/me/`の購読、`crons/first-slice.ts`、`src/contexts/notification/`と対応試験、`pages/push/`、`apps/web/src/service-worker.ts`、`db/migrations/` | 申込とリマインド予約 | high | A09、W01の一部（ここで完了）、W06、N04–N09、H03–H08、C06 | 送信先、個人情報、引き受けと再送、送れた記録、止まった失効の再開、登録途中の片づけ |
@@ -130,7 +130,7 @@ Voidが読むページの入口はルートの`pages/`に置く。画面、共�
 <!-- delegation-task:setup-and-invites -->
 ### 登録と招待（`setup-and-invites`）
 
-- 主に触るファイル: `routes/{auth,setup,invites,me,groups}/`、`src/contexts/group/`と対応試験、`pages/join/`、`db/migrations/`
+- 主に触るファイル: `routes/{auth,setup,invites,me,groups}/`、`src/contexts/group/`と対応試験、`pages/join.tsx`、`db/migrations/`
 - 受け持つ試験: A01–A04、W02、H01–H02、C06、W01の一部（実際のパスキーでログインし、ログアウトでセッションが切れること。`/setup`の画面はキャッシュせず、外部の資源を読まず、参照元を送らないこと）
 
 はじめの登録と招待にだけ、登録用の札を出す。札は10分だけ使え、ほかのAPIは呼べない。パスキーだけを登録してもアプリのユーザーは作らない。
@@ -142,7 +142,7 @@ Voidが読むページの入口はルートの`pages/`に置く。画面、共�
 <!-- delegation-task:account-recovery -->
 ### アカウントを戻す（`account-recovery`）
 
-- 主に触るファイル: `routes/{auth,setup,recovery,groups}/`、`src/contexts/group/`と対応試験、`pages/recovery/`、`db/migrations/`
+- 主に触るファイル: `routes/{auth,setup,recovery,groups}/`、`src/contexts/group/`と対応試験、`apps/web/src/app/recovery.tsx`、`db/migrations/`
 - 受け持つ試験: A05–A06、A11、H09、C06、W01の一部（`/recover`の画面はキャッシュせず、外部の資源を読まず、参照元を送らないこと）
 
 メンバーの戻すリンクと、合言葉を使うオーナー本人の戻し方を作る。どちらも元のユーザーに新しい鍵を足し、パスキーの登録要求の中で確定を進める。
