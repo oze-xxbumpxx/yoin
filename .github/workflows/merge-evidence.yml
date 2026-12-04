@@ -1,0 +1,28 @@
+# PR本文の「マージに必要な証拠」が、あるか、空でないかだけを見る。中身の正しさは見ない。
+# 元のIssueにその節が無いときは、雛形の項目を書くか、書けなければラベル skip-merge-evidence を付ける。
+name: Merge evidence
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, ready_for_review, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  evidence:
+    name: マージに必要な証拠
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - name: 節があることだけを見る
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: node scripts/check-merge-evidence.mjs

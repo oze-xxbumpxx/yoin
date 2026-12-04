@@ -179,4 +179,8 @@ if (loadRunState().ok) {
   "$(IFS=$'\001'; echo "${SKIP[*]:-}")" 2>/dev/null || true
 
 if [ "${#FAIL[@]}" -gt 0 ]; then echo "RESULT: FAIL (${#FAIL[@]} gate(s) failed)"; exit 1; fi
-echo "RESULT: OK (実行ゲートは全て成功。SKIP は unknown のまま)"
+if [ "${#SKIP[@]}" -gt 0 ]; then
+  echo "RESULT: OK (${#SKIP[@]} skipped)"
+else
+  echo "RESULT: OK"
+fi
