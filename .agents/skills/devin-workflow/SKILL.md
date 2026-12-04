@@ -62,6 +62,10 @@ bash .claude/scripts/run-quality-gates.sh
 - PRの説明の「マージに必要な証拠」に、Issueの同じ節の各項目を結果つきで書く。Issueにその節が無ければ、`.github/ISSUE_TEMPLATE/devin-task.md`の項目を使う。該当しない項目は「対象外」と理由を書く。空欄にはしない。
 - Issueが設計書の表（エラーのcodeと表示・状態の遷移・契約の経路など）を参照していたら、説明に表の**行ごと**の対応（実装の場所・テスト）を書く。正常系以外の行（403 / 404 / 401、結果不明、空の入力など）を汎用の扱いでまとめない。対応を書けない行があれば、実装を変えずに止まって報告する。
 - マージはユーザーが行う。Devinはマージしない。
+- PRを開いたDevinが、そのPRに`@codex review`とコメントする。Codex（GitHub上のレビュー役）は、ボットが開いたPRを自動では見ない。Claude Codeは代わりにコメントしない。
+  - PRを開いたときに1回頼む。
+  - レビューの指摘を直してpushしたときと、設計やロジックを変えるpushをしたときも、もう一度頼む。
+  - 文言だけの直し、nitだけの直しでは頼まない。
 
 ## 4.5 PRを出した後（コメントとCIの監視）
 
@@ -90,6 +94,6 @@ PRを出したらセッションを終了せず、コメントとCIを監視し�
 - データの削除、migrationの本番適用、本番環境への操作
 - `.env`や秘密情報のコミット（`.env.example`に本番の値を書かない）
 - `.claude/`・`.agents/`・`AGENTS.md`・`CLAUDE.md`の変更（ハーネスの構成。変えるならPRで理由を書き、重点レビューを依頼する）
-- アプリのタスクのPRで、`REVIEW.md`・`.github/workflows/`・`docs/tests/`を変えること（検査の変更は別のPRにする。`AGENTS.md`の「レビュー」）
+- アプリのタスクのPRで、`REVIEW.md`・`.github/workflows/`・`docs/tests/`を変えること（検査の変更は別のPRにする。`docs/agents/review.md`）
 - 他のリポジトリのスキルをこのリポジトリの作業に使うこと。使うのは、このリポジトリの`.agents/skills/`にあるスキルとDevin組み込みのスキルだけ。
 - `docs/agents/command-scope.md`を超える操作。`--permission-mode dangerous`はこの範囲を広げない。危険操作フックはDevinには効かないので、実行する前にこの範囲で自分で止める。

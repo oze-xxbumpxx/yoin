@@ -74,7 +74,7 @@ AI作業の完了報告と、Gate Bでの人間のマージ受容を混同しな
 - アプリを起動して操作する確かめのスキルができてからは、変えた流れをそれで動かし、結果をPRの「確かめたこと」に書く。
 - 独立Reviewerのopen `BLOCK`が0、critical / highの未検証が0。
 - review文書をstructured packetで作成・更新した場合だけ、packetがcurrentで
-  `handoff-check`が成功している（legacy不可）。`review-readiness`は`.claude/AGENTS.md`で休眠のため、packetを作らないL2は指摘と検証結果をPRと日次ログに残せばよい。
+  `handoff-check`が成功している（legacy不可）。`review-readiness`（`.claude/scripts/review-readiness.mjs`）は`.claude/AGENTS.md`で休眠のため、スクリプトは消さない。packetを作らないL2は指摘と検証結果をPRと日次ログに残せばよい。
 - 文書と実装が一致。
 
 ## Level 3（重要変更）

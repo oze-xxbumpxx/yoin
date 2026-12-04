@@ -49,7 +49,7 @@ description: >
    - **利用できない環境ではスキップし、ログにスキップした旨を書く。** セッション終了作業を
      メトリクスの都合で止めない（出典: cookpit/harness-plugin-split要件E-02）。
    - L0/L1はそもそも対象外（過剰工程にしない）。
-5. **レビュー引き渡しゲート**（L2/L3のみ）: `review-readiness`は`AGENTS.md`で休眠のため、
+5. **レビュー引き渡しゲート**（L2/L3のみ）: `review-readiness`（`.claude/scripts/review-readiness.mjs`）は`.claude/AGENTS.md`で休眠のため、
    `.claude/state/current-feature`のfeatureで`docs/reviews/<feature>.md`をstructured packetで
    作ったときだけ
    `node .claude/scripts/review-readiness.mjs handoff-check --feature <feature> --base origin/main`

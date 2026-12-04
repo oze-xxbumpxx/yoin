@@ -15,5 +15,5 @@
 
 **休眠**
 
-- `review-readiness` / Gate B / structured packetのhard stop（`docs/reviews/README.md`は未作成）。アプリのL2 / L3が複数回回るまで必須にしない。
+- `review-readiness`（`.claude/scripts/review-readiness.mjs`）と、その試験（`.claude/tests/review-readiness.test.mjs`）。Gate Bとstructured packetのhard stopも同じ（`docs/reviews/README.md`は未作成）。スクリプトは消さない。動かさない。アプリのL2 / L3が複数回回るまで必須にしない。
 - `.claude/evals/cases/`は配布元向けのまま使わない。

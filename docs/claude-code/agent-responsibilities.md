@@ -24,9 +24,9 @@
 | architecture-designer     | `ask-questions`、`create-requirements-document`、`create-design-document` | 設計の結果を、計画と実装がすぐ使う                                         |
 | implementation-planner    | `create-implementation-plan`                                              | 設計の直後に同じ文書を触る                                                 |
 | test-designer             | `create-test-plan`                                                        | 計画と対で、同じ設計を読む                                                 |
-| implementer               | `implement-change`                                                        | 設計の理由を持ったまま実装する。編集ツールはメインのセッションが持っている |
-| reflection-agent          | `reflect-task`                                                            | 同じタスクの記録を読む後処理。改善サイクルは休眠                           |
-| agent-improvement-manager | `improve-harness`                                                         | 休眠の振り分け役。評価役をさらに子に呼んでいた                             |
+| implementer               | Devin（`docs/agents/how-we-work.md`）                                     | 実装はDevinが行う。このセッションは設計とレビューをする                   |
+| reflection-agent          | `reflect-task`                                                            | 同じタスクの記録を読む後処理。改善のサイクルは回す（`docs/agents/improvement.md`） |
+| agent-improvement-manager | `improve-harness`                                                         | ユーザーが採用したときだけ読む。毎タスクでは起動しない                     |
 | agent-evaluator           | `improve-harness`（一覧は`.claude/evals/folded-loop-checklist.md`）       | 休眠。入れ子の採点ループをやめた                                           |
 
 ## フックのままにしたもの
