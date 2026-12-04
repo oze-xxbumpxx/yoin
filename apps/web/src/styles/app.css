@@ -98,7 +98,7 @@
   .concert-ticket {
     --ticket-stub-width: 5.5rem;
     color: var(--ticket-ink);
-    background: linear-gradient(150deg, var(--ticket-light), var(--ticket-color) 10%);
+    background: linear-gradient(150deg, var(--ticket-light), var(--ticket-color) 2%);
     -webkit-mask-image:
       radial-gradient(circle 14px at calc(100% - var(--ticket-stub-width)) 0, transparent 13px, black 14px),
       radial-gradient(circle 14px at calc(100% - var(--ticket-stub-width)) 100%, transparent 13px, black 14px);
@@ -127,6 +127,13 @@
     }
   }
 
+  .past-concert-ticket {
+    color: var(--past-ticket-ink);
+    background: var(--past-ticket-color);
+    -webkit-mask-image: radial-gradient(circle 10px at 100% 50%, transparent 9px, black 10px);
+    mask-image: radial-gradient(circle 10px at 100% 50%, transparent 9px, black 10px);
+  }
+
   .ticket-barcode {
     background: repeating-linear-gradient(90deg,
       currentColor 0 1px, transparent 1px 3px,
@@ -136,7 +143,7 @@
 
   @media (prefers-color-scheme: dark) {
     .concert-ticket {
-      background: linear-gradient(150deg, var(--ticket-light), var(--ticket-color) 10%, var(--ticket-dark));
+      background: linear-gradient(150deg, var(--ticket-light), var(--ticket-color) 2%, var(--ticket-dark) 4%);
     }
 
     .concert-ticket-stub {

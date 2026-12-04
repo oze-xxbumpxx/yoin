@@ -119,7 +119,7 @@
 | [verification-loop/multi-review-triage](../discussions/verification-loop.md) | 設計判断 | 複数AIレビューの指摘をどう突き合わせるか | A）2つ以上のレビュアーが同じことを言った指摘は先に直す。1つだけの指摘は、変更していないファイルまで見て確かめてから、直すか、直さない理由を返す。Devinの自動対応にも同じ確認順序を入れる | 同じ | 2026-12-01 |
 | [verification-loop/pstack-adversarial-scope](../discussions/verification-loop.md) | 設計判断 | pstackの敵対的レビューをどこまで採用するか | B）review tier R3相当の高リスクな変更だけ、オーケストレーションくんが既存の専門Botへその変更につき1回の敵対確認を頼む。pstackは入れない | 違う | 2026-12-01 |
 
-## AIの仮決定（11件）
+## AIの仮決定（16件）
 
 大関さんが異議なしで承認するか、PRのマージで決定に移るまで、決まったこととして扱わない。
 
@@ -136,6 +136,11 @@
 | [first-slice/concert-screen-paths](../discussions/first-slice.md) | 画面の体験 | 公演の画面のパスをどうするか | A）`/groups/{groupId}/concerts`、`/groups/{groupId}/concerts/{concertId}`、`/groups/{groupId}/concert-drafts/new`、`/groups/{groupId}/concert-drafts/{draftId}` | （推奨で仮に決めた） |  |
 | [first-slice/concert-draft-empty-date](../discussions/first-slice.md) | 設計判断 | 下書きで公演日を空にできるか | A）下書きでは空にでき、確定するときに`invalid_input`で断る | （推奨で仮に決めた） |  |
 | [first-slice/concert-ticket-serial](../discussions/first-slice.md) | 画面の体験 | 公演の券の通し番号の後ろ4桁をどう作るか | A）UUIDのハイフンを除いた末尾4桁の16進数を10,000で割った余りを、0埋めした4桁にする | （推奨で仮に決めた） |  |
+| [first-slice/ticket-screen-paths](../discussions/first-slice.md) | 画面の体験 | 申込の画面のパスをどうするか | A）`/groups/{groupId}/ticket-applications/new`と`/groups/{groupId}/ticket-applications/{applicationId}` | （推奨で仮に決めた） |  |
+| [first-slice/ticket-application-ordering](../discussions/first-slice.md) | 設計判断 | 申込の並び順をどうするか | A）APIの一覧は作った時刻とIDの昇順、ホームは期限の時刻の昇順にし、同じ時刻は作った時刻とIDの昇順にする | （推奨で仮に決めた） |  |
+| [first-slice/ticket-application-serial](../discussions/first-slice.md) | 画面の体験 | 申込の券の通し番号の後ろ4桁をどう作るか | A）公演の券と同じく、UUIDのハイフンを除いた末尾4桁の16進数を10,000で割った余りを0埋めした4桁にする | （推奨で仮に決めた） |  |
+| [first-slice/ticket-progress-current-step](../discussions/first-slice.md) | 画面の体験 | 申込の段階表示の「今の段」をどこにするか | A）保存した状態までを済んだ段にし、次に進める段を今の段にする。受取済みではすべてを済んだ段にする | （推奨で仮に決めた） |  |
+| [first-slice/ticket-application-form-defaults](../discussions/first-slice.md) | 画面の体験 | 新しい申込の入力の初期値をどうするか | A）枚数は1、受取方法はコンビニ発券、状態は申込済みにする | （推奨で仮に決めた） |  |
 
 ## 置き換えた決定（60件）
 

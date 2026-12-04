@@ -5,8 +5,8 @@ import { describe, expect, it } from "vitest";
 
 const migrationDirectory = "db/migrations";
 const files = readdirSync(migrationDirectory).filter((file) => file.endsWith(".sql")).sort();
-const catalogMigration = files.at(-1);
-if (catalogMigration === undefined) throw new Error("Migration missing");
+const catalogMigration = files.find((file) => readFileSync(join(migrationDirectory, file), "utf8").includes("catalog_artists"));
+if (catalogMigration === undefined) throw new Error("Catalog migration missing");
 
 function database(through?: string) {
   const sqlite = new DatabaseSync(":memory:");
@@ -26,10 +26,13 @@ function schemaRows(sqlite: DatabaseSync) {
 describe("C06 catalog migration", () => {
   it("applies to an empty local database and to one migrated up to the previous migration", () => {
     const empty = database();
-    const previous = files.at(-2);
+    const previous = files[files.indexOf(catalogMigration) - 1];
     expect(previous).toBeDefined();
     const incremental = database(previous);
     expect(() => incremental.exec(readFileSync(join(migrationDirectory, catalogMigration), "utf8"))).not.toThrow();
+    for (const file of files.slice(files.indexOf(catalogMigration) + 1)) {
+      incremental.exec(readFileSync(join(migrationDirectory, file), "utf8"));
+    }
     expect(schemaRows(incremental)).toEqual(schemaRows(empty));
     expect(() => incremental.exec(readFileSync(join(migrationDirectory, catalogMigration), "utf8"))).toThrow();
     empty.close();

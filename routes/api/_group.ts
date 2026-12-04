@@ -1,7 +1,9 @@
 import { defineHandler } from "void";
 import { getSession } from "void/auth";
 import { catalogService } from "../../src/contexts/catalog/index.ts";
+import { ticketApplicationService } from "../../src/contexts/ticket/index.ts";
 import type { ConcertDraft } from "../../src/contexts/catalog/index.ts";
+import type { TicketApplicationDetail } from "../../src/contexts/ticket/index.ts";
 import { isCrossOriginPost } from "../../src/http/cross-origin-post.ts";
 import {
   expireRegistrationSessionCookie, GroupError, groupAccess, groupRecovery, groupRegistration, readRegistrationCookie, registrationAuth,
@@ -22,6 +24,8 @@ export const problems = {
   recovery_unusable: [409, "Conflict"],
   recovery_pending: [401, "Unauthorized"],
   invalid_input: [422, "Unprocessable Content"],
+  invalid_transition: [409, "Conflict"],
+  reminder_conflict: [409, "Conflict"],
   too_many_attempts: [429, "Too Many Requests"],
   internal: [500, "Internal Server Error"],
   maintenance: [503, "Service Unavailable"],
@@ -30,7 +34,9 @@ export const problems = {
 type Operation = "verifySetup" | "completeSetup" | "readInvite" | "restartInvite" | "acceptInvite" | "issueInvite" |
   "me" | "myGroups" | "group" | "members" | "createGroup" | "issueRecoveryLink" | "readRecovery" | "completeRecovery" |
   "readOwnerRecovery" | "artists" | "venues" | "listConcertDrafts" | "createConcertDraft" | "updateConcertDraft" |
-  "deleteConcertDraft" | "confirmConcertDraft" | "concerts" | "concert";
+  "deleteConcertDraft" | "confirmConcertDraft" | "concerts" | "concert" |
+  "ticketApplications" | "createTicketApplication" | "ticketApplication" | "updateTicketApplication" |
+  "changeTicketApplicationStatus" | "deleteTicketApplication";
 type Environment = {
   DB: GroupDatabase; SEND_LOG_DB: GroupDatabase; BETTER_AUTH_SECRET: string; INVITE_TOKEN_SECRET: string;
   RECOVERY_TOKEN_SECRET: string; SETUP_PASSPHRASE: string; MAINTENANCE: string;
@@ -83,6 +89,25 @@ function draftResponse(draft: ConcertDraft) {
   return { ...draft, createdAt: japanTime(draft.createdAt) };
 }
 
+function optionalJapanTime(timestamp: number | null) {
+  return timestamp === null ? null : japanTime(timestamp);
+}
+
+function ticketApplicationResponse(application: TicketApplicationDetail) {
+  const { reminders, ...rest } = application;
+  return {
+    ...rest,
+    resultAnnouncedAt: optionalJapanTime(application.resultAnnouncedAt),
+    paymentDeadline: optionalJapanTime(application.paymentDeadline),
+    pickupStartsAt: optionalJapanTime(application.pickupStartsAt),
+    createdAt: japanTime(application.createdAt),
+    updatedAt: japanTime(application.updatedAt),
+    ...(reminders === undefined ? {} : {
+      reminders: reminders.map((reminder) => ({ ...reminder, sendAt: japanTime(reminder.sendAt) })),
+    }),
+  };
+}
+
 function empty(status: number) {
   return new Response(null, { status, headers: { "Cache-Control": "no-store" } });
 }
@@ -95,8 +120,8 @@ export async function groupRequest(
     if (env.MAINTENANCE === "1") return problem("maintenance");
     const origin = new URL(request.url).origin;
     const originHeader = request.headers.get("Origin");
-    // 下書きの PATCH と DELETE も、POST と同じオリジン判定に乗せる。比較は共有の関数に置く。
-    const originMethod = request.method === "PATCH" || request.method === "DELETE" ? "POST" : request.method;
+    // 下書きと申込の PATCH・PUT・DELETE も、POST と同じオリジン判定に乗せる。比較は共有の関数に置く。
+    const originMethod = request.method === "PATCH" || request.method === "DELETE" || request.method === "PUT" ? "POST" : request.method;
     if (isCrossOriginPost(originMethod, originHeader, origin)) return problem("forbidden");
     const db = primaryDatabase(env.DB);
     const sendLogDb = primaryDatabase(env.SEND_LOG_DB);
@@ -111,6 +136,7 @@ export async function groupRequest(
       secrets: { auth: env.BETTER_AUTH_SECRET, recovery: env.RECOVERY_TOKEN_SECRET },
     });
     const catalog = catalogService({ db });
+    const ticketApplications = ticketApplicationService({ db });
     const actor = session?.authUserId ?? null;
     if (actor === null && operation !== "verifySetup" && operation !== "readInvite" && operation !== "readRecovery" &&
       operation !== "completeRecovery" && operation !== "readOwnerRecovery") return problem("unauthenticated");
@@ -192,13 +218,34 @@ export async function groupRequest(
       }
       case "concert":
         return json(await catalog.readConcert(actor, id, resourceId));
+      case "ticketApplications": {
+        const search = new URL(request.url).searchParams;
+        return json((await ticketApplications.listApplications(actor, id, {
+          concertId: search.get("concertId"),
+          applicant: search.get("applicant"),
+        })).map(ticketApplicationResponse));
+      }
+      case "createTicketApplication": {
+        const result = await ticketApplications.createApplication(actor, id, await body(request));
+        return json(ticketApplicationResponse(result.application), result.status);
+      }
+      case "ticketApplication":
+        return json(ticketApplicationResponse(await ticketApplications.readApplication(actor, id, resourceId)));
+      case "updateTicketApplication":
+        return json(ticketApplicationResponse(await ticketApplications.updateApplication(actor, id, resourceId, await body(request))));
+      case "changeTicketApplicationStatus":
+        return json(ticketApplicationResponse(await ticketApplications.changeStatus(actor, id, resourceId, await body(request))));
+      case "deleteTicketApplication":
+        await emptyBody(request);
+        await ticketApplications.deleteApplication(actor, id, resourceId);
+        return empty(204);
     }
   } catch (error) {
     return problem(error instanceof GroupError ? error : "internal");
   }
 }
 
-export function groupHandler(operation: Operation, param: "token" | "groupId" | null = null, resourceParam: "userId" | "draftId" | "concertId" | null = null) {
+export function groupHandler(operation: Operation, param: "token" | "groupId" | null = null, resourceParam: "userId" | "draftId" | "concertId" | "applicationId" | null = null) {
   return defineHandler((c) => {
     const state = getSession();
     const record = state?.session;

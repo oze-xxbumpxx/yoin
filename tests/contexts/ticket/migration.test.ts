@@ -1,0 +1,110 @@
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { describe, expect, it } from "vitest";
+
+const migrationDirectory = "db/migrations";
+const files = readdirSync(migrationDirectory).filter((file) => file.endsWith(".sql")).sort();
+const ticketMigration = files.find((file) => readFileSync(join(migrationDirectory, file), "utf8").includes("ticket_ticket_applications"));
+if (ticketMigration === undefined) throw new Error("Ticket migration missing");
+
+function database(through?: string) {
+  const sqlite = new DatabaseSync(":memory:");
+  sqlite.exec("PRAGMA foreign_keys = ON");
+  for (const file of files) {
+    if (through !== undefined && file > through) break;
+    sqlite.exec(readFileSync(join(migrationDirectory, file), "utf8"));
+  }
+  return sqlite;
+}
+
+function schemaRows(sqlite: DatabaseSync) {
+  return sqlite.prepare(`SELECT type, name, tbl_name AS tableName, sql FROM sqlite_master
+    WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name`).all();
+}
+
+function fixture(sqlite: DatabaseSync) {
+  const user = "00000000-0000-7000-8000-000000000001";
+  const group = "00000000-0000-7000-8000-000000000002";
+  const venue = "00000000-0000-7000-8000-000000000003";
+  const concert = "00000000-0000-7000-8000-000000000004";
+  sqlite.prepare("INSERT INTO groups_users (id, auth_user_id, display_name, status, created_at) VALUES (?, ?, 'User', 'active', 0)")
+    .run(user, user);
+  sqlite.prepare("INSERT INTO groups_groups (id, name, owner_user_id, kind, status, created_at) VALUES (?, 'Group', ?, 'shared', 'active', 0)")
+    .run(group, user);
+  sqlite.prepare("INSERT INTO catalog_venues (id, group_id, name) VALUES (?, ?, 'Venue')").run(venue, group);
+  sqlite.prepare("INSERT INTO catalog_concerts (id, group_id, venue_id, title, date) VALUES (?, ?, ?, 'Concert', '2027-01-01')")
+    .run(concert, group, venue);
+  return { user, group, concert };
+}
+
+describe("C06 ticket and reminder migration", () => {
+  it("applies to an empty local database and to one migrated up to the previous migration, but not twice", () => {
+    const empty = database();
+    const index = files.indexOf(ticketMigration);
+    const incremental = database(files[index - 1]);
+    expect(() => incremental.exec(readFileSync(join(migrationDirectory, ticketMigration), "utf8"))).not.toThrow();
+    for (const file of files.slice(index + 1)) incremental.exec(readFileSync(join(migrationDirectory, file), "utf8"));
+    expect(schemaRows(incremental)).toEqual(schemaRows(empty));
+    expect(() => incremental.exec(readFileSync(join(migrationDirectory, ticketMigration), "utf8"))).toThrow();
+    empty.close();
+    incremental.close();
+  });
+
+  it("creates the ticket and reminder constraints, keys and indexes required by the data model", () => {
+    const sqlite = database();
+    const tables = sqlite.prepare(`SELECT name FROM sqlite_master WHERE type = 'table'
+      AND name IN ('ticket_ticket_applications', 'notification_reminders') ORDER BY name`).all().map((row) => String(row.name));
+    expect(tables).toEqual(["notification_reminders", "ticket_ticket_applications"]);
+    const ticketSql = String(sqlite.prepare("SELECT sql FROM sqlite_master WHERE name = 'ticket_ticket_applications'").get()?.sql);
+    expect(ticketSql).toContain("ticket_applications_quantity");
+    expect(ticketSql).toContain("BETWEEN 1 AND 99");
+    expect(ticketSql).toContain("'convenience', 'smart'");
+    expect(ticketSql).toContain("'applied', 'won', 'lost', 'paid', 'picked_up'");
+    const reminderSql = String(sqlite.prepare("SELECT sql FROM sqlite_master WHERE name = 'notification_reminders'").get()?.sql);
+    expect(reminderSql).toContain("notification_reminders_attempts");
+    expect(reminderSql).toContain("BETWEEN 0 AND 4");
+    expect(reminderSql).toContain("notification_reminders_retry_status");
+    expect(reminderSql).toContain("'scheduled', 'sending', 'sent', 'canceled', 'held'");
+    const indexes = sqlite.prepare(`SELECT name, tbl_name AS tableName, sql FROM sqlite_master WHERE type = 'index'
+      AND tbl_name IN ('ticket_ticket_applications', 'notification_reminders') ORDER BY name`).all();
+    expect(indexes.map((row) => row.name)).toEqual(expect.arrayContaining([
+      "notification_reminders_dedupe_key_unique", "notification_reminders_status_send_at",
+    ]));
+    expect(String(indexes.find((row) => row.name === "notification_reminders_status_send_at")?.sql)).toContain("status");
+    expect(String(indexes.find((row) => row.name === "notification_reminders_status_send_at")?.sql)).toContain("send_at");
+    sqlite.close();
+  });
+
+  it("enforces cross-context RESTRICT keys, reminder dedupe uniqueness and ticket value boundaries", () => {
+    const sqlite = database();
+    const { user, group, concert } = fixture(sqlite);
+    const application = "00000000-0000-7000-8000-000000000005";
+    const insert = sqlite.prepare(`INSERT INTO ticket_ticket_applications
+      (id, group_id, concert_id, applicant_user_id, sale_name, quantity, pickup_method, status,
+        result_announced_at, payment_deadline, pickup_starts_at, seat_or_entry_number, created_at, updated_at)
+      VALUES (?, ?, ?, ?, NULL, ?, ?, ?, NULL, NULL, NULL, NULL, 0, 0)`);
+    expect(() => insert.run(application, group, concert, user, 1, "convenience", "applied")).not.toThrow();
+    for (const [quantity, method, status] of [[0, "convenience", "applied"], [100, "convenience", "applied"],
+      [1, "counter", "applied"], [1, "convenience", "expired"]] as const) {
+      expect(() => insert.run("00000000-0000-7000-8000-0000000000ff", group, concert, user, quantity, method, status)).toThrow(/CHECK/u);
+    }
+    expect(() => sqlite.prepare("DELETE FROM groups_users WHERE id = ?").run(user)).toThrow(/FOREIGN KEY/u);
+    expect(() => sqlite.prepare("DELETE FROM catalog_concerts WHERE id = ?").run(concert)).toThrow(/FOREIGN KEY/u);
+
+    const reminder = `INSERT INTO notification_reminders
+      (id, user_id, dedupe_key, send_at, attempts, retry_at, recover_until, title, body, url, status, claimed_at, sent_at)
+      VALUES (?, ?, ?, 0, 0, NULL, 1, 'Title', 'Body', NULL, 'scheduled', NULL, NULL)`;
+    sqlite.prepare(reminder).run("00000000-0000-7000-8000-000000000006", user, "ticket:app:result");
+    expect(() => sqlite.prepare(reminder).run("00000000-0000-7000-8000-000000000007", user, "ticket:app:result")).toThrow(/UNIQUE/u);
+    expect(() => sqlite.prepare(`INSERT INTO notification_reminders
+      (id, user_id, dedupe_key, send_at, attempts, retry_at, recover_until, title, body, url, status, claimed_at, sent_at)
+      VALUES (?, ?, ?, 0, 5, NULL, 1, 'Title', 'Body', NULL, 'scheduled', NULL, NULL)`)
+      .run("00000000-0000-7000-8000-000000000008", user, "ticket:app:bad-attempts")).toThrow(/CHECK/u);
+    expect(() => sqlite.prepare(`INSERT INTO notification_reminders
+      (id, user_id, dedupe_key, send_at, attempts, retry_at, recover_until, title, body, url, status, claimed_at, sent_at)
+      VALUES (?, ?, ?, 0, 0, 1, 1, 'Title', 'Body', NULL, 'scheduled', NULL, NULL)`)
+      .run("00000000-0000-7000-8000-000000000009", user, "ticket:app:bad-retry")).toThrow(/CHECK/u);
+    sqlite.close();
+  });
+});

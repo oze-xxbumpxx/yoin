@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, Outlet, useLocation, useRoutes } from "react-router";
 import type { RouteObject } from "react-router";
 import { Button } from "../components/ui/button";
@@ -6,6 +6,8 @@ import { useAccount } from "./account-provider";
 import { FirstRun, Join } from "./join";
 import { AccountSettings, Login } from "./login";
 import { ConcertDetail, ConcertDraftScreen, ConcertList } from "./concerts";
+import { GroupHome } from "./home";
+import { NewTicketApplicationScreen, TicketApplicationScreen } from "./ticket";
 import { MembersAndInvites } from "./members-and-invites";
 import { Recovery } from "./recovery";
 import { safeLoginReturnPath } from "./return-path";
@@ -45,6 +47,19 @@ function RemoteSignOut({ finish }: { finish: () => void }) {
 }
 
 function Welcome() {
+  const account = useAccount();
+  const [destination, setDestination] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (!account || account.account?.kind !== "registered") return;
+    let active = true;
+    void account.api.groups().then((groups) => {
+      const shared = groups.find((group) => group.kind === "shared" && group.status === "active");
+      if (active) setDestination(shared === undefined ? null : `/groups/${encodeURIComponent(shared.id)}`);
+    }).catch(() => { if (active) setDestination(null); });
+    return () => { active = false; };
+  }, [account]);
+  if (typeof destination === "string") return <Navigate replace to={destination} />;
+  if (destination === undefined && account?.account?.kind === "registered") return null;
   return (
     <>
       <h1 tabIndex={-1} className="mb-2 text-2xl font-bold">ライブの予定を、仲間と。</h1>
@@ -70,20 +85,6 @@ function RequireSession() {
   );
 }
 
-function GroupEntry() {
-  return (
-    <>
-      <h1 tabIndex={-1} className="mb-2 text-2xl font-bold">グループ</h1>
-      <p className="text-[13px] text-muted-foreground">グループの画面は準備中です。</p>
-      <nav className="mt-4 flex flex-wrap gap-2" aria-label="グループの設定">
-        <Button asChild><Link to="concerts">公演一覧</Link></Button>
-        <Button asChild variant="outline"><Link to="members">メンバーと招待</Link></Button>
-        <Button asChild variant="outline"><Link to="account">自分の設定</Link></Button>
-      </nav>
-    </>
-  );
-}
-
 function NotFound() {
   return (
     <>
@@ -105,10 +106,12 @@ export const appRoutes: RouteObject[] = [{
       path: "groups/:groupId",
       element: <RequireSession />,
       children: [
-        { index: true, element: <GroupEntry /> },
+        { index: true, element: <GroupHome /> },
         { path: "members", element: <MembersAndInvites /> },
         { path: "concerts", element: <ConcertList /> },
         { path: "concerts/:concertId", element: <ConcertDetail /> },
+        { path: "ticket-applications/new", element: <NewTicketApplicationScreen /> },
+        { path: "ticket-applications/:applicationId", element: <TicketApplicationScreen /> },
         { path: "concert-drafts/new", element: <ConcertDraftScreen /> },
         { path: "concert-drafts/:draftId", element: <ConcertDraftScreen /> },
         { path: "account", element: <AccountSettings /> },

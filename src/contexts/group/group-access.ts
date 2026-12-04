@@ -3,7 +3,7 @@ import type { GroupDatabase } from "./infrastructure/queries.ts";
 
 type GroupErrorCode = "unauthenticated" | "not_registered" | "account_closing" | "not_found" |
   "forbidden" | "group_closing" | "invalid_input" | "id_conflict" | "invite_unusable" | "setup_closed" | "too_many_attempts" |
-  "recovery_unusable" | "recovery_pending";
+  "recovery_unusable" | "recovery_pending" | "invalid_transition" | "reminder_conflict";
 
 type GroupErrorDetails = {
   errors?: { path: string; code: string }[];

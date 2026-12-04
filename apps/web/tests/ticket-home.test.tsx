@@ -1,0 +1,318 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createMemoryRouter, MemoryRouter, Route, RouterProvider, Routes } from "react-router";
+import { AccountProvider } from "../src/app/account-provider";
+import { ConcertTicket } from "../src/app/concerts";
+import { shade, ticketTextColor } from "../src/app/concert-utils";
+import { GroupHome } from "../src/app/home";
+import type { Concert, TicketApplication } from "../src/app/registration";
+import { createRegistrationApi, RegistrationError } from "../src/app/registration";
+import { appRoutes } from "../src/app/routes";
+import { createSessionStore } from "../src/app/session";
+import { SessionProvider } from "../src/app/session-provider";
+import { NewTicketApplicationScreen, TicketApplicationScreen } from "../src/app/ticket";
+import { concertDaysRemaining, nextTicketActions, selectSeatApplication } from "../src/app/ticket-utils";
+
+type Api = ReturnType<typeof createRegistrationApi>;
+
+const concert: Concert = {
+  id: "01936a5c-7c00-7000-8000-000000000101",
+  title: "NIGHTFALL TOUR 2027 東京公演",
+  date: "2027-01-18",
+  doorsOpenAt: "17:30",
+  startsAt: "18:30",
+  officialUrl: null,
+  venue: { id: "venue", name: "Zepp Haneda", nearestStation: "天空橋", memo: null },
+  artists: [{ id: "artist", name: "Nightfall", color: "#C2185B", position: 1 }],
+  tour: null,
+};
+
+function application(overrides: Partial<TicketApplication> = {}): TicketApplication {
+  return {
+    id: "01936a5c-7c00-7000-8000-000000000201",
+    concertId: concert.id,
+    applicantUserId: "user-b",
+    saleName: "FC先行",
+    quantity: 2,
+    pickupMethod: "convenience",
+    status: "won",
+    displayStatus: "won",
+    pickupAvailable: false,
+    resultAnnouncedAt: "2027-01-05T12:00:00.000+09:00",
+    paymentDeadline: "2027-01-10T21:00:00.000+09:00",
+    pickupStartsAt: "2027-01-16T10:00:00.000+09:00",
+    seatOrEntryNumber: null,
+    concertTitle: concert.title,
+    concertDate: concert.date,
+    applicantDisplayName: "Ben",
+    createdAt: "2027-01-01T10:00:00.000+09:00",
+    updatedAt: "2027-01-01T10:00:00.000+09:00",
+    ...overrides,
+  };
+}
+
+function apiFor(userId: string, values: Partial<Api>): Api {
+  return {
+    readAccount: vi.fn(async () => ({
+      kind: "registered",
+      user: { userId, displayName: userId === "user-b" ? "Ben" : "Aya", personalGroupId: "personal", canIssueRecoveryLinks: false },
+    })),
+    signIn: vi.fn(async () => null),
+    signOut: vi.fn(async () => undefined),
+    ticketApplications: vi.fn(async () => []),
+    ...values,
+  } as unknown as Api;
+}
+
+function renderWithAccount(path: string, route: string, element: React.ReactElement, api: Api) {
+  const store = createSessionStore();
+  return render(
+    <AccountProvider store={store} api={api}>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes><Route path={route} element={element} /></Routes>
+      </MemoryRouter>
+    </AccountProvider>,
+  );
+}
+
+beforeEach(() => {
+  window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+    matches: true,
+    media: query,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  })) as unknown as typeof window.matchMedia;
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+describe("W04 ticket application screen privacy and seat selection", () => {
+  it("shows edit controls and reminder state only to the applicant", async () => {
+    const own = application({
+      reminders: [
+        { kind: "payment:eve", sendAt: "2027-01-09T20:00:00.000+09:00", status: "scheduled", sentToAnyDevice: false },
+        { kind: "payment:3h", sendAt: "2027-01-10T18:00:00.000+09:00", status: "scheduled", sentToAnyDevice: false },
+      ],
+    });
+    const api = apiFor("user-b", {
+      ticketApplication: vi.fn(async () => own),
+      concert: vi.fn(async () => concert),
+      ticketApplications: vi.fn(async () => [own]),
+    });
+    renderWithAccount(`/groups/g/ticket-applications/${own.id}`, "/groups/:groupId/ticket-applications/:applicationId", <TicketApplicationScreen />, api);
+    expect(await screen.findByRole("link", { name: "直す" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "入金済みにする" })).toBeTruthy();
+    expect(screen.getByText("前日 20:00 と 3時間前に届きます。")).toBeTruthy();
+    expect(screen.getByLabelText("申込の段階").textContent?.match(/✓/gu)).toHaveLength(2);
+  });
+
+  it("names the invalid input fields returned by the API", async () => {
+    const api = apiFor("user-b", {
+      concert: vi.fn(async () => concert),
+      createTicketApplication: vi.fn(async () => {
+        throw new RegistrationError(422, "invalid_input", [{ path: "paymentDeadline", code: "invalid" }]);
+      }),
+    });
+    renderWithAccount(`/groups/g/ticket-applications/new?concertId=${concert.id}`, "/groups/:groupId/ticket-applications/new", <NewTicketApplicationScreen />, api);
+    fireEvent.click(await screen.findByRole("button", { name: "保存" }));
+    expect(await screen.findByText("入金期限を確かめてください。")).toBeTruthy();
+  });
+
+  it("shows a missing-application message when the application was deleted", async () => {
+    const api = apiFor("user-b", {
+      ticketApplication: vi.fn(async () => { throw new RegistrationError(404, "not_found"); }),
+    });
+    renderWithAccount("/groups/g/ticket-applications/missing", "/groups/:groupId/ticket-applications/:applicationId", <TicketApplicationScreen />, api);
+    expect(await screen.findByText("申込が見つかりません。")).toBeTruthy();
+  });
+
+  it("shows pickup availability and distinguishes a sent reminder with no accepted device", async () => {
+    const ready = application({
+      status: "paid", displayStatus: "paid", pickupAvailable: true,
+      reminders: [{ kind: "pickup", sendAt: "2027-01-16T10:00:00.000+09:00", status: "sent", sentToAnyDevice: false }],
+    });
+    const api = apiFor("user-b", {
+      ticketApplication: vi.fn(async () => ready),
+      concert: vi.fn(async () => concert),
+    });
+    renderWithAccount(`/groups/g/ticket-applications/${ready.id}`, "/groups/:groupId/ticket-applications/:applicationId", <TicketApplicationScreen />, api);
+    expect(await screen.findByText("受取できます。")).toBeTruthy();
+    expect(screen.getByText("送信なし。")).toBeTruthy();
+  });
+
+  it("H10 lets another member read the application without edit controls or reminder results", async () => {
+    const foreign = application();
+    const api = apiFor("user-a", {
+      ticketApplication: vi.fn(async () => foreign),
+      concert: vi.fn(async () => concert),
+    });
+    renderWithAccount(`/groups/g/ticket-applications/${foreign.id}`, "/groups/:groupId/ticket-applications/:applicationId", <TicketApplicationScreen />, api);
+    expect(await screen.findByText("FC先行")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "直す" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "入金済みにする" })).toBeNull();
+    expect(screen.queryByText("前日 20:00 と 3時間前に届きます。")).toBeNull();
+  });
+
+  it("selects a non-empty own seat by picked_up, newer creation, then smaller id", () => {
+    const olderPickedUp = application({
+      id: "01936a5c-7c00-7000-8000-000000000209", status: "picked_up", seatOrEntryNumber: "picked old",
+      createdAt: "2027-01-01T09:00:00.000+09:00",
+    });
+    const newerPickedUpLargeId = application({
+      id: "01936a5c-7c00-7000-8000-000000000299", status: "picked_up", seatOrEntryNumber: "picked large",
+      createdAt: "2027-01-02T09:00:00.000+09:00",
+    });
+    const newerPickedUpSmallId = application({
+      id: "01936a5c-7c00-7000-8000-000000000210", status: "picked_up", seatOrEntryNumber: "picked small",
+      createdAt: "2027-01-02T09:00:00.000+09:00",
+    });
+    const newerPaid = application({
+      id: "01936a5c-7c00-7000-8000-000000000202", status: "paid", seatOrEntryNumber: "paid new",
+      createdAt: "2027-01-03T09:00:00.000+09:00",
+    });
+    const empty = application({ id: "01936a5c-7c00-7000-8000-000000000203", status: "picked_up", seatOrEntryNumber: "" });
+    const other = application({ id: "01936a5c-7c00-7000-8000-000000000204", applicantUserId: "user-a", status: "picked_up", seatOrEntryNumber: "other" });
+    expect(selectSeatApplication([newerPaid, newerPickedUpLargeId, olderPickedUp, newerPickedUpSmallId, empty, other], "user-b")?.seatOrEntryNumber)
+      .toBe("picked small");
+    expect(selectSeatApplication([newerPaid, empty, other], "user-b")?.seatOrEntryNumber).toBe("paid new");
+    expect(selectSeatApplication([empty, other], "user-b")).toBeNull();
+  });
+});
+
+describe("W05 home next concerts, next actions and empty states", () => {
+  it("starts in the active shared group rather than a personal or inactive group", async () => {
+    const store = createSessionStore();
+    const api = apiFor("user-b", {
+      groups: vi.fn(async () => [
+        { id: "personal", name: "自分", kind: "personal" as const, status: "active", isOwner: true },
+        { id: "old", name: "終わったグループ", kind: "shared" as const, status: "disbanding", isOwner: false },
+        { id: "shared", name: "いつもの5人", kind: "shared" as const, status: "active", isOwner: false },
+      ]),
+      group: vi.fn(async () => ({ id: "shared", name: "いつもの5人", kind: "shared" as const, status: "active", isOwner: false })),
+      members: vi.fn(async () => []),
+      concerts: vi.fn(async () => []),
+      ticketApplications: vi.fn(async () => []),
+    });
+    const router = createMemoryRouter(appRoutes, { initialEntries: ["/"] });
+    render(<AccountProvider store={store} api={api}><SessionProvider store={store}><RouterProvider router={router} /></SessionProvider></AccountProvider>);
+    await waitFor(() => expect(router.state.location.pathname).toBe("/groups/shared"));
+    expect(await screen.findByRole("heading", { name: "いつもの5人" })).toBeTruthy();
+  });
+
+  it("shows the nearest concert as a ticket, future own deadlines in order, and the nearest deadline ribbon", async () => {
+    const first = application({ paymentDeadline: "2027-01-10T21:00:00.000+09:00" });
+    const second = application({
+      id: "01936a5c-7c00-7000-8000-000000000202", status: "applied", resultAnnouncedAt: "2027-01-15T12:00:00.000+09:00",
+      paymentDeadline: null,
+    });
+    const past = application({
+      id: "01936a5c-7c00-7000-8000-000000000203", paymentDeadline: "2026-01-01T21:00:00.000+09:00",
+    });
+    const lost = application({ id: "01936a5c-7c00-7000-8000-000000000204", status: "lost" });
+    const seated = application({
+      id: "01936a5c-7c00-7000-8000-000000000205", status: "paid", paymentDeadline: null, pickupStartsAt: null,
+      seatOrEntryNumber: "1階A12列34・35番",
+    });
+    vi.setSystemTime(new Date("2027-01-01T00:00:00+09:00"));
+    const api = apiFor("user-b", {
+      group: vi.fn(async () => ({ id: "g", name: "いつもの5人", kind: "shared" as const, status: "active" as const, isOwner: false })),
+      members: vi.fn(async () => [
+        { userId: "user-a", displayName: "Aya", joinedAt: "2027-01-01T00:00:00.000+09:00", isOwner: true },
+        { userId: "user-b", displayName: "Ben", joinedAt: "2027-01-01T00:00:00.000+09:00", isOwner: false },
+      ]),
+      concerts: vi.fn(async (_group: string, when: "upcoming" | "past") => when === "upcoming" ? [concert] : [
+        { ...concert, id: "01936a5c-7c00-7000-8000-000000000102", title: "HAZE ワンマン", date: "2026-11-19",
+          artists: [{ id: "artist-blue", name: "HAZE", color: "#1565C0", position: 1 }] },
+      ]),
+      ticketApplications: vi.fn(async () => [second, past, lost, seated, first]),
+    });
+    renderWithAccount("/groups/g", "/groups/:groupId", <GroupHome />, api);
+    expect(await screen.findByRole("heading", { name: "いつもの5人" })).toBeTruthy();
+    expect(screen.getByLabelText("公演の券").textContent).toContain("NIGHTFALL");
+    expect(screen.getByLabelText("公演の券").textContent).toContain("MEMBERS");
+    expect(screen.getByLabelText("公演の券").textContent).toContain("1階A12列34・35番");
+    expect(screen.getByLabelText("公演まであと17日")).toBeTruthy();
+    const actionLinks = screen.getAllByRole("link", { name: /結果発表|入金期限/u });
+    expect(actionLinks.length).toBeGreaterThanOrEqual(3);
+    expect(screen.getAllByText("入金期限").length).toBeGreaterThanOrEqual(2);
+    expect(screen.queryByText("1/1 21:00")).toBeNull();
+    const pastTicket = screen.getByText("HAZE ワンマン").closest("[data-past-concert-ticket]");
+    expect(pastTicket).not.toBeNull();
+    expect((pastTicket as HTMLElement).style.getPropertyValue("--past-ticket-color")).toBe("#0e4583");
+    expect((pastTicket as HTMLElement).style.getPropertyValue("--past-ticket-ink")).toBe("#FFFFFF");
+    vi.useRealTimers();
+  });
+
+  it("shows the designed empty concert and empty action messages", async () => {
+    const api = apiFor("user-b", {
+      group: vi.fn(async () => ({ id: "g", name: "空のグループ", kind: "shared" as const, status: "active" as const, isOwner: false })),
+      members: vi.fn(async () => [{ userId: "user-b", displayName: "Ben", joinedAt: "2027-01-01T00:00:00.000+09:00", isOwner: false }]),
+      concerts: vi.fn(async () => []),
+      ticketApplications: vi.fn(async () => []),
+    });
+    renderWithAccount("/groups/g", "/groups/:groupId", <GroupHome />, api);
+    expect(await screen.findByText("これからの公演はありません。")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "公演を追加する" })).toBeTruthy();
+    expect(screen.getByText("次にすることはありません。")).toBeTruthy();
+    expect(screen.queryByLabelText("次の期限")).toBeNull();
+  });
+
+  it("nextTicketActions keeps only future deadlines appropriate to the stored status", () => {
+    const now = Date.parse("2027-01-01T00:00:00+09:00");
+    const actions = nextTicketActions([
+      application({ id: "a", status: "lost", paymentDeadline: "2027-01-02T00:00:00.000+09:00" }),
+      application({ id: "b", status: "picked_up", pickupStartsAt: "2027-01-02T00:00:00.000+09:00" }),
+      application({ id: "c", status: "won", paymentDeadline: "2026-12-31T00:00:00.000+09:00" }),
+      application({ id: "d", status: "paid", pickupStartsAt: "2027-01-03T00:00:00.000+09:00" }),
+      application({ id: "e", status: "applied", resultAnnouncedAt: "2027-01-02T00:00:00.000+09:00" }),
+    ], now);
+    expect(actions.map((action) => action.application.id)).toEqual(["e", "d"]);
+    expect(concertDaysRemaining("2027-01-18", Date.parse("2027-01-01T23:30:00+09:00"))).toBe(17);
+    expect(concertDaysRemaining("2027-01-18", Date.parse("2027-01-18T00:00:00+09:00"))).toBe(0);
+  });
+});
+
+describe("H11 ticket color contrast follows the device color scheme", () => {
+  function luminance(hex: string) {
+    const value = Number.parseInt(hex.slice(1), 16);
+    const channels = [value >> 16, (value >> 8) & 255, value & 255].map((channel) => {
+      const linear = channel / 255;
+      return linear <= 0.03928 ? linear / 12.92 : Math.pow((linear + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+  }
+  function contrast(left: string, right: string) {
+    const a = luminance(left);
+    const b = luminance(right);
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  }
+
+  it("keeps body and stub text at least 4.5:1 for all 12 artist colors in both schemes", () => {
+    const colors = ["#C2185B", "#1565C0", "#2E7D32", "#6A1B9A", "#E65100", "#00838F", "#AD1457", "#283593", "#558B2F", "#4527A0", "#BF360C", "#00695C"];
+    for (const color of colors) {
+      expect(shade(color, 0.25)).toMatch(/^#[0-9a-f]{6}$/u);
+      expect(contrast("#FFFFFF", shade(color, -0.32))).toBeGreaterThanOrEqual(4.5);
+      expect(contrast("#FFFFFF", shade(color, -0.18))).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(ticketTextColor(color, false), color)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("uses the dark-scheme stub color when the device is dark and the original color when light", async () => {
+    const { container, unmount } = render(<ConcertTicket concert={concert} />);
+    await waitFor(() => expect(container.querySelector("section")?.getAttribute("style")).toContain("--ticket-stub: #9f144b"));
+    expect(container.querySelector("section")?.getAttribute("style")).toContain("--ticket-light: #d15284");
+    unmount();
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: false,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })) as unknown as typeof window.matchMedia;
+    const light = render(<ConcertTicket concert={concert} />);
+    await waitFor(() => expect(light.container.querySelector("section")?.getAttribute("style")).toContain("--ticket-ink: #FFFFFF"));
+  });
+});

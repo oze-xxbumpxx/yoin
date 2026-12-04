@@ -23,7 +23,7 @@ const account = {
 function renderApp(path: string, overrides: Partial<ReturnType<typeof createRegistrationApi>>) {
   const router = createMemoryRouter(appRoutes, { initialEntries: [path] });
   const store = createSessionStore();
-  const api = { ...createRegistrationApi(window.location.origin), readAccount: async () => account, ...overrides };
+  const api = { ...createRegistrationApi(window.location.origin), readAccount: async () => account, ticketApplications: async () => [], ...overrides };
   render(<AccountProvider store={store} api={api}><SessionProvider store={store}><RouterProvider router={router} /></SessionProvider></AccountProvider>);
   return { router, store };
 }

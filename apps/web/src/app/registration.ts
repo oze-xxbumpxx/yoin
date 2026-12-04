@@ -6,8 +6,8 @@ import type { SessionStore } from "./session";
 type CurrentUser = { userId: string; displayName: string; personalGroupId: string; canIssueRecoveryLinks: boolean };
 type Invite = { groupName: string; usable: boolean; registered: boolean; member: boolean };
 export type Account = { kind: "anonymous" } | { kind: "provisional" } | { kind: "registered"; user: CurrentUser };
-type Group = { id: string; name: string; kind: "shared" | "personal"; status: string; isOwner: boolean };
-type Member = { userId: string; displayName: string; joinedAt: string; isOwner: boolean };
+export type Group = { id: string; name: string; kind: "shared" | "personal"; status: string; isOwner: boolean };
+export type Member = { userId: string; displayName: string; joinedAt: string; isOwner: boolean };
 type Recovery = { displayName: string };
 type RecoveryResult = { recovered: boolean };
 export type Artist = { id: string; name: string; color: string; inUse: boolean };
@@ -19,6 +19,20 @@ export type ConcertDraftPayload = {
   venue: VenueInput | null; artists: ArtistInput[];
 };
 export type ConcertDraft = ConcertDraftPayload & { id: string; createdAt: string };
+export type TicketReminder = { kind: string; sendAt: string; status: "scheduled" | "sent" | "canceled"; sentToAnyDevice: boolean };
+export type TicketApplication = {
+  id: string; concertId: string; applicantUserId: string; saleName: string | null; quantity: number;
+  pickupMethod: "convenience" | "smart"; status: "applied" | "won" | "lost" | "paid" | "picked_up";
+  displayStatus: "applied" | "won" | "lost" | "paid" | "picked_up" | "expired"; pickupAvailable: boolean;
+  resultAnnouncedAt: string | null; paymentDeadline: string | null; pickupStartsAt: string | null;
+  seatOrEntryNumber: string | null; concertTitle: string; concertDate: string; applicantDisplayName: string;
+  createdAt: string; updatedAt: string; reminders?: TicketReminder[];
+};
+export type TicketApplicationInput = {
+  saleName: string | null; quantity: number; pickupMethod: "convenience" | "smart";
+  resultAnnouncedAt: string | null; paymentDeadline: string | null; pickupStartsAt: string | null;
+  seatOrEntryNumber: string | null;
+};
 export type Concert = {
   id: string; title: string; date: string; doorsOpenAt: string | null; startsAt: string | null; officialUrl: string | null;
   venue: { id: string; name: string; nearestStation: string | null; memo: string | null };
@@ -55,7 +69,7 @@ export function createRegistrationApi(baseUrl: string, fetcher: typeof fetch = f
     fetchOptions: { customFetchImpl: request },
   });
 
-  async function call<T>(path: string, method: "GET" | "POST" | "PATCH" | "DELETE", data?: unknown): Promise<T> {
+  async function call<T>(path: string, method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE", data?: unknown): Promise<T> {
     const response = await request(origin + path, {
       method,
       ...(data === undefined ? {} : {
@@ -125,6 +139,23 @@ export function createRegistrationApi(baseUrl: string, fetcher: typeof fetch = f
       call<Concert[]>(`/api/groups/${encodeURIComponent(id)}/concerts?when=${when}`, "GET"),
     concert: (id: string, concertId: string) =>
       call<Concert>(`/api/groups/${encodeURIComponent(id)}/concerts/${encodeURIComponent(concertId)}`, "GET"),
+    ticketApplications: (id: string, filter: { concertId?: string; applicant?: "me" } = {}) => {
+      const search = new URLSearchParams();
+      if (filter.concertId !== undefined) search.set("concertId", filter.concertId);
+      if (filter.applicant !== undefined) search.set("applicant", filter.applicant);
+      const suffix = search.size === 0 ? "" : `?${search.toString()}`;
+      return call<TicketApplication[]>(`/api/groups/${encodeURIComponent(id)}/ticket-applications${suffix}`, "GET");
+    },
+    ticketApplication: (id: string, applicationId: string) =>
+      call<TicketApplication>(`/api/groups/${encodeURIComponent(id)}/ticket-applications/${encodeURIComponent(applicationId)}`, "GET"),
+    createTicketApplication: (id: string, data: TicketApplicationInput & { id: string; concertId: string; status: "applied" | "won" }) =>
+      call<TicketApplication>(`/api/groups/${encodeURIComponent(id)}/ticket-applications`, "POST", data),
+    updateTicketApplication: (id: string, applicationId: string, data: Partial<TicketApplicationInput>) =>
+      call<TicketApplication>(`/api/groups/${encodeURIComponent(id)}/ticket-applications/${encodeURIComponent(applicationId)}`, "PATCH", data),
+    changeTicketApplicationStatus: (id: string, applicationId: string, status: TicketApplication["status"]) =>
+      call<TicketApplication>(`/api/groups/${encodeURIComponent(id)}/ticket-applications/${encodeURIComponent(applicationId)}/status`, "PUT", { status }),
+    deleteTicketApplication: (id: string, applicationId: string) =>
+      call<null>(`/api/groups/${encodeURIComponent(id)}/ticket-applications/${encodeURIComponent(applicationId)}`, "DELETE", {}),
     issueInvite: (id: string, data: { id: string; expiresInDays: number; maxUses: number }) =>
       call<{ url: string }>(`/api/groups/${encodeURIComponent(id)}/invite-links`, "POST", data),
     verifySetup: (passphrase: string) =>

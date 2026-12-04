@@ -18,7 +18,7 @@ afterEach(() => {
 function renderApp(path: string, overrides: Partial<ReturnType<typeof createRegistrationApi>>) {
   const router = createMemoryRouter(appRoutes, { initialEntries: [path] });
   const store = createSessionStore();
-  const api = { ...createRegistrationApi(window.location.origin), readAccount: async () => ({ kind: "anonymous" as const }), ...overrides };
+  const api = { ...createRegistrationApi(window.location.origin), readAccount: async () => ({ kind: "anonymous" as const }), ticketApplications: async () => [], ...overrides };
   render(<AccountProvider store={store} api={api}><SessionProvider store={store}><RouterProvider router={router} /></SessionProvider></AccountProvider>);
   return router;
 }
@@ -477,11 +477,14 @@ describe("W02 registration screens", () => {
     expect(isIphoneSafariTab("iPhone CriOS/154 Mobile Safari/604.1", false)).toBe(false);
     const router = renderApp("/groups/band/first-run", {
       readAccount: async () => ({ kind: "registered", user: { userId: "member", displayName: "Member", personalGroupId: "personal", canIssueRecoveryLinks: false } }),
+      group: async () => ({ id: "band", name: "Band", kind: "shared", status: "active", isOwner: false }),
+      members: async () => [],
+      concerts: async () => [],
     });
     await screen.findByRole("heading", { name: "ホーム画面に追加する" });
     expect(document.activeElement).toBe(screen.getByRole("heading", { name: "ホーム画面に追加する" }));
     fireEvent.click(screen.getByRole("link", { name: "あとで" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band"));
-    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "グループ" }));
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Band" }));
   });
 });

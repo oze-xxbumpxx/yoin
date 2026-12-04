@@ -25,6 +25,7 @@
     "eslint": "9.39.5",
     "eslint-import-resolver-typescript": "4.4.5",
     "eslint-plugin-boundaries": "5.4.0",
+    "fast-check": "4.11.0",
     "typescript": "5.9.3",
     "vite": "8.4.0",
     "vitest": "4.1.12",
