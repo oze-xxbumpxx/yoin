@@ -73,7 +73,7 @@ bash .claude/scripts/run-quality-gates.sh
 PRを出したらセッションを終了せず、コメントとCIを監視して自分で対応する。直す範囲は、直下の`AGENTS.md`の「レビュー指摘の自動対応」。
 
 - ローカルでは、`sleep 300`程度の間隔で`gh pr view <n> --comments`を実行し、前回確認時以降の新しいコメントを見る。クラウドのセッションは、PRのコメントでセッションが起きる。そこでは5分ごとの`gh`の見回りは要らない。起きたときにコメントを読む。コメントの無いCI失敗だけでクラウドが起きるかは、確かめていない。起きないときは、ローカルの見回りか人が気づくまで直さない。
-- `gh pr view <n> --comments`だけでは、レビュー（reviews）の本文を見落とすことがある。同じ確認で`gh api repos/oze-xxbumpxx/yoin/pulls/<n>/reviews`も読み、`<!-- yoin-local-pr-review:v1 … -->`で始まり、`oze-xxbumpxx`が投稿した大関さんの手元の自動レビューの`[P0]`・`[P1]`を拾う。扱いは直下の`AGENTS.md`の「レビュー指摘の自動対応」。要約には、このレビューの指摘ごとに、直したか飛ばした理由を書く（2026-12-04、#172で3件のP1が要約から抜けた）。
+- `gh pr view <n> --comments`だけでは、レビュー（reviews）の本文を見落とすことがある。同じ確認で`gh api 'repos/oze-xxbumpxx/yoin/pulls/<n>/reviews?per_page=100&page=<N>'`も、空の配列が返るまでページを進めて全件読み、`<!-- yoin-local-pr-review:v1 … -->`で始まり、`oze-xxbumpxx`が投稿した大関さんの手元の自動レビューの`[P0]`・`[P1]`を拾う。扱いは直下の`AGENTS.md`の「レビュー指摘の自動対応」。要約には、このレビューの指摘ごとに、直したか飛ばした理由を書く（2026-12-04、#172で3件のP1が要約から抜けた）。
 - 同じ確認で既存のCIも見る。ローカルでCIが失敗していれば、コメントが無くても原因を調べて修正し、pushする。クラウドは、コメントで起きたときにCIも見る。
 - Claudeの本コメントの先頭は、`<!-- claude-review round=<n> sha=<head> asked=<0|1> source=actions -->`か、同じ形の`source=session`である。呼び出し側のClaude Codeは`source=session`で`asked=1`を付ける。直すときは、1回のレビューにつき1ラウンドで直し、指摘ごとにコミットを分けない。
 - 同じ指摘を直すのは3回まで。3回で直らなければ止めて、要約に理由を書き、著者に渡す。
