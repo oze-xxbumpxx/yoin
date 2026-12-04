@@ -67,6 +67,7 @@ test('package.json が無くても node --test に落ち、休眠テストは既
     assert.equal(result.code, 0, result.stdout + result.stderr);
     assert.match(result.stdout, /✓ PASS: harness/);
     assert.match(result.stdout, /SKIP\/unknown: lint \(unavailable\)/);
+    assert.match(result.stdout, /RESULT: OK \(3 skipped\)/);
     assert.doesNotMatch(result.stdout, /review-readiness\.test\.mjs/);
   } finally {
     sb.cleanup();

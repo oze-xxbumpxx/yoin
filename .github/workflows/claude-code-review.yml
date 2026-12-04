@@ -169,9 +169,12 @@ jobs:
             - Do not raise a `nit` to `must` only because it was confirmed. Confirmation changes the evidence, not the severity class.
             - If a finding is security-related, do not post its details in the main comment or an inline comment. Treat it as `decision`; in the decision comment write only `セキュリティの指摘あり、持ち主の確認待ち`. Do not include the exploit, secret, step-by-step details, or a pointer to the vulnerable area.
 
-            Rate each finding as CRITICAL, HIGH, MEDIUM, LOW, or NONE.
+            The only severity labels are must, nit, and decision. Do not rate findings as CRITICAL, HIGH, MEDIUM, LOW, or on a 1 to 10 scale.
+            must blocks the merge: a bug, data loss, an authorization gap, or a missed boundary. Codex [P0] and [P1] are must.
+            nit should be fixed but does not block the merge. Skip pure style nits.
+            decision needs a design choice. Do not ask the author to fix it.
             Write every GitHub comment in Japanese. Plain words first, the technical term after. Keep identifiers, file paths, API names, and the severity label unchanged.
-            Post CRITICAL, HIGH, and MEDIUM findings. Also post LOW findings when they are data loss or authorization bugs. Skip pure style nits. For security details, follow the multi-review triage rule above instead of posting the details.
+            For security details, follow the multi-review triage rule above instead of posting the details.
             No filler and no praise. A must is about 5 to 15 lines. A nit is shorter.
             Always post exactly one main top-level comment, whether or not you also post inline comments.
             The main comment must start with this exact first line: `<!-- claude-review round=<round> sha=<HEAD SHA> asked=<0 or 1> source=actions -->`.
@@ -182,7 +185,7 @@ jobs:
             | --- | --- | --- |
             | 🔴 must | `path` | one line |
 
-            Use 🔴 must or 🟡 nit in that table. Do not put a 🟣 decision row there. Decision findings go only in the second comment. If there is no must and no nit, one row: なし, なし, なし. End that comment with severity NONE only when there is also no decision. A round that is only decisions still uses `止める指摘はない` and does not use NONE.
+            Use 🔴 must or 🟡 nit in that table. Do not put a 🟣 decision row there. Decision findings go only in the second comment. If there is no must and no nit, one row: なし, なし, なし. A round with no must uses `止める指摘はない`, including a round that is only decisions.
             Then the heading `人が重点的に見るべきファイル`.
             Under it, list each file a human should read carefully: path, line range when one applies, and one Japanese reason.
             Order by risk. Reasons include 認証・権限, DB migration, 外部公開のAPI, 課金, 削除処理, 設定・秘密情報, and places you are unsure.
@@ -202,7 +205,7 @@ jobs:
             **確認方法**
             Optional. One test to add, or one command. Omit it when the fix is obvious.
 
-            Use 🟡 nit or 🟣 decision instead of 🔴 must when that is the class. Keep the CRITICAL, HIGH, MEDIUM, LOW, or NONE label in the title.
+            Use 🟡 nit or 🟣 decision instead of 🔴 must when that is the class. Do not add a CRITICAL, HIGH, MEDIUM, LOW, or NONE label.
             After the file list, add a section `must` and a section `nit` for part B, inside `<details>` when either is long. The table stays one line per finding. In the `must` section, also write for each must the file and line and the condition that counts as fixed. The next review reads only this main comment (`previous.md`), not inline comments.
             The long text of a line-attached finding stays in the inline comment. If a finding has no line to attach to, put that same shape in the main comment, inside `<details>`.
             Classify every finding, and decide `asked`, before you post anything.
@@ -211,7 +214,7 @@ jobs:
             With no `must`, write `asked=0`.
             Do not put a `decision` finding in the main comment. Post it as a second, separate top-level comment that starts with `(aside)` and the heading `判断が要る点`. This is the only case for a second comment. For a security decision, put only the exact security sentence under that heading.
             Write `(aside)` in the main comment only in the case above.
-            Do not post a `claude-review-done` marker. That completion comment is a separate step, written by Claude Code in `review-devin-pr` before a human decides to merge.
+            Do not post the verdict marker `<!-- claude-review-done sha=... verdict=... -->`. Claude Code writes that in `review-devin-pr` before a human decides to merge. This job posts a receipt with the same marker name, `source=actions`, and no verdict.
 
             Write the main comment with the Write tool to `.review-output/main.md`, and nowhere else. The file contents are the comment body.
             If that file already exists, Read it once, then Write the full body again.
@@ -249,7 +252,7 @@ jobs:
           lines="$(gh api --paginate "repos/${REPO}/issues/${PR}/comments" \
             --jq '.[] | select(.user.login == "claude[bot]") | .body | split("\n")[0]')"
           finished="$(gh api --paginate "repos/${REPO}/issues/${PR}/comments" \
-            --jq ".[] | select(.user.login == \"github-actions[bot]\") | select(.body | contains(\"claude-review-finished sha=${HEAD_SHA}\")) | .body")"
+            --jq ".[] | select(.user.login == \"github-actions[bot]\") | select((.body | contains(\"claude-review-done sha=${HEAD_SHA}\")) or (.body | contains(\"claude-review-finished sha=${HEAD_SHA}\"))) | .body")"
           if printf '%s\n' "$lines" | grep -F "sha=${HEAD_SHA}" | grep -F -q "claude-review round="; then
             posted="あり"
           else
@@ -291,6 +294,6 @@ jobs:
             exit 0
           fi
           gh pr comment "$PR" --repo "$REPO" --body "$(printf '%s\n' \
-            "<!-- claude-review-finished sha=${HEAD_SHA} -->" \
+            "<!-- claude-review-done sha=${HEAD_SHA} source=actions -->" \
             "${mark} Claudeレビュー完了（sha: ${short}、メインコメント: ${posted}、結果: ${result}）" \
             "実行: ${RUN_URL}")"
