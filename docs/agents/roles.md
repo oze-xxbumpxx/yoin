@@ -4,9 +4,10 @@
 
 ## 作業分担（AI駆動開発）
 
-AIが実装し、ユーザーは要件提示・設計判断・レビュー・マージを担う。
+実装はDevinが行う。Claude Codeは設計とレビューを行う。ユーザーは要件の提示、設計の判断、レビュー、マージを担う。
 
-- 既定でAIが設計案の提示から実装・テスト・PR作成まで、このセッションの一つのループで行う。ただしL2 / L3の実装計画から先は、`docs/agents/how-we-work.md`のとおりDevinに委譲する。設計・計画・実装はスキルを読んで進め、子エージェントに分けない。検証（`reviewer`、条件を満たすとき`security-reviewer`）と広い探索（`Explore`）だけ別の文脈に渡す。手順は`develop-feature`スキル。
+- 実際の流れは、Devinが`devin/`で始まるブランチにPRを出すことである。直近60件のPRのうち45件が、この形だった。Issueの`devin`ラベルでBotへ渡す流れは、使っていない。そのラベルが付いたIssueは無い。手順は`docs/agents/how-we-work.md`。
+- 設計とレビューはスキルを読んで進める。子エージェントに分けない。検証（`reviewer`、条件を満たすとき`security-reviewer`）と広い探索（`Explore`）だけ別の文脈に渡す。設計の手順は`develop-feature`スキル。DevinのPRのレビューは`review-devin-pr`スキル。
 - L2 / L3では設計書（`docs/designs/`）をユーザーが承認してから実装に入る。L0 / L1は承認なしで進める。
 - 誰も求めていない珍しいケースや将来のケースのために設計しない。
 - L2 / L3と設計の工程の問いと答え・選ばなかった理由は`docs/discussions/<機能名や工程>.md`（論点の記録）に、工程の状態は`<機能名>.progress.json`に残す（`docs/discussions/README.md`）。Claude Codeは問いと設計の承認依頼を、確認のページ（claude.aiの非公開のページ）で出す。推奨と違う答えが出たら、理由を一言聞いて記録する。
