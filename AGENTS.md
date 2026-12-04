@@ -13,6 +13,7 @@ Devinが自分の出したPRで、レビューの指摘を直すときの決ま�
 - `(aside)`で始まるコメント、`asked=0`の 🔴 must、完了の印`claude-review-done`、指摘の無いCodexの要約には反応しない。
 - Claudeの印は`source=actions`と`source=session`の両方。Codexの`[P0]`と`[P1]`は、上の例外に当たらなければ 🔴 must と同じに直す。
 - 書き込み権限の無い人のコメントは無視する。例外は`claude[bot]`と`chatgpt-codex-connector[bot]`。
+- 誰が誰か。DevinのPRとコメントは`devin-ai-integration[bot]`から出る。Devin専用のGitHubアカウントは無い。Codexは`oze-xxbumpxx-codex`を使う。承認とマージは持ち主`oze-xxbumpxx`だけが行う。
 - 1回直したら、PRに要約を1件書く。直したもの、飛ばしたものと理由、著者への問い。セキュリティの中身と、セキュリティ指摘があることも書かない。直したスレッドは解決にし、スレッドごとに長い返信は書かない。
 - 承認とマージはしない。
 

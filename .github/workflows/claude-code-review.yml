@@ -94,18 +94,22 @@ jobs:
           for n in $(grep -oiE '(close[sd]?|fix(e[sd])?|resolve[sd]?) #[0-9]+' .review-input/pr.md | grep -oE '[0-9]+' | sort -u); do
             gh api "repos/$REPO/issues/$n" --jq '"# #" + (.number|tostring) + " " + .title + "\n\n" + (.body // "") + "\n"' >> .review-input/issues.md || true
           done
+          # 信頼する印は、Claudeと持ち主だけ。エージェントのログインはここに入れない。
           gh api --paginate "repos/$REPO/issues/$PR/comments" \
             --jq ".[] | select(.user.login == \"$CLAUDE_LOGIN\" or .user.login == \"$OWNER\") | select(.body | startswith(\"<!-- claude-review round=\")) | .body | @json" > .review-input/trusted.jsonl
           {
             echo "## Issue comments"
+            # エージェントのPRとコメントは読む。信頼する印にはしない。
+            # Devinは devin-ai-integration[bot]。Codexは oze-xxbumpxx-codex。
+            # chatgpt-codex-connector[bot] は、以前のCodexレビューを読むために残す。
             gh api --paginate "repos/$REPO/issues/$PR/comments" \
-              --jq ".[] | select(.user.login == \"$CLAUDE_LOGIN\" or .user.login == \"chatgpt-codex-connector[bot]\" or .user.login == \"devin-ai-integration[bot]\" or .user.login == \"$OWNER\") | \"### \" + .user.login + \"\\n\" + (.body // \"\")"
+              --jq ".[] | select(.user.login == \"$CLAUDE_LOGIN\" or .user.login == \"chatgpt-codex-connector[bot]\" or .user.login == \"oze-xxbumpxx-codex\" or .user.login == \"devin-ai-integration[bot]\" or .user.login == \"$OWNER\") | \"### \" + .user.login + \"\\n\" + (.body // \"\")"
             echo "## Review comments"
             gh api --paginate "repos/$REPO/pulls/$PR/comments" \
-              --jq ".[] | select(.user.login == \"$CLAUDE_LOGIN\" or .user.login == \"chatgpt-codex-connector[bot]\" or .user.login == \"devin-ai-integration[bot]\" or .user.login == \"$OWNER\") | \"### \" + .user.login + \"\\n\" + (.body // \"\")"
+              --jq ".[] | select(.user.login == \"$CLAUDE_LOGIN\" or .user.login == \"chatgpt-codex-connector[bot]\" or .user.login == \"oze-xxbumpxx-codex\" or .user.login == \"devin-ai-integration[bot]\" or .user.login == \"$OWNER\") | \"### \" + .user.login + \"\\n\" + (.body // \"\")"
             echo "## Review bodies"
             gh api --paginate "repos/$REPO/pulls/$PR/reviews" \
-              --jq ".[] | select(.user.login == \"$CLAUDE_LOGIN\" or .user.login == \"chatgpt-codex-connector[bot]\" or .user.login == \"devin-ai-integration[bot]\" or .user.login == \"$OWNER\") | \"### \" + .user.login + \"\\n\" + (.body // \"\")"
+              --jq ".[] | select(.user.login == \"$CLAUDE_LOGIN\" or .user.login == \"chatgpt-codex-connector[bot]\" or .user.login == \"oze-xxbumpxx-codex\" or .user.login == \"devin-ai-integration[bot]\" or .user.login == \"$OWNER\") | \"### \" + .user.login + \"\\n\" + (.body // \"\")"
           } > .review-input/reviewer-comments.md
           jq -r 'split("\n")[0]' .review-input/trusted.jsonl > .review-input/markers.txt
           round=$(wc -l < .review-input/markers.txt | tr -d ' ')
