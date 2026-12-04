@@ -75,7 +75,7 @@ Devinに委譲したIssueのレビュー指摘は、上の11ステップ（振�
 - **数え方**: 同じ型の指摘を、コメントの件数で数える。1つのPRの中の繰り返しは1件にする。
 - **閾値**: 3件。5タスク完了では始めない。セキュリティの指摘はPRに書かないので、この回数には入らない。
 - **起票**: GitHubのレビューコメントで3回に達したら、その日の締めか次の委譲の前に`candidates/delegation-<category>.md`とbacklogの1行を
-  既存のテンプレートで作る。出典にIssue / PR番号を並べる。`delegation.mjs status`の「未起票の昇格候補」は、回数の根拠にしない。
+  既存のテンプレートで作る。出典にIssue / PR番号を並べる。`delegation.mjs status`は、いまも委譲記録から「未起票の昇格候補」を出す。securityは、その記録の上では2件で候補になる。この表示は回数の根拠ではない。表示をコメントの回数に合わせる変更は、この文書ではしない。
 - **変更先**: Devinの実装の癖 → `.agents/skills/devin-workflow/SKILL.md`、Issueの書き方の不足 → `review-devin-pr`の
   「委譲」節、Claudeのレビューの見落とし → `review-devin-pr`のチェック項目。
   予防の置き場: どの委譲にも効くもの → `devin-workflow`、特定の領域（HTTPのテスト・ログなど）だけのもの →
