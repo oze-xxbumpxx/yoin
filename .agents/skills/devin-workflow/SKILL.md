@@ -10,6 +10,11 @@ description: >
 
 共通のルールは`AGENTS.md`。この手順は、Devinに無い仕組み（Claude Codeのフック）の代わりと、Devin固有の約束だけを書く。
 
+## アカウント
+
+DevinのPRとコメントは、`devin-ai-integration[bot]`から出る。Devin専用のGitHubアカウントは無い。設定は「Open PRs as Devin」（PRをDevinのボットとして開く）である。
+Codexは`oze-xxbumpxx-codex`を使う。承認とマージは持ち主`oze-xxbumpxx`だけが行う。
+
 ## 1. 着手する前
 
 L2 / L3の実装計画と試験計画は、呼び出し側（Claude Code）が承認済みの設計書からIssueを作って頼む。そのIssueでは`.agents/skills/create-implementation-plan/SKILL.md`と`.agents/skills/create-test-plan/SKILL.md`の手順で書き、PRにする。委譲する各タスクの本文は`<!-- delegation-task:<タスク名> -->`と`<!-- /delegation-task -->`で囲み、PRの本文に`Closes #<Issue番号>`を書く。計画はユーザーがマージしてから実装に入る。
