@@ -106,7 +106,7 @@ Issueの devin ラベル ──> 使っていない（付いたIssueは無い）
 PRでは、Bot以外の仕組みも同じ差分を見る。マージ可判定はこれらの結果を集めて判定するが、各レビューを代替しない。
 
 - Claude Reviewのworkflowは、下書きでないPRの`opened`・`ready_for_review`・`reopened`・`synchronize`で動く。forkと`skip-claude-review`付きのPRは除き、同じheadのレビューが済んでいれば再実行しない。セキュリティ、大きな不具合、承認済み設計との差を見てPRにコメントする。
-- CodexはPRを開いたときに自動でレビューする。ボットのPRは自動で見ない決まりなので、PRに`@codex review`とコメントして頼む。レビュー指摘の修正や、設計・ロジックを変えるpushのあとも同じコメントで再確認を頼む。文言やnitだけの直しでは頼まない。
+- CodexはPRを自動でレビューする。誰も`@codex review`とコメントしない。
 - Devin Reviewは、DevinのPRに緑のチェックを付けることがある。いまはクレジット（使うための残数）が無い。緑のチェックは、レビューが行われたことにはならない。PR #122の自動修正の報告は、過去の記録である。
 - GitHubのcheckの`security`と`Quality`は、マージ可判定が見る根拠の1つである。
 

@@ -58,7 +58,7 @@
 | [cloudflare-migration/cf-redo-scope](../discussions/cloudflare-migration.md) | 設計判断 | アーキテクチャ設計から、どこまでやり直すか | A）アーキテクチャ（`docs/architecture.md`）を書き直し、ADR-0008にまとめる。データモデルはD1で変わるところ（型、書き込みの順番、スキーマの分け方。SQLiteにはスキーマが無いので表の名前の頭に文脈の名前を付ける）だけ直す。PR/FAQ、用語集、文脈、ユーザーストーリー、API設計（Hono）はそのまま使う | 同じ | 2026-11-27 |
 | [code-layers/layers-per-context](../discussions/code-layers.md) | 設計判断 | 文脈の中を、いくつの層に分けるか | A）コアの3文脈は3層（domain・application・infrastructure）、ほかの3文脈は2層（application・infrastructure） | 同じ | 2026-11-17 |
 | [codex-review/codex-scope](../discussions/codex-review.md) | 設計判断 | Codexにレビューのどこまでを任せるか | A）今のGitHubのCodexのレビューを続け、抜けている「Devinが直したあとの見直し」を手順に足す | 同じ | 2026-11-26 |
-| [codex-review/codex-rereview-trigger](../discussions/codex-review.md) | 設計判断 | 直したあとの見直しを、誰がいつ頼むか | A）`review-devin-pr`で、Devinの直しを確かめるround 1以降の最初に、Claude Codeが`@codex review`をコメントする。Claude Codeが自分で出したPRは今どおり | 同じ | 2026-11-26 |
+| [codex-review/codex-auto-review](../discussions/codex-review.md) | 設計判断 | 手でCodexを呼ばない | A）CodexはPRを自動でレビューする。誰も`@codex review`とコメントしない。Codex用のGitHubアカウントは作らない。 | 同じ | 2026-12-05 |
 | [codex-review/claude-auto-scope](../discussions/codex-review.md) | 設計判断 | 自動で動くClaudeのレビューに、どこまでさせるか | A）今のworkflowを広げ、`review-devin-pr`の1回のレビュー（`REVIEW.md`・設計書・試験計画との突き合わせ、`must`と`nit`の投稿）までをGitHub Actionsでする。完了の印とマージ判断の取りまとめは、今どおりClaude Codeが確かめてから出す | 同じ | 2026-11-26 |
 | [codex-review/claude-auto-trigger](../discussions/codex-review.md) | 設計判断 | 自動のClaudeのレビューを、いつ動かすか | A）開いたときと、pushのたび（`synchronize`）に動かす。同じPRで前の実行が動いていたら止め、最新の版だけを見る。pushのあとは前回のレビューからの差分を見る | 同じ | 2026-11-26 |
 | [codex-review/actions-multi-review-triage](../discussions/codex-review.md) | 設計判断 | Actionsにも複数レビューの突き合わせを入れるか | A）Actionsにも同じルールを入れる | 同じ | 2026-12-02 |
@@ -126,7 +126,7 @@
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
-| [codex-review/codex-limit](../discussions/codex-review.md) | 設計判断 | 回数の上限に当たったときにどうするか | A）Codexが上限の返事を返したら、大関さんに一言知らせる。L0 / L1のPRはClaude Codeと`reviewer`のレビューで進める。L2 / L3のPRは、`AGENTS.md`の決まりどおり、上限が戻ってから`@codex review`を頼み直し、それまでマージの判断に渡さない | （推奨で仮に決めた） |  |
+| [codex-review/codex-limit](../discussions/codex-review.md) | 設計判断 | 回数の上限に当たったときにどうするか | A）Codexが上限の返事を返したら、大関さんに一言知らせる。L0 / L1のPRはClaude Codeと`reviewer`のレビューで進める。L2 / L3のPRは、上限が戻ってCodexの自動のレビューが付くまで、マージの判断に渡さない。`@codex review`はコメントしない | （推奨で仮に決めた） |  |
 | [first-slice/onboarding-skip](../discussions/first-slice.md) | 画面の体験 | 初回の案内を、飛ばして先に進めるか | A）飛ばせる。通知先が無いあいだは、グループのホームに帯を出し続ける（N-02） | （推奨で仮に決めた） |  |
 | [first-slice/session-length](../discussions/first-slice.md) | アプリの決まり | ログインをどれだけ続けるか | A）365日 | （推奨で仮に決めた） |  |
 | [first-slice/ui-tone](../discussions/first-slice.md) | 画面の体験 | 画面の文言を、です・ます調にするか | A）案内や結果の文はです・ます調、ボタンは短い動詞（「保存」「参加する」） | （推奨で仮に決めた） |  |
@@ -138,7 +138,7 @@
 | [first-slice/concert-draft-empty-date](../discussions/first-slice.md) | 設計判断 | 下書きで公演日を空にできるか | A）下書きでは空にでき、確定するときに`invalid_input`で断る | （推奨で仮に決めた） |  |
 | [first-slice/concert-ticket-serial](../discussions/first-slice.md) | 画面の体験 | 公演の券の通し番号の後ろ4桁をどう作るか | A）UUIDのハイフンを除いた末尾4桁の16進数を10,000で割った余りを、0埋めした4桁にする | （推奨で仮に決めた） |  |
 
-## 置き換えた決定（60件）
+## 置き換えた決定（61件）
 
 あとの決定で置き換えたもの。いまの実装の根拠にしない。
 
@@ -177,6 +177,7 @@
 | [aws-emulator/emulator-choice](../discussions/aws-emulator.md) | AWSのエミュレータに、どれを使うか | A）AWSが公開したAWS Emulatorを使う（2026-11-11公開、CC0、無料、アカウント不要）。起動のときに利用状況の送信を止める | ADR-0008 |
 | [aws-emulator/emulator-scope](../discussions/aws-emulator.md) | エミュレータで、何を確かめるか | A）AWSにつなぐ部品の結合試験だけに使う。Schedulerの予約の作成・世代の切り替え・取り消し、SQSの失敗キュー、S3の署名付きURL、SSMの読み取り、SchedulerからLambdaが起動されること。CIではPostgresのコンテナと並べて動かす | ADR-0008 |
 | [aws-emulator/emulator-rollout](../discussions/aws-emulator.md) | 決めたことを、どこに書くか | A）ClaudeがADR-0004への追記と、AGENTS.mdの「コマンドの範囲」への1行（エミュレータは利用状況の送信を止めて起動する。LocalStackなら認証の通信を足す）をPRにする。試験計画と実装計画の直しは、ClaudeがIssueにしてDevinに渡す。CIのタスクより先に入れる | ADR-0008 |
+| [codex-review/codex-rereview-trigger](../discussions/codex-review.md) | 直したあとの見直しを、誰がいつ頼むか | A）`review-devin-pr`で、Devinの直しを確かめるround 1以降の最初に、Claude Codeが`@codex review`をコメントする。Claude Codeが自分で出したPRは今どおり | この記録のcodex-auto-review |
 | [cost-and-region/region](../discussions/cost-and-region.md) | AWSとNeonを、どのリージョンに置くか | A）AWSもシンガポール（ap-southeast-1）に置く | ADR-0008 |
 | [cost-and-region/backup-retention](../discussions/cost-and-region.md) | DBを過去の時点に戻せる期間を、どれだけにするか | A）Neonの無料プランのまま、6時間 | ADR-0008 |
 | [cost-and-region/aws-plan](../discussions/cost-and-region.md) | AWSアカウントを、無料プランと有料プランのどちらで作るか | A）最初から有料プランで作り、AWS Budgetsで月5ドルを超えそうなときにメールで知らせる | ADR-0008 |
