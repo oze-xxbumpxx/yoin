@@ -21,6 +21,20 @@ test('結果か対象外の一文があれば通り、次の見出しは節に�
   assert.equal(mergeEvidenceIssue(`${heading}\n\n## 次の節\n\nここは別\n`, []), 'empty');
 });
 
+test('自動で足される末尾は、空の証拠欄を埋めない', () => {
+  const footer = [
+    '<!-- CURSOR_AGENT_PR_BODY_END -->',
+    '',
+    '<div><a href="https://cursor.com/agents/example"><img alt="Open in Web" src="https://cursor.com/assets/images/open-in-web-dark.png"></a></div>',
+  ].join('\n');
+  assert.equal(mergeEvidenceIssue(`${heading}\n\n${footer}`, []), 'empty');
+  assert.equal(mergeEvidenceIssue(`${heading}\n\n対象外。文書だけ。\n${footer}`, []), null);
+  assert.equal(
+    mergeEvidenceIssue(`${heading}\n\n<div><a href="https://cursor.com/agents/example">link</a></div>\n`, []),
+    'empty',
+  );
+});
+
 test('skip-merge-evidence があるときは節が無くても通る', () => {
   assert.equal(mergeEvidenceIssue('', ['skip-merge-evidence']), null);
   assert.equal(mergeEvidenceIssue(`${heading}\n`, [' skip-merge-evidence ']), null);

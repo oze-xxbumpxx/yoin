@@ -5,6 +5,6 @@
 - `.github/workflows/`とPRの雛形は、検査そのものである。アプリのコードと別のPRにする。
 - `claude-code-review.yml`は、PRを開いたとき、下書きを解除したとき、追加のpushのたびに動く。pushのあとは前回のレビューからの差分を見る。下書き、fork、ラベル`skip-claude-review`は除く。
 - `.github/workflows/claude-code-review.yml`を変えたPRでは、actionは既定ブランチと内容が一致するまでレビューを飛ばす。飛ばしているあいだ、ジョブは成功になるが、レビュー成功の完了印にはしない。このPRのマージ判定は、現在headに対する品質・セキュリティBotの敵対確認と人レビューで行う。
-- `merge-evidence.yml`は、PR本文の「マージに必要な証拠」の節が無い、または空なら失敗する。中身の正しさは見ない。HTMLコメントだけは空とみなす。
+- `merge-evidence.yml`は、PR本文の「マージに必要な証拠」の節が無い、または空なら失敗する。中身の正しさは見ない。HTMLコメントだけは空とみなす。`<!-- CURSOR_AGENT_PR_BODY_END -->`より後と、cursor.comへの自動の末尾リンクは、節の中身に数えない。
 - Issueにその節が無いときは、`.github/ISSUE_TEMPLATE/devin-task.md`の項目を結果つきで書く。該当しなければ「対象外」と理由を書く。これで節は空にならない。
 - 元のIssueにその節が無く、このPRにも節を置けないときは、ラベル`skip-merge-evidence`を付ける。検査は失敗しない。

@@ -12,9 +12,18 @@ const SKIP_LABEL = 'skip-merge-evidence';
  * @param {string[]} labels
  * @returns {'missing' | 'empty' | null}
  */
+function withoutAutoFooter(body) {
+  let text = String(body ?? '');
+  const end = text.indexOf('<!-- CURSOR_AGENT_PR_BODY_END -->');
+  if (end !== -1) text = text.slice(0, end);
+  const footer = text.search(/<div>\s*<a\b[^>]*https:\/\/cursor\.com\//i);
+  if (footer !== -1) text = text.slice(0, footer);
+  return text;
+}
+
 export function mergeEvidenceIssue(body, labels = []) {
   if (labels.some((label) => label.trim() === SKIP_LABEL)) return null;
-  const lines = String(body ?? '').split(/\r?\n/);
+  const lines = withoutAutoFooter(body).split(/\r?\n/);
   const start = lines.findIndex((line) => line.trim() === `## ${HEADING}`);
   if (start === -1) return 'missing';
   const section = [];
