@@ -502,31 +502,26 @@ describe("N03 reminder alignment in the same D1 batch", () => {
       .toMatchObject({ key: `history:${row.id}`, status: "canceled" });
   });
 
-  it("moves an already-claimed row aside without stopping its send when the deadline changes", async () => {
+  it("returns reminder_conflict without changing the application or reminders when a deadline change finds a sending row", async () => {
     const deadline = Date.UTC(2027, 0, 10, 12);
     const { input } = await create({
       status: "won", resultAnnouncedAt: null, paymentDeadline: new Date(deadline).toISOString(),
     });
     const [claimed] = activeReminders(input.id);
     sqlite.prepare("UPDATE notification_reminders SET status = 'sending', claimed_at = ? WHERE id = ?").run(now, claimed.id);
+    const sendingRows = activeReminders(input.id);
     const response = await api("updateTicketApplication", {
       as: "b", resourceId: input.id, method: "PATCH", input: { paymentDeadline: new Date(deadline + hour).toISOString() },
     });
-    expect(response.status).toBe(200);
+    expect(response.status).toBe(409);
+    expect(response.body).toMatchObject({ code: "reminder_conflict" });
     const application = sqlite.prepare("SELECT payment_deadline AS paymentDeadline FROM ticket_ticket_applications WHERE id = ?")
       .get(input.id) as { paymentDeadline: number };
-    expect(application.paymentDeadline).toBe(deadline + hour);
-    const reminder = sqlite.prepare("SELECT dedupe_key AS dedupeKey, send_at AS sendAt, status FROM notification_reminders WHERE id = ?")
-      .get(claimed.id) as { dedupeKey: string; sendAt: number; status: string };
-    expect(reminder).toMatchObject({ dedupeKey: `history:${claimed.id}`, sendAt: claimed.sendAt, status: "sending" });
-    const active = activeReminders(input.id);
-    expect(active.map((row) => row.dedupeKey)).toEqual([
-      `ticket:${input.id}:payment:3h`, `ticket:${input.id}:payment:eve`,
-    ]);
-    expect(active.find((row) => row.dedupeKey === claimed.dedupeKey)?.id).not.toBe(claimed.id);
+    expect(application.paymentDeadline).toBe(deadline);
+    expect(activeReminders(input.id)).toEqual(sendingRows);
   });
 
-  it("allows a sale-name-only edit during sending and moves the claimed row aside when it becomes invalid", async () => {
+  it("allows a sale-name-only edit during sending but rejects a status change that finds a sending row", async () => {
     const deadline = Date.UTC(2027, 0, 10, 12);
     const { input } = await create({
       status: "won", resultAnnouncedAt: null, paymentDeadline: new Date(deadline).toISOString(),
@@ -540,39 +535,35 @@ describe("N03 reminder alignment in the same D1 batch", () => {
     expect(edited.status).toBe(200);
     expect(sqlite.prepare("SELECT dedupe_key AS dedupeKey, status FROM notification_reminders WHERE id = ?").get(claimed.id))
       .toMatchObject({ dedupeKey: claimed.dedupeKey, status: "sending" });
+    const beforeStatusChange = activeReminders(input.id);
 
     const response = await api("changeTicketApplicationStatus", {
       as: "b", resourceId: input.id, method: "PUT", input: { status: "paid" },
     });
-    expect(response.status).toBe(200);
+    expect(response.status).toBe(409);
+    expect(response.body).toMatchObject({ code: "reminder_conflict" });
     expect(sqlite.prepare("SELECT status FROM ticket_ticket_applications WHERE id = ?").get(input.id))
-      .toMatchObject({ status: "paid" });
-    expect(sqlite.prepare("SELECT dedupe_key AS dedupeKey, status FROM notification_reminders WHERE id = ?").get(claimed.id))
-      .toMatchObject({ dedupeKey: `history:${claimed.id}`, status: "sending" });
-    expect(activeReminders(input.id).map((row) => row.dedupeKey)).toEqual([`ticket:${input.id}:pickup`]);
+      .toMatchObject({ status: "won" });
+    expect(activeReminders(input.id)).toEqual(beforeStatusChange);
   });
 
-  it("does not reject a deadline change when an already-claimed send finishes before the batch", async () => {
+  it("returns reminder_conflict without deleting the application or changing reminders when delete finds a sending row", async () => {
     const deadline = Date.UTC(2027, 0, 10, 12);
     const { input } = await create({
       status: "won", resultAnnouncedAt: null, paymentDeadline: new Date(deadline).toISOString(),
     });
     const [claimed] = activeReminders(input.id);
     sqlite.prepare("UPDATE notification_reminders SET status = 'sending', claimed_at = ? WHERE id = ?").run(now, claimed.id);
-    const originalBatch = db.batch.bind(db);
-    db.batch = async <T,>(statements: GroupStatement[]) => {
-      sqlite.prepare("UPDATE notification_reminders SET status = 'sent', sent_at = ? WHERE id = ?").run(now + 1, claimed.id);
-      return originalBatch<T>(statements);
-    };
-    const response = await api("updateTicketApplication", {
-      as: "b", resourceId: input.id, method: "PATCH", input: { paymentDeadline: new Date(deadline + hour).toISOString() },
+    const before = activeReminders(input.id);
+    const response = await api("deleteTicketApplication", {
+      as: "b", resourceId: input.id, method: "DELETE", input: {},
     });
-    expect(response.status).toBe(200);
-    expect(sqlite.prepare("SELECT dedupe_key AS dedupeKey, status, sent_at AS sentAt FROM notification_reminders WHERE id = ?").get(claimed.id))
-      .toMatchObject({ dedupeKey: `history:${claimed.id}`, status: "sent", sentAt: now + 1 });
-    expect(activeReminders(input.id).map((row) => row.dedupeKey)).toEqual([
-      `ticket:${input.id}:payment:3h`, `ticket:${input.id}:payment:eve`,
-    ]);
+    expect(response.status).toBe(409);
+    expect(response.body).toMatchObject({ code: "reminder_conflict" });
+    expect(count("ticket_ticket_applications", `id = '${input.id}'`)).toBe(1);
+    expect(sqlite.prepare("SELECT status, payment_deadline AS paymentDeadline FROM ticket_ticket_applications WHERE id = ?").get(input.id))
+      .toMatchObject({ status: "won", paymentDeadline: deadline });
+    expect(activeReminders(input.id)).toEqual(before);
   });
 
   it("returns reminder_conflict and rolls back both writes when a time change races with claiming", async () => {

@@ -91,8 +91,11 @@ export function notificationReminderService({ db, now = Date.now }: { db: GroupD
       const next = desiredByKey.get(row.dedupeKey);
       const kind = reminderKindFromKey(applicationId, row.dedupeKey);
       if (kind === null) continue;
+      const unchanged = next !== undefined && row.sendAt === next.sendAt &&
+        row.recoverUntil === next.recoverUntil && row.title === next.title;
+      if (row.status === "sending" && !unchanged) throw new GroupError("reminder_conflict");
       if (next !== undefined && isMutable(row.status)) {
-        if (row.sendAt !== next.sendAt || row.recoverUntil !== next.recoverUntil || row.title !== next.title) {
+        if (!unchanged) {
           statements.push(
             watchRow(row),
             query(`UPDATE notification_reminders
@@ -103,8 +106,7 @@ export function notificationReminderService({ db, now = Date.now }: { db: GroupD
         }
         continue;
       }
-      if (next !== undefined && !isMutable(row.status) && row.sendAt === next.sendAt &&
-        row.recoverUntil === next.recoverUntil && row.title === next.title) continue;
+      if (next !== undefined && !isMutable(row.status) && unchanged) continue;
       statements.push(
         watchRow(row),
         query(`UPDATE notification_reminders
