@@ -46,9 +46,9 @@ export function GroupHome() {
   const todayText = `${today.getUTCMonth() + 1}月${today.getUTCDate()}日（${["日", "月", "火", "水", "木", "金", "土"][today.getUTCDay()]}）`;
 
   const header = <div className="flex items-center gap-4">
-    <div aria-label={`メンバー ${data.members.length}人`} className="grid size-12 shrink-0 place-items-center rounded-full p-1" style={{ background: "var(--member-count-ring)" }}>
+    <Link to="members" aria-label={`メンバーと招待（${data.members.length}人）`} className="grid size-12 shrink-0 place-items-center rounded-full p-1 focus-visible:outline-2 focus-visible:outline-ring" style={{ background: "var(--member-count-ring)" }}>
       <span className="grid size-full place-items-center rounded-full bg-background font-latin font-bold">{data.members.length}</span>
-    </div>
+    </Link>
     <div className="min-w-0 flex-1">
       <p className="text-[13px] text-muted-foreground">{todayText}</p>
       <h1 tabIndex={-1} className="truncate text-xl font-bold">{data.group.name}</h1>

@@ -261,6 +261,21 @@ describe("W05 home next concerts, next actions and empty states", () => {
     expect(screen.queryByLabelText("次の期限")).toBeNull();
   });
 
+  it("links the member count ring to the members and invites screen", async () => {
+    const api = apiFor("user-b", {
+      group: vi.fn(async () => ({ id: "g", name: "いつもの5人", kind: "shared" as const, status: "active" as const, isOwner: true })),
+      members: vi.fn(async () => [
+        { userId: "user-a", displayName: "Aya", joinedAt: "2027-01-01T00:00:00.000+09:00", isOwner: true },
+        { userId: "user-b", displayName: "Ben", joinedAt: "2027-01-01T00:00:00.000+09:00", isOwner: false },
+      ]),
+      concerts: vi.fn(async () => []),
+      ticketApplications: vi.fn(async () => []),
+    });
+    renderWithAccount("/groups/g", "/groups/:groupId", <GroupHome />, api);
+    const link = await screen.findByRole("link", { name: "メンバーと招待（2人）" });
+    expect(link.getAttribute("href")).toBe("/groups/g/members");
+  });
+
   it("nextTicketActions keeps only future deadlines appropriate to the stored status", () => {
     const now = Date.parse("2027-01-01T00:00:00+09:00");
     const actions = nextTicketActions([
