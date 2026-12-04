@@ -48,7 +48,7 @@
 ### ユーザーが読むところ（重みづけ）
 
 ユーザーは重大なところを中心に読む。上の「人がじっくり見る変更」に当たる差分は、「必ず見る」に入れる。Claude CodeはPRの説明の先頭と、完了のコメントの本文の先頭（`review-devin-pr`の完了の印`<!-- claude-review-done … -->`の直後）に「重点的に見てほしいところ」を書き、次の2段に分ける。
-完了の印の名前は`claude-review-done`である。過去のコメントにある`claude-review-finished`も、同じ完了コメントである。Devinは両方に反応しない。workflowが古い名前を書いているときは、CIのPRで`claude-review-done`にそろえる。
+完了の印の名前は`claude-review-done`だけである。Devinはこの印に反応しない。
 
 | 段 | 何が入るか | ユーザーの読み方 |
 | --- | --- | --- |

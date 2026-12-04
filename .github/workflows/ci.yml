@@ -49,7 +49,7 @@ jobs:
             fi
           }
           detect migrations script_exists check:migrations
-          detect postgres script_exists test:integration
+          detect integration script_exists test:integration
           detect playwright test -f playwright.config.ts
           detect pwa test -f apps/web/index.html
           detect void test -f void.config.ts
@@ -66,8 +66,9 @@ jobs:
         if: steps.available.outputs.migrations == 'true'
         run: pnpm check:migrations
 
-      - name: Disposable PostgreSQL integration tests
-        if: steps.available.outputs.postgres == 'true'
+      # データベースはCloudflare D1。PostgreSQLの使い捨てコンテナは使わない。
+      - name: D1 integration tests
+        if: steps.available.outputs.integration == 'true'
         run: pnpm test:integration
 
       - name: Build the environment-independent PWA
