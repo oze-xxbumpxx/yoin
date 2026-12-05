@@ -65,6 +65,10 @@ test("依存関係グラフが無効な応答だけをスキップと判定す�
     graphDisabled(403, "Resource not accessible by integration"),
     false,
   );
+  assert.equal(
+    graphDisabled(403, '{"message":"API rate limit exceeded"}'),
+    false,
+  );
   assert.equal(graphDisabled(401, "Bad credentials"), false);
   assert.equal(graphDisabled(500, "not supported"), false);
 });
