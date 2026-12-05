@@ -120,7 +120,7 @@
 | [verification-loop/pstack-adversarial-scope](../discussions/verification-loop.md) | 設計判断 | pstackの敵対的レビューをどこまで採用するか | B）review tier R3相当の高リスクな変更だけ、オーケストレーションくんが既存の専門Botへその変更につき1回の敵対確認を頼む。pstackは入れない | 違う | 2026-12-01 |
 | [verification-loop/adversarial-scope-narrow](../discussions/verification-loop.md) | 設計判断 | 敵対確認を頼む変更を、危険なコードとworkflowに絞る | A）DBの表とmigration、認証と認可、データを消す処理、リマインドの送信時刻と再送、秘密の値、費用と無料プランの上限、`.github/workflows/`を変えるPRだけに頼む。文書だけのハーネスの変更は人が読むことで足りる | 同じ | 2026-12-04 |
 
-## AIの仮決定（11件）
+## AIの仮決定（12件）
 
 大関さんが異議なしで承認するか、PRのマージで決定に移るまで、決まったこととして扱わない。
 
@@ -137,6 +137,7 @@
 | [first-slice/concert-screen-paths](../discussions/first-slice.md) | 画面の体験 | 公演の画面のパスをどうするか | A）`/groups/{groupId}/concerts`、`/groups/{groupId}/concerts/{concertId}`、`/groups/{groupId}/concert-drafts/new`、`/groups/{groupId}/concert-drafts/{draftId}` | （推奨で仮に決めた） |  |
 | [first-slice/concert-draft-empty-date](../discussions/first-slice.md) | 設計判断 | 下書きで公演日を空にできるか | A）下書きでは空にでき、確定するときに`invalid_input`で断る | （推奨で仮に決めた） |  |
 | [first-slice/concert-ticket-serial](../discussions/first-slice.md) | 画面の体験 | 公演の券の通し番号の後ろ4桁をどう作るか | A）UUIDのハイフンを除いた末尾4桁の16進数を10,000で割った余りを、0埋めした4桁にする | （推奨で仮に決めた） |  |
+| [verification-pipeline/adopt-plan](../discussions/verification-pipeline.md) | 設計判断 | 検証の次の案を、どこまで仮に決めるか | A）`docs/verification/pipeline.md`の段階で進める。選んだ利用者だけに先に出す配信と、自動の戻しは作らない。自動マージは試験と、決まり以外の文書から始める。新しい検査役は、合否と理由と場所だけを書く。今のClaudeのレビュー文は残す | （推奨で仮に決めた） | 2026-12-05 |
 
 ## 置き換えた決定（60件）
 
