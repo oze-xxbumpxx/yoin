@@ -40,7 +40,11 @@ export function violations(changes) {
 
 export function graphDisabled(status, body) {
   if (status !== 403 && status !== 404 && status !== 422) return false;
-  return /dependency graph|not supported|disabled/i.test(String(body));
+  const text = String(body);
+  if (/dependency graph|not supported|disabled/i.test(text)) return true;
+  // 2026-12-05に、このリポジトリの比較APIはグラフ無効のとき本文が {"message":"Forbidden"} だけだった。
+  // Resource not accessible や rate limit は別の本文なので、ここではスキップしない。
+  return status === 403 && /"message"\s*:\s*"Forbidden"/i.test(text);
 }
 
 async function main() {
@@ -63,7 +67,7 @@ async function main() {
   const body = await response.text();
   if (graphDisabled(response.status, body)) {
     const note =
-      "依存関係グラフが無効なので、新しい依存の検査はスキップする。SettingsのCode securityでDependency graphを有効にすると、このステップが検査を始める。";
+      "依存の比較APIは403 Forbiddenを返した。このリポジトリでは依存関係グラフが無効なときの応答なので、検査はスキップする。別の403本文は失敗にする。SettingsのCode securityでDependency graphを有効にすると、このステップが検査を始める。";
     console.log(note);
     if (process.env.GITHUB_STEP_SUMMARY)
       appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- ${note}\n`);
