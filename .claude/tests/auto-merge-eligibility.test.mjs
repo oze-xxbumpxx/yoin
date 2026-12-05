@@ -55,8 +55,22 @@ test("書いた人自身の合格、fork、下書き、ラベル、変数なし�
   assert.match(
     planAutoMerge({ ...ready, paths: ["src/app.ts"], autoMergeEnabled: "true" })
       .summary,
-    /対象外のファイルがある/,
+    /対象外のファイルがある: src\/app\.ts/,
   );
+});
+
+test("対象外のファイルは、最初の3件と残り件数を書く", () => {
+  const summary = planAutoMerge({
+    ...ready,
+    paths: ["src/a.ts", "src/b.ts", "src/c.ts", "src/d.ts", "docs/ok.md"],
+    autoMergeEnabled: "true",
+  }).summary;
+  assert.match(
+    summary,
+    /対象外のファイルがある: src\/a\.ts、src\/b\.ts、src\/c\.ts、ほか1件/,
+  );
+  assert.equal(summary.includes("src/d.ts"), false);
+  assert.equal(summary.includes("docs/ok.md"), false);
 });
 
 test("決まりの文書と、アプリのコードと、400行超と、過去の失敗は対象外", () => {

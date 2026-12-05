@@ -70,11 +70,27 @@ const REASON_TEXT = {
   "previous-failure": "過去に検査が落ちている",
 };
 
+const PATH_PREVIEW = 3;
+
+export function pathReasonText(paths) {
+  const bad = (paths ?? []).filter((path) => !isAllowedPath(path));
+  if (bad.length === 0) return REASON_TEXT.path;
+  const shown = bad.slice(0, PATH_PREVIEW);
+  const rest = bad.length - shown.length;
+  const list =
+    rest > 0 ? `${shown.join("、")}、ほか${rest}件` : shown.join("、");
+  return `${REASON_TEXT.path}: ${list}`;
+}
+
 export function planAutoMerge(input) {
   const result = judgeEligibility(input);
   if (result.ok) return { action: "merge", summary: "自動マージする" };
   const why = result.reasons
-    .map((reason) => REASON_TEXT[reason] || reason)
+    .map((reason) =>
+      reason === "path"
+        ? pathReasonText(input.paths)
+        : REASON_TEXT[reason] || reason,
+    )
     .join("、");
   return { action: "human", summary: `人がマージする。${why}` };
 }
