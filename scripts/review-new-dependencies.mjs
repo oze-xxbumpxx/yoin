@@ -16,7 +16,9 @@ const BLOCKING = new Set(["high", "critical"]);
 
 export function licenseAllowed(license) {
   const ids = String(license ?? "").match(/[A-Za-z0-9.+-]+/g) ?? [];
-  const names = ids.filter((id) => id !== "OR" && id !== "AND" && id !== "WITH");
+  const names = ids.filter(
+    (id) => id !== "OR" && id !== "AND" && id !== "WITH",
+  );
   if (names.length === 0) return false;
   return names.every((id) => ALLOWED_LICENSES.has(id));
 }
@@ -26,7 +28,8 @@ export function violations(changes) {
   for (const change of changes ?? []) {
     if (change.change_type !== "added") continue;
     const name = `${change.name ?? "unknown"}@${change.version ?? ""}`;
-    if (!licenseAllowed(change.license)) problems.push(`${name}: license ${change.license || "unknown"}`);
+    if (!licenseAllowed(change.license))
+      problems.push(`${name}: license ${change.license || "unknown"}`);
     for (const vuln of change.vulnerabilities ?? []) {
       const severity = String(vuln.severity ?? "").toLowerCase();
       if (BLOCKING.has(severity)) problems.push(`${name}: ${severity}`);
@@ -59,9 +62,11 @@ async function main() {
   });
   const body = await response.text();
   if (graphDisabled(response.status, body)) {
-    const note = "依存関係グラフが無効なので、新しい依存の検査はスキップする。SettingsのCode securityでDependency graphを有効にすると、このステップが検査を始める。";
+    const note =
+      "依存関係グラフが無効なので、新しい依存の検査はスキップする。SettingsのCode securityでDependency graphを有効にすると、このステップが検査を始める。";
     console.log(note);
-    if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- ${note}\n`);
+    if (process.env.GITHUB_STEP_SUMMARY)
+      appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- ${note}\n`);
     return;
   }
   if (!response.ok) {
@@ -78,6 +83,9 @@ async function main() {
   process.exitCode = 1;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
   await main();
 }
