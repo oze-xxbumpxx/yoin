@@ -6,7 +6,7 @@
 
 番号は出典へのリンクで、論点の記録は`<機能名>/<論点のid>`、ADRは`ADR-0008/3`の形。ADRの選んだ案と推奨と同じかは、ADRの本文と論点の記録にある。
 
-## 大関さんの決定（109件）
+## 大関さんの決定（110件）
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
@@ -119,6 +119,7 @@
 | [verification-loop/multi-review-triage](../discussions/verification-loop.md) | 設計判断 | 複数AIレビューの指摘をどう突き合わせるか | A）2つ以上のレビュアーが同じことを言った指摘は先に直す。1つだけの指摘は、変更していないファイルまで見て確かめてから、直すか、直さない理由を返す。Devinの自動対応にも同じ確認順序を入れる | 同じ | 2026-12-01 |
 | [verification-loop/pstack-adversarial-scope](../discussions/verification-loop.md) | 設計判断 | pstackの敵対的レビューをどこまで採用するか | B）review tier R3相当の高リスクな変更だけ、オーケストレーションくんが既存の専門Botへその変更につき1回の敵対確認を頼む。pstackは入れない | 違う | 2026-12-01 |
 | [verification-loop/adversarial-scope-narrow](../discussions/verification-loop.md) | 設計判断 | 敵対確認を頼む変更を、危険なコードとworkflowに絞る | A）DBの表とmigration、認証と認可、データを消す処理、リマインドの送信時刻と再送、秘密の値、費用と無料プランの上限、`.github/workflows/`を変えるPRだけに頼む。文書だけのハーネスの変更は人が読むことで足りる | 同じ | 2026-12-04 |
+| [verification-pipeline/adopt-plan](../discussions/verification-pipeline.md) | 設計判断 | 検証の次の案を、どの範囲にするか | A）`docs/verification/pipeline.md`の段階で進める。選んだ利用者だけに先に出す配信と、自動の戻しは作らない。自動マージは試験と、決まり以外の文書から始める。新しい検査役は、合否と理由と場所だけを書く。今のClaudeのレビュー文は残す。Codexは自動で見て、`@codex review`は呼ばない | 同じ | 2026-12-05 |
 
 ## AIの仮決定（18件）
 
