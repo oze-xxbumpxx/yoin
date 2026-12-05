@@ -49,9 +49,18 @@ function main() {
     console.log("BASE_REFが無いので、行数は見ない");
     return;
   }
-  execFileSync("git", ["fetch", "--depth=1", "--no-tags", "origin", baseRef], { stdio: "inherit" });
-  const numstat = execFileSync("git", ["diff", "--numstat", "FETCH_HEAD", "HEAD"], { encoding: "utf8" });
-  const result = judgeDiffSize({ numstat, labels: process.env.PR_LABELS ?? "" });
+  execFileSync("git", ["fetch", "--depth=1", "--no-tags", "origin", baseRef], {
+    stdio: "inherit",
+  });
+  const numstat = execFileSync(
+    "git",
+    ["diff", "--numstat", "FETCH_HEAD", "HEAD"],
+    { encoding: "utf8" },
+  );
+  const result = judgeDiffSize({
+    numstat,
+    labels: process.env.PR_LABELS ?? "",
+  });
   if (result.excepted) {
     console.log(`size-exception: ${result.lines}行`);
     return;
@@ -64,4 +73,5 @@ function main() {
   console.log(`差分は${result.lines}行`);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
+  main();

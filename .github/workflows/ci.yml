@@ -30,6 +30,9 @@ jobs:
         run: node scripts/check-diff-size.mjs
       - run: pnpm install --frozen-lockfile
 
+      - name: Check formatting of scripts and workflows
+        run: pnpm format:check
+
       - name: Check the tested commit
         run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 
