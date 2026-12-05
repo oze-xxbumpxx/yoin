@@ -58,11 +58,7 @@ async function failedLog() {
     try {
       const text = run(
         "gh",
-        [
-          "api",
-          "--allow-escape-sequences",
-          `repos/${repo}/actions/jobs/${jobId}/logs`,
-        ],
+        ["api", `repos/${repo}/actions/jobs/${jobId}/logs`],
         8 * 1024 * 1024,
       );
       if (text.trim() !== "") return text;

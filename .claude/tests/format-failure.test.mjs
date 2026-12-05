@@ -91,6 +91,28 @@ test("通った試験の名前では、依存の失敗と取り違えない", ()
   assert.equal(json.line, null);
 });
 
+test("lintの集計行より、その前の診断を理由にする", () => {
+  const first = [
+    "── gate: lint",
+    "##[error]src/a.ts:1:1 error one",
+    "##[error]src/b.ts:2:1 error two",
+    "✗ FAIL: lint",
+  ].join("\n");
+  const second = [
+    "── gate: lint",
+    "##[error]src/b.ts:2:1 error two",
+    "✗ FAIL: lint",
+  ].join("\n");
+  const one = failureJson(first);
+  const two = failureJson(second);
+  assert.equal(one.check, "lint");
+  assert.match(one.message, /src\/a\.ts:1:1 error one/);
+  assert.equal(one.path, "src/a.ts");
+  assert.equal(one.line, 1);
+  assert.match(two.message, /src\/b\.ts:2:1 error two/);
+  assert.notEqual(one.message, two.message);
+});
+
 test("トークンの形は理由に残さない", () => {
   const token = "gh" + "p_" + "a".repeat(20);
   const json = failureJson(`error ${token} src/example.ts:1`);

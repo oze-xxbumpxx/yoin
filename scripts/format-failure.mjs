@@ -65,16 +65,37 @@ function passed(row) {
   return row.text.startsWith("✔") || row.text.startsWith("✓");
 }
 
+function isSummary(text) {
+  return /^(?:[✗✓]\s*)?FAIL: [\w-]+\s*$/.test(text.trim());
+}
+
 function firstMessage(rows, hit) {
   const candidates = rows.filter((row) => !passed(row));
-  const matched = hit
-    ? candidates.find((item) => hit[2].test(`${item.step}\n${item.text}`))
-    : null;
-  const fallback = rows.find((item) =>
+  const index = hit
+    ? candidates.findIndex((item) => hit[2].test(`${item.step}\n${item.text}`))
+    : -1;
+  let chosen = index >= 0 ? candidates[index] : null;
+  if (chosen && isSummary(chosen.text)) {
+    const at = rows.indexOf(chosen);
+    const diagnostic = gateDiagnostics(rows, at)[0];
+    if (diagnostic) chosen = diagnostic;
+  }
+  const fallback = candidates.find((item) =>
     /error|FAIL|失敗|Code style/i.test(item.text),
   );
-  const text = redact((matched || fallback)?.text || "失敗の行が無い");
+  const text = redact((chosen || fallback)?.text || "失敗の行が無い");
   return text.slice(0, 180);
+}
+
+function gateDiagnostics(rows, summaryIndex) {
+  const found = [];
+  for (let i = summaryIndex - 1; i >= 0; i -= 1) {
+    const row = rows[i];
+    if (/^── gate:/.test(row.text)) break;
+    if (passed(row) || isSummary(row.text)) continue;
+    if (/error|\[warn\]|Code style issues/i.test(row.text)) found.push(row);
+  }
+  return found.reverse();
 }
 
 function locate(rows, hit) {
@@ -83,7 +104,14 @@ function locate(rows, hit) {
         (row) => !passed(row) && hit[2].test(`${row.step}\n${row.text}`),
       )
     : -1;
-  const window = start === -1 ? rows : rows.slice(start);
+  let from = start === -1 ? 0 : start;
+  if (start > 0) {
+    for (let i = start - 1; i >= 0; i -= 1) {
+      if (/^── gate:/.test(rows[i].text)) break;
+      from = i;
+    }
+  }
+  const window = rows.slice(from);
   const focused = window.filter(
     (row) =>
       (hit && hit[2].test(`${row.step}\n${row.text}`)) ||
