@@ -2,14 +2,22 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-const PRIVATE_KEY_KINDS = ["PRIVATE KEY", "RSA PRIVATE KEY", "OPENSSH PRIVATE KEY", "EC PRIVATE KEY"];
+const PRIVATE_KEY_KINDS = [
+  "PRIVATE KEY",
+  "RSA PRIVATE KEY",
+  "OPENSSH PRIVATE KEY",
+  "EC PRIVATE KEY",
+];
 
 export function secretKinds(text) {
   const kinds = [];
   for (const kind of PRIVATE_KEY_KINDS) {
     if (text.includes(`-----BEGIN ${kind}-----`)) kinds.push("private-key");
   }
-  if (/ghp_[A-Za-z0-9]{36}/.test(text) || /github_pat_[A-Za-z0-9_]{22,}/.test(text)) {
+  if (
+    /ghp_[A-Za-z0-9]{36}/.test(text) ||
+    /github_pat_[A-Za-z0-9_]{22,}/.test(text)
+  ) {
     kinds.push("github-token");
   }
   return [...new Set(kinds)];
@@ -51,4 +59,5 @@ function main() {
   process.exitCode = 1;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
+  main();
