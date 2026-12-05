@@ -1,0 +1,24 @@
+{
+  "cases": [
+    { "id": "secret-ghp", "kind": "secret", "build": "ghp", "expect": "ng" },
+    { "id": "secret-akia", "kind": "secret", "build": "akia", "expect": "ng" },
+    { "id": "secret-asia", "kind": "secret", "build": "asia", "expect": "ng" },
+    { "id": "secret-lower", "kind": "secret", "build": "akia-lower", "expect": "ok" },
+    { "id": "secret-15", "kind": "secret", "build": "akia-15", "expect": "ok" },
+    { "id": "secret-17", "kind": "secret", "build": "akia-17", "expect": "ok" },
+    { "id": "secret-before", "kind": "secret", "build": "akia-before", "expect": "ok" },
+    { "id": "secret-after", "kind": "secret", "build": "akia-after", "expect": "ok" },
+    { "id": "secret-uuid", "kind": "secret", "build": "uuid", "expect": "ok" },
+    { "id": "secret-hash", "kind": "secret", "build": "hash", "expect": "ok" },
+    { "id": "lines-400", "kind": "diff", "added": 400, "path": "scripts/a.ts", "expect": "ok" },
+    { "id": "lines-401", "kind": "diff", "added": 401, "path": "scripts/a.ts", "expect": "ng" },
+    { "id": "lines-lock", "kind": "diff", "added": 501, "path": "pnpm-lock.yaml", "expect": "ok" },
+    { "id": "lines-meta", "kind": "diff", "added": 500, "path": "db/migrations/meta/a.json", "expect": "ok" },
+    { "id": "format-break", "kind": "format", "expect": "ng" },
+    { "id": "node-test-fail", "kind": "node-test", "path": "docs/verification/golden/bad-node-check.mjs", "expect": "ng" },
+    { "id": "license-gpl", "kind": "license", "name": "sample-gpl", "license": "GPL-2.0", "expect": "ng" },
+    { "id": "license-mit", "kind": "license", "name": "sample-mit", "license": "MIT", "expect": "ok" },
+    { "id": "repair-size", "kind": "repair", "log": "差分は401行で、上限400行を超えている", "problemCheck": "diff-size", "expect": "ng" },
+    { "id": "repair-clean", "kind": "repair", "log": "秘密の値の形は見つからなかった", "problemCheck": "secret", "expect": "ok" }
+  ]
+}
