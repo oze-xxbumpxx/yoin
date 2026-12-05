@@ -15,6 +15,8 @@ const messages: Record<string, string> = {
   not_registered: "招待リンクから参加してください。",
   unauthenticated: "もう一度ログインしてください。",
   invalid_input: "入力内容を確かめてください。",
+  already_exists: "同じ登録がすでにあります。",
+  notification_denied: "通知が拒否されています。端末の設定で許可してから登録してください。",
   not_found: "グループが見つかりません。",
   group_closing: "このグループでは書き込めません。",
   forbidden: "この操作はできません。",

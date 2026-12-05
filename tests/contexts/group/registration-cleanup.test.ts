@@ -158,6 +158,42 @@ describe("abandoned registration auth users", () => {
     expect(calls).toEqual([]);
   });
 
+  it("skips hourly cleanup outside the first minute of an hour", async () => {
+    expect(cron).toBe("* * * * *");
+    const now = Date.now();
+    insertAuth("orphan", now - 2 * hour);
+    insertAuth("owner", now - 2 * hour, "active");
+    insertAuth("subject", now - 2 * hour, "active");
+    sqlite.prepare(`INSERT INTO groups_groups (id, name, owner_user_id, kind, status, created_at)
+      VALUES ('group-1', 'Fixture', 'member-owner', 'shared', 'active', ?)`).run(now);
+    sqlite.prepare(`INSERT INTO groups_recovery_links
+      (id, user_id, group_id, created_by, token_hash, expires_at, recovery_attempts, created_at)
+      VALUES ('link-old', 'member-subject', 'group-1', 'member-owner', 'hash-old', ?, '{}', ?)`).run(now - 8 * day, now);
+    sqlLog = [];
+    const env = {
+      DB: db,
+      SEND_LOG_DB: sendDb,
+      BETTER_AUTH_SECRET: "fixture-auth",
+      RECOVERY_TOKEN_SECRET: "fixture-recovery",
+    };
+    const hourStart = Math.floor(now / hour) * hour;
+    const clock = vi.spyOn(Date, "now").mockReturnValue(hourStart + 60_000);
+    try {
+      await runFirstSlice(
+        {} as Parameters<typeof runFirstSlice>[0],
+        env as unknown as Parameters<typeof runFirstSlice>[1],
+        {} as Parameters<typeof runFirstSlice>[2],
+      );
+    } finally {
+      clock.mockRestore();
+    }
+    expect(sqlLog.some((sql) => sql.includes("DELETE FROM groups_recovery_links"))).toBe(false);
+    expect(sqlLog.some((sql) => sql.includes("DELETE FROM auth_user"))).toBe(false);
+    expect(sqlLog.some((sql) => sql.includes("DELETE FROM send_log"))).toBe(false);
+    expect(ids("groups_recovery_links")).toEqual(["link-old"]);
+    expect(ids("auth_user")).toEqual(["orphan", "owner", "subject"]);
+  });
+
   it("runs recovery maintenance before deleting abandoned auth users", async () => {
     expect(cron).toBe("* * * * *");
     const now = Date.now();
@@ -177,11 +213,16 @@ describe("abandoned registration auth users", () => {
       BETTER_AUTH_SECRET: "fixture-auth",
       RECOVERY_TOKEN_SECRET: "fixture-recovery",
     };
-    await runFirstSlice(
-      {} as Parameters<typeof runFirstSlice>[0],
-      env as unknown as Parameters<typeof runFirstSlice>[1],
-      {} as Parameters<typeof runFirstSlice>[2],
-    );
+    const clock = vi.spyOn(Date, "now").mockReturnValue(Math.floor(now / hour) * hour);
+    try {
+      await runFirstSlice(
+        {} as Parameters<typeof runFirstSlice>[0],
+        env as unknown as Parameters<typeof runFirstSlice>[1],
+        {} as Parameters<typeof runFirstSlice>[2],
+      );
+    } finally {
+      clock.mockRestore();
+    }
     const recoveryDelete = sqlLog.findIndex((sql) => sql.includes("DELETE FROM groups_recovery_links"));
     const authDelete = sqlLog.findIndex((sql) => sql.includes("DELETE FROM auth_user"));
     expect(recoveryDelete).toBeGreaterThanOrEqual(0);

@@ -174,10 +174,10 @@ export function recoveryMaintenance(deps: RecoveryDeps, hooks: MaintenanceHooks)
     return deleted.results.length;
   }
 
-  async function runMaintenance() {
+  async function runMaintenance({ cleanup = true }: { cleanup?: boolean } = {}) {
     const resumed = await resumePendingRevocations();
-    const cleaned = await cleanupExpiredAttempts();
-    const deletedLinks = await cleanupFinishedRecoveryLinks();
+    const cleaned = cleanup ? await cleanupExpiredAttempts() : 0;
+    const deletedLinks = cleanup ? await cleanupFinishedRecoveryLinks() : 0;
     return { ...resumed, cleaned, deletedLinks };
   }
 

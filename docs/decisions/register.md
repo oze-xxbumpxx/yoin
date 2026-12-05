@@ -121,7 +121,7 @@
 | [verification-loop/adversarial-scope-narrow](../discussions/verification-loop.md) | 設計判断 | 敵対確認を頼む変更を、危険なコードとworkflowに絞る | A）DBの表とmigration、認証と認可、データを消す処理、リマインドの送信時刻と再送、秘密の値、費用と無料プランの上限、`.github/workflows/`を変えるPRだけに頼む。文書だけのハーネスの変更は人が読むことで足りる | 同じ | 2026-12-04 |
 | [verification-pipeline/adopt-plan](../discussions/verification-pipeline.md) | 設計判断 | 検証の次の案を、どの範囲にするか | A）`docs/verification/pipeline.md`の段階で進める。選んだ利用者だけに先に出す配信と、自動の戻しは作らない。自動マージは試験と、決まり以外の文書から始める。新しい検査役は、合否と理由と場所だけを書く。今のClaudeのレビュー文は残す。Codexは自動で見て、`@codex review`は呼ばない | 同じ | 2026-12-05 |
 
-## AIの仮決定（18件）
+## AIの仮決定（22件）
 
 大関さんが異議なしで承認するか、PRのマージで決定に移るまで、決まったこととして扱わない。
 
@@ -145,6 +145,10 @@
 | [first-slice/ticket-application-form-defaults](../discussions/first-slice.md) | 画面の体験 | 新しい申込の入力の初期値をどうするか | A）枚数は1、受取方法はコンビニ発券、状態は申込済みにする | （推奨で仮に決めた） |  |
 | [first-slice/members-screen-entry](../discussions/first-slice.md) | 画面の体験 | メンバーと招待の画面への入口をどこに置くか | A）ホームのヘッダーにある仲間の輪（メンバーの人数）を、メンバーと招待の画面へのリンクにする | （推奨で仮に決めた） |  |
 | [first-slice/ticket-reminder-no-target-text](../discussions/first-slice.md) | 画面の体験 | 通知先が無いときのリマインドの文をどうするか | A）通知先が0台か、送れなかった端末があるときは「前日 20:00 と 3時間前に予約してあります。」に変え、「通知先を登録すると届きます」のリンクを通知先の画面へ出す。正常な通知先があるときだけ「届きます」と言う。通知先の登録をまだ作っていないあいだは、全利用者が0台なので常に案内を出す | （推奨で仮に決めた） |  |
+| [first-slice/push-device-screen-placement](../discussions/first-slice.md) | 画面の体験 | 通知先の画面をどこに置くか | A）グループの画面の中に`/groups/{groupId}/push`を作り、ホームの帯と最初の案内から開く | （推奨で仮に決めた） |  |
+| [first-slice/push-endpoint-hosts](../discussions/first-slice.md) | アプリの決まり | 通知先 endpoint の許可ホストをどこまでにするか | A）`web.push.apple.com`、`fcm.googleapis.com`、`updates.push.services.mozilla.com`、`*.notify.windows.com`だけを許可し、HTTP・認証情報つき・fragmentつきは断る | （推奨で仮に決めた） |  |
+| [first-slice/push-empty-navigate-target](../discussions/first-slice.md) | 画面の体験 | 行き先を持たない通知を押したときどこを開くか | A）nullや不正な行き先ではアプリの`/`を開く | （推奨で仮に決めた） |  |
+| [first-slice/push-service-ttl](../discussions/first-slice.md) | 設計判断 | Pushサービスに通知をどのくらい預けるか | A）送信を始めた時刻から`recover_until`までの残り秒数を`TTL`にする | （推奨で仮に決めた） |  |
 
 ## 置き換えた決定（61件）
 

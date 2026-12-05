@@ -1,0 +1,55 @@
+import { RegistrationError } from "./registration";
+
+function base64UrlToBytes(value: string): Uint8Array {
+  const padded = value + "=".repeat((4 - value.length % 4) % 4);
+  const binary = atob(padded.replaceAll("-", "+").replaceAll("_", "/"));
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return bytes;
+}
+
+export function pushSupported(): boolean {
+  return typeof window !== "undefined" && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+}
+
+export function pushPermission(): NotificationPermission | "unsupported" {
+  return pushSupported() ? Notification.permission : "unsupported";
+}
+
+async function pushRegistration(): Promise<ServiceWorkerRegistration> {
+  return await navigator.serviceWorker.getRegistration() ?? await navigator.serviceWorker.register("/service-worker.js");
+}
+
+export async function currentPushEndpoint(): Promise<string | null> {
+  if (!pushSupported()) return null;
+  const registration = await pushRegistration();
+  const subscription = await registration.pushManager.getSubscription();
+  return subscription?.endpoint ?? null;
+}
+
+async function subscribe(registration: ServiceWorkerRegistration, vapidPublicKey: string): Promise<PushSubscription> {
+  const key = base64UrlToBytes(vapidPublicKey);
+  if (key.length !== 65 || key[0] !== 4) throw new RegistrationError(0, "push_unconfigured");
+  return await registration.pushManager.subscribe({
+    userVisibleOnly: true,
+    applicationServerKey: key as BufferSource,
+  });
+}
+
+export async function registerCurrentPushDevice(register: (subscription: unknown) => Promise<unknown>, vapidPublicKey = __YOIN_VAPID_PUBLIC_KEY__): Promise<"registered" | "denied"> {
+  if (!pushSupported()) throw new RegistrationError(0, "push_unsupported");
+  const permission = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+  if (permission !== "granted") return "denied";
+  const registration = await pushRegistration();
+  let subscription = await registration.pushManager.getSubscription();
+  subscription ??= await subscribe(registration, vapidPublicKey);
+  try {
+    await register(subscription.toJSON());
+  } catch (error) {
+    if (!(error instanceof RegistrationError) || error.code !== "already_exists") throw error;
+    await subscription.unsubscribe();
+    subscription = await subscribe(registration, vapidPublicKey);
+    await register(subscription.toJSON());
+  }
+  return "registered";
+}

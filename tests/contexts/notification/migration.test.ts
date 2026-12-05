@@ -124,3 +124,86 @@ describe("C06 ticket application and reminder migration", () => {
     sqlite.close();
   });
 });
+
+describe("C06 push subscription, delivery and send-log migrations", () => {
+  const pushMigration = files.find((file) => readFileSync(join(migrationDirectory, file), "utf8").includes("notification_push_subscriptions"));
+  if (pushMigration === undefined) throw new Error("Push subscription migration missing");
+  const sendLogDirectory = join(migrationDirectory, "send-log");
+  const sendLogFiles = readdirSync(sendLogDirectory).filter((file) => file.endsWith(".sql")).sort();
+  const sendLogMigration = sendLogFiles.find((file) => readFileSync(join(sendLogDirectory, file), "utf8").includes("send_log"));
+  if (sendLogMigration === undefined) throw new Error("Send-log migration missing");
+
+  function sendLogDatabase(through?: string) {
+    const sqlite = new DatabaseSync(":memory:");
+    for (const file of sendLogFiles) {
+      if (through !== undefined && file > through) break;
+      sqlite.exec(readFileSync(join(sendLogDirectory, file), "utf8"));
+    }
+    return sqlite;
+  }
+
+  it("applies the main push migration to empty and previous local databases, but not twice", () => {
+    const empty = database();
+    const index = files.indexOf(pushMigration);
+    const incremental = database(files[index - 1]);
+    const sql = readFileSync(join(migrationDirectory, pushMigration), "utf8");
+    expect(() => incremental.exec(sql)).not.toThrow();
+    expect(schemaRows(incremental)).toEqual(schemaRows(empty));
+    expect(() => incremental.exec(sql)).toThrow();
+    empty.close();
+    incremental.close();
+  });
+
+  it("applies the send-log migration to empty and previous local databases, but not twice", () => {
+    const empty = sendLogDatabase();
+    const index = sendLogFiles.indexOf(sendLogMigration);
+    const incremental = sendLogDatabase(sendLogFiles[index - 1]);
+    const sql = readFileSync(join(sendLogDirectory, sendLogMigration), "utf8");
+    expect(() => incremental.exec(sql)).not.toThrow();
+    expect(schemaRows(incremental)).toEqual(schemaRows(empty));
+    expect(() => incremental.exec(sql)).toThrow();
+    empty.close();
+    incremental.close();
+  });
+
+  it("creates the documented subscription and delivery keys, checks and indexes", () => {
+    const sqlite = database();
+    const subscriptionSql = String(sqlite.prepare("SELECT sql FROM sqlite_master WHERE name = 'notification_push_subscriptions'").get()?.sql);
+    for (const column of ["id", "user_id", "endpoint", "p256dh", "auth", "label", "created_at", "last_failed_at"]) {
+      expect(subscriptionSql).toContain(`\`${column}\``);
+    }
+    const subscriptionIndexes = sqlite.prepare("PRAGMA index_list('notification_push_subscriptions')").all();
+    expect(subscriptionIndexes).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: "notification_push_subscriptions_endpoint_unique", unique: 1 }),
+    ]));
+    const subscriptionKeys = sqlite.prepare("PRAGMA foreign_key_list('notification_push_subscriptions')").all();
+    expect(subscriptionKeys).toEqual([expect.objectContaining({ table: "groups_users", from: "user_id", to: "id", on_delete: "RESTRICT" })]);
+
+    const deliverySql = String(sqlite.prepare("SELECT sql FROM sqlite_master WHERE name = 'notification_reminder_deliveries'").get()?.sql);
+    expect(deliverySql).toContain("'sent', 'failed', 'gone'");
+    expect(deliverySql).toContain("BETWEEN 1 AND 4");
+    expect(deliverySql).toContain("PRIMARY KEY(`reminder_id`, `push_subscription_id`)");
+    const deliveryKeys = sqlite.prepare("PRAGMA foreign_key_list('notification_reminder_deliveries')").all();
+    expect(deliveryKeys).toEqual(expect.arrayContaining([
+      expect.objectContaining({ table: "notification_reminders", from: "reminder_id", on_delete: "CASCADE" }),
+      expect.objectContaining({ table: "notification_push_subscriptions", from: "push_subscription_id", on_delete: "CASCADE" }),
+    ]));
+    sqlite.close();
+  });
+
+  it("creates the documented send-log and control shapes in the second database", () => {
+    const sqlite = sendLogDatabase();
+    const sendLogSql = String(sqlite.prepare("SELECT sql FROM sqlite_master WHERE name = 'send_log'").get()?.sql);
+    for (const column of ["reminder_id", "push_subscription_id", "attempt_no", "sent_at", "send_at"]) {
+      expect(sendLogSql).toContain(`\`${column}\``);
+    }
+    expect(sendLogSql).toContain("PRIMARY KEY(`reminder_id`, `push_subscription_id`, `attempt_no`)");
+    expect(sendLogSql).toContain("BETWEEN 1 AND 4");
+    expect(() => sqlite.prepare("INSERT INTO send_log VALUES ('r', 'd', 0, 1, 1)").run()).toThrow(/CHECK/u);
+    sqlite.prepare("INSERT INTO send_log VALUES ('r', 'd', 1, 1, 1)").run();
+    expect(() => sqlite.prepare("INSERT INTO send_log VALUES ('r', 'd', 1, 2, 1)").run()).toThrow(/UNIQUE/u);
+    const controlSql = String(sqlite.prepare("SELECT sql FROM sqlite_master WHERE name = 'control'").get()?.sql);
+    expect(controlSql).toContain("`id` = 1");
+    sqlite.close();
+  });
+});
