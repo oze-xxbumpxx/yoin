@@ -3,7 +3,11 @@ const CHECKS = [
   ["lint", "static", /FAIL: lint\b/],
   ["type-check", "static", /FAIL: type-check/],
   ["harness", "static", /FAIL: harness/],
-  ["format", "static", /prettier|format:check|Code style issues/i],
+  [
+    "format",
+    "static",
+    /Code style issues|\[warn\] [\w./-]+\.(?:mjs|js|ts|tsx|yml|yaml)/,
+  ],
   ["secret", "static", /秘密の値の形|private-key|github-token/],
   ["diff-size", "static", /上限400行|差分は\d+行で/],
   ["dependency", "static", /依存の比較に失敗|: license |: high\b|: critical\b/],
@@ -42,13 +46,19 @@ function parseRow(line) {
 
 function detectCheck(rows) {
   const blob = rows
-    .filter((row) => !passed(row))
+    .filter((row) => !passed(row) && signal(row))
     .map((row) => `${row.step}\n${row.text}`)
     .join("\n");
   for (const [check, , pattern] of CHECKS) {
     if (pattern.test(blob)) return check;
   }
   return "Quality";
+}
+
+function signal(row) {
+  return /error|FAIL|失敗|Code style issues|\[warn\]|差分は\d+行|github-token|private-key|秘密の値の形/i.test(
+    row.text,
+  );
 }
 
 function passed(row) {
@@ -81,13 +91,18 @@ function locate(rows, hit) {
 
 function findLocation(rows) {
   const file = "[\\w./-]+\\.(?:ts|tsx|mjs|js|yml|yaml|json|md)";
+  let pathOnly = null;
   for (const row of rows) {
     const paren = row.text.match(new RegExp(`(${file})\\((\\d+),`));
     if (paren) return { path: paren[1], line: Number(paren[2]) };
     const colon = row.text.match(new RegExp(`(${file}):(\\d+)`));
     if (colon) return { path: colon[1], line: Number(colon[2]) };
+    if (!pathOnly) {
+      const bare = row.text.match(new RegExp(`(${file})\\b`));
+      if (bare) pathOnly = bare[1];
+    }
   }
-  return { path: null, line: null };
+  return { path: pathOnly, line: null };
 }
 
 function redact(text) {

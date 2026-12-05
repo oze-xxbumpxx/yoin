@@ -43,6 +43,29 @@ test("Actionsのログ行から、行数超過の検査と場所を読む", () =
   assert.equal(typed.line, 1);
 });
 
+test("整形の失敗は、warnのファイルを場所にする", () => {
+  const log = [
+    "[warn] scripts/trial-prettier-break.mjs",
+    "[warn] Code style issues found in the above file.",
+  ].join("\n");
+  const json = failureJson(log);
+  assert.equal(json.check, "format");
+  assert.equal(json.path, "scripts/trial-prettier-break.mjs");
+  assert.equal(json.line, null);
+});
+
+test("インストールの行にあるprettierでは、整形の失敗と取り違えない", () => {
+  const log = [
+    "2026-12-05T07:45:01.5472316Z + prettier 3.6.2",
+    "2026-12-05T07:45:01.5679150Z ##[group]Run pnpm format:check",
+    "2026-12-05T07:45:02.0037924Z All matched files use Prettier code style!",
+    "2026-12-05T07:45:34.8552308Z 依存の比較に失敗した: 403",
+  ].join("\n");
+  const json = failureJson(log);
+  assert.equal(json.check, "dependency");
+  assert.match(json.message, /依存の比較に失敗した: 403/);
+});
+
 test("通った試験の名前では、依存の失敗と取り違えない", () => {
   const log = [
     "2026-12-05T07:45:06.7466994Z ✔ 追加した依存のライセンスとhigh以上だけを落とす",
