@@ -6,17 +6,19 @@ const CHECKS = [
   ["format", "static", /prettier|format:check|Code style issues/i],
   ["secret", "static", /秘密の値の形|private-key|github-token/],
   ["diff-size", "static", /上限400行|差分は\d+行で/],
-  ["dependency", "static", /license |high以上|依存の比較/],
+  ["dependency", "static", /依存の比較に失敗|: license |: high\b|: critical\b/],
 ];
 
 export function failureJson(log) {
   const rows = String(log ?? "")
+    .replace(/^\uFEFF/, "")
+    .replace(/\u001b\[[0-9;]*m/g, "")
     .split("\n")
     .map(parseRow)
     .filter((row) => row.text !== "");
   const check = detectCheck(rows);
   const hit = CHECKS.find((item) => item[0] === check);
-  const located = locate(rows);
+  const located = locate(rows, hit);
   return {
     layer: hit ? hit[1] : "static",
     check,
@@ -39,16 +41,24 @@ function parseRow(line) {
 }
 
 function detectCheck(rows) {
-  const blob = rows.map((row) => `${row.step}\n${row.text}`).join("\n");
+  const blob = rows
+    .filter((row) => !passed(row))
+    .map((row) => `${row.step}\n${row.text}`)
+    .join("\n");
   for (const [check, , pattern] of CHECKS) {
     if (pattern.test(blob)) return check;
   }
   return "Quality";
 }
 
+function passed(row) {
+  return row.text.startsWith("✔") || row.text.startsWith("✓");
+}
+
 function firstMessage(rows, hit) {
+  const candidates = rows.filter((row) => !passed(row));
   const matched = hit
-    ? rows.find((item) => hit[2].test(`${item.step}\n${item.text}`))
+    ? candidates.find((item) => hit[2].test(`${item.step}\n${item.text}`))
     : null;
   const fallback = rows.find((item) =>
     /error|FAIL|失敗|Code style/i.test(item.text),
@@ -57,17 +67,25 @@ function firstMessage(rows, hit) {
   return text.slice(0, 180);
 }
 
-function locate(rows) {
+function locate(rows, hit) {
+  const matched = hit
+    ? rows.filter((row) => hit[2].test(`${row.step}\n${row.text}`))
+    : [];
+  const fromCheck = findLocation(matched);
+  if (fromCheck.path) return fromCheck;
+  const errors = rows.filter((row) =>
+    /error|FAIL|失敗|Code style/i.test(row.text),
+  );
+  return findLocation(errors);
+}
+
+function findLocation(rows) {
   const file = "[\\w./-]+\\.(?:ts|tsx|mjs|js|yml|yaml|json|md)";
   for (const row of rows) {
     const paren = row.text.match(new RegExp(`(${file})\\((\\d+),`));
     if (paren) return { path: paren[1], line: Number(paren[2]) };
     const colon = row.text.match(new RegExp(`(${file}):(\\d+)`));
     if (colon) return { path: colon[1], line: Number(colon[2]) };
-  }
-  for (const row of rows) {
-    const pathOnly = row.text.match(new RegExp(`(${file})`));
-    if (pathOnly) return { path: pathOnly[1], line: null };
   }
   return { path: null, line: null };
 }

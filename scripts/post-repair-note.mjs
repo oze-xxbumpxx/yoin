@@ -21,8 +21,12 @@ async function loadRepair() {
   }
 }
 
-function run(cmd, args) {
-  return execFileSync(cmd, args, { encoding: "utf8" });
+function run(cmd, args, maxBuffer = 1024 * 1024) {
+  return execFileSync(cmd, args, { encoding: "utf8", maxBuffer });
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function diffLines(baseRef) {
@@ -33,11 +37,12 @@ function diffLines(baseRef) {
   return changedLines(run("git", ["diff", "--numstat", "FETCH_HEAD", "HEAD"]));
 }
 
-function failedLog() {
+async function failedLog() {
   const repo = process.env.REPO || process.env.GITHUB_REPOSITORY;
   const runId = process.env.GITHUB_RUN_ID;
+  let jobId = "";
   try {
-    const jobId = run("gh", [
+    jobId = run("gh", [
       "api",
       `repos/${repo}/actions/runs/${runId}/jobs`,
       "--jq",
@@ -45,20 +50,28 @@ function failedLog() {
     ])
       .trim()
       .split("\n")[0];
-    if (!jobId) return "";
-    return run("gh", [
-      "run",
-      "view",
-      runId,
-      "--repo",
-      repo,
-      "--job",
-      jobId,
-      "--log",
-    ]);
   } catch {
     return "";
   }
+  if (!jobId) return "";
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      const text = run(
+        "gh",
+        [
+          "api",
+          "--allow-escape-sequences",
+          `repos/${repo}/actions/jobs/${jobId}/logs`,
+        ],
+        8 * 1024 * 1024,
+      );
+      if (text.trim() !== "") return text;
+    } catch {
+      // ジョブが終わった直後は、ログがまだ置けていないことがある。
+    }
+    if (attempt < 2) await sleep(2000);
+  }
+  return "";
 }
 
 function previousBodies() {
@@ -89,7 +102,7 @@ async function main() {
     post(comment, false);
     return;
   }
-  const json = repair.failureJson(failedLog());
+  const json = repair.failureJson(await failedLog());
   const records = repair.readRepairComments(previousBodies());
   const originalLines = records[0]?.originalLines || lines;
   const previous = records.at(-1)?.json ?? null;

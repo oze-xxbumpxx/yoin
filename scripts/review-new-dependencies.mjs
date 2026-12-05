@@ -40,7 +40,10 @@ export function violations(changes) {
 
 export function graphDisabled(status, body) {
   if (status !== 403 && status !== 404 && status !== 422) return false;
-  return /dependency graph|not supported|disabled/i.test(String(body));
+  const text = String(body);
+  if (/dependency graph|not supported|disabled/i.test(text)) return true;
+  // グラフが無効なとき、本文は {"message":"Forbidden"} だけになる。
+  return status === 403 && /"message"\s*:\s*"Forbidden"/i.test(text);
 }
 
 async function main() {

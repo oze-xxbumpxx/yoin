@@ -43,6 +43,20 @@ test("Actionsのログ行から、行数超過の検査と場所を読む", () =
   assert.equal(typed.line, 1);
 });
 
+test("通った試験の名前では、依存の失敗と取り違えない", () => {
+  const log = [
+    "2026-12-05T07:45:06.7466994Z ✔ 追加した依存のライセンスとhigh以上だけを落とす",
+    "2026-12-05T07:45:34.8552308Z 依存の比較に失敗した: 403",
+    "2026-12-05T07:45:34.8895810Z ##[error]Process completed with exit code 1.",
+  ].join("\n");
+  const json = failureJson(`\uFEFF${log}`);
+  assert.equal(json.check, "dependency");
+  assert.equal(json.layer, "static");
+  assert.match(json.message, /依存の比較に失敗した: 403/);
+  assert.equal(json.path, null);
+  assert.equal(json.line, null);
+});
+
 test("トークンの形は理由に残さない", () => {
   const token = "gh" + "p_" + "a".repeat(20);
   const json = failureJson(`error ${token} src/example.ts:1`);
