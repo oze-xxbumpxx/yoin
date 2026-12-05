@@ -20,7 +20,7 @@ export function failureJson(log) {
   return {
     layer: hit ? hit[1] : "static",
     check,
-    message: firstMessage(rows),
+    message: firstMessage(rows, hit),
     path: located.path,
     line: located.line,
   };
@@ -46,20 +46,28 @@ function detectCheck(rows) {
   return "Quality";
 }
 
-function firstMessage(rows) {
-  const row = rows.find((item) =>
+function firstMessage(rows, hit) {
+  const matched = hit
+    ? rows.find((item) => hit[2].test(`${item.step}\n${item.text}`))
+    : null;
+  const fallback = rows.find((item) =>
     /error|FAIL|失敗|Code style/i.test(item.text),
   );
-  const text = redact(row ? row.text : "失敗の行が無い");
+  const text = redact((matched || fallback)?.text || "失敗の行が無い");
   return text.slice(0, 180);
 }
 
 function locate(rows) {
+  const file = "[\\w./-]+\\.(?:ts|tsx|mjs|js|yml|yaml|json|md)";
   for (const row of rows) {
-    const match = row.text.match(
-      /([\w./-]+\.(?:ts|tsx|mjs|js|yml|yaml|json)):(\d+)/,
-    );
-    if (match) return { path: match[1], line: Number(match[2]) };
+    const paren = row.text.match(new RegExp(`(${file})\\((\\d+),`));
+    if (paren) return { path: paren[1], line: Number(paren[2]) };
+    const colon = row.text.match(new RegExp(`(${file}):(\\d+)`));
+    if (colon) return { path: colon[1], line: Number(colon[2]) };
+  }
+  for (const row of rows) {
+    const pathOnly = row.text.match(new RegExp(`(${file})`));
+    if (pathOnly) return { path: pathOnly[1], line: null };
   }
   return { path: null, line: null };
 }

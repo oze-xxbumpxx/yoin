@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
-import { isAllowedPath, judgeEligibility, planAutoMerge } from "../../scripts/auto-merge-eligibility.mjs";
+import {
+  isAllowedPath,
+  judgeEligibility,
+  planAutoMerge,
+} from "../../scripts/auto-merge-eligibility.mjs";
 
 const ready = {
   author: "devin-ai-integration[bot]",
@@ -23,14 +27,36 @@ test("許可パスと、別の作業者の合格なら、マージできる", ()
 });
 
 test("書いた人自身の合格、fork、下書き、ラベル、変数なしは、人がマージする", () => {
-  assert.equal(judgeEligibility({ ...ready, actor: ready.author }).reasons.includes("same-actor"), true);
+  assert.equal(
+    judgeEligibility({ ...ready, actor: ready.author }).reasons.includes(
+      "same-actor",
+    ),
+    true,
+  );
   assert.equal(judgeEligibility({ ...ready, author: "someone" }).ok, false);
-  assert.equal(judgeEligibility({ ...ready, headRepo: "other/yoin" }).ok, false);
+  assert.equal(
+    judgeEligibility({ ...ready, headRepo: "other/yoin" }).ok,
+    false,
+  );
   assert.equal(judgeEligibility({ ...ready, draft: true }).ok, false);
-  assert.equal(judgeEligibility({ ...ready, labels: ["no-auto-merge"] }).ok, false);
-  assert.equal(judgeEligibility({ ...ready, labels: ["size-exception"] }).ok, false);
+  assert.equal(
+    judgeEligibility({ ...ready, labels: ["no-auto-merge"] }).ok,
+    false,
+  );
+  assert.equal(
+    judgeEligibility({ ...ready, labels: ["size-exception"] }).ok,
+    false,
+  );
   assert.equal(judgeEligibility({ ...ready, autoMergeEnabled: "" }).ok, false);
-  assert.equal(planAutoMerge({ ...ready, autoMergeEnabled: undefined }).summary, "キルスイッチがオフ。人がマージする");
+  assert.match(
+    planAutoMerge({ ...ready, autoMergeEnabled: undefined }).summary,
+    /キルスイッチがオフ/,
+  );
+  assert.match(
+    planAutoMerge({ ...ready, paths: ["src/app.ts"], autoMergeEnabled: "true" })
+      .summary,
+    /対象外のファイルがある/,
+  );
 });
 
 test("決まりの文書と、アプリのコードと、400行超と、過去の失敗は対象外", () => {
@@ -50,7 +76,10 @@ test("決まりの文書と、アプリのコードと、400行超と、過去�
 });
 
 test("判定のファイルは、マージ用のAPIを呼ばない", () => {
-  const source = readFileSync(new URL("../../scripts/auto-merge-eligibility.mjs", import.meta.url), "utf8");
+  const source = readFileSync(
+    new URL("../../scripts/auto-merge-eligibility.mjs", import.meta.url),
+    "utf8",
+  );
   assert.equal(source.includes("pr merge"), false);
   assert.equal(source.includes("child_process"), false);
 });

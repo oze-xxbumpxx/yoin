@@ -29,6 +29,20 @@ test("試験の失敗はdynamic、説明文の欄は無い", () => {
   assert.equal("detail" in json, false);
 });
 
+test("Actionsのログ行から、行数超過の検査と場所を読む", () => {
+  const log = [
+    "Quality\tCheck the pull request diff size\t2026-12-05T07:36:28.9091604Z 差分は401行で、上限400行を超えている",
+    "Quality\tHarness, lint, boundaries, types and Vitest\t2026-12-05T07:37:30.6697131Z ##[error]scripts/trial-lint-and-type.ts(1,14): error TS2322",
+  ].join("\n");
+  const json = failureJson(log);
+  assert.equal(json.check, "diff-size");
+  assert.equal(json.layer, "static");
+  assert.match(json.message, /401行/);
+  const typed = failureJson(log.split("\n")[1]);
+  assert.equal(typed.path, "scripts/trial-lint-and-type.ts");
+  assert.equal(typed.line, 1);
+});
+
 test("トークンの形は理由に残さない", () => {
   const token = "gh" + "p_" + "a".repeat(20);
   const json = failureJson(`error ${token} src/example.ts:1`);

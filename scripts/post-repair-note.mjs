@@ -34,10 +34,28 @@ function diffLines(baseRef) {
 }
 
 function failedLog() {
-  const repo = process.env.REPO;
+  const repo = process.env.REPO || process.env.GITHUB_REPOSITORY;
   const runId = process.env.GITHUB_RUN_ID;
   try {
-    return run("gh", ["run", "view", runId, "--repo", repo, "--log-failed"]);
+    const jobId = run("gh", [
+      "api",
+      `repos/${repo}/actions/runs/${runId}/jobs`,
+      "--jq",
+      '.jobs[] | select(.name == "Quality") | .id',
+    ])
+      .trim()
+      .split("\n")[0];
+    if (!jobId) return "";
+    return run("gh", [
+      "run",
+      "view",
+      runId,
+      "--repo",
+      repo,
+      "--job",
+      jobId,
+      "--log",
+    ]);
   } catch {
     return "";
   }

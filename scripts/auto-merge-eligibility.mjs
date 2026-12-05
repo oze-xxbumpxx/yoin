@@ -56,11 +56,25 @@ export function judgeEligibility(input) {
   return { ok: reasons.length === 0, reasons };
 }
 
+const REASON_TEXT = {
+  author: "作者が許可リストに無い",
+  "same-actor": "書いた人と合格にした人が同じ",
+  fork: "forkから",
+  draft: "下書き",
+  "no-auto-merge": "ラベルno-auto-merge",
+  "size-exception": "ラベルsize-exception",
+  path: "対象外のファイルがある",
+  lines: "400行を超える",
+  "switch-off": "キルスイッチがオフ",
+  checks: "必須の検査がまだ成功していない",
+  "previous-failure": "過去に検査が落ちている",
+};
+
 export function planAutoMerge(input) {
   const result = judgeEligibility(input);
   if (result.ok) return { action: "merge", summary: "自動マージする" };
-  if (result.reasons.length === 1 && result.reasons[0] === "switch-off") {
-    return { action: "human", summary: "キルスイッチがオフ。人がマージする" };
-  }
-  return { action: "human", summary: "人がマージする" };
+  const why = result.reasons
+    .map((reason) => REASON_TEXT[reason] || reason)
+    .join("、");
+  return { action: "human", summary: `人がマージする。${why}` };
 }
