@@ -56,7 +56,7 @@ function detectCheck(rows) {
 }
 
 function signal(row) {
-  return /error|FAIL|失敗|Code style issues|\[warn\]|差分は\d+行|github-token|private-key|aws-access-key-id/i.test(
+  return /error|FAIL|失敗|Code style issues|\[warn\]|差分は\d+行|github-token|private-key|aws-access-key-id|: license |: high\b|: critical\b/i.test(
     row.text,
   );
 }

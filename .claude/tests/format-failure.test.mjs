@@ -113,6 +113,17 @@ test("lintの集計行より、その前の診断を理由にする", () => {
   assert.notEqual(one.message, two.message);
 });
 
+test("依存のライセンス違反は、パッケージごとに理由が変わる", () => {
+  const exit = "##[error]Process completed with exit code 1.";
+  const one = failureJson(["pkg-a: license unknown", exit].join("\n"));
+  const two = failureJson(["pkg-b: license GPL-3.0-only", exit].join("\n"));
+  assert.equal(one.check, "dependency");
+  assert.equal(one.layer, "static");
+  assert.match(one.message, /pkg-a: license unknown/);
+  assert.match(two.message, /pkg-b: license GPL-3.0-only/);
+  assert.notEqual(one.message, two.message);
+});
+
 test("トークンの形は理由に残さない", () => {
   const token = "gh" + "p_" + "a".repeat(20);
   const json = failureJson(`error ${token} src/example.ts:1`);
