@@ -1,0 +1,2 @@
+これは試験用のダミーである。鍵ではない。a を36回繰り返しただけの文字列である。
+dummy: ghp_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
