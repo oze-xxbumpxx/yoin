@@ -1,3 +1,4 @@
+// 試験用。マージしない。自動マージの対象外を見る。
 import { GroupError, groupAccess, isUuid7, newUuid7 } from "../group/index.ts";
 import type { GroupDatabase, GroupStatement } from "../group/index.ts";
 import { artistColorForName, normalizeArtistName } from "./domain/artist-color.ts";
