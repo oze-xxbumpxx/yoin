@@ -136,7 +136,21 @@ fi
 if [ "$RUN_FORMAT" = "1" ] || [ "$RUN_ALL" = "1" ]; then
   if prettier_ok; then run_prettier; else skip_gate "format-check" "prettier unavailable"; fi
 fi
-if has_script test; then run_pm_script test test; else skip_gate "test" "unavailable"; fi
+gate_failed() {
+  local name="$1" item
+  [ "${#FAIL[@]}" -eq 0 ] && return 1
+  for item in "${FAIL[@]}"; do
+    [ "$item" = "$name" ] && return 0
+  done
+  return 1
+}
+if gate_failed lint || gate_failed type-check; then
+  skip_gate "test" "lint or type-check failed"
+elif has_script test; then
+  run_pm_script test test
+else
+  skip_gate "test" "unavailable"
+fi
 
 echo "===== summary ====="
 echo "PASS: ${PASS[*]:-(none)}"
