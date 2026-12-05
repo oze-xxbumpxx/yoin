@@ -9,6 +9,10 @@ const PRIVATE_KEY_KINDS = [
   "EC PRIVATE KEY",
 ];
 
+// AWSのアクセスキーID。AKIAは長期、ASIAは一時。前後が英数字なら、単語の途中とみなして見ない。
+const AWS_ACCESS_KEY_ID =
+  /(?<![A-Za-z0-9])(?:AKIA|ASIA)[A-Z0-9]{16}(?![A-Za-z0-9])/;
+
 export function secretKinds(text) {
   const kinds = [];
   for (const kind of PRIVATE_KEY_KINDS) {
@@ -20,6 +24,7 @@ export function secretKinds(text) {
   ) {
     kinds.push("github-token");
   }
+  if (AWS_ACCESS_KEY_ID.test(text)) kinds.push("aws-access-key-id");
   return [...new Set(kinds)];
 }
 
