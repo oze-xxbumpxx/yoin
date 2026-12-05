@@ -13,7 +13,7 @@ description: >
 ## アカウント
 
 DevinのPRとコメントは、`devin-ai-integration[bot]`から出る。Devin専用のGitHubアカウントは無い。設定は「Open PRs as Devin」（PRをDevinのボットとして開く）である。
-Codexは`oze-xxbumpxx-codex`を使う。承認とマージは持ち主`oze-xxbumpxx`だけが行う。
+Codex用のGitHubアカウントは作らない。CodexはPRを自動でレビューする。承認とマージは持ち主`oze-xxbumpxx`だけが行う。
 
 ## 1. 着手する前
 
@@ -67,11 +67,7 @@ bash .claude/scripts/run-quality-gates.sh
 - PRの説明の「マージに必要な証拠」に、Issueの同じ節の各項目を結果つきで書く。Issueにその節が無ければ、`.github/ISSUE_TEMPLATE/devin-task.md`の項目を使う。該当しない項目は「対象外」と理由を書く。空欄にはしない。
 - Issueが設計書の表（エラーのcodeと表示・状態の遷移・契約の経路など）を参照していたら、説明に表の**行ごと**の対応（実装の場所・テスト）を書く。正常系以外の行（403 / 404 / 401、結果不明、空の入力など）を汎用の扱いでまとめない。対応を書けない行があれば、実装を変えずに止まって報告する。
 - マージはユーザーが行う。Devinはマージしない。
-- PRを開いたDevinが、そのPRに`@codex review`とコメントする。Codex（GitHub上のレビュー役）は、ボットが開いたPRを自動では見ない。Claude Codeは代わりにコメントしない。
-  - PRを開いたときに1回頼む。
-  - レビューの指摘を直してpushしたときと、設計やロジックを変えるpushをしたときも、もう一度頼む。
-  - 文言だけの直し、nitだけの直しでは、いつもは頼まない。
-  - 完了の印を出す前に、今のheadをCodexが見ていないと分かったときは、最後のpushが文言やnitだけでも頼む。頼まないと、headが変わったまま完了の印を出せない。
+- CodexはPRを自動でレビューする。`@codex review`はコメントしない。
 
 ## 4.5 PRを出した後（コメントとCIの監視）
 

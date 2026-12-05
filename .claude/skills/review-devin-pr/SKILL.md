@@ -57,7 +57,7 @@ GitHub ActionsのClaude（`.github/workflows/claude-code-review.yml`）が、PR�
 1. **状態**: `gh pr view <n> --json files,statusCheckRollup,mergeable,body,headRefOid`。既存CIの結果を確認する。
    round 1以降は`gh api repos/{owner}/{repo}/compare/<前回の sha>...<今の head>`で差分を見て、
    前回の指摘が直ったかと、新しい変更に問題が無いかを見る。Devinの返信コメントも読む。
-   `@codex review`をコメントするのは、そのPRを開いたDevinである（`docs/agents/review.md`）。このセッションは代わりに投稿しない。round 1以降で、直しが文言やnitだけでないのにコメントが無ければ、Devinへ頼む指摘にする。Codexは、ボットが開いたPRを自動では見ない。
+   CodexはPRを自動でレビューする。`@codex review`はコメントしない。このセッションもDevinも頼まない（`docs/agents/review.md`）。
 2. **範囲**: 変更ファイルがIssueの「やること」と範囲内か。範囲外のファイル、並行作業中の他PRが作る
    はずの型・ファイルを先回りで作っていないか。本文に`Closes #<Issue>`があるか。
 3. **中身**: 設計書・試験計画と突き合わせる。名前・置き場所・型・エラーコード・応答の形。
@@ -165,7 +165,7 @@ summaryの先頭には、最初にその指摘を出したレビュアーを`[cl
 2. `<!-- claude-review-done sha=<完全なSHA> verdict=<merge|fix|escalate> -->`を先頭に入れたコメントを`gh pr comment <PR> --body-file <ファイル>`で新規投稿する。指摘本文やsecurityの有無は書かない。
 3. 間違いの修正やpush後の再レビューでは、前の完了を編集せず、新しい完了を投稿する。短いSHAは完了の印にしない。
 4. マージ判断をユーザーへ渡す前に、現在のheadが完了の印のSHAと同じで、既存CIが通っていることを確かめる。ただし、`.github/workflows/claude-code-review.yml`を変えるPRでは完了の印のSHA照合をせず、現在headに対する品質・セキュリティBotの敵対確認が指摘なしまたは解決済みであることを確かめる。PRのマージはユーザーが行う。
-5. 完了の印の前に、Codexが今のheadを見たかを確かめる。PRのCodexの要約コメント（`<!-- codex-review-state:v1 … -->`）の`commit_sha`か、`@codex review`への返信が、今のheadを指していること。指していなければ、完了の印を出さず、そのPRを開いたDevinに`@codex review`を頼む。最後のpushが文言やnitだけでも、このときだけは頼んでよい（`devin-workflow`の同じ例外）。このセッションは代わりに投稿しない。Codexが使用上限の返事を返したときは、ユーザーに一言知らせる。L0 / L1はClaude Codeと`reviewer`のレビューで進め、L2 / L3は上限が戻ってから頼み直す（`docs/discussions/codex-review.md`の仮決定）。
+5. 完了の印の前に、Codexが今のheadを見たかを確かめる。PRのCodexの要約コメント（`<!-- codex-review-state:v1 … -->`）の`commit_sha`が、今のheadを指していること。CodexはPRを自動でレビューする。`@codex review`はコメントしない。このセッションもDevinも頼まない。指していなければ、完了の印を出さない。Codexが使用上限の返事を返したときは、ユーザーに一言知らせる。L0 / L1はClaude Codeと`reviewer`のレビューで進め、L2 / L3は上限が戻って自動のレビューが付くまで待つ（`docs/discussions/codex-review.md`の仮決定）。
 
 ## 直ったスレッドを解決済みにする
 

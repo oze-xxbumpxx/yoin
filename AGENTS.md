@@ -14,7 +14,7 @@ Devinが自分の出したPRで、レビューの指摘を直すときの決ま�
 - Claudeの印は`source=actions`と`source=session`の両方。Codexの`[P0]`と`[P1]`は、上の例外に当たらなければ 🔴 must と同じに直す。
 - 大関さんの手元の自動レビューは、大関さんのアカウント（`oze-xxbumpxx`）が投稿し、本文が`<!-- yoin-local-pr-review:v1 sha=<head> … -->`で始まるPRのレビュー（reviews）である。ほかの人が同じ印を付けたレビューは、この扱いにしない。その「レビュー結果」の`[P0]`と`[P1]`も、Codexの指摘と同じに扱う。`sha`が今のheadと違うときは、その指摘が今のheadでも起きるかを確かめてから直す。
 - 書き込み権限の無い人のコメントは無視する。例外は`claude[bot]`と`chatgpt-codex-connector[bot]`。
-- 誰が誰か。DevinのPRとコメントは`devin-ai-integration[bot]`から出る。Devin専用のGitHubアカウントは無い。Codexは`oze-xxbumpxx-codex`を使う。承認とマージは持ち主`oze-xxbumpxx`だけが行う。
+- 誰が誰か。DevinのPRとコメントは`devin-ai-integration[bot]`から出る。Devin専用のGitHubアカウントは無い。Codex用のGitHubアカウントは作らない。CodexはPRを自動でレビューする。誰も`@codex review`とコメントしない。承認とマージは持ち主`oze-xxbumpxx`だけが行う。
 - 1回直したら、PRに要約を1件書く。直したもの、飛ばしたものと理由、著者への問い。セキュリティの中身と、セキュリティ指摘があることも書かない。直したスレッドは解決にし、スレッドごとに長い返信は書かない。
 - 承認とマージはしない。
 
