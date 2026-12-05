@@ -124,3 +124,54 @@ test('--all は休眠中の review-readiness 試験も含める', () => {
     sb.cleanup();
   }
 });
+
+test('lintが落ちても型は流し、試験は始めない', () => {
+  const sb = sandbox();
+  try {
+    writeFileSync(
+      join(sb.root, 'package.json'),
+      JSON.stringify({
+        name: 'sandbox',
+        scripts: {
+          lint: 'node -e "process.exit(1)"',
+          'type-check': 'node -e "process.exit(0)"',
+          test: 'node -e "console.error(\'test-ran\'); process.exit(1)"',
+        },
+      }),
+    );
+    const result = runGates(sb);
+    assert.equal(result.code, 1, result.stdout + result.stderr);
+    assert.match(result.stdout, /✗ FAIL: lint/);
+    assert.match(result.stdout, /✓ PASS: type-check/);
+    assert.match(result.stdout, /test \(lint or type-check failed\)/);
+    assert.doesNotMatch(result.stdout, /test-ran/);
+    assert.doesNotMatch(result.stdout, /npm run test/);
+  } finally {
+    sb.cleanup();
+  }
+});
+
+test('lintと型が通ったときだけ試験を流す', () => {
+  const sb = sandbox();
+  try {
+    writeFileSync(
+      join(sb.root, 'package.json'),
+      JSON.stringify({
+        name: 'sandbox',
+        scripts: {
+          lint: 'node -e "process.exit(0)"',
+          'type-check': 'node -e "process.exit(0)"',
+          test: 'node -e "console.log(\'test-ran\')"',
+        },
+      }),
+    );
+    const result = runGates(sb);
+    assert.equal(result.code, 0, result.stdout + result.stderr);
+    assert.match(result.stdout, /✓ PASS: lint/);
+    assert.match(result.stdout, /✓ PASS: type-check/);
+    assert.match(result.stdout, /test-ran/);
+    assert.match(result.stdout, /✓ PASS: test/);
+  } finally {
+    sb.cleanup();
+  }
+});
