@@ -1,0 +1,3 @@
+これは試験用の普通の文字列である。
+uuid: 00000000-0000-4000-8000-000000000000
+hash: abababababababababababababababababababababababababababababababab
