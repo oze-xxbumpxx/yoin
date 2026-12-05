@@ -104,6 +104,9 @@ jobs:
           pnpm exec playwright install --with-deps chromium
           pnpm exec playwright test
 
+      - name: Scan tracked files for secret shapes
+        run: node scripts/check-secrets.mjs
+
       - name: Scan production outputs for test-only inputs
         env:
           PWA_AVAILABLE: ${{ steps.available.outputs.pwa }}
