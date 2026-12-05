@@ -8,7 +8,7 @@ const CHECKS = [
     "static",
     /Code style issues|\[warn\] [\w./-]+\.(?:mjs|js|ts|tsx|yml|yaml)/,
   ],
-  ["secret", "static", /秘密の値の形|private-key|github-token/],
+  ["secret", "static", /private-key|github-token|aws-access-key-id/],
   ["diff-size", "static", /上限400行|差分は\d+行で/],
   ["dependency", "static", /依存の比較に失敗|: license |: high\b|: critical\b/],
 ];
@@ -56,7 +56,7 @@ function detectCheck(rows) {
 }
 
 function signal(row) {
-  return /error|FAIL|失敗|Code style issues|\[warn\]|差分は\d+行|github-token|private-key|秘密の値の形/i.test(
+  return /error|FAIL|失敗|Code style issues|\[warn\]|差分は\d+行|github-token|private-key|aws-access-key-id/i.test(
     row.text,
   );
 }
@@ -78,15 +78,18 @@ function firstMessage(rows, hit) {
 }
 
 function locate(rows, hit) {
-  const matched = hit
-    ? rows.filter((row) => hit[2].test(`${row.step}\n${row.text}`))
-    : [];
-  const fromCheck = findLocation(matched);
-  if (fromCheck.path) return fromCheck;
-  const errors = rows.filter((row) =>
-    /error|FAIL|失敗|Code style/i.test(row.text),
+  const start = hit
+    ? rows.findIndex(
+        (row) => !passed(row) && hit[2].test(`${row.step}\n${row.text}`),
+      )
+    : -1;
+  const window = start === -1 ? rows : rows.slice(start);
+  const focused = window.filter(
+    (row) =>
+      (hit && hit[2].test(`${row.step}\n${row.text}`)) ||
+      /error|FAIL|失敗|Code style/i.test(row.text),
   );
-  return findLocation(errors);
+  return findLocation(focused);
 }
 
 function findLocation(rows) {

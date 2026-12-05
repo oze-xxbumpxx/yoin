@@ -54,6 +54,17 @@ test("整形の失敗は、warnのファイルを場所にする", () => {
   assert.equal(json.line, null);
 });
 
+test("秘密が見つからなかった、という成功の文は失敗にしない", () => {
+  const log = [
+    "2026-12-05T07:45:20.0000000Z 秘密の値の形は見つからなかった",
+    "2026-12-05T07:45:34.8552308Z 依存の比較に失敗した: 403",
+  ].join("\n");
+  const json = failureJson(log);
+  assert.equal(json.check, "dependency");
+  assert.match(json.message, /依存の比較に失敗した: 403/);
+  assert.equal(json.path, null);
+});
+
 test("インストールの行にあるprettierでは、整形の失敗と取り違えない", () => {
   const log = [
     "2026-12-05T07:45:01.5472316Z + prettier 3.6.2",
