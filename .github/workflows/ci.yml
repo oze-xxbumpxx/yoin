@@ -11,6 +11,9 @@ permissions:
 jobs:
   quality:
     name: Quality
+    permissions:
+      contents: read
+      pull-requests: read
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -101,3 +104,11 @@ jobs:
           else
             node scripts/check-production.ts --skip-pwa
           fi
+
+      - name: Review licenses and high severity of new dependencies
+        if: github.event_name == 'pull_request'
+        uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: high
+          comment-summary-in-pr: false
+          allow-licenses: MIT, Apache-2.0, ISC, BSD-2-Clause, BSD-3-Clause, 0BSD, Unlicense, CC0-1.0
