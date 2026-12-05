@@ -116,3 +116,10 @@ jobs:
           else
             node scripts/check-production.ts --skip-pwa
           fi
+
+      - name: Review licenses and high severity of new dependencies
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/review-new-dependencies.mjs
