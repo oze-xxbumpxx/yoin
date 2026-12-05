@@ -1,0 +1,143 @@
+import { execFileSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+import { changedLines } from "./check-diff-size.mjs";
+
+const fallback = {
+  layer: "static",
+  check: "Quality",
+  message: "修復のスクリプトがまだmainに無い",
+  path: null,
+  line: null,
+};
+
+async function loadRepair() {
+  try {
+    const format = await import("./format-failure.mjs");
+    const stop = await import("./repair-stop.mjs");
+    return { failureJson: format.failureJson, ...stop };
+  } catch {
+    return null;
+  }
+}
+
+function run(cmd, args) {
+  return execFileSync(cmd, args, { encoding: "utf8" });
+}
+
+function diffLines(baseRef) {
+  if (!baseRef) return 0;
+  execFileSync("git", ["fetch", "--depth=1", "--no-tags", "origin", baseRef], {
+    stdio: "ignore",
+  });
+  return changedLines(run("git", ["diff", "--numstat", "FETCH_HEAD", "HEAD"]));
+}
+
+function failedLog() {
+  const repo = process.env.REPO;
+  const runId = process.env.GITHUB_RUN_ID;
+  try {
+    return run("gh", ["run", "view", runId, "--repo", repo, "--log-failed"]);
+  } catch {
+    return "";
+  }
+}
+
+function previousBodies() {
+  const repo = process.env.REPO;
+  const pr = process.env.PR_NUMBER;
+  try {
+    const text = run("gh", [
+      "api",
+      "--paginate",
+      `repos/${repo}/issues/${pr}/comments`,
+      "--jq",
+      '.[] | select(.body | contains("repair-failure-json")) | .body | @json',
+    ]);
+    return text
+      .split("\n")
+      .filter((line) => line.trim() !== "")
+      .map((line) => JSON.parse(line));
+  } catch {
+    return [];
+  }
+}
+
+async function main() {
+  const repair = await loadRepair();
+  const lines = diffLines(process.env.BASE_REF ?? "");
+  if (!repair) {
+    const comment = `<!-- repair-failure-json lines=${lines} original=${lines} -->\n\`\`\`json\n${JSON.stringify(fallback)}\n\`\`\`\n`;
+    post(comment, false);
+    return;
+  }
+  const json = repair.failureJson(failedLog());
+  const records = repair.readRepairComments(previousBodies());
+  const originalLines = records[0]?.originalLines || lines;
+  const previous = records.at(-1)?.json ?? null;
+  const decision = repair.repairStop({
+    attempts: records.length + 1,
+    previous,
+    current: json,
+    lines,
+    originalLines,
+  });
+  const comment = repair.renderRepairComment({
+    json,
+    lines,
+    originalLines,
+    stop: decision.stop,
+    reasons: decision.reasons,
+  });
+  post(comment, decision.stop);
+}
+
+function post(comment, stop) {
+  const path = "/tmp/repair-comment.md";
+  writeFileSync(path, comment.endsWith("\n") ? comment : `${comment}\n`);
+  const repo = process.env.REPO;
+  const pr = process.env.PR_NUMBER;
+  execFileSync(
+    "gh",
+    ["pr", "comment", pr, "--repo", repo, "--body-file", path],
+    { stdio: "inherit" },
+  );
+  if (!stop) return;
+  try {
+    execFileSync(
+      "gh",
+      [
+        "label",
+        "create",
+        "repair-stop",
+        "--repo",
+        repo,
+        "--color",
+        "B60205",
+        "--description",
+        "修復を止めて人に渡した",
+      ],
+      { stdio: "ignore" },
+    );
+  } catch {
+    // ラベルが既にあるときは、作成の失敗を無視する。
+  }
+  execFileSync(
+    "gh",
+    ["pr", "edit", pr, "--repo", repo, "--add-label", "repair-stop"],
+    { stdio: "inherit" },
+  );
+}
+
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
+  main().then(
+    () => {},
+    () => {
+      console.error("修復のコメントに失敗した");
+      process.exitCode = 1;
+    },
+  );
+}
