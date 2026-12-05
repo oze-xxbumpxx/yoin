@@ -2,7 +2,8 @@ import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 export function dynamicGapLines({ fastCheck, contract, mutation, playwright }) {
-  const line = (name, connected) => `- ${name}: ${connected ? "接続済み" : "未接続"}`;
+  const line = (name, connected) =>
+    `- ${name}: ${connected ? "接続済み" : "未接続"}`;
   return [
     line("性質（fast-check）", fastCheck),
     line("APIの形（契約）", contract),
@@ -25,8 +26,11 @@ export function currentDynamicGaps(exists = existsSync) {
   const scripts = pkg.scripts ?? {};
   return dynamicGapLines({
     fastCheck: Object.hasOwn(deps, "fast-check"),
-    contract: exists("tests/contract") || typeof scripts["test:contract"] === "string",
-    mutation: exists("stryker.config.json") || typeof scripts["test:mutation"] === "string",
+    contract:
+      exists("tests/contract") || typeof scripts["test:contract"] === "string",
+    mutation:
+      exists("stryker.config.json") ||
+      typeof scripts["test:mutation"] === "string",
     playwright: exists("playwright.config.ts"),
   });
 }
@@ -34,7 +38,9 @@ export function currentDynamicGaps(exists = existsSync) {
 function main() {
   const lines = `${currentDynamicGaps()}\n`;
   console.log(lines.trimEnd());
-  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines);
+  if (process.env.GITHUB_STEP_SUMMARY)
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
+  main();
