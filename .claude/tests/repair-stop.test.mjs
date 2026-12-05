@@ -1,0 +1,88 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  readRepairComments,
+  repairStop,
+  renderRepairComment,
+} from "../../scripts/repair-stop.mjs";
+
+const current = { check: "lint", message: "FAIL: lint" };
+
+test("3回目で止まる", () => {
+  const result = repairStop({
+    attempts: 3,
+    previous: null,
+    current,
+    lines: 10,
+    originalLines: 10,
+  });
+  assert.equal(result.stop, true);
+  assert.deepEqual(result.reasons, ["attempt-3"]);
+  assert.equal(result.label, "repair-stop");
+});
+
+test("同じ失敗が2回続いたら、3回を待たず止まる", () => {
+  const result = repairStop({
+    attempts: 2,
+    previous: current,
+    current,
+    lines: 10,
+    originalLines: 10,
+  });
+  assert.deepEqual(result.reasons, ["same-failure"]);
+});
+
+test("400行を超えたら止まる。size-exceptionでは免除しない", () => {
+  const result = repairStop({
+    attempts: 1,
+    previous: null,
+    current,
+    lines: 401,
+    originalLines: 401,
+  });
+  assert.deepEqual(result.reasons, ["over-400"]);
+});
+
+test("最初の差分の2倍を超えたら止まる", () => {
+  const result = repairStop({
+    attempts: 1,
+    previous: null,
+    current,
+    lines: 21,
+    originalLines: 10,
+  });
+  assert.deepEqual(result.reasons, ["over-double"]);
+});
+
+test("どれにも当たらなければ直してよい", () => {
+  const result = repairStop({
+    attempts: 1,
+    previous: null,
+    current,
+    lines: 20,
+    originalLines: 10,
+  });
+  assert.equal(result.stop, false);
+  assert.equal(result.label, null);
+});
+
+test("コメントはJSONと、止めた理由だけを書く", () => {
+  const text = renderRepairComment({
+    json: {
+      layer: "static",
+      check: "lint",
+      message: "FAIL: lint",
+      path: "src/example.ts",
+      line: 3,
+    },
+    lines: 20,
+    originalLines: 10,
+    stop: true,
+    reasons: ["same-failure"],
+  });
+  assert.match(text, /repair-failure-json lines=20 original=10/);
+  assert.match(text, /"path":"src\/example.ts"/);
+  assert.match(text, /stop: repair-stop/);
+  assert.match(text, /reason: same-failure/);
+  assert.equal(readRepairComments([text])[0].originalLines, 10);
+});
