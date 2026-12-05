@@ -6,6 +6,7 @@ import type { Navigator } from "react-router";
 import { AccountProvider } from "./account-provider";
 import { AppRoutes } from "./routes";
 import { createSessionStore } from "./session";
+import { registerServiceWorker } from "../service-worker-registration";
 import { SessionProvider } from "./session-provider";
 
 const createHref: Navigator["createHref"] = (to) => typeof to === "string" ? to : createPath(to);
@@ -20,6 +21,7 @@ export function VoidApp() {
     replace: (to) => { void router.visit(createHref(to), { preserveState: true, replace: true }); },
   }), [router]);
   const { pathname, search, hash } = router.url;
+  useEffect(registerServiceWorker, []);
   useEffect(() => {
     const theme = window.matchMedia("(prefers-color-scheme: dark)");
     const setThemeColor = () => {

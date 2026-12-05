@@ -5,6 +5,7 @@ import ts from "typescript";
 import { defineConfig } from "vite";
 import type { Plugin } from "vite";
 import { assertProductionInput } from "../../scripts/production-boundary.ts";
+import { serviceWorkerOutput } from "../../scripts/service-worker-output.ts";
 
 const viteBuiltIns = new Set(["MODE", "DEV", "PROD", "BASE_URL", "SSR"]);
 
@@ -70,5 +71,6 @@ export default defineConfig({
   envPrefix: [],
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   build: { outDir: "../../dist/pwa", emptyOutDir: true },
-  plugins: [tailwindcss(), productionInputs()],
+  define: { __YOIN_VAPID_PUBLIC_KEY__: JSON.stringify(process.env.VAPID_PUBLIC_KEY ?? "") },
+  plugins: [tailwindcss(), productionInputs(), serviceWorkerOutput(fileURLToPath(new URL("./src/service-worker.ts", import.meta.url)))],
 });

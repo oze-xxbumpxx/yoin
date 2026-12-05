@@ -33,6 +33,7 @@ function renderApp(path: string, withAccount = false) {
     members: async () => [],
     concerts: async () => [],
     ticketApplications: async () => [],
+    pushSubscriptions: async () => [],
     ticketApplication: async () => { throw new RegistrationError(404, "not_found"); },
   };
   render(<AccountProvider store={store} api={api}>{tree}</AccountProvider>);

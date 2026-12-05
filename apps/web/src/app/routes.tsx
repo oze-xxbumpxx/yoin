@@ -7,6 +7,7 @@ import { FirstRun, Join } from "./join";
 import { AccountSettings, Login } from "./login";
 import { ConcertDetail, ConcertDraftScreen, ConcertList } from "./concerts";
 import { GroupHome } from "./home";
+import { PushDevices } from "./push";
 import { NewTicketApplicationScreen, TicketApplicationScreen } from "./ticket";
 import { MembersAndInvites } from "./members-and-invites";
 import { Recovery } from "./recovery";
@@ -115,6 +116,7 @@ export const appRoutes: RouteObject[] = [{
         { path: "concert-drafts/new", element: <ConcertDraftScreen /> },
         { path: "concert-drafts/:draftId", element: <ConcertDraftScreen /> },
         { path: "account", element: <AccountSettings /> },
+        { path: "push", element: <PushDevices /> },
         { path: "first-run", element: <FirstRun /> },
         { path: "*", element: <NotFound /> },
       ],

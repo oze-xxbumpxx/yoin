@@ -1,10 +1,12 @@
 import { createRequire } from "node:module";
 import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import { voidReact } from "@void/react/plugin";
 import { defineConfig } from "vite";
 import { voidPlugin } from "void";
 import { productionInputs } from "./scripts/production-inputs.ts";
+import { serviceWorkerOutput } from "./scripts/service-worker-output.ts";
 
 const webRequire = createRequire(new URL("./apps/web/package.json", import.meta.url));
 
@@ -19,5 +21,6 @@ export default defineConfig({
       { find: "react", replacement: dirname(webRequire.resolve("react/package.json")) },
     ],
   },
-  plugins: [voidPlugin(), voidReact(), tailwindcss(), productionInputs()],
+  define: { __YOIN_VAPID_PUBLIC_KEY__: JSON.stringify(process.env.VAPID_PUBLIC_KEY ?? "") },
+  plugins: [voidPlugin(), voidReact(), tailwindcss(), productionInputs(), serviceWorkerOutput(fileURLToPath(new URL("./apps/web/src/service-worker.ts", import.meta.url)))],
 });

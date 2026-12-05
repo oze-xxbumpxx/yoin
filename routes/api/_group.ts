@@ -1,6 +1,7 @@
 import { defineHandler } from "void";
 import { getSession } from "void/auth";
 import { catalogService } from "../../src/contexts/catalog/index.ts";
+import { pushSubscriptionService } from "../../src/contexts/notification/index.ts";
 import { ticketApplicationService } from "../../src/contexts/ticket/index.ts";
 import type { ConcertDraft } from "../../src/contexts/catalog/index.ts";
 import type { TicketApplicationDetail } from "../../src/contexts/ticket/index.ts";
@@ -19,6 +20,7 @@ export const problems = {
   not_found: [404, "Not Found"],
   group_closing: [409, "Conflict"],
   id_conflict: [409, "Conflict"],
+  already_exists: [409, "Conflict"],
   invite_unusable: [409, "Conflict"],
   setup_closed: [409, "Conflict"],
   recovery_unusable: [409, "Conflict"],
@@ -36,6 +38,7 @@ type Operation = "verifySetup" | "completeSetup" | "readInvite" | "restartInvite
   "me" | "myGroups" | "group" | "members" | "createGroup" | "issueRecoveryLink" | "readRecovery" | "completeRecovery" |
   "readOwnerRecovery" | "artists" | "venues" | "listConcertDrafts" | "createConcertDraft" | "updateConcertDraft" |
   "deleteConcertDraft" | "confirmConcertDraft" | "concerts" | "concert" |
+  "pushSubscriptions" | "registerPushSubscription" | "deletePushSubscription" |
   "ticketApplications" | "createTicketApplication" | "ticketApplication" | "updateTicketApplication" |
   "changeTicketApplicationStatus" | "deleteTicketApplication";
 type Environment = {
@@ -94,6 +97,18 @@ function optionalJapanTime(timestamp: number | null) {
   return timestamp === null ? null : japanTime(timestamp);
 }
 
+function pushSubscriptionResponse(subscription: {
+  id: string; label: string; createdAt: number; lastFailedAt: number | null; endpoint: string;
+}) {
+  return {
+    id: subscription.id,
+    label: subscription.label,
+    createdAt: japanTime(subscription.createdAt),
+    lastFailedAt: optionalJapanTime(subscription.lastFailedAt),
+    endpoint: subscription.endpoint,
+  };
+}
+
 function ticketApplicationResponse(application: TicketApplicationDetail) {
   const { reminders, ...rest } = application;
   return {
@@ -138,6 +153,7 @@ export async function groupRequest(
     });
     const catalog = catalogService({ db });
     const ticketApplications = ticketApplicationService({ db });
+    const pushSubscriptions = pushSubscriptionService({ db });
     const actor = session?.authUserId ?? null;
     if (actor === null && operation !== "verifySetup" && operation !== "readInvite" && operation !== "readRecovery" &&
       operation !== "completeRecovery" && operation !== "readOwnerRecovery") return problem("unauthenticated");
@@ -189,6 +205,16 @@ export async function groupRequest(
         return json((await access.requireGroup(actor, id)).group);
       case "members":
         return json((await access.members(actor, id)).map((row) => ({ ...row, joinedAt: japanTime(row.joinedAt) })));
+      case "pushSubscriptions":
+        return json((await pushSubscriptions.listSubscriptions(actor)).map(pushSubscriptionResponse));
+      case "registerPushSubscription": {
+        const result = await pushSubscriptions.registerSubscription(actor, await body(request), request.headers.get("User-Agent"));
+        return json(pushSubscriptionResponse(result.subscription), result.status);
+      }
+      case "deletePushSubscription":
+        await emptyBody(request);
+        await pushSubscriptions.deleteSubscription(actor, resourceId);
+        return empty(204);
       case "createGroup": {
         const result = await register.createGroup(actor, await body(request));
         return json({ id: result.id }, result.status);
@@ -246,7 +272,7 @@ export async function groupRequest(
   }
 }
 
-export function groupHandler(operation: Operation, param: "token" | "groupId" | null = null, resourceParam: "userId" | "draftId" | "concertId" | "applicationId" | null = null) {
+export function groupHandler(operation: Operation, param: "token" | "groupId" | null = null, resourceParam: "userId" | "draftId" | "concertId" | "applicationId" | "subscriptionId" | null = null) {
   return defineHandler((c) => {
     const state = getSession();
     const record = state?.session;

@@ -5,7 +5,7 @@ import { Button } from "../components/ui/button";
 import { useAccount } from "./account-provider";
 import { ConcertTicket, usePrefersDark } from "./concerts";
 import { concertColor, formatCompactDate, shade, ticketTextColor } from "./concert-utils";
-import type { Concert, Group, Member, TicketApplication } from "./registration";
+import type { Concert, Group, Member, PushSubscription, TicketApplication } from "./registration";
 import { detailClass, Notice, RegistrationScreen, registrationMessage } from "./registration-screen";
 import { concertDaysRemaining, formatJapanDateTime, nextTicketActions, selectSeatApplication } from "./ticket-utils";
 
@@ -15,6 +15,7 @@ type HomeData = {
   upcoming: Concert[];
   past: Concert[];
   applications: TicketApplication[];
+  pushSubscriptions: PushSubscription[];
 };
 
 export function GroupHome() {
@@ -23,14 +24,18 @@ export function GroupHome() {
   const api = account?.api ?? null;
   const [data, setData] = useState<HomeData | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [pushDenied, setPushDenied] = useState(false);
+  useEffect(() => {
+    setPushDenied(typeof window !== "undefined" && "Notification" in window && Notification.permission === "denied");
+  }, []);
   useEffect(() => {
     if (api === null) return;
     let active = true;
     void Promise.all([
       api.group(groupId), api.members(groupId), api.concerts(groupId, "upcoming"), api.concerts(groupId, "past"),
-      api.ticketApplications(groupId, { applicant: "me" }),
-    ]).then(([group, members, upcoming, past, applications]) => {
-      if (active) { setData({ group, members, upcoming, past, applications }); setLoadError(null); }
+      api.ticketApplications(groupId, { applicant: "me" }), api.pushSubscriptions(),
+    ]).then(([group, members, upcoming, past, applications, pushSubscriptions]) => {
+      if (active) { setData({ group, members, upcoming, past, applications, pushSubscriptions }); setLoadError(null); }
     }).catch((error: unknown) => { if (active) setLoadError(registrationMessage(error)); });
     return () => { active = false; };
   }, [api, groupId]);
@@ -59,6 +64,18 @@ export function GroupHome() {
 
   return (
     <RegistrationScreen title={data.group.name} group header={header}>
+      {(pushDenied || data.pushSubscriptions.length === 0 || data.pushSubscriptions.some((subscription) => subscription.lastFailedAt !== null)) && (
+        <Link to="push" className="flex min-h-14 items-center gap-3 rounded-md bg-accent-soft px-4 py-3 focus-visible:outline-2 focus-visible:outline-ring">
+          <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-secondary">
+            <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" /><path d="M10 20a2 2 0 0 0 4 0" /></svg>
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-bold">通知を受け取れるようにする</span>
+            <span className="block text-[13px] text-muted-foreground">通知先の登録や失敗の確認</span>
+          </span>
+          <span aria-hidden="true">›</span>
+        </Link>
+      )}
 
       <section className="space-y-3" aria-labelledby="home-next-concert">
         <div className="flex items-baseline justify-between gap-3">
