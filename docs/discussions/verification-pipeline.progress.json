@@ -1,0 +1,36 @@
+{
+  "feature": "verification-pipeline",
+  "title": "検証パイプライン",
+  "level": "L2",
+  "page": null,
+  "round": 1,
+  "stages": {
+    "requirements": {
+      "state": "skipped",
+      "reason": "L2なので要件定義書は作らない"
+    },
+    "design": {
+      "state": "approval",
+      "docs": [
+        "docs/verification/pipeline.md"
+      ]
+    },
+    "plan": {
+      "state": "skipped",
+      "reason": "段階のPRはこの設計資料に書いた"
+    },
+    "implement": {
+      "state": "pending"
+    },
+    "review": {
+      "state": "pending"
+    },
+    "merge": {
+      "state": "pending"
+    },
+    "reflect": {
+      "state": "pending"
+    }
+  },
+  "updated_at": "2026-12-05T00:15:21.579Z"
+}

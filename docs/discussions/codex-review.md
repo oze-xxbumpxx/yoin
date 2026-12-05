@@ -3,6 +3,7 @@
 - 機能名: codex-review
 - 確認のページ: https://claude.ai/artifact/F2JZQyonCYX5iccRTQNs77
 - 進み具合: docs/discussions/codex-review.progress.json
+- 置き換えた論点: codex-rereview-trigger（この記録のcodex-auto-review）
 
 ## 背景
 
@@ -12,7 +13,8 @@
 
 ## 前提
 
-- `AGENTS.md`の「レビュー」は、Codexの役割を2つ決めている。設計の工程の敵対的レビューと、PRのレビュー。PRを開いたときは自動、指摘の直し・設計を変えるpush・ボットのPRでは`@codex review`で頼む。
+- `AGENTS.md`の「レビュー」は、Codexの役割を2つ決めている。設計の工程の敵対的レビューと、PRのレビュー。2026-11-25の時点では、PRを開いたときは自動、指摘の直し・設計を変えるpush・ボットのPRでは`@codex review`で頼んでいた。
+- 2026-12-05の決定で、手で`@codex review`を頼む手順はやめた。いまの決まりは「手でCodexを呼ばない」。
 - コードのPRは、Claude Code本人・`reviewer`・（条件を満たすとき）`security-reviewer`も並べて見る。DevinのPRはDevin Reviewも見る。
 - レビュアーを増やして見落としを減らすのでなく、`REVIEW.md`を直して減らす（2026-11-18の判断）。
 - 検査そのもの（`REVIEW.md`、`.github/workflows/`、ハーネス）を変えるときは、アプリのコードと別のPRにする。
@@ -84,6 +86,32 @@
 - 選ばなかった理由: B（Devinの小さなpushのたびにCodexの枠を使う。ボットのコメントでCodexが動くかを確かめていない）
 - 反映先: .claude/skills/review-devin-pr/SKILL.md
 - 決めた日: 2026-11-26
+
+### 手でCodexを呼ばない
+
+<!-- id: codex-auto-review -->
+
+- 工程: 設計
+- 種類: 設計
+- 優先度: 高
+- 状態: 決定
+- なぜ今: 2026-12-05に、CodexがPRを自動で見るようになった。手で`@codex review`を書く手順と、Codex用アカウントを作る手順が残っている。
+- 根拠: 2026-12-05の大関さんの判断。CodexのGitHub連携（`chatgpt-codex-connector`）がPRを自動でレビューする。
+- 選択肢:
+  - A) CodexはPRを自動でレビューする。誰も`@codex review`とコメントしない。Codex用のGitHubアカウントは作らない。
+    - 利点: 人が呼ばなくてよい。アカウントを増やさない。
+    - 欠点: 自動で付かないPRがあっても、コメントでは頼まない。
+  - B) 今どおり、ボットのPRと直しのあとに`@codex review`とコメントする。
+    - 利点: 自動で見ないPRも頼める。
+    - 欠点: 2026-12-05の判断と違う。
+- 推奨: A（Codexが自動で見るので、手で呼ばない）
+- 決定: A
+- 推奨と同じか: 同じ
+- 理由: 2026-12-05に大関さんが、Codex用アカウントは作らず、手で`@codex review`を呼ばないと決めた。
+- 選ばなかった理由: B（手で呼ぶ手順を残す）
+- 反映先: docs/agents/review.md、docs/agents/bot-roles.md、docs/agents/agent-account.md、.agents/skills/devin-workflow/SKILL.md、.claude/skills/review-devin-pr/SKILL.md、AGENTS.md、.github/workflows/claude-code-review.yml
+- 決めた日: 2026-12-05
+- 前の決定: codex-rereview-triggerはA（手で`@codex review`をコメントする）
 
 ### 自動で動くClaudeのレビューに、どこまでさせるか
 
@@ -233,9 +261,9 @@
 - なぜ今: CodexのPlusの上限の数が公開されておらず、ClaudeのMaxの枠も手元とActionsで分け合う。さらに、Devinの委譲を増やす12月にPRが増える。
 - 根拠: 料金のページ（https://chatgpt.com/codex/pricing/ ）、上限の返事が来た報告（https://github.com/openai/codex/issues/31001 ）
 - 選択肢:
-  - A) Codexが上限の返事を返したら、大関さんに一言知らせる。L0 / L1のPRはClaude Codeと`reviewer`のレビューで進める。L2 / L3のPRは、`AGENTS.md`の決まりどおり、上限が戻ってから`@codex review`を頼み直し、それまでマージの判断に渡さない
+  - A) Codexが上限の返事を返したら、大関さんに一言知らせる。L0 / L1のPRはClaude Codeと`reviewer`のレビューで進める。L2 / L3のPRは、上限が戻ってCodexの自動のレビューが付くまで、マージの判断に渡さない。`@codex review`はコメントしない
   - B) 上限の返事が来たら、どのPRも戻るまでマージの判断に渡さない
 - 推奨: A（小さなPRまでCodexを待つと、Devinの無料期間中の委譲が詰まる。Claudeの自動のレビューが上限で止まったときも同じ扱いにする）
 - 決定: A
 - 推奨と同じか: 同じ
-- 理由: 仮決定。大関さんの答えで変える
+- 理由: 仮決定。大関さんの答えで変える。2026-12-05の決定で、手で`@codex review`を頼む部分はやめた

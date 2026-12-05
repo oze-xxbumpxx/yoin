@@ -100,16 +100,15 @@ jobs:
           {
             echo "## Issue comments"
             # エージェントのPRとコメントは読む。信頼する印にはしない。
-            # Devinは devin-ai-integration[bot]。Codexは oze-xxbumpxx-codex。
-            # chatgpt-codex-connector[bot] は、以前のCodexレビューを読むために残す。
+            # Devinは devin-ai-integration[bot]。Codexのレビューは chatgpt-codex-connector[bot]。
             gh api --paginate "repos/$REPO/issues/$PR/comments" \
-              --jq ".[] | select(.user.login == \"$CLAUDE_LOGIN\" or .user.login == \"chatgpt-codex-connector[bot]\" or .user.login == \"oze-xxbumpxx-codex\" or .user.login == \"devin-ai-integration[bot]\" or .user.login == \"$OWNER\") | \"### \" + .user.login + \"\\n\" + (.body // \"\")"
+              --jq ".[] | select(.user.login == \"$CLAUDE_LOGIN\" or .user.login == \"chatgpt-codex-connector[bot]\" or .user.login == \"devin-ai-integration[bot]\" or .user.login == \"$OWNER\") | \"### \" + .user.login + \"\\n\" + (.body // \"\")"
             echo "## Review comments"
             gh api --paginate "repos/$REPO/pulls/$PR/comments" \
-              --jq ".[] | select(.user.login == \"$CLAUDE_LOGIN\" or .user.login == \"chatgpt-codex-connector[bot]\" or .user.login == \"oze-xxbumpxx-codex\" or .user.login == \"devin-ai-integration[bot]\" or .user.login == \"$OWNER\") | \"### \" + .user.login + \"\\n\" + (.body // \"\")"
+              --jq ".[] | select(.user.login == \"$CLAUDE_LOGIN\" or .user.login == \"chatgpt-codex-connector[bot]\" or .user.login == \"devin-ai-integration[bot]\" or .user.login == \"$OWNER\") | \"### \" + .user.login + \"\\n\" + (.body // \"\")"
             echo "## Review bodies"
             gh api --paginate "repos/$REPO/pulls/$PR/reviews" \
-              --jq ".[] | select(.user.login == \"$CLAUDE_LOGIN\" or .user.login == \"chatgpt-codex-connector[bot]\" or .user.login == \"oze-xxbumpxx-codex\" or .user.login == \"devin-ai-integration[bot]\" or .user.login == \"$OWNER\") | \"### \" + .user.login + \"\\n\" + (.body // \"\")"
+              --jq ".[] | select(.user.login == \"$CLAUDE_LOGIN\" or .user.login == \"chatgpt-codex-connector[bot]\" or .user.login == \"devin-ai-integration[bot]\" or .user.login == \"$OWNER\") | \"### \" + .user.login + \"\\n\" + (.body // \"\")"
           } > .review-input/reviewer-comments.md
           jq -r 'split("\n")[0]' .review-input/trusted.jsonl > .review-input/markers.txt
           round=$(wc -l < .review-input/markers.txt | tr -d ' ')
