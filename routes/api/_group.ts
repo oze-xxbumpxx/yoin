@@ -26,6 +26,7 @@ export const problems = {
   invalid_input: [422, "Unprocessable Content"],
   invalid_transition: [409, "Conflict"],
   reminder_conflict: [409, "Conflict"],
+  stale_version: [409, "Conflict"],
   too_many_attempts: [429, "Too Many Requests"],
   internal: [500, "Internal Server Error"],
   maintenance: [503, "Service Unavailable"],

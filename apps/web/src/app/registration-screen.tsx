@@ -21,6 +21,7 @@ const messages: Record<string, string> = {
   id_conflict: "同じ操作を、別の内容では送れません。",
   invalid_transition: "その状態には進めません。",
   reminder_conflict: "リマインドの送信と重なったため保存できませんでした。もう一度やり直してください。",
+  stale_version: "ほかの画面で内容が変わっています。最新の内容を読み直して、もう一度やり直してください。",
   maintenance: "ただいまメンテナンス中です。",
   internal: "処理できませんでした。しばらくしてからやり直してください。",
   AUTH_CANCELLED: "パスキーの操作を取り消しました。もう一度お試しください。",

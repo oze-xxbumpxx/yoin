@@ -33,6 +33,7 @@ export type TicketApplicationInput = {
   resultAnnouncedAt: string | null; paymentDeadline: string | null; pickupStartsAt: string | null;
   seatOrEntryNumber: string | null;
 };
+export type TicketApplicationPatch = Partial<TicketApplicationInput> & { updatedAt: string };
 export type Concert = {
   id: string; title: string; date: string; doorsOpenAt: string | null; startsAt: string | null; officialUrl: string | null;
   venue: { id: string; name: string; nearestStation: string | null; memo: string | null };
@@ -150,7 +151,7 @@ export function createRegistrationApi(baseUrl: string, fetcher: typeof fetch = f
       call<TicketApplication>(`/api/groups/${encodeURIComponent(id)}/ticket-applications/${encodeURIComponent(applicationId)}`, "GET"),
     createTicketApplication: (id: string, data: TicketApplicationInput & { id: string; concertId: string; status: "applied" | "won" }) =>
       call<TicketApplication>(`/api/groups/${encodeURIComponent(id)}/ticket-applications`, "POST", data),
-    updateTicketApplication: (id: string, applicationId: string, data: Partial<TicketApplicationInput>) =>
+    updateTicketApplication: (id: string, applicationId: string, data: TicketApplicationPatch) =>
       call<TicketApplication>(`/api/groups/${encodeURIComponent(id)}/ticket-applications/${encodeURIComponent(applicationId)}`, "PATCH", data),
     changeTicketApplicationStatus: (id: string, applicationId: string, status: TicketApplication["status"]) =>
       call<TicketApplication>(`/api/groups/${encodeURIComponent(id)}/ticket-applications/${encodeURIComponent(applicationId)}/status`, "PUT", { status }),

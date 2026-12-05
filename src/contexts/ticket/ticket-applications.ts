@@ -50,6 +50,7 @@ const createFields = [
 const patchFields = [
   "saleName", "quantity", "pickupMethod", "resultAnnouncedAt", "paymentDeadline", "pickupStartsAt", "seatOrEntryNumber",
 ] as const;
+const patchRequestFields = [...patchFields, "updatedAt"] as const;
 const timestampPattern = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/u;
 const pickupMethods = ["convenience", "smart"] as const;
 
@@ -234,10 +235,10 @@ export function ticketApplicationService({ db, now = Date.now }: { db: GroupData
     };
   }
 
-  function applicationVersionGuard(row: ApplicationRow) {
+  function applicationVersionGuard(row: ApplicationRow, expectedUpdatedAt = row.updatedAt) {
     return query(`INSERT INTO write_guards (ok) SELECT 0 WHERE NOT EXISTS (
       SELECT 1 FROM ticket_ticket_applications WHERE id = ? AND updated_at = ?
-    )`, row.id, row.updatedAt);
+    )`, row.id, expectedUpdatedAt);
   }
 
   async function checkGuardFailure(error: unknown, authUserId: string | null, groupId: string) {
@@ -249,10 +250,14 @@ export function ticketApplicationService({ db, now = Date.now }: { db: GroupData
   async function handleMutationGuardFailure(
     error: unknown, authUserId: string | null, groupId: string, row: ApplicationRow,
     racedRows: { id: string; dedupeKey: string; sendAt: number; status: string }[],
+    clientUpdatedAt?: number,
   ): Promise<never> {
     await checkGuardFailure(error, authUserId, groupId);
     const latest = await applicationRow(row.id);
-    if (latest === null || latest.updatedAt !== row.updatedAt) throw new GroupError("id_conflict");
+    if (latest === null || latest.updatedAt !== row.updatedAt) {
+      throw new GroupError(clientUpdatedAt === undefined ? "id_conflict" : "stale_version");
+    }
+    if (clientUpdatedAt !== undefined && clientUpdatedAt !== row.updatedAt) throw new GroupError("stale_version");
     for (const before of racedRows) {
       const reminder = await query(`SELECT dedupe_key AS dedupeKey, status, send_at AS sendAt FROM notification_reminders
         WHERE id = ?`, before.id)
@@ -369,7 +374,10 @@ export function ticketApplicationService({ db, now = Date.now }: { db: GroupData
 
   async function updateApplication(authUserId: string | null, groupId: string, applicationId: string, input: unknown) {
     const { actor, row, concert } = await applicationForWrite(authUserId, groupId, applicationId);
-    const data = objectFields(input, patchFields);
+    const data = objectFields(input, patchRequestFields);
+    if (!("updatedAt" in data)) invalid("updatedAt", "required");
+    const clientUpdatedAt = timestamp(data.updatedAt, "updatedAt");
+    if (clientUpdatedAt === null) invalid("updatedAt");
     const values = inputFrom(data, row);
     const next: ApplicationRow = { ...row, ...values };
     const alignment = await reminders.alignTicketReminders(snapshot(next, concert.title));
@@ -394,12 +402,12 @@ export function ticketApplicationService({ db, now = Date.now }: { db: GroupData
     try {
       await db.batch([
         access.membershipGuard(actor.id, groupId),
-        applicationVersionGuard(row),
+        applicationVersionGuard(row, clientUpdatedAt),
         query(`UPDATE ticket_ticket_applications SET ${assignments.join(", ")} WHERE id = ?`, ...parameters, row.id),
         ...alignment.statements,
       ]);
     } catch (error) {
-      await handleMutationGuardFailure(error, authUserId, groupId, row, alignment.racedRows);
+      await handleMutationGuardFailure(error, authUserId, groupId, row, alignment.racedRows, clientUpdatedAt);
     }
     return readApplication(authUserId, groupId, applicationId);
   }

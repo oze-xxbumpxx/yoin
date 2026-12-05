@@ -106,7 +106,8 @@ describe("W04 ticket application screen privacy and seat selection", () => {
     renderWithAccount(`/groups/g/ticket-applications/${own.id}`, "/groups/:groupId/ticket-applications/:applicationId", <TicketApplicationScreen />, api);
     expect(await screen.findByRole("link", { name: "直す" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "入金済みにする" })).toBeTruthy();
-    expect(screen.getByText("前日 20:00 と 3時間前に届きます。")).toBeTruthy();
+    expect(screen.getByText("前日 20:00 と 3時間前に予約してあります。")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "通知先を登録すると届きます" }).getAttribute("href")).toBe("/groups/g/account");
     expect(screen.getByLabelText("申込の段階").textContent?.match(/✓/gu)).toHaveLength(2);
   });
 
@@ -120,6 +121,24 @@ describe("W04 ticket application screen privacy and seat selection", () => {
     renderWithAccount(`/groups/g/ticket-applications/new?concertId=${concert.id}`, "/groups/:groupId/ticket-applications/new", <NewTicketApplicationScreen />, api);
     fireEvent.click(await screen.findByRole("button", { name: "保存" }));
     expect(await screen.findByText("入金期限を確かめてください。")).toBeTruthy();
+  });
+
+  it("sends the editing version, reloads the application and shows guidance on stale_version", async () => {
+    const own = application();
+    const read = vi.fn(async () => own);
+    const update = vi.fn(async () => {
+      throw new RegistrationError(409, "stale_version");
+    });
+    const api = apiFor("user-b", {
+      ticketApplication: read,
+      concert: vi.fn(async () => concert),
+      updateTicketApplication: update,
+    });
+    renderWithAccount(`/groups/g/ticket-applications/${own.id}?edit=1`, "/groups/:groupId/ticket-applications/:applicationId", <TicketApplicationScreen />, api);
+    fireEvent.click(await screen.findByRole("button", { name: "保存" }));
+    expect(await screen.findByText("ほかの画面で申込が変わっています。最新の内容を読み直します。もう一度やり直してください。")).toBeTruthy();
+    expect(update).toHaveBeenCalledWith("g", own.id, expect.objectContaining({ updatedAt: own.updatedAt }));
+    await waitFor(() => expect(read.mock.calls.length).toBeGreaterThan(1));
   });
 
   it("shows a missing-application message when the application was deleted", async () => {
@@ -154,7 +173,7 @@ describe("W04 ticket application screen privacy and seat selection", () => {
     expect(await screen.findByText("FC先行")).toBeTruthy();
     expect(screen.queryByRole("link", { name: "直す" })).toBeNull();
     expect(screen.queryByRole("button", { name: "入金済みにする" })).toBeNull();
-    expect(screen.queryByText("前日 20:00 と 3時間前に届きます。")).toBeNull();
+    expect(screen.queryByText("通知先を登録すると届きます")).toBeNull();
   });
 
   it("selects a non-empty own seat by picked_up, newer creation, then smaller id", () => {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { Button } from "../components/ui/button";
 import { useAccount } from "./account-provider";
@@ -23,6 +23,7 @@ function useApi() {
 function ticketError(error: unknown) {
   if (error instanceof RegistrationError) {
     if (error.code === "reminder_conflict") return "リマインドの送信と重なったため保存できませんでした。画面を読み直しました。もう一度やり直してください。";
+    if (error.code === "stale_version") return "ほかの画面で申込が変わっています。最新の内容を読み直します。もう一度やり直してください。";
     if (error.code === "invalid_transition") return "その状態には進めません。画面を読み直しました。";
     if (error.code === "invalid_input" && error.errors.length > 0) {
       const labels = new Map([
@@ -111,6 +112,18 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
   const [seatOrEntryNumber, setSeatOrEntryNumber] = useState(initial?.seatOrEntryNumber ?? "");
   const attempt = useRef<{ key: string; id: string } | null>(null);
 
+  useEffect(() => {
+    if (initial === null) return;
+    setSaleName(initial.saleName ?? "");
+    setQuantity(String(initial.quantity));
+    setPickupMethod(initial.pickupMethod);
+    setStatus(initial.status === "won" ? "won" : "applied");
+    setResultAnnouncedAt(japanInputValue(initial.resultAnnouncedAt));
+    setPaymentDeadline(japanInputValue(initial.paymentDeadline));
+    setPickupStartsAt(japanInputValue(initial.pickupStartsAt));
+    setSeatOrEntryNumber(initial.seatOrEntryNumber ?? "");
+  }, [initial]);
+
   function payload(): TicketApplicationInput {
     const text = (value: string) => value.trim() === "" ? null : value.trim();
     return {
@@ -128,7 +141,12 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
     if (api === null) return;
     const value = payload();
     if (initial !== null) {
-      await api.updateTicketApplication(groupId, initial.id, value);
+      try {
+        await api.updateTicketApplication(groupId, initial.id, { ...value, updatedAt: initial.updatedAt });
+      } catch (error) {
+        if (error instanceof RegistrationError && error.code === "stale_version") onSaved?.();
+        throw error;
+      }
       notifyTicketApplicationsChanged();
       onSaved?.();
       await navigate(`/groups/${groupId}/ticket-applications/${initial.id}`);
@@ -288,6 +306,7 @@ function ApplicationTicket({ application, concert }: { application: TicketApplic
 }
 
 function DeadlineAndReminders({ application }: { application: TicketApplication }) {
+  const { groupId = "" } = useParams();
   const rows = [
     { label: "結果発表", at: application.resultAnnouncedAt, kinds: ["result"], inactive: application.status !== "applied" },
     { label: "入金期限", at: application.paymentDeadline, kinds: ["payment:eve", "payment:3h"], inactive: application.status !== "won" },
@@ -303,12 +322,15 @@ function DeadlineAndReminders({ application }: { application: TicketApplication 
           : reminder.status === "canceled" ? "取り消しました"
           : reminder.sentToAnyDevice ? "届きました" : "送信なし";
         const scheduled = reminders.some((reminder) => reminder.status === "scheduled");
-        let reminderText: string | null = null;
+        let reminderText: ReactNode = null;
         if (application.reminders !== undefined) {
           if (row.at === null) reminderText = "期限を入れると予約します。";
           else if (row.label === "入金期限" && reminders.length > 0) {
             reminderText = reminders.every((reminder) => reminder.status === "scheduled") && reminders.length === 2
-              ? "前日 20:00 と 3時間前に届きます。"
+              ? <>
+                <span className="block">前日 20:00 と 3時間前に予約してあります。</span>
+                <Link to={`/groups/${groupId}/account`} className="mt-0.5 inline-block font-bold underline">通知先を登録すると届きます</Link>
+              </>
               : row.kinds.map((kind) => {
                 const reminder = reminders.find((entry) => entry.kind === kind);
                 const label = kind === "payment:eve" ? "前日 20:00" : "3時間前";

@@ -177,6 +177,15 @@ async function create(overrides: Record<string, unknown> = {}, as: "a" | "b" = "
   return { input, response };
 }
 
+async function patch(resourceId: string, input: Record<string, unknown>, as: "a" | "b" = "b") {
+  const detail = await api("ticketApplication", { as, resourceId });
+  if (detail.status !== 200) throw new Error(`failed to read application before patch: ${detail.status}`);
+  const updatedAt = (detail.body as { updatedAt: string }).updatedAt;
+  return api("updateTicketApplication", {
+    as, resourceId, method: "PATCH", input: { ...input, updatedAt },
+  });
+}
+
 describe("A08 ticket application API authorization, validation and idempotency", () => {
   it("lets members read, shows reminders only to the applicant, and protects writes by applicant and group", async () => {
     const { input, response } = await create();
@@ -245,6 +254,35 @@ describe("A08 ticket application API authorization, validation and idempotency",
       paymentDeadline: expect.stringMatching(/^2027-01-05T12:00:00\.000\+09:00$/u),
       pickupStartsAt: expect.stringMatching(/^2027-01-16T10:00:00\.000\+09:00$/u),
     });
+  });
+
+  it("requires the editing version and rejects a patch from an old version without changing deadlines or reminders", async () => {
+    const deadline = Date.UTC(2027, 0, 10, 12);
+    const deadlineText = new Date(deadline).toISOString();
+    const { input, response } = await create({ status: "won", resultAnnouncedAt: null, paymentDeadline: null });
+    expect(response.status).toBe(201);
+    const staleUpdatedAt = (response.body as { updatedAt: string }).updatedAt;
+
+    const missing = await api("updateTicketApplication", {
+      as: "b", resourceId: input.id, method: "PATCH", input: { paymentDeadline: deadlineText },
+    });
+    expect(missing.status).toBe(422);
+    expect(missing.body).toMatchObject({ code: "invalid_input", errors: [{ path: "updatedAt", code: "required" }] });
+
+    const first = await patch(input.id, { paymentDeadline: deadlineText });
+    expect(first.status).toBe(200);
+    const remindersBefore = activeReminders(input.id);
+    expect(remindersBefore).toHaveLength(2);
+
+    const stale = await api("updateTicketApplication", {
+      as: "b", resourceId: input.id, method: "PATCH",
+      input: { paymentDeadline: null, seatOrEntryNumber: "A12", updatedAt: staleUpdatedAt },
+    });
+    expect(stale.status).toBe(409);
+    expect(stale.body).toMatchObject({ code: "stale_version" });
+    expect(sqlite.prepare("SELECT payment_deadline AS paymentDeadline, seat_or_entry_number AS seatOrEntryNumber FROM ticket_ticket_applications WHERE id = ?")
+      .get(input.id)).toMatchObject({ paymentDeadline: deadline, seatOrEntryNumber: null });
+    expect(activeReminders(input.id)).toEqual(remindersBefore);
   });
 
   it("replays identical creates without adding applications or reminders and rejects changed reuse", async () => {
@@ -339,9 +377,7 @@ describe("N03 reminder alignment in the same D1 batch", () => {
     const [resultReminder] = activeReminders(input.id);
     expect(resultReminder).toMatchObject({ dedupeKey: `ticket:${input.id}:result`, status: "scheduled" });
 
-    await api("updateTicketApplication", {
-      as: "b", resourceId: input.id, method: "PATCH", input: { saleName: "名前だけ変更" },
-    });
+    await patch(input.id, { saleName: "名前だけ変更" });
     const [unchanged] = activeReminders(input.id);
     expect(unchanged).toMatchObject({
       id: resultReminder.id, sendAt: resultReminder.sendAt, title: resultReminder.title, body: resultReminder.body,
@@ -349,9 +385,7 @@ describe("N03 reminder alignment in the same D1 batch", () => {
     });
 
     const newResult = Date.UTC(2027, 0, 6, 3);
-    const edited = await api("updateTicketApplication", {
-      as: "b", resourceId: input.id, method: "PATCH", input: { resultAnnouncedAt: new Date(newResult).toISOString() },
-    });
+    const edited = await patch(input.id, { resultAnnouncedAt: new Date(newResult).toISOString() });
     expect(edited.status).toBe(200);
     const [moved] = activeReminders(input.id);
     expect(moved).toMatchObject({ id: resultReminder.id, dedupeKey: `ticket:${input.id}:result`, sendAt: newResult });
@@ -361,10 +395,7 @@ describe("N03 reminder alignment in the same D1 batch", () => {
     expect(activeReminders(input.id)).toHaveLength(0);
 
     const paymentDeadline = Date.UTC(2027, 0, 10, 12);
-    await api("updateTicketApplication", {
-      as: "b", resourceId: input.id, method: "PATCH",
-      input: { paymentDeadline: new Date(paymentDeadline).toISOString(), pickupStartsAt: "2027-01-16T10:00:00+09:00" },
-    });
+    await patch(input.id, { paymentDeadline: new Date(paymentDeadline).toISOString(), pickupStartsAt: "2027-01-16T10:00:00+09:00" });
     const paymentRows = activeReminders(input.id);
     expect(paymentRows.map((row) => row.dedupeKey)).toEqual([
       `ticket:${input.id}:payment:3h`, `ticket:${input.id}:payment:eve`,
@@ -396,15 +427,11 @@ describe("N03 reminder alignment in the same D1 batch", () => {
     expect(response.status).toBe(201);
     expect(activeReminders(input.id)).toHaveLength(0);
 
-    const added = await api("updateTicketApplication", {
-      as: "b", resourceId: input.id, method: "PATCH", input: { resultAnnouncedAt: "2027-01-05T12:00:00+09:00" },
-    });
+    const added = await patch(input.id, { resultAnnouncedAt: "2027-01-05T12:00:00+09:00" });
     expect(added.status).toBe(200);
     expect(activeReminders(input.id).map((row) => row.dedupeKey)).toEqual([`ticket:${input.id}:result`]);
 
-    const removed = await api("updateTicketApplication", {
-      as: "b", resourceId: input.id, method: "PATCH", input: { resultAnnouncedAt: null },
-    });
+    const removed = await patch(input.id, { resultAnnouncedAt: null });
     expect(removed.status).toBe(200);
     expect(activeReminders(input.id)).toHaveLength(0);
     const history = sqlite.prepare("SELECT dedupe_key AS key, status FROM notification_reminders WHERE dedupe_key LIKE ?")
@@ -421,9 +448,7 @@ describe("N03 reminder alignment in the same D1 batch", () => {
     const eveBefore = before.find((row) => row.dedupeKey.endsWith(":payment:eve"));
     expect(eveBefore?.title).toBe("入金期限は1/10 21:00です");
 
-    const edited = await api("updateTicketApplication", {
-      as: "b", resourceId: input.id, method: "PATCH", input: { paymentDeadline: "2027-01-10T12:00:00+09:00" },
-    });
+    const edited = await patch(input.id, { paymentDeadline: "2027-01-10T12:00:00+09:00" });
     expect(edited.status).toBe(200);
     const after = activeReminders(input.id);
     const eveAfter = after.find((row) => row.dedupeKey.endsWith(":payment:eve"));
@@ -434,9 +459,7 @@ describe("N03 reminder alignment in the same D1 batch", () => {
     const { input } = await create();
     const [sentRow] = activeReminders(input.id);
     sqlite.prepare("UPDATE notification_reminders SET status = 'sent', sent_at = ? WHERE id = ?").run(now, sentRow.id);
-    const edited = await api("updateTicketApplication", {
-      as: "b", resourceId: input.id, method: "PATCH", input: { saleName: "名前だけ変更" },
-    });
+    const edited = await patch(input.id, { saleName: "名前だけ変更" });
     expect(edited.status).toBe(200);
     expect(activeReminders(input.id)).toMatchObject([{
       id: sentRow.id, dedupeKey: sentRow.dedupeKey, sendAt: sentRow.sendAt, title: sentRow.title, body: sentRow.body,
@@ -449,8 +472,12 @@ describe("N03 reminder alignment in the same D1 batch", () => {
     const { input } = await create();
     const [before] = activeReminders(input.id);
     const [first, second] = await Promise.all([
-      api("updateTicketApplication", { as: "b", resourceId: input.id, method: "PATCH", input: { saleName: "one" } }),
-      api("updateTicketApplication", { as: "b", resourceId: input.id, method: "PATCH", input: { saleName: "two" } }),
+      api("updateTicketApplication", {
+        as: "b", resourceId: input.id, method: "PATCH", input: { saleName: "one", updatedAt: new Date(start).toISOString() },
+      }),
+      api("updateTicketApplication", {
+        as: "b", resourceId: input.id, method: "PATCH", input: { saleName: "two", updatedAt: new Date(start).toISOString() },
+      }),
     ]);
     expect([first.status, second.status].sort()).toEqual([200, 409]);
     const stored = sqlite.prepare("SELECT sale_name AS saleName, updated_at AS updatedAt FROM ticket_ticket_applications WHERE id = ?")
@@ -463,7 +490,9 @@ describe("N03 reminder alignment in the same D1 batch", () => {
   it("rejects a delete that races with another write and leaves one consistent outcome", async () => {
     const { input } = await create();
     const [updated, deleted] = await Promise.all([
-      api("updateTicketApplication", { as: "b", resourceId: input.id, method: "PATCH", input: { saleName: "同時に直す" } }),
+      api("updateTicketApplication", {
+        as: "b", resourceId: input.id, method: "PATCH", input: { saleName: "同時に直す", updatedAt: new Date(start).toISOString() },
+      }),
       api("deleteTicketApplication", { as: "b", resourceId: input.id, method: "DELETE", input: {} }),
     ]);
     expect([updated.status, deleted.status].filter((status) => status === 409)).toHaveLength(1);
@@ -485,9 +514,7 @@ describe("N03 reminder alignment in the same D1 batch", () => {
     const [row] = activeReminders(input.id);
     sqlite.prepare("UPDATE notification_reminders SET status = 'held' WHERE id = ?").run(row.id);
 
-    const changed = await api("updateTicketApplication", {
-      as: "b", resourceId: input.id, method: "PATCH", input: { resultAnnouncedAt: new Date(resultAt + hour).toISOString() },
-    });
+    const changed = await patch(input.id, { resultAnnouncedAt: new Date(resultAt + hour).toISOString() });
     expect(changed.status).toBe(200);
     expect(activeReminders(input.id)).toMatchObject([{
       id: row.id, dedupeKey: row.dedupeKey, sendAt: resultAt + hour, status: "held",
@@ -510,9 +537,7 @@ describe("N03 reminder alignment in the same D1 batch", () => {
     const [claimed] = activeReminders(input.id);
     sqlite.prepare("UPDATE notification_reminders SET status = 'sending', claimed_at = ? WHERE id = ?").run(now, claimed.id);
     const sendingRows = activeReminders(input.id);
-    const response = await api("updateTicketApplication", {
-      as: "b", resourceId: input.id, method: "PATCH", input: { paymentDeadline: new Date(deadline + hour).toISOString() },
-    });
+    const response = await patch(input.id, { paymentDeadline: new Date(deadline + hour).toISOString() });
     expect(response.status).toBe(409);
     expect(response.body).toMatchObject({ code: "reminder_conflict" });
     const application = sqlite.prepare("SELECT payment_deadline AS paymentDeadline FROM ticket_ticket_applications WHERE id = ?")
@@ -529,9 +554,7 @@ describe("N03 reminder alignment in the same D1 batch", () => {
     });
     const [claimed] = activeReminders(input.id);
     sqlite.prepare("UPDATE notification_reminders SET status = 'sending', claimed_at = ? WHERE id = ?").run(now, claimed.id);
-    const edited = await api("updateTicketApplication", {
-      as: "b", resourceId: input.id, method: "PATCH", input: { saleName: "名前だけ変更" },
-    });
+    const edited = await patch(input.id, { saleName: "名前だけ変更" });
     expect(edited.status).toBe(200);
     expect(sqlite.prepare("SELECT dedupe_key AS dedupeKey, status FROM notification_reminders WHERE id = ?").get(claimed.id))
       .toMatchObject({ dedupeKey: claimed.dedupeKey, status: "sending" });
@@ -577,9 +600,7 @@ describe("N03 reminder alignment in the same D1 batch", () => {
       sqlite.prepare("UPDATE notification_reminders SET status = 'sending', claimed_at = ? WHERE id = ?").run(now, claimed.id);
       return originalBatch<T>(statements);
     };
-    const response = await api("updateTicketApplication", {
-      as: "b", resourceId: input.id, method: "PATCH", input: { paymentDeadline: new Date(deadline + hour).toISOString() },
-    });
+    const response = await patch(input.id, { paymentDeadline: new Date(deadline + hour).toISOString() });
     expect(response.status).toBe(409);
     expect(response.body).toMatchObject({ code: "reminder_conflict" });
     const application = sqlite.prepare("SELECT payment_deadline AS paymentDeadline FROM ticket_ticket_applications WHERE id = ?")
@@ -621,9 +642,7 @@ describe("N03 reminder alignment in the same D1 batch", () => {
     });
     const [row] = activeReminders(input.id);
     sqlite.prepare("UPDATE notification_reminders SET status = 'sent', sent_at = ? WHERE id = ?").run(now, row.id);
-    const changed = await api("updateTicketApplication", {
-      as: "b", resourceId: input.id, method: "PATCH", input: { paymentDeadline: new Date(deadline + hour).toISOString() },
-    });
+    const changed = await patch(input.id, { paymentDeadline: new Date(deadline + hour).toISOString() });
     expect(changed.status).toBe(200);
     const history = sqlite.prepare("SELECT dedupe_key AS key, status, sent_at AS sentAt FROM notification_reminders WHERE id = ?")
       .get(row.id) as { key: string; status: string; sentAt: number };
