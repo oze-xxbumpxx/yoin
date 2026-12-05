@@ -62,6 +62,9 @@ jobs:
             exit 1
           fi
 
+      - name: List dynamic checks that are not wired
+        run: node scripts/report-dynamic-gaps.mjs
+
       - name: Migration checks
         if: steps.available.outputs.migrations == 'true'
         run: pnpm check:migrations
