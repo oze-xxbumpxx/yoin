@@ -4,7 +4,16 @@ name: Merge evidence
 
 on:
   pull_request:
-    types: [opened, edited, synchronize, ready_for_review, reopened, labeled, unlabeled]
+    types:
+      [
+        opened,
+        edited,
+        synchronize,
+        ready_for_review,
+        reopened,
+        labeled,
+        unlabeled,
+      ]
 
 permissions:
   contents: read

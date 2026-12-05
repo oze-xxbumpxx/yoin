@@ -11,7 +11,8 @@ export function productionInputs(): Plugin {
     generateBundle(_options, bundle) {
       for (const output of Object.values(bundle)) {
         if (output.type === "chunk") {
-          for (const input of Object.keys(output.modules)) assertProductionInput(input);
+          for (const input of Object.keys(output.modules))
+            assertProductionInput(input);
         }
       }
     },
