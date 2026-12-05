@@ -79,7 +79,7 @@ IDを画面で作らないものが4つある。
 }
 ```
 
-`errors`は`invalid_input`のときだけ付ける。`already_exists`では既存の行のID（`existingId`）を、`stale_version`では今の版（`current`。`version`と`items`）を、同じ本文の欄として足す。`detail`には個人の情報を書かない（データモデル「退会で消す範囲」のログの方針と同じ）。
+`errors`は`invalid_input`のときだけ付ける。`already_exists`では既存の行のID（`existingId`）を、セトリの`stale_version`では今の版（`current`。`version`と`items`）を、同じ本文の欄として足す。申込の`stale_version`に今の申込は足さない。`detail`には個人の情報を書かない（データモデル「退会で消す範囲」のログの方針と同じ）。
 
 | `code` | 状態コード | いつ |
 |---|---|---|
@@ -93,7 +93,7 @@ IDを画面で作らないものが4つある。
 | `id_conflict` | 409 | 作成で送ったIDが、中身の違う行、別グループの行、または作成者を比較する操作で作成者の違う行と重なる |
 | `already_exists` | 409 | 一意の決まりにぶつかる（同じ公演への2回目の参戦、同じ名前のアーティスト） |
 | `in_use` | 409 | 公演で使っている会場・アーティストを消そうとした |
-| `stale_version` | 409 | セトリを古い版から保存しようとした |
+| `stale_version` | 409 | セトリや申込を古い版から保存しようとした |
 | `invalid_transition` | 409 | 申込の状態の移り方に無い変更（落選から入金済みなど） |
 | `invite_unusable` | 409 | 招待リンクが期限切れ・上限・解散で取り消し済み。どれかは区別しない。招待リンクを個別に取り消すAPIはMVP1に無い |
 | `last_member` | 409 | ほかにメンバーがいないオーナーが抜けようとした。画面は解散を案内する |
@@ -273,7 +273,7 @@ APIの名前は、下の「APIの一覧」の表の1列目と同じ。
 | 申込一覧 | `GET /groups/{g}/ticket-applications?concertId=&applicant=me` | どちらの絞り込みも任意。申込ごとに、保存した状態と、計算した`displayStatus`（`won`のまま入金期限を過ぎたら`expired`）と`pickupAvailable`。公演の題名と日付、申込者の表示名、受付名、枚数、結果発表日時・入金期限・受取開始日時、座席・整理番号（`seatOrEntryNumber`）、初回作成日時（`createdAt`） |
 | 申込を作る | `POST /groups/{g}/ticket-applications` | 本文は`{ id, concertId, saleName, quantity, pickupMethod, status, resultAnnouncedAt, paymentDeadline, pickupStartsAt, seatOrEntryNumber }`。`seatOrEntryNumber`（座席・整理番号）は任意。`status`は`applied`か`won`（先着）。作った人が申込者。リマインドは下の「申込とリマインド」の決まりで合わせる |
 | 申込を見る | `GET /groups/{g}/ticket-applications/{applicationId}` | 申込（座席・整理番号を含む）、計算した表示、分配。申込者が見るときだけ、リマインドの予約ごとに種類・届ける時刻・状態（`scheduled`・`sent`・`canceled`。送信期限より前の`sending`は`scheduled`、送信期限ちょうど以降の`scheduled`・`sending`は表示上の完了として`sent`を返す）・端末の配信サービスが1台分でも受理したか（`sentToAnyDevice`）を足す（`docs/requirements/first-slice.md`のF-32）。チケットの公開関数が通知の公開関数から読む。期限の判定は読み取り時のDB時刻で行い、DBの行は更新しない。`sentToAnyDevice`は期限にかかわらず`sent_at`の有無で返す |
-| 申込を直す | `PATCH /groups/{g}/ticket-applications/{applicationId}` | 申込者だけ。座席・整理番号も直せる。期限を入れた・直した・空にしたときは、下の「申込とリマインド」の決まりで合わせる |
+| 申込を直す | `PATCH /groups/{g}/ticket-applications/{applicationId}` | 申込者だけ。本文には、編集を始めたときの`updatedAt`を必ず入れる。座席・整理番号も直せる。`updatedAt`が今の版と違えば409 `stale_version`で、申込もリマインドも変えない。期限を入れた・直した・空にしたときは、下の「申込とリマインド」の決まりで合わせる |
 | 申込の状態を変える | `PUT /groups/{g}/ticket-applications/{applicationId}/status` | 本文は`{ status }`。申込者だけ。移れるのは`applied`→`won`・`lost`、`won`→`paid`、`paid`→`picked_up`。期限切れ（`won`のまま期限を過ぎた）から`paid`にも移れる。すでにその状態なら何もせず200。ほかは`invalid_transition`。リマインドは下の「申込とリマインド」の決まりで合わせる |
 | 申込を消す | `DELETE /groups/{g}/ticket-applications/{applicationId}` | 申込者だけ。まだ届いていないリマインドを取り消す |
 | 分配を保存する | `PUT /groups/{g}/ticket-applications/{applicationId}/distributions` | 本文は`{ items: [{ seq, userId, guestName, distributedAt }] }`で全体を置き換える。申込者だけ。受取方法がスマチケでない申込は`invalid_input`（`errors`の`path`は`pickupMethod`）。`seq`は1から枚数まで。`userId`は同じグループの有効なメンバー |

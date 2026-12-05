@@ -2,6 +2,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it } from "vitest";
+import { AccountProvider } from "../../src/app/account-provider";
+import { createRegistrationApi, RegistrationError } from "../../src/app/registration";
 import { safeNotificationReturnPath, safeReturnPath } from "../../src/app/return-path";
 import { appRoutes } from "../../src/app/routes";
 import { createSessionStore } from "../../src/app/session";
@@ -10,11 +12,31 @@ import { SessionProvider } from "../../src/app/session-provider";
 afterEach(cleanup);
 const origin = window.location.origin;
 
-function renderApp(path: string) {
+function renderApp(path: string, withAccount = false) {
   const router = createMemoryRouter(appRoutes, { initialEntries: [path] });
   const store = createSessionStore();
-  render(<SessionProvider store={store}><RouterProvider router={router} /></SessionProvider>);
-  return { router, store };
+  const tree = <SessionProvider store={store}><RouterProvider router={router} /></SessionProvider>;
+  if (!withAccount) {
+    render(tree);
+    return { router, store };
+  }
+  let finishInitialAccount: () => void = () => undefined;
+  const initialAccountReady = new Promise<void>((resolve) => { finishInitialAccount = resolve; });
+  const api = {
+    ...createRegistrationApi(window.location.origin),
+    readAccount: async () => {
+      setTimeout(finishInitialAccount, 0);
+      return { kind: "anonymous" as const };
+    },
+    groups: async () => [],
+    group: async () => ({ id: "shared", name: "Shared", kind: "shared" as const, status: "active" as const, isOwner: false }),
+    members: async () => [],
+    concerts: async () => [],
+    ticketApplications: async () => [],
+    ticketApplication: async () => { throw new RegistrationError(404, "not_found"); },
+  };
+  render(<AccountProvider store={store} api={api}>{tree}</AccountProvider>);
+  return { router, store, initialAccountReady };
 }
 
 describe("W01 routes and return paths", () => {
@@ -34,16 +56,17 @@ describe("W01 routes and return paths", () => {
 
   it("returns to the protected path with its query and fragment and regates it on logout", async () => {
     const destination = "/groups/shared?view=next#upcoming";
-    const { router, store } = renderApp(destination);
+    const { router, store, initialAccountReady } = renderApp(destination, true);
+    await initialAccountReady;
     await screen.findByRole("heading", { name: "ログイン" });
-    expect(router.state.location.pathname).toBe("/login");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
     expect(new URLSearchParams(router.state.location.search).get("returnTo")).toBe(destination);
     act(() => { store.startSession("member"); });
-    await screen.findByRole("heading", { name: "グループ" });
+    await screen.findByRole("heading", { name: "Shared" });
     expect(router.state.location).toMatchObject({ pathname: "/groups/shared", search: "?view=next", hash: "#upcoming" });
     act(() => { store.stopSession(); });
     await screen.findByRole("heading", { name: "ログイン" });
-    expect(screen.queryByRole("heading", { name: "グループ" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Shared" })).toBeNull();
   });
 
   it("falls back to the entry page instead of following an external return URL", async () => {
@@ -56,11 +79,12 @@ describe("W01 routes and return paths", () => {
 
   it("preserves a nested notification destination through the login boundary", async () => {
     const destination = "/groups/shared/ticket-applications/application?from=notification#reminder";
-    const { router, store } = renderApp(destination);
+    const { router, store, initialAccountReady } = renderApp(destination, true);
+    await initialAccountReady;
     await screen.findByRole("heading", { name: "ログイン" });
-    expect(new URLSearchParams(router.state.location.search).get("returnTo")).toBe(destination);
+    await waitFor(() => expect(new URLSearchParams(router.state.location.search).get("returnTo")).toBe(destination));
     act(() => { store.startSession("member"); });
-    await screen.findByRole("heading", { name: "ページが見つかりません" });
+    await screen.findByRole("heading", { name: "申込" });
     const { pathname, search, hash } = router.state.location;
     expect(pathname + search + hash).toBe(destination);
   });

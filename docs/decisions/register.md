@@ -120,7 +120,7 @@
 | [verification-loop/pstack-adversarial-scope](../discussions/verification-loop.md) | 設計判断 | pstackの敵対的レビューをどこまで採用するか | B）review tier R3相当の高リスクな変更だけ、オーケストレーションくんが既存の専門Botへその変更につき1回の敵対確認を頼む。pstackは入れない | 違う | 2026-12-01 |
 | [verification-loop/adversarial-scope-narrow](../discussions/verification-loop.md) | 設計判断 | 敵対確認を頼む変更を、危険なコードとworkflowに絞る | A）DBの表とmigration、認証と認可、データを消す処理、リマインドの送信時刻と再送、秘密の値、費用と無料プランの上限、`.github/workflows/`を変えるPRだけに頼む。文書だけのハーネスの変更は人が読むことで足りる | 同じ | 2026-12-04 |
 
-## AIの仮決定（11件）
+## AIの仮決定（18件）
 
 大関さんが異議なしで承認するか、PRのマージで決定に移るまで、決まったこととして扱わない。
 
@@ -137,6 +137,13 @@
 | [first-slice/concert-screen-paths](../discussions/first-slice.md) | 画面の体験 | 公演の画面のパスをどうするか | A）`/groups/{groupId}/concerts`、`/groups/{groupId}/concerts/{concertId}`、`/groups/{groupId}/concert-drafts/new`、`/groups/{groupId}/concert-drafts/{draftId}` | （推奨で仮に決めた） |  |
 | [first-slice/concert-draft-empty-date](../discussions/first-slice.md) | 設計判断 | 下書きで公演日を空にできるか | A）下書きでは空にでき、確定するときに`invalid_input`で断る | （推奨で仮に決めた） |  |
 | [first-slice/concert-ticket-serial](../discussions/first-slice.md) | 画面の体験 | 公演の券の通し番号の後ろ4桁をどう作るか | A）UUIDのハイフンを除いた末尾4桁の16進数を10,000で割った余りを、0埋めした4桁にする | （推奨で仮に決めた） |  |
+| [first-slice/ticket-screen-paths](../discussions/first-slice.md) | 画面の体験 | 申込の画面のパスをどうするか | A）`/groups/{groupId}/ticket-applications/new`と`/groups/{groupId}/ticket-applications/{applicationId}` | （推奨で仮に決めた） |  |
+| [first-slice/ticket-application-ordering](../discussions/first-slice.md) | 設計判断 | 申込の並び順をどうするか | A）APIの一覧は作った時刻とIDの昇順、ホームは期限の時刻の昇順にし、同じ時刻は作った時刻とIDの昇順にする | （推奨で仮に決めた） |  |
+| [first-slice/ticket-application-serial](../discussions/first-slice.md) | 画面の体験 | 申込の券の通し番号の後ろ4桁をどう作るか | A）公演の券と同じく、UUIDのハイフンを除いた末尾4桁の16進数を10,000で割った余りを0埋めした4桁にする | （推奨で仮に決めた） |  |
+| [first-slice/ticket-progress-current-step](../discussions/first-slice.md) | 画面の体験 | 申込の段階表示の「今の段」をどこにするか | A）保存した状態までを済んだ段にし、次に進める段を今の段にする。受取済みではすべてを済んだ段にする | （推奨で仮に決めた） |  |
+| [first-slice/ticket-application-form-defaults](../discussions/first-slice.md) | 画面の体験 | 新しい申込の入力の初期値をどうするか | A）枚数は1、受取方法はコンビニ発券、状態は申込済みにする | （推奨で仮に決めた） |  |
+| [first-slice/members-screen-entry](../discussions/first-slice.md) | 画面の体験 | メンバーと招待の画面への入口をどこに置くか | A）ホームのヘッダーにある仲間の輪（メンバーの人数）を、メンバーと招待の画面へのリンクにする | （推奨で仮に決めた） |  |
+| [first-slice/ticket-reminder-no-target-text](../discussions/first-slice.md) | 画面の体験 | 通知先が無いときのリマインドの文をどうするか | A）通知先が0台か、送れなかった端末があるときは「前日 20:00 と 3時間前に予約してあります。」に変え、「通知先を登録すると届きます」のリンクを通知先の画面へ出す。正常な通知先があるときだけ「届きます」と言う。通知先の登録をまだ作っていないあいだは、全利用者が0台なので常に案内を出す | （推奨で仮に決めた） |  |
 
 ## 置き換えた決定（60件）
 

@@ -72,8 +72,8 @@ describe("group API origin check", () => {
     expect(await codeOf(response)).toBe("forbidden");
   });
 
-  it("rejects a PATCH or DELETE from a different origin with forbidden", async () => {
-    for (const method of ["PATCH", "DELETE"]) {
+  it("rejects a PATCH, DELETE or PUT from a different origin with forbidden", async () => {
+    for (const method of ["PATCH", "DELETE", "PUT"]) {
       const response = await call(method, other);
       expect(response.status).toBe(403);
       expect(await codeOf(response)).toBe("forbidden");
