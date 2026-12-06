@@ -9,7 +9,9 @@ on:
       [
         opened,
         reopened,
+        edited,
         ready_for_review,
+        converted_to_draft,
         synchronize,
         closed,
         labeled,
