@@ -38,11 +38,12 @@ jobs:
           PR_NUMBER: ${{ github.event.inputs.pr_number }}
           HEAD_SHA: ${{ github.event.inputs.head_sha }}
           BASE_REPO: ${{ github.repository }}
-          BASE_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           work="$(mktemp -d)"
           trap 'rm -rf "$work"' EXIT
+          default_branch="$(gh api "repos/${BASE_REPO}" --jq .default_branch)"
+          BASE_SHA="$(gh api "repos/${BASE_REPO}/git/ref/heads/${default_branch}" --jq .object.sha)"
           gh api "repos/${BASE_REPO}/contents/.claude/scripts/check-claude-review-exemption.mjs?ref=${BASE_SHA}" \
             --header "Accept: application/vnd.github.raw" \
             > "${work}/check-claude-review-exemption.mjs"
