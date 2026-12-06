@@ -211,6 +211,7 @@ test("verification-escape Issueの元PRを見逃しに足す", () => {
     parseEscapePullNumber(body.replace("元: #12", "実行: 123456\n元: 12")),
     12,
   );
+  assert.equal(parseEscapePullNumber(body.replace("元: #12", "12")), 12);
   const emptyTarget = body
     .replace("元: #12 / 修正: #34\n", "")
     .replace(

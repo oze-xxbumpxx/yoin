@@ -119,10 +119,10 @@ export function parseEscapePullNumber(text) {
     /元\s*[:：]?\s*(?:#\s*(\d{1,7})|\/pull\/(\d{1,7})|(\d{1,7}))/,
   );
   if (original) return Number(original[1] ?? original[2] ?? original[3]);
+  const leadingPlain = target.match(/^\s*(\d{1,7})(?=\s|$)/);
+  if (leadingPlain) return Number(leadingPlain[1]);
   const reference = target.match(/#(\d+)|\/pull\/(\d+)/);
-  if (reference) return Number(reference[1] ?? reference[2]);
-  const plain = target.match(/(?:^|\s)(\d{1,7})(?=\s|$)/);
-  return plain ? Number(plain[1]) : null;
+  return reference ? Number(reference[1] ?? reference[2]) : null;
 }
 
 export function escapePullNumbersFromIssues(issues) {
