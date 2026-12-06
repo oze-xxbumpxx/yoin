@@ -133,8 +133,13 @@ export async function findReceiptAttempt({ repo, runId, token, attempts, headSha
 }
 
 
+export function branchEndpoint(repo, ref) {
+  return `repos/${repo}/branches/${encodeURIComponent(ref)}`;
+}
+
 function pullBaseSha(repo, number) {
-  return runGh(['api', `repos/${repo}/pulls/${number}`, '--jq', '.base.sha']).trim();
+  const ref = runGh(['api', `repos/${repo}/pulls/${number}`, '--jq', '.base.ref']).trim();
+  return runGh(['api', branchEndpoint(repo, ref), '--jq', '.commit.sha']).trim();
 }
 
 function authToken() {

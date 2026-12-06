@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   findReceiptAttempt,
+  branchEndpoint,
   hasReceipt,
   isCompletionLogName,
   logsEndpoint,
@@ -102,6 +103,18 @@ test('attemptのログ取得に失敗しても後のattemptを確かめる', asy
   });
   assert.equal(attempt, 2);
   assert.deepEqual(calls, [1, 2]);
+});
+
+
+test('base branchの現在先頭を引くAPI pathを作る', () => {
+  assert.equal(
+    branchEndpoint('oze-xxbumpxx/yoin', 'main'),
+    'repos/oze-xxbumpxx/yoin/branches/main',
+  );
+  assert.equal(
+    branchEndpoint('oze-xxbumpxx/yoin', 'feature/base'),
+    'repos/oze-xxbumpxx/yoin/branches/feature%2Fbase',
+  );
 });
 
 test('候補は同じshaのメインコメントと完了印のrun idを分ける', () => {
