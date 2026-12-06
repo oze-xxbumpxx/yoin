@@ -120,7 +120,7 @@ export function parseEscapePullNumber(text) {
   );
   if (original) return Number(original[1] ?? original[2] ?? original[3]);
   const unmarked = target.replace(
-    /(^|\r?\n)\s*\d{1,7}[.)]\s+(?=#|\/pull\/|\d)/g,
+    /(^|\r?\n)\s*\d{1,7}[.)][ \t]+(?=#|\/pull\/|\d)/g,
     "$1",
   );
   const firstNumber = unmarked.match(/(?:^|\D)(\d{1,7})(?!\d)/);
