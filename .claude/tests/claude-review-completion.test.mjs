@@ -59,7 +59,7 @@ fi
 `;
 }
 
-function runCompletion({ files, claudeLines = '', actionLines = '', outcomes = {} }) {
+function runCompletionResult({ files, claudeLines = '', actionLines = '', outcomes = {} }) {
   const dir = mkdtempSync(join(tmpdir(), 'claude-completion-'));
   try {
     const bin = join(dir, 'gh');
@@ -87,8 +87,11 @@ function runCompletion({ files, claudeLines = '', actionLines = '', outcomes = {
       INPUT_OUTCOME: outcomes.input ?? 'success',
       CLAUDE_OUTCOME: outcomes.claude ?? 'success',
     };
-    execFileSync('bash', [script], { cwd: dir, env, encoding: 'utf8' });
-    return existsSync(bodyFile) ? readFileSync(bodyFile, 'utf8') : '';
+    const output = execFileSync('bash', [script], { cwd: dir, env, encoding: 'utf8' });
+    return {
+      body: existsSync(bodyFile) ? readFileSync(bodyFile, 'utf8') : '',
+      output,
+    };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -150,6 +153,11 @@ function runInput({ trustedJsonl }) {
   }
 }
 
+
+function runCompletion(options) {
+  return runCompletionResult(options).body;
+}
+
 test('完了印のない同じshaの再入力は前回shaを比較元にしない', () => {
   const marker = `<!-- claude-review round=1 sha=${HEAD} asked=0 source=actions -->\nprevious review`;
   const result = runInput({ trustedJsonl: JSON.stringify(marker) });
@@ -167,6 +175,15 @@ test('通常PRでメインコメントがある成功だけ claude-review-done �
   const first = body.split('\n')[0];
   assert.equal(first, `<!-- claude-review-done sha=${HEAD} source=actions result=success run=12345 -->`);
   assert.match(body, /結果: success/);
+});
+
+test('成功のrunログにはrun idと一致する完了証明を残す', () => {
+  const result = runCompletionResult({
+    files: ['src/app.ts'],
+    claudeLines: `<!-- claude-review round=1 sha=${HEAD} asked=0 source=actions -->`,
+    outcomes: { claude: 'success' },
+  });
+  assert.match(result.output, new RegExp(`claude-review-receipt sha=${HEAD} run=12345 result=success`));
 });
 
 test('workflowと検査まわりだけのPRは done にせず workflow-harness-only の skipped にする', () => {

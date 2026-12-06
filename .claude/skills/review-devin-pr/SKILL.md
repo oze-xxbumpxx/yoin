@@ -164,7 +164,7 @@ summaryの先頭には、最初にその指摘を出したレビュアーを`[cl
 1. 完全な40桁のhead SHAを取得する。
 2. `<!-- claude-review-done sha=<完全なSHA> verdict=<merge|fix|escalate> -->`を先頭に入れたコメントを`gh pr comment <PR> --body-file <ファイル>`で新規投稿する。指摘本文やsecurityの有無は書かない。
 3. 間違いの修正やpush後の再レビューでは、前の完了を編集せず、新しい完了を投稿する。短いSHAは完了の印にしない。
-4. マージ判断をユーザーへ渡す前に、現在のheadが完了の印のSHAと同じで、既存CIが通っていることを確かめる。Actionsの`claude-review-done`を使うときは、run idが現在headへの`pull_request`の`Claude Review`実行で、workflow pathが`.github/workflows/claude-code-review.yml`、conclusionが`success`であることをAPIで確かめる。ただし、`.github/workflows/claude-code-review.yml`を変えるPRでは完了の印のSHA照合をせず、`docs/agents/review.md`の免除条件を自分で再計算し、そのheadで`Claude review exemption guard`の`pull_request_target`実行が成功していること、現在headに対する品質・セキュリティBotの敵対確認が指摘なしまたは解決済みであることを確かめる。PRのマージはユーザーが行う。
+4. マージ判断をユーザーへ渡す前に、現在のheadが完了の印のSHAと同じで、既存CIが通っていることを確かめる。Actionsの`claude-review-done`を使うときは、`.claude/scripts/verify-claude-review-receipt.mjs`でrun metadataと同じrunのログ証明を確かめる。ただし、`.github/workflows/claude-code-review.yml`を変えるPRでは完了の印のSHA照合をせず、`docs/agents/review.md`の免除条件を自分で再計算し、そのheadで`Claude review exemption guard`の`pull_request_target`実行が成功していること、現在headに対する品質・セキュリティBotの敵対確認が指摘なしまたは解決済みであることを確かめる。PRのマージはユーザーが行う。
 5. 完了の印の前に、Codexが今のheadを見たかを確かめる。PRのCodexの要約コメント（`<!-- codex-review-state:v1 … -->`）の`commit_sha`が、今のheadを指していること。CodexはPRを自動でレビューする。`@codex review`はコメントしない。このセッションもDevinも頼まない。指していなければ、完了の印を出さない。Codexが使用上限の返事を返したときは、ユーザーに一言知らせる。L0 / L1はClaude Codeと`reviewer`のレビューで進め、L2 / L3は上限が戻って自動のレビューが付くまで待つ（`docs/discussions/codex-review.md`の仮決定）。
 
 ## 直ったスレッドを解決済みにする

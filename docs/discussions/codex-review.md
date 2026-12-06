@@ -233,7 +233,7 @@
 - なぜ今: PR #145の事後レビューで、workflow変更とアプリのコードが混ざっても免除になる、skippedとfailureも`claude-review-done`になる、通常PRのskippedが免除と区別できない、の3件が見つかった。2026-12-02の「workflow変更PRはActionsレビュー対象外」の判断は保ったまま、範囲を機械で絞る必要がある。
 - 根拠: workflowを変えるPRは、そのPRの中で検査そのものを書き換えられる。免除の判定を同じPRのworkflowだけに任せると、判定自体も書き換えられる。
 - 選択肢:
-  - A) `pull_request_target`のguardでベースブランチの判定を動かし、免除対象をClaudeレビューのworkflow・guard・`.github/AGENTS.md`・`.claude/`・`.agents/`・`docs/`・`AGENTS.md`・`CLAUDE.md`・`REVIEW.md`だけに限る。成功だけをrun idつきの`claude-review-done`、skippedとfailureを`claude-review-finished`に分け、ファイル一覧がAPI上限の3000件に達したらfail closedにする
+  - A) `pull_request_target`のguardでベースブランチの判定を動かし、免除対象をClaudeレビューのworkflow・guard・`.github/AGENTS.md`・`.claude/`・`.agents/`・`docs/`・`AGENTS.md`・`CLAUDE.md`・`REVIEW.md`だけに限る。成功だけをrun idつきの`claude-review-done`にし、そのrunのログにある証明を検証する。skippedとfailureを`claude-review-finished`に分け、ファイル一覧がAPI上限の3000件に達したらfail closedにする
     - 利点: PRが判定のコードを書き換えても、ベースブランチのguardがファイル範囲を確かめる。head SHAとファイル一覧のdigestを照合できる。未レビューと成功の印が分かれる
     - 欠点: guardが増える。許可パスの一覧を保守する必要がある
   - B) `claude-code-review.yml`の完了コメントだけで範囲を判定する

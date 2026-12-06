@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  hasReceipt,
+  isCompletionLogName,
+  parseDoneRunId,
+  receiptLine,
+  validRun,
+  verifyCandidates,
+  WORKFLOW_PATH,
+} from '../scripts/verify-claude-review-receipt.mjs';
+
+const HEAD = '0123456789abcdef0123456789abcdef01234567';
+
+test('完了印から完全一致のrun idだけを取り出す', () => {
+  assert.equal(
+    parseDoneRunId(`<!-- claude-review-done sha=${HEAD} source=actions result=success run=12345 -->`, HEAD),
+    '12345',
+  );
+  assert.equal(parseDoneRunId(`<!-- claude-review-done sha=${HEAD} source=actions result=success -->`, HEAD), null);
+  assert.equal(parseDoneRunId(`x <!-- claude-review-done sha=${HEAD} source=actions result=success run=12345 -->`, HEAD), null);
+});
+
+test('run metadataはworkflow path event sha conclusionを全部確かめる', () => {
+  const valid = {
+    event: 'pull_request',
+    path: WORKFLOW_PATH,
+    head_sha: HEAD,
+    conclusion: 'success',
+  };
+  assert.equal(validRun(valid, HEAD), true);
+  for (const override of [
+    { event: 'workflow_dispatch' },
+    { path: '.github/workflows/merge-evidence.yml' },
+    { head_sha: 'abcdef0123456789abcdef0123456789abcdef01' },
+    { conclusion: 'failure' },
+  ]) {
+    assert.equal(validRun({ ...valid, ...override }, HEAD), false, JSON.stringify(override));
+  }
+});
+
+test('完了証明はrun idが一致する行だけを認める', () => {
+  const line = receiptLine(HEAD, '12345');
+  assert.equal(hasReceipt(`2026-12-06T00:00:00Z ${line}\n`, HEAD, '12345'), true);
+  assert.equal(hasReceipt(`2026-12-06T00:00:00Z ${receiptLine(HEAD, '54321')}\n`, HEAD, '12345'), false);
+  assert.equal(hasReceipt('', HEAD, '12345'), false);
+});
+
+
+test('証明を読むログは完了投稿stepのファイルだけに限る', () => {
+  assert.equal(isCompletionLogName('security/12_Post that the Claude review finished.txt'), true);
+  assert.equal(isCompletionLogName('security/10_Run anthropics/claude-code-action@v1.txt'), false);
+  assert.equal(isCompletionLogName('security/0_security.txt'), false);
+});
+
+test('候補は同じshaのメインコメントと完了印のrun idを分ける', () => {
+  const result = verifyCandidates({
+    claudeLines: [`<!-- claude-review round=1 sha=${HEAD} asked=0 source=actions -->`],
+    actionLines: [`<!-- claude-review-done sha=${HEAD} source=actions result=success run=12345 -->`],
+  }, HEAD);
+  assert.equal(result.mainReview, true);
+  assert.deepEqual(result.runIds, ['12345']);
+});
