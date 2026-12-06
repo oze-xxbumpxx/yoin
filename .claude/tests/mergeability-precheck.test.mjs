@@ -64,9 +64,9 @@ test("merged closed draftとマージしない試行PRはskip", () => {
   assert.equal(skipReason({ ...openPull, state: "closed" }), "closed");
   assert.equal(skipReason({ ...openPull, draft: true }), "draft");
   assert.equal(skipReason({ ...openPull, title: "do not merge: trial" }), "non-merge-trial");
-  assert.equal(skipReason({ ...openPull, body: "このPRはマージしない" }), "non-merge-trial");
+  assert.equal(skipReason({ ...openPull, title: "[検証]非マージ試行" }), "non-merge-trial");
   assert.equal(skipReason({ ...openPull, labels: [{ name: "do-not-merge" }] }), "non-merge-trial");
-  assert.equal(skipReason(openPull), null);
+  assert.equal(skipReason({ ...openPull, body: "このPRはマージしない" }), null);
 });
 
 test("必須checkは同名の新しい結果だけを見て、無ければmissing、途中はpending", () => {

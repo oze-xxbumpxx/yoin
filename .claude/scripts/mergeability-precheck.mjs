@@ -17,9 +17,9 @@ export function isNonMergeTrial(pull) {
   const labels = (pull.labels ?? []).map((label) =>
     String(typeof label === "string" ? label : label?.name ?? "").toLowerCase(),
   );
-  const text = `${pull.title ?? ""}\n${pull.body ?? ""}`.toLowerCase();
+  const title = String(pull.title ?? "").toLowerCase();
   return labels.some((label) => ["do-not-merge", "no-merge", "merge-disabled"].includes(label))
-    || /\bdo not merge\b/.test(text) || text.includes("マージしない") || text.includes("マージ不可");
+    || /\bdo not merge\b/.test(title) || title.includes("非マージ試行") || title.includes("マージしない試行");
 }
 
 export function skipReason(pull) {
