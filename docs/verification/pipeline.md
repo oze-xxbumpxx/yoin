@@ -202,7 +202,7 @@ DevinはPRを作り直すことがある。見るときはPR番号ではなく�
 9. このPRの`Quality`と`マージに必要な証拠`が、今のheadで成功している。過去の実行に失敗が1件でもあれば、対象外である。修復が一度でも走ったPRは、人がマージする。
 10. リポジトリ変数`AUTO_MERGE_ENABLED`が、文字列`true`である。
 11. 今のheadのレビューが終わっている。`scripts/request-auto-merge.mjs`が、マージの直前に見る。1つでも外れたら、人に残す。
-    - Claudeの成功印は、`github-actions[bot]`のコメントにある`claude-review-done`で、`sha`が今のhead、`result=success`の行だけである。`claude-review-finished`は成功にしない。`failure`、`skipped`、`reason=claude-not-run`は拒否する。自動マージ用の免除は無い。`workflow-harness-only`のskippedも拒否する。
+    - Claudeの成功印は、`github-actions[bot]`のコメントにある`claude-review-done`で、`sha`が今のhead、`base`が今のbaseの先頭、`result=success`の行だけである。同じheadでもbaseが進んでいたら拒否する。印だけでは通さず、`.claude/scripts/verify-claude-review-receipt.mjs`が、今のbaseとrunのログの証明まで一致したときだけ通す。`claude-review-finished`は成功にしない。`failure`、`skipped`、`reason=claude-not-run`は拒否する。自動マージ用の免除は無い。`workflow-harness-only`のskippedも拒否する。
     - そのshaのcheck runに、`completed`でないもの（`queued`、`in_progress`など）が無い。commit statusに`pending`が無い。コメントかcheck runの一覧が100件に達したら、見えない分があるので拒否する。
     - Devin Reviewは、commit statusのcontextが`Devin Review`のものが1件あり、stateが`success`、`failure`、`error`のどれかである。`pending`や、statusが無いときは拒否する。
     - Codexは、`chatgpt-codex-connector[bot]`のコメントにある`codex-review-state:v1`だけを見る。`code_review.commit_sha`が今のheadで、`status`が`completed`のときだけ終わったとみなす。`security_review.status`が`running`か`pending`なら拒否する。コメントが無い、JSONが読めない、shaが違うときは拒否する。手元の自動レビューは、実行中かをこのトークンで読めないので、Codexの完了にはしない。

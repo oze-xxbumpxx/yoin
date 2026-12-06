@@ -109,10 +109,10 @@ function conclusion(repo, sha, name) {
 const HEAD_SHA = /^[0-9a-f]{40}$/;
 const LIST_LIMIT = 100;
 
-export function claudeReviewSucceeded(comments, sha) {
-  if (!HEAD_SHA.test(sha)) return false;
+export function claudeReviewSucceeded(comments, sha, baseSha) {
+  if (!HEAD_SHA.test(sha) || !HEAD_SHA.test(baseSha ?? "")) return false;
   const marker = new RegExp(
-    `^<!-- claude-review-done sha=${sha} base=[0-9a-f]{40} source=actions result=success run=[0-9]+ -->$`,
+    `^<!-- claude-review-done sha=${sha} base=${baseSha} source=actions result=success run=[0-9]+ -->$`,
   );
   return (comments ?? []).some((comment) => {
     if (comment?.user?.login !== "github-actions[bot]") return false;
@@ -162,8 +162,11 @@ export function reviewGate(input) {
   if (input.truncated) {
     return { ok: false, reason: "レビューの一覧がAPIの上限に達した" };
   }
-  if (!claudeReviewSucceeded(input.comments, input.sha)) {
-    return { ok: false, reason: "Claudeの成功印が、このheadに無い" };
+  if (!claudeReviewSucceeded(input.comments, input.sha, input.baseSha)) {
+    return { ok: false, reason: "Claudeの成功印が、このheadと今のbaseに無い" };
+  }
+  if (input.receiptOk !== true) {
+    return { ok: false, reason: "Claudeの完了証明が、今のbaseと一致しない" };
   }
   if (checksStillRunning(input.checkRuns, input.statuses)) {
     return { ok: false, reason: "検査かレビューがまだ実行中" };
@@ -211,6 +214,39 @@ function mergeAtHead(repo, number, sha) {
   ]);
 }
 
+function currentBaseSha(repo, number) {
+  const ref = run([
+    "api",
+    `repos/${repo}/pulls/${number}`,
+    "--jq",
+    ".base.ref",
+  ]).trim();
+  return run([
+    "api",
+    `repos/${repo}/branches/${encodeURIComponent(ref)}`,
+    "--jq",
+    ".commit.sha",
+  ]).trim();
+}
+
+function claudeReceiptOk(repo, number, sha) {
+  try {
+    execFileSync(
+      process.execPath,
+      [
+        ".claude/scripts/verify-claude-review-receipt.mjs",
+        repo,
+        String(number),
+        sha,
+      ],
+      { stdio: "ignore" },
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function loadReviewGate(repo, number, sha) {
   const comments = JSON.parse(
     run([
@@ -229,6 +265,8 @@ function loadReviewGate(repo, number, sha) {
   );
   return {
     sha,
+    baseSha: currentBaseSha(repo, number),
+    receiptOk: claudeReceiptOk(repo, number, sha),
     truncated: comments.length >= LIST_LIMIT,
     comments,
     checkRuns: checks.check_runs ?? [],

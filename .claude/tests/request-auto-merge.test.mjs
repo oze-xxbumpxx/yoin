@@ -43,6 +43,8 @@ function ready(overrides = {}) {
       { name: "Quality", status: "completed", conclusion: "success" },
     ],
     statuses: [{ context: "Devin Review", state: "success" }],
+    baseSha: OTHER,
+    receiptOk: true,
     ...overrides,
   };
 }
@@ -139,8 +141,17 @@ test("Claudeの成功印が無いheadは、自動マージしない", () => {
       ready({ comments: [comments, codex(SHA, "completed")].flat() }),
     );
     assert.equal(gate.ok, false);
-    assert.equal(gate.reason, "Claudeの成功印が、このheadに無い");
+    assert.equal(gate.reason, "Claudeの成功印が、このheadと今のbaseに無い");
   }
+});
+
+test("古いbaseの成功印と、証明の無い成功印は拒否する", () => {
+  const oldBase = reviewGate(ready({ baseSha: SHA }));
+  const noReceipt = reviewGate(ready({ receiptOk: false }));
+  assert.equal(oldBase.ok, false);
+  assert.equal(oldBase.reason, "Claudeの成功印が、このheadと今のbaseに無い");
+  assert.equal(noReceipt.ok, false);
+  assert.equal(noReceipt.reason, "Claudeの完了証明が、今のbaseと一致しない");
 });
 
 test("実行中のcheckかstatusがあると、自動マージしない", () => {
