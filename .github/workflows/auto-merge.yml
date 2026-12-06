@@ -5,7 +5,7 @@ name: Auto merge
 # workflow_runは既定ブランチのworkflowで動く。PRのheadは実行せず、APIで差分だけを読む。
 on:
   workflow_run:
-    workflows: ["CI", "Merge evidence"]
+    workflows: ["CI", "Merge evidence", "Claude Review"]
     types: [completed]
 
 permissions:

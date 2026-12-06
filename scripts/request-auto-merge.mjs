@@ -106,6 +106,77 @@ function conclusion(repo, sha, name) {
   }
 }
 
+const HEAD_SHA = /^[0-9a-f]{40}$/;
+const LIST_LIMIT = 100;
+
+export function claudeReviewSucceeded(comments, sha) {
+  if (!HEAD_SHA.test(sha)) return false;
+  const marker = new RegExp(
+    `^<!-- claude-review-done sha=${sha} base=[0-9a-f]{40} source=actions result=success run=[0-9]+ -->$`,
+  );
+  return (comments ?? []).some((comment) => {
+    if (comment?.user?.login !== "github-actions[bot]") return false;
+    return String(comment.body)
+      .split("\n")
+      .some((line) => marker.test(line.trim()));
+  });
+}
+
+export function checksStillRunning(checkRuns, statuses) {
+  const runs = checkRuns ?? [];
+  if (runs.length >= LIST_LIMIT) return true;
+  if (runs.some((run) => run?.status !== "completed")) return true;
+  return (statuses ?? []).some((row) => row?.state === "pending");
+}
+
+export function devinReviewFinished(statuses) {
+  const rows = (statuses ?? []).filter(
+    (row) => row?.context === "Devin Review",
+  );
+  if (rows.length !== 1) return false;
+  return ["success", "failure", "error"].includes(rows[0].state);
+}
+
+export function codexReviewFinished(comments, sha) {
+  const body =
+    (comments ?? [])
+      .filter(
+        (comment) => comment?.user?.login === "chatgpt-codex-connector[bot]",
+      )
+      .at(-1)?.body ?? "";
+  const match = String(body).match(/<!-- codex-review-state:v1 ([\s\S]*?) -->/);
+  if (!match || !HEAD_SHA.test(sha)) return false;
+  let state;
+  try {
+    state = JSON.parse(match[1]);
+  } catch {
+    return false;
+  }
+  const code = state?.code_review;
+  if (code?.commit_sha !== sha || code?.status !== "completed") return false;
+  const security = state?.security_review?.status;
+  return security !== "running" && security !== "pending";
+}
+
+export function reviewGate(input) {
+  if (input.truncated) {
+    return { ok: false, reason: "レビューの一覧がAPIの上限に達した" };
+  }
+  if (!claudeReviewSucceeded(input.comments, input.sha)) {
+    return { ok: false, reason: "Claudeの成功印が、このheadに無い" };
+  }
+  if (checksStillRunning(input.checkRuns, input.statuses)) {
+    return { ok: false, reason: "検査かレビューがまだ実行中" };
+  }
+  if (!devinReviewFinished(input.statuses)) {
+    return { ok: false, reason: "Devin Reviewが、このheadで終わっていない" };
+  }
+  if (!codexReviewFinished(input.comments, input.sha)) {
+    return { ok: false, reason: "Codexが、このheadで終わっていない" };
+  }
+  return { ok: true, reason: "" };
+}
+
 function hadFailure(repo, branch, labels) {
   if ((labels ?? []).some((label) => label.name === "repair-stop")) return true;
   if (branch === "") return true;
@@ -138,6 +209,31 @@ function mergeAtHead(repo, number, sha) {
     "-f",
     `sha=${sha}`,
   ]);
+}
+
+function loadReviewGate(repo, number, sha) {
+  const comments = JSON.parse(
+    run([
+      "api",
+      `repos/${repo}/issues/${number}/comments?per_page=${LIST_LIMIT}`,
+    ]),
+  );
+  const checks = JSON.parse(
+    run([
+      "api",
+      `repos/${repo}/commits/${sha}/check-runs?per_page=${LIST_LIMIT}`,
+    ]),
+  );
+  const status = JSON.parse(
+    run(["api", `repos/${repo}/commits/${sha}/status`]),
+  );
+  return {
+    sha,
+    truncated: comments.length >= LIST_LIMIT,
+    comments,
+    checkRuns: checks.check_runs ?? [],
+    statuses: status.statuses ?? [],
+  };
 }
 
 function commentOnce(repo, number) {
@@ -206,10 +302,15 @@ async function main() {
       pull.labels ?? [],
     ),
   });
-  console.log(plan.summary);
+  let summary = plan.summary;
+  if (plan.action === "merge") {
+    const gate = reviewGate(loadReviewGate(repo, number, expectedHead));
+    if (!gate.ok) summary = `人がマージする。${gate.reason}`;
+  }
+  console.log(summary);
   if (process.env.GITHUB_STEP_SUMMARY)
-    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- ${plan.summary}\n`);
-  if (plan.action !== "merge") return;
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- ${summary}\n`);
+  if (summary !== "自動マージする") return;
   try {
     mergeAtHead(repo, number, expectedHead);
   } catch (error) {
