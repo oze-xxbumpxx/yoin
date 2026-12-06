@@ -1,14 +1,14 @@
 # PRを開いたとき、下書きをレビューできる状態にしたとき、追加のpush（synchronize）のたびに動く。
 # 同じPRで前の実行が動いていたら止め、最新のheadだけを見る（concurrency）。
 # pushのあとは、前回のClaudeのレビューの印（claude-review round=… sha=…）から今のheadまでの差分を先に見る。範囲の検査はいつもベースとの差分でする。
-# 同じheadの claude[bot] の印が既にあれば、基準のコピーと入力の準備とactionを動かさない。
+# 同じheadの claude[bot] の印と成功の完了印が既にあれば、基準のコピーと入力の準備とactionを動かさない。
 # 判断の記録は docs/discussions/codex-review.md（2026-11-26）。
 # このファイルが既定ブランチと違うPRでは、actionはレビューを飛ばす。
 # 人が見るファイルの確認は、この変更がmainに入った次のPRから動く。
 # allowed_botsを付けると、このactionはautoモードにしない。
 # プロンプト付きの実行は、claude_argsのallowedToolsに無い道具を拒否する。
 # そのため、差分とレビュー基準を読む道具を許可リストに入れる。
-# 最後に、同じshaの完了コメントが無ければ1件出す。下書き、fork、skipラベルではジョブ自体が動かない。
+# 最後に、同じshaの結果コメントが無ければ1件出す。成功だけclaude-review-done、skippedとfailureはclaude-review-finishedにする。下書き、fork、skipラベルではジョブ自体が動かない。
 name: Claude Review
 
 on:
@@ -33,7 +33,7 @@ jobs:
       id-token: write
     timeout-minutes: 25
     steps:
-      # 再実行、下書きの解除、開き直しで、同じshaを二度レビューしない。新しいshaはここを通る。
+      # 再実行、下書きの解除、開き直しで、レビューと成功の完了印がそろったshaを二度レビューしない。新しいshaはここを通る。
       - name: Check for an existing review of this sha
         id: reviewed
         env:
@@ -41,20 +41,28 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_REF: ${{ github.base_ref }}
         run: |
           set -euo pipefail
-          match="$(gh api --paginate "repos/${REPO}/issues/${PR}/comments" \
-            --jq ".[] | select(.user.login == \"claude[bot]\") | .body | split(\"\n\")[0] | select(contains(\"claude-review round=\") and contains(\"sha=${HEAD_SHA}\"))")"
-          if [ -n "$match" ]; then
+          BASE_SHA="$(gh api "repos/${REPO}/git/ref/heads/${BASE_REF}" --jq .object.sha)"
+          echo "base_sha=${BASE_SHA}" >> "$GITHUB_OUTPUT"
+          claude_lines="$(gh api --paginate "repos/${REPO}/issues/${PR}/comments" \
+            --jq '.[] | select(.user.login == "claude[bot]") | .body | split("\n")[0]')"
+          action_lines="$(gh api --paginate "repos/${REPO}/issues/${PR}/comments" \
+            --jq '.[] | select(.user.login == "github-actions[bot]") | .body | split("\n")[0]')"
+          if printf '%s\n' "$claude_lines" | grep -F "sha=${HEAD_SHA}" | grep -F -q "claude-review round=" \
+            && printf '%s\n' "$action_lines" | grep -E -q "^<!-- claude-review-done sha=${HEAD_SHA} base=${BASE_SHA} source=actions result=success run=[0-9]+ -->$"; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "このshaのClaudeレビューは既にあるので、Claudeの実行を飛ばす" >> "$GITHUB_STEP_SUMMARY"
+            echo "このshaのClaudeレビューと成功の完了印は既にあるので、Claudeの実行を飛ばす" >> "$GITHUB_STEP_SUMMARY"
           else
             echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
+      # event時点のmerge commitを使わない。差分は実行時のgh pr diff、working treeはheadそのものに揃える。
       - uses: actions/checkout@v6
         id: checkout
         if: success() && steps.reviewed.outputs.skip != 'true'
         with:
+          ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 1
       # レビューの基準は、PRの版ではなくベースブランチのREVIEW.mdにする。
       # actionがベースの版に戻すのはAGENTS.mdとCLAUDE.mdなどで、REVIEW.mdは戻さない。
@@ -115,9 +123,9 @@ jobs:
           # 古い形の印（asked=の無いもの）は、mustを頼んだときだけ付けていたので、頼んだ回に数える。
           asked=$(grep -c -E 'asked=1|^<!-- claude-review round=[0-9]+ -->' .review-input/markers.txt || true)
           prev=$(tail -n 1 .review-input/markers.txt | sed -n 's/.* sha=\([0-9a-f]\{40\}\).*/\1/p')
-          if [ -n "$prev" ] && [ "$prev" = "$HEAD_SHA" ]; then
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-            exit 0
+          # 成功の完了印が無くて同じshaをやり直すときは、前回の印を比較元にしない。差分が空になり、見るべき変更が抜けるため。
+          if [ "$prev" = "$HEAD_SHA" ]; then
+            prev=""
           fi
           tail -n 1 .review-input/trusted.jsonl | jq -r '.' > .review-input/previous.md || true
           [ -s .review-input/previous.md ] || rm -f .review-input/previous.md
@@ -127,7 +135,7 @@ jobs:
           printf 'round=%s\nprevious_sha=%s\nmust_requests_so_far=%s\n' "$round" "$prev" "$asked" > .review-input/state.txt
       - uses: anthropics/claude-code-action@v1
         id: claude
-        if: success() && steps.reviewed.outputs.skip != 'true' && steps.input.outputs.skip != 'true'
+        if: success() && steps.reviewed.outputs.skip != 'true'
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # [bot]の有無はaction側で無視して比べる。最初のPRで実ログインが違えば直す。
@@ -217,7 +225,7 @@ jobs:
             With no `must`, write `asked=0`.
             Do not put a `decision` finding in the main comment. Post it as a second, separate top-level comment that starts with `(aside)` and the heading `判断が要る点`. This is the only case for a second comment. For a security decision, put only the exact security sentence under that heading.
             Write `(aside)` in the main comment only in the case above.
-            Do not post the verdict marker `<!-- claude-review-done sha=... verdict=... -->`. Claude Code writes that in `review-devin-pr` before a human decides to merge. This job posts a receipt with the same marker name, `source=actions`, and no verdict.
+            Do not post the verdict marker `<!-- claude-review-done sha=... verdict=... -->`. Claude Code writes that in `review-devin-pr` before a human decides to merge. This job posts a `claude-review-done` receipt only for a verified successful Actions review; skipped and failure receipts use `claude-review-finished` instead.
 
             Write the main comment with the Write tool to `.review-output/main.md`, and nowhere else. The file contents are the comment body.
             If that file already exists, Read it once, then Write the full body again.
@@ -231,10 +239,10 @@ jobs:
           claude_args: |
             --max-turns 24
             --allowedTools "Read,Grep,Glob,Edit(.review-output/**),mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*)"
-      # このshaの完了コメントを1件出す。成功の完了は、信頼する投稿者のメインコメントがあるときだけにする。
-      # 成功の完了コメントが既にあれば足さない。失敗のあとで成功したときだけ、成功を1件足す。
-      # 事前確認の失敗は失敗として書く。レビュー済みで飛ばしたときも、同じshaの完了コメントがあれば足さない。
-      # 下書き、fork、skipラベルはジョブのifで止まっている。
+      # 成功の完了は、信頼する投稿者のメインコメントがあり、workflowを変えていないときだけ claude-review-done とする。
+      # skippedとfailureは claude-review-finished に分け、markerだけを見る判定が未レビューを完了と読まないようにする。
+      # workflowを変えるPRは、変更ファイルがworkflowと検査まわりだけのときだけworkflow-harness-onlyで skippedとする。
+      # アプリのコードや許可外のファイルが混ざるときはfailureとする。最終的な免除判定はpull_request_targetのguardが行う。
       - name: Post that the Claude review finished
         if: always()
         env:
@@ -242,7 +250,7 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          BASE_REF: ${{ github.base_ref }}
+          BASE_SHA: ${{ steps.reviewed.outputs.base_sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           REVIEWED_OUTCOME: ${{ steps.reviewed.outcome }}
           CHECKOUT_OUTCOME: ${{ steps.checkout.outcome }}
@@ -255,48 +263,82 @@ jobs:
           lines="$(gh api --paginate "repos/${REPO}/issues/${PR}/comments" \
             --jq '.[] | select(.user.login == "claude[bot]") | .body | split("\n")[0]')"
           finished="$(gh api --paginate "repos/${REPO}/issues/${PR}/comments" \
-            --jq ".[] | select(.user.login == \"github-actions[bot]\") | select((.body | contains(\"claude-review-done sha=${HEAD_SHA}\")) or (.body | contains(\"claude-review-finished sha=${HEAD_SHA}\"))) | .body")"
+            --jq '.[] | select(.user.login == "github-actions[bot]") | .body | split("\n")[0]')"
           if printf '%s\n' "$lines" | grep -F "sha=${HEAD_SHA}" | grep -F -q "claude-review round="; then
             posted="あり"
           else
             posted="なし"
           fi
-          # workflowを変えるPRではレビュー本体が飛ばされるので、成功の完了印にせずskippedとする。
+          files_payload="$(gh api --paginate "repos/${REPO}/pulls/${PR}/files" \
+            --jq '.[] | (.filename, (.previous_filename // empty)) | select(. != "") | @base64')"
           workflow_changed="false"
-          if [ -d .git ] && git rev-parse --verify "refs/remotes/origin/${BASE_REF}" >/dev/null 2>&1; then
-            if git diff --name-only "refs/remotes/origin/${BASE_REF}" HEAD -- .github/workflows/claude-code-review.yml | grep -q .; then
+          outside_count=0
+          file_count=0
+          while IFS= read -r encoded; do
+            [ -n "$encoded" ] || continue
+            file_count=$((file_count+1))
+            path="$(printf '%s' "$encoded" | base64 -d)"
+            if [ "$path" = ".github/workflows/claude-code-review.yml" ]; then
               workflow_changed="true"
             fi
-          fi
-          result="${CLAUDE_OUTCOME:-skipped}"
-          mark="✅"
-          for outcome in "$REVIEWED_OUTCOME" "$CHECKOUT_OUTCOME" "$BASE_OUTCOME" "$INPUT_OUTCOME" "$CLAUDE_OUTCOME"; do
-            if [ "$outcome" = "failure" ] || [ "$outcome" = "cancelled" ]; then
-              result="failure"
-              mark="❌"
-              break
-            fi
-          done
-          if [ "$result" = "success" ] && [ "$posted" = "なし" ]; then
-            if [ "$workflow_changed" = "true" ]; then
-              result="skipped"
-            else
-              result="failure"
-              mark="❌"
-            fi
-          fi
-          if [ "$result" = "skipped" ]; then
-            mark="⏭️"
-          fi
-          if [ -n "$finished" ] && printf '%s\n' "$finished" | grep -F -q "結果: success"; then
+            case "$path" in
+              .github/workflows/claude-code-review.yml|.github/workflows/claude-review-exemption.yml|.github/AGENTS.md|.claude/*|.agents/*|docs/*|AGENTS.md|CLAUDE.md|REVIEW.md) ;;
+              *) outside_count=$((outside_count+1)) ;;
+            esac
+          done <<EOF
+          $files_payload
+          EOF
+          if printf '%s\n' "$finished" | grep -E -q "^<!-- claude-review-done sha=${HEAD_SHA} base=${BASE_SHA} source=actions result=success run=[0-9]+ -->$"; then
             echo "success comment already exists for ${HEAD_SHA}"
             exit 0
           fi
-          if [ -n "$finished" ] && [ "$result" != "success" ]; then
+          step_failed="false"
+          for outcome in "$REVIEWED_OUTCOME" "$CHECKOUT_OUTCOME" "$BASE_OUTCOME" "$INPUT_OUTCOME" "$CLAUDE_OUTCOME"; do
+            if [ "$outcome" = "failure" ] || [ "$outcome" = "cancelled" ]; then
+              step_failed="true"
+              break
+            fi
+          done
+          if [ "$step_failed" = "true" ]; then
+            result="failure"
+            reason="step-failed"
+          elif [ "$file_count" -ge 3000 ]; then
+            result="failure"
+            reason="file-list-truncated"
+          elif [ "$workflow_changed" = "true" ]; then
+            if [ "$outside_count" -eq 0 ]; then
+              result="skipped"
+              reason="workflow-harness-only"
+            else
+              result="failure"
+              reason="workflow-mixed-scope"
+            fi
+          elif [ "$posted" = "あり" ] && [ "$CLAUDE_OUTCOME" = "success" ]; then
+            result="success"
+            reason="main-comment"
+          else
+            result="failure"
+            reason="review-not-completed"
+          fi
+          if [ "$result" = "success" ]; then
+            first="<!-- claude-review-done sha=${HEAD_SHA} base=${BASE_SHA} source=actions result=success run=${GITHUB_RUN_ID} -->"
+            summary="✅ Claudeレビュー完了（sha: ${short}、メインコメント: ${posted}、結果: success）"
+          elif [ "$result" = "skipped" ]; then
+            first="<!-- claude-review-finished sha=${HEAD_SHA} source=actions result=skipped reason=${reason} run=${GITHUB_RUN_ID} -->"
+            summary="⏭️ Claudeレビュー対象外（sha: ${short}、メインコメント: ${posted}、理由: ${reason}）"
+          else
+            first="<!-- claude-review-finished sha=${HEAD_SHA} source=actions result=failure reason=${reason} run=${GITHUB_RUN_ID} -->"
+            summary="❌ Claudeレビュー未完了（sha: ${short}、メインコメント: ${posted}、理由: ${reason}）"
+          fi
+          if printf '%s\n' "$finished" | grep -F -x -q "$first"; then
             echo "finished comment already exists for ${HEAD_SHA}"
             exit 0
           fi
           gh pr comment "$PR" --repo "$REPO" --body "$(printf '%s\n' \
-            "<!-- claude-review-done sha=${HEAD_SHA} source=actions -->" \
-            "${mark} Claudeレビュー完了（sha: ${short}、メインコメント: ${posted}、結果: ${result}）" \
+            "$first" \
+            "$summary" \
             "実行: ${RUN_URL}")"
+          # 成功コメントを投稿できたあとにだけ証明を出す。先に出すと、重複で投稿を止めたrunの証明が偽の完了印に使える。
+          if [ "$result" = "success" ]; then
+            echo "claude-review-receipt sha=${HEAD_SHA} pr=${PR} base=${BASE_SHA} run=${GITHUB_RUN_ID} result=success"
+          fi

@@ -41,7 +41,7 @@ Issueの devin ラベル ──> 使っていない（付いたIssueは無い）
 | --- | --- | --- | --- |
 | Issueの`devin`ラベル | 使っていない | ラベルでBotへ渡す流れは、文書にあったが起きていない。実装はDevinが`devin/`ブランチのPRで行う | 直近60件のPRのうち45件が`devin/`。ラベル付きIssueは0件 |
 | yoinのIssueが開く | yoin ユーザーサポート | 不具合、要望、質問などに分類し、既存ラベルを付ける。要点と不足情報を整理する。`devin`ラベルの有無では分けない | オーケストレーションくん。Issueへのコメントと外部送信はしない |
-| 下書きでないPRが`opened`・`ready_for_review`・`reopened`になる | yoin マージ可判定 | `AGENTS.md`、ADR、CI、Devin ReviewとCodexの指摘、未解決スレッド、docsとの差を見てマージ可かを判定する | PRに「マージ可」か「まだ」と根拠をコメントし、オーケストレーションくんにも伝える。マージとpushはしない |
+| 下書きでないPRが`opened`・`ready_for_review`・`reopened`になる | yoin マージ可判定 | `AGENTS.md`、ADR、CI、Devin ReviewとCodexの指摘、未解決スレッド、docsとの差を見てマージ可かを判定する。Actionsの`claude-review-done`は、`.claude/scripts/verify-claude-review-receipt.mjs`でrun metadataと同じrunのログ証明を確かめたものだけを成功とみなす | PRに「マージ可」か「まだ」と根拠をコメントし、オーケストレーションくんにも伝える。マージとpushはしない |
 | 毎朝8:47 | yoin 運用・信頼性 | 前回の確認以降のCIとmainの失敗を調べる。失敗があれば子セッションに原因の当たりを付けさせる | 失敗時だけオーケストレーションくんに渡し、担当Botへの振り分けを頼む。失敗がなければ誰にも送らない |
 | 月曜9:17 | yoin 分析・成長 | アプリが公開済みかを確かめる。公開後は`docs/measurement-plan.md`の定義で直前1週間を集計し、改善案を1つ添える | オーナー。未公開なら何もしない |
 | 月曜9:00 | Code Reaper | 未使用コード、未使用依存、展開し終えたfeature flagを調べ、除去ごとに小さなPRを作る。既に開いているPRと重なるものは飛ばす | 小さなPR。コードだけでは辿れない利用経路はPRで明示する |
@@ -83,7 +83,7 @@ Issueの devin ラベル ──> 使っていない（付いたIssueは無い）
 | Bot | 役割 | きっかけ | 報告先・成果物 |
 | --- | --- | --- | --- |
 | yoin 品質・セキュリティ（`bot-3844ab6bb77045e9acfe85f6850d504c`） | 主要な操作とアクセス制御を、実装担当とは別の立場で検証する。DBの表とmigration、認証と認可、データを消す処理、リマインドの送信時刻と再送、秘密の値、費用と無料プランの上限、`.github/workflows/`を変えるPRでは、オーケストレーションくんの依頼でその変更につき1回の敵対確認を行う。文書だけのハーネスの変更は対象にしない（`docs/agents/review.md`、2026-12-04） | 手動 | オーケストレーションくん。確認できた点と残るリスク |
-| yoin マージ可判定（`bot-9611d27e657846afb1e48f475830c150`） | yoinのPRがマージできる状態かを、リポジトリの決まり、CI、レビュー対応、docsとの一致から判定する。`.github/workflows/claude-code-review.yml`を変えるPRでは、ActionsのClaudeレビューの完了印を条件にせず、現在headに対する品質・セキュリティBotの敵対確認と人レビューを確かめる | PRの自動化。オーケストレーションくんからの依頼 | PRの判定コメント。オーケストレーションくんへの通知。マージとpushはしない |
+| yoin マージ可判定（`bot-9611d27e657846afb1e48f475830c150`） | yoinのPRがマージできる状態かを、リポジトリの決まり、CI、レビュー対応、docsとの一致から判定する。`.github/workflows/claude-code-review.yml`を変えるPRでは、ActionsのClaudeレビューの完了印を条件にせず、`docs/agents/review.md`の範囲判定を自分で再計算し、そのheadで`pull_request_target`の`Claude review exemption guard`が成功していることを確かめ、現在headに対する品質・セキュリティBotの敵対確認と人レビューを確かめる。guardのコメントは補助で、単独の根拠にしない | PRの自動化。オーケストレーションくんからの依頼 | PRの判定コメント。オーケストレーションくんへの通知。マージとpushはしない |
 | yoin 法務・プライバシー（`bot-7ea716db6ee54079b623b3032c167557`） | 利用規約とプライバシーポリシーを整え、退会や解散時のデータ削除の約束を確認する | 手動 | オーケストレーションくん。規約案、プライバシー案、確認結果 |
 
 ### リリース後

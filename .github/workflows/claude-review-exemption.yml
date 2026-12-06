@@ -1,0 +1,40 @@
+# Claudeレビュー完了印の免除が、workflowと検査まわりだけのPRに限られるかを見る。
+# pull_request_target でベースブランチのworkflowを使い、判定スクリプトもベースSHAから1本だけ取り出す。PRのheadのコードは実行しない。
+# 対象外のファイルが混ざるPRは、このチェックを失敗させ、機械可読のblockedコメントを残す。
+name: Claude review exemption guard
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+
+concurrency:
+  group: claude-review-exemption-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  guard:
+    name: claude-review-exemption
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check the exemption scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_REPO: ${{ github.event.pull_request.base.repo.full_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          gh api "repos/${BASE_REPO}/contents/.claude/scripts/check-claude-review-exemption.mjs?ref=${BASE_SHA}" \
+            --header "Accept: application/vnd.github.raw" \
+            > "${work}/check-claude-review-exemption.mjs"
+          node "${work}/check-claude-review-exemption.mjs"

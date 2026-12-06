@@ -81,7 +81,7 @@ PRを出したらセッションを終了せず、コメントとCIを監視し�
 - Claudeの本コメントの先頭は、`<!-- claude-review round=<n> sha=<head> asked=<0|1> source=actions -->`か、同じ形の`source=session`である。呼び出し側のClaude Codeは`source=session`で`asked=1`を付ける。直すときは、1回のレビューにつき1ラウンドで直し、指摘ごとにコミットを分けない。
 - 同じ指摘を直すのは3回まで。3回で直らなければ止めて、要約に理由を書き、著者に渡す。
 - CIの失敗JSONは、上の「3. PRを出す前の品質確認」と同じ止め方にする。`repair-stop`が付いたら、そのPRは直さず人に渡す。試験の再実行では通さない。
-- 修正のたびに §3の品質確認を通してからpushする。Claudeの新しい完了は呼び出し側が確かめる。短いSHAや旧レビューの印を成功の証拠にしない。ただし、`.github/workflows/claude-code-review.yml`を変えるPRでは、Claudeの完了の印を成功の証拠にしない。現在headに対する品質・セキュリティBotの敵対確認と人レビューを使う（2026-12-02 ユーザーの判断）。
+- 修正のたびに §3の品質確認を通してからpushする。Claudeの新しい完了は呼び出し側が確かめる。短いSHAや旧レビューの印を成功の証拠にしない。`claude-review-finished`は成功の証拠にしない。ただし、`.github/workflows/claude-code-review.yml`を変えるPRでは、`docs/agents/review.md`の免除条件を満たすときだけClaudeの完了の印を成功の証拠にしない。免除範囲の再計算と`Claude review exemption guard`の成功、現在headに対する品質・セキュリティBotの敵対確認と人レビューを使う（2026-12-02 ユーザーの判断）。
 - 終了条件: PRがマージ・クローズされた、または最後に活動（新しいコメント・自分のpush）があってから4時間経過。
   PR作成時刻ではなく直近の活動から数える。レビュー投稿が遅れても、その投稿で時計がリセットされ、呼び出し側の`wait-for-pr-update.mjs`（投稿から4時間待つ）の中で対応できる。
   終わるときは「監視を終了した理由」と「最後に確認した時刻」を報告する。

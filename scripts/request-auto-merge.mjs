@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { changedLines } from "./check-diff-size.mjs";
+import { isExcludedPath } from "./check-diff-size.mjs";
 
 const ACTOR = "github-actions[bot]";
 
@@ -9,19 +9,21 @@ function run(args) {
   return execFileSync("gh", args, { encoding: "utf8" });
 }
 
+export function resolvePrNumber(given, pulls) {
+  if (!Array.isArray(pulls) || pulls.length !== 1) return "";
+  const number = Number(pulls[0]?.number);
+  if (!Number.isInteger(number) || number <= 0) return "";
+  const unique = String(number);
+  if (given !== "" && given !== unique) return "";
+  return unique;
+}
+
 function prNumber(repo) {
   const given = process.env.PR_NUMBER ?? "";
-  if (given !== "") return given;
   const sha = process.env.HEAD_SHA ?? "";
   if (sha === "") return "";
-  const text = run([
-    "api",
-    `repos/${repo}/commits/${sha}/pulls`,
-    "--jq",
-    ".[0].number",
-  ]);
-  const number = Number(text.trim());
-  return Number.isInteger(number) && number > 0 ? String(number) : "";
+  const pulls = JSON.parse(run(["api", `repos/${repo}/commits/${sha}/pulls`]));
+  return resolvePrNumber(given, pulls);
 }
 
 function view(repo, number) {
@@ -33,34 +35,46 @@ function view(repo, number) {
       "--repo",
       repo,
       "--json",
-      "author,isDraft,labels,headRefName,state,headRepository",
+      "author,isDraft,labels,headRefName,headRefOid,state,headRepository",
     ]),
   );
 }
 
-function diffAgainst(baseRef) {
-  execFileSync("git", ["fetch", "--depth=1", "--no-tags", "origin", baseRef], {
-    stdio: "ignore",
-  });
-  const numstat = execFileSync(
-    "git",
-    ["diff", "--numstat", "FETCH_HEAD", "HEAD"],
-    { encoding: "utf8" },
-  );
-  const names = execFileSync(
-    "git",
-    ["diff", "--name-status", "FETCH_HEAD", "HEAD"],
-    { encoding: "utf8" },
-  );
+const FILES_PER_PAGE = 100;
+const MAX_FILE_PAGES = 30;
+
+export function summarizePullFiles(files) {
   const paths = [];
-  for (const line of names.split("\n")) {
-    if (line.trim() === "") continue;
-    const parts = line.split("\t");
-    if (parts[0].startsWith("R") || parts[0].startsWith("C"))
-      paths.push(parts[1], parts[2]);
-    else paths.push(parts[1]);
+  let lines = 0;
+  for (const file of files) {
+    if (!file || typeof file.filename !== "string") continue;
+    paths.push(file.filename);
+    if (
+      (file.status === "renamed" || file.status === "copied") &&
+      typeof file.previous_filename === "string"
+    ) {
+      paths.push(file.previous_filename);
+    }
+    if (!isExcludedPath(file.filename)) {
+      lines += Number(file.additions ?? 0) + Number(file.deletions ?? 0);
+    }
   }
-  return { paths, lines: changedLines(numstat) };
+  return { paths, lines };
+}
+
+function pullFiles(repo, number) {
+  const files = [];
+  for (let page = 1; page <= MAX_FILE_PAGES; page += 1) {
+    const batch = JSON.parse(
+      run([
+        "api",
+        `repos/${repo}/pulls/${number}/files?per_page=${FILES_PER_PAGE}&page=${page}`,
+      ]),
+    );
+    files.push(...batch);
+    if (batch.length < FILES_PER_PAGE) return files;
+  }
+  throw new Error("PRのファイル数がAPIの上限を超えている");
 }
 
 function conclusion(repo, sha, name) {
@@ -108,6 +122,24 @@ function hadFailure(repo, branch, labels) {
   }
 }
 
+export function isExpectedHeadConflict(error) {
+  const text = `${error?.stderr ?? ""}\n${error?.message ?? ""}`;
+  return text.includes("HTTP 409") || text.includes("Head branch was modified");
+}
+
+function mergeAtHead(repo, number, sha) {
+  run([
+    "api",
+    `repos/${repo}/pulls/${number}/merge`,
+    "-X",
+    "PUT",
+    "-f",
+    "merge_method=merge",
+    "-f",
+    `sha=${sha}`,
+  ]);
+}
+
 function commentOnce(repo, number) {
   const existing = run([
     "api",
@@ -147,7 +179,12 @@ async function main() {
     console.log("すでに閉じている");
     return;
   }
-  const { paths, lines } = diffAgainst(process.env.BASE_REF || "main");
+  const expectedHead = process.env.HEAD_SHA ?? "";
+  if (expectedHead === "" || pull.headRefOid !== expectedHead) {
+    console.log("headが変わったので、何もしない");
+    return;
+  }
+  const { paths, lines } = summarizePullFiles(pullFiles(repo, number));
   const plan = planAutoMerge({
     author: pull.author?.login ?? "",
     actor: ACTOR,
@@ -174,10 +211,12 @@ async function main() {
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- ${plan.summary}\n`);
   if (plan.action !== "merge") return;
   try {
-    execFileSync("gh", ["pr", "merge", number, "--repo", repo, "--merge"], {
-      stdio: "inherit",
-    });
-  } catch {
+    mergeAtHead(repo, number, expectedHead);
+  } catch (error) {
+    if (isExpectedHeadConflict(error)) {
+      console.log("headが変わったので、コメントはしない");
+      return;
+    }
     commentOnce(repo, number);
   }
 }
