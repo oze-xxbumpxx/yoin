@@ -206,6 +206,14 @@ test("verification-escape Issueの元PRを見逃しに足す", () => {
     "## 規則では見えない理由",
   ].join("\n");
   assert.equal(parseEscapePullNumber(body), 12);
+  assert.equal(parseEscapePullNumber(body.replace("元: #12", "元: 12")), 12);
+  const emptyTarget = body
+    .replace("元: #12 / 修正: #34\n", "")
+    .replace(
+      "## 規則では見えない理由",
+      "## 規則では見えない理由\n\n理由は #34 を見て直した",
+    );
+  assert.equal(parseEscapePullNumber(emptyTarget), null);
   assert.deepEqual(
     escapePullNumbersFromIssues([{ body }, { body }, { body: "対象なし" }]),
     [12],

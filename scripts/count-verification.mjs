@@ -112,13 +112,15 @@ export function parseGoldMisses(text) {
 export function parseEscapePullNumber(text) {
   const cleaned = String(text ?? "").replace(/<!--[\s\S]*?-->/g, "");
   const section = cleaned.match(
-    /##\s*対象のPR\s*\r?\n([\s\S]*?)(?=\r?\n##\s|$)/,
+    /##[ \t]*対象のPR[ \t]*\r?\n([\s\S]*?)(?=\r?\n##[ \t]|$)/,
   );
   const target = section?.[1] ?? cleaned;
-  const reference = target.match(/#(\d+)|\/pull\/(\d+)/);
-  if (reference) return Number(reference[1] ?? reference[2]);
-  const plain = target.match(/(?:^|\s)(\d{1,7})(?=\s|$)/);
-  return plain ? Number(plain[1]) : null;
+  const reference = target.match(
+    /#(\d+)|\/pull\/(\d+)|(?:^|\s)(\d{1,7})(?=\s|$)/,
+  );
+  return reference
+    ? Number(reference[1] ?? reference[2] ?? reference[3])
+    : null;
 }
 
 export function escapePullNumbersFromIssues(issues) {
