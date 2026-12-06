@@ -120,7 +120,7 @@
 | [verification-loop/multi-review-triage](../discussions/verification-loop.md) | 設計判断 | 複数AIレビューの指摘をどう突き合わせるか | A）2つ以上のレビュアーが同じことを言った指摘は先に直す。1つだけの指摘は、変更していないファイルまで見て確かめてから、直すか、直さない理由を返す。Devinの自動対応にも同じ確認順序を入れる | 同じ | 2026-12-01 |
 | [verification-loop/pstack-adversarial-scope](../discussions/verification-loop.md) | 設計判断 | pstackの敵対的レビューをどこまで採用するか | B）review tier R3相当の高リスクな変更だけ、オーケストレーションくんが既存の専門Botへその変更につき1回の敵対確認を頼む。pstackは入れない | 違う | 2026-12-01 |
 | [verification-loop/adversarial-scope-narrow](../discussions/verification-loop.md) | 設計判断 | 敵対確認を頼む変更を、危険なコードとworkflowに絞る | A）DBの表とmigration、認証と認可、データを消す処理、リマインドの送信時刻と再送、秘密の値、費用と無料プランの上限、`.github/workflows/`を変えるPRだけに頼む。文書だけのハーネスの変更は人が読むことで足りる | 同じ | 2026-12-04 |
-| [verification-pipeline/adopt-plan](../discussions/verification-pipeline.md) | 設計判断 | 検証の次の案を、どの範囲にするか | A）`docs/verification/pipeline.md`の段階で進める。選んだ利用者だけに先に出す配信と、自動の戻しは作らない。自動マージは試験と、決まり以外の文書から始める。新しい検査役は、合否と理由と場所だけを書く。今のClaudeのレビュー文は残す。Codexは自動で見て、`@codex review`は呼ばない | 同じ | 2026-12-05 |
+| [verification-pipeline/auto-merge-tests-only](../discussions/verification-pipeline.md) | 設計判断 | 自動マージの対象を、試験だけにするか | A）自動マージの対象は試験だけにする。`docs/**`はすべて対象外である。先出しの配信と自動の戻しは作らない。新しい検査役は、合否と理由と場所だけを書く。今のClaudeのレビュー文は残す。Codexは自動で見て、`@codex review`は呼ばない。変数`AUTO_MERGE_ENABLED`は作らない | 同じ | 2026-12-07 |
 | [verification-pipeline/count-escapes](../discussions/verification-pipeline.md) | 設計判断 | 見逃しと誤検知を、どう数えるか | A）機械が数える。見逃しの候補は、マージから14日以内の`fix:`、`fix(`、`Revert`、`revert:`で、同じファイルを1つ以上変えたPRである。ラベル`not-escape`が無い限り数える。規則で見えない分は、任意のIssueも数える。誤検知は、同じコミットで`Quality`が失敗したあと再実行で成功したものと、ラベル`false-positive`である。`size-exception`は数えない。広げる月は、見逃し0件、誤検知率20%以下、`Quality`が失敗したPRが5件以上、見本の見逃し0件である。見逃し0件の判定は、測る月が終わってから14日後にする。月の終わりにマージされたPRも、14日を全部数える。広げるかは持ち主が決める。この段階では変数を作らない | 同じ | 2026-12-05 |
 
 ## AIの仮決定（19件）
@@ -149,7 +149,7 @@
 | [first-slice/members-screen-entry](../discussions/first-slice.md) | 画面の体験 | メンバーと招待の画面への入口をどこに置くか | A）ホームのヘッダーにある仲間の輪（メンバーの人数）を、メンバーと招待の画面へのリンクにする | （推奨で仮に決めた） |  |
 | [first-slice/ticket-reminder-no-target-text](../discussions/first-slice.md) | 画面の体験 | 通知先が無いときのリマインドの文をどうするか | A）通知先が0台か、送れなかった端末があるときは「前日 20:00 と 3時間前に予約してあります。」に変え、「通知先を登録すると届きます」のリンクを通知先の画面へ出す。正常な通知先があるときだけ「届きます」と言う。通知先の登録をまだ作っていないあいだは、全利用者が0台なので常に案内を出す | （推奨で仮に決めた） |  |
 
-## 置き換えた決定（61件）
+## 置き換えた決定（62件）
 
 あとの決定で置き換えたもの。いまの実装の根拠にしない。
 
@@ -216,3 +216,4 @@
 | [first-slice/cognito-waf-budget](../discussions/first-slice.md) | 認証メールの追加制限に固定費をかけるか | B）追加の月額を掛けず、招待ごとの登録開始数の上限とSESの送信数のアラームで始める／決定の補足: （WAFを付けない。招待ごとの登録開始数の上限とSESの送信数のアラームで始める） | ADR-0008とfirst-slice-cloudflare |
 | [first-slice/invite-validation-data](../discussions/first-slice.md) | 登録前Lambdaに招待トークンをどう渡すか | 招待トークンを暗号化せず、`ValidationData`で生のトークンを渡す。登録前LambdaがDBのハッシュと照合し、イベントの中身はログに書かない。 | ADR-0008とfirst-slice-cloudflare |
 | [first-slice/who-writes](../discussions/first-slice.md) | 要件定義書から先を、誰が書くか | 要件定義書まではClaudeが書き、設計書・実装計画・試験計画・実装はDevinが書く（2026-11-23に変えた。2026-11-22の答えはB） | 2026-11-24の分担の変更。docs/agents/how-we-work.md |
+| [verification-pipeline/adopt-plan](../discussions/verification-pipeline.md) | 検証の次の案を、どの範囲にするか | A）`docs/verification/pipeline.md`の段階で進める。選んだ利用者だけに先に出す配信と、自動の戻しは作らない。自動マージは試験と、決まり以外の文書から始める。新しい検査役は、合否と理由と場所だけを書く。今のClaudeのレビュー文は残す。Codexは自動で見て、`@codex review`は呼ばない | verification-pipeline/auto-merge-tests-only |
