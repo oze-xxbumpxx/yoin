@@ -222,6 +222,34 @@
 - 反映先: docs/agents/review.md、docs/agents/bot-roles.md、.github/AGENTS.md、.github/workflows/claude-code-review.yml、.claude/skills/review-devin-pr/SKILL.md、.agents/skills/devin-workflow/SKILL.md
 - 決めた日: 2026-12-02
 
+### workflow変更PRの免除範囲をどう機械判定するか
+
+<!-- id: workflow-exemption-scope -->
+
+- 工程: 設計
+- 種類: 設計
+- 優先度: 高
+- 状態: 仮決定
+- なぜ今: PR #145の事後レビューで、workflow変更とアプリのコードが混ざっても免除になる、skippedとfailureも`claude-review-done`になる、通常PRのskippedが免除と区別できない、の3件が見つかった。2026-12-02の「workflow変更PRはActionsレビュー対象外」の判断は保ったまま、範囲を機械で絞る必要がある。
+- 根拠: workflowを変えるPRは、そのPRの中で検査そのものを書き換えられる。免除の判定を同じPRのworkflowだけに任せると、判定自体も書き換えられる。
+- 選択肢:
+  - A) `pull_request_target`のguardでベースブランチの判定を動かし、免除対象を`.github/`・`.claude/`・`.agents/`・`docs/`・`AGENTS.md`・`CLAUDE.md`・`REVIEW.md`だけに限る。成功だけを`claude-review-done`、skippedとfailureを`claude-review-finished`に分ける
+    - 利点: PRが判定のコードを書き換えても、ベースブランチのguardがファイル範囲を確かめる。head SHAとファイル一覧のdigestを照合できる。未レビューと成功の印が分かれる
+    - 欠点: guardが増える。許可パスの一覧を保守する必要がある
+  - B) `claude-code-review.yml`の完了コメントだけで範囲を判定する
+    - 利点: workflowを増やさない
+    - 欠点: workflowを変えるPRが判定そのものを書き換えられる。悪用を機械で止められない
+  - C) 免除をやめる
+    - 利点: 判定は単純になる
+    - 欠点: 2026-12-02に選ばれた、workflow変更PRをActionsレビュー対象外にする判断と矛盾する
+- 推奨: A（ownerの決定を保ちながら、混在と未レビューを機械で区別できる）
+- 決定: A
+- 推奨と同じか: 同じ
+- 理由: 仮決定。大関さんのPRレビューで確定する
+- 選ばなかった理由: B（判定の自己書き換えを止められない）、C（2026-12-02の決定と矛盾する）
+- 反映先: .github/workflows/claude-review-exemption.yml、.claude/scripts/check-claude-review-exemption.mjs、.github/workflows/claude-code-review.yml、docs/agents/review.md、docs/agents/bot-roles.md、.github/AGENTS.md、.claude/skills/review-devin-pr/SKILL.md、.agents/skills/devin-workflow/SKILL.md
+- 決めた日: 2026-12-06
+
 ### ActionsのClaudeが見つけたセキュリティの指摘を、PRにどう書くか
 
 <!-- id: claude-security-disclosure -->

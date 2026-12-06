@@ -1,0 +1,40 @@
+# Claudeレビュー完了印の免除が、workflowと検査まわりだけのPRに限られるかを見る。
+# pull_request_target でベースブランチのworkflowとスクリプトを使う。PRのheadのコードはcheckoutしない。
+# 対象外のファイルが混ざるPRは、このチェックを失敗させ、機械可読のblockedコメントを残す。
+name: Claude review exemption guard
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+
+concurrency:
+  group: claude-review-exemption-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  guard:
+    name: claude-review-exemption
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out the trusted base branch
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ github.event.pull_request.base.repo.full_name }}
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - name: Check the exemption scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node .claude/scripts/check-claude-review-exemption.mjs

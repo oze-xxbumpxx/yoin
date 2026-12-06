@@ -1,0 +1,102 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { test } from 'node:test';
+import { EXEMPTION_MARKER, WORKFLOW_PATH, pathsDigest } from '../scripts/check-claude-review-exemption.mjs';
+
+const HEAD = 'abcdef0123456789abcdef0123456789abcdef01';
+const scriptPath = join(dirname(fileURLToPath(import.meta.url)), '../scripts/check-claude-review-exemption.mjs');
+
+function fakeGh() {
+  return `#!/usr/bin/env bash
+set -euo pipefail
+if [[ "\${1:-}" == "api" ]]; then
+  args="$*"
+  if [[ "$args" == *"/pulls/"*"/files"* ]]; then
+    printf '%s\\n' "\${FAKE_FILES_JSONL:-}"
+  elif [[ "$args" == *"/issues/"*"/comments"* ]]; then
+    printf '%s\\n' "\${FAKE_ACTION_LINES:-}"
+  fi
+elif [[ "\${1:-}" == "pr" && "\${2:-}" == "comment" ]]; then
+  body_file=""
+  while (($#)); do
+    if [[ "$1" == "--body-file" ]]; then
+      body_file="$2"
+      shift 2
+    else
+      shift
+    fi
+  done
+  cat "$body_file" > "$GH_BODY_FILE"
+fi
+`;
+}
+
+function runGuard({ files, actionLines = '' }) {
+  const dir = mkdtempSync(join(tmpdir(), 'exemption-guard-'));
+  try {
+    const bin = join(dir, 'gh');
+    writeFileSync(bin, fakeGh());
+    chmodSync(bin, 0o755);
+    const bodyFile = join(dir, 'body.md');
+    const env = {
+      ...process.env,
+      PATH: `${dir}:${process.env.PATH}`,
+      GH_BODY_FILE: bodyFile,
+      FAKE_FILES_JSONL: files.map((path) => JSON.stringify(path)).join('\n'),
+      FAKE_ACTION_LINES: actionLines,
+      GH_TOKEN: 'test-token',
+      REPO: 'oze-xxbumpxx/yoin',
+      PR_NUMBER: '1',
+      HEAD_SHA: HEAD,
+    };
+    const result = spawnSync(process.execPath, [scriptPath], { cwd: dir, env, encoding: 'utf8' });
+    return {
+      ...result,
+      body: existsSync(bodyFile) ? readFileSync(bodyFile, 'utf8') : '',
+    };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('guardはworkflowと検査まわりだけのPRにeligibleの機械印を残す', () => {
+  const files = [WORKFLOW_PATH, 'docs/agents/review.md'];
+  const result = runGuard({ files });
+  assert.equal(result.status, 0, result.stderr);
+  const digest = pathsDigest(files);
+  assert.equal(
+    result.body.split('\n')[0],
+    `<!-- ${EXEMPTION_MARKER} sha=${HEAD} result=eligible source=pull_request_target files_sha256=${digest} -->`,
+  );
+});
+
+test('guardはアプリのコード混在をblockedにしてチェックを落とす', () => {
+  const files = [WORKFLOW_PATH, 'src/app.ts'];
+  const result = runGuard({ files });
+  assert.equal(result.status, 1, result.stderr);
+  const digest = pathsDigest(files);
+  assert.equal(
+    result.body.split('\n')[0],
+    `<!-- ${EXEMPTION_MARKER} sha=${HEAD} result=blocked source=pull_request_target files_sha256=${digest} -->`,
+  );
+  assert.match(result.body, /対象外: "src\/app\.ts"/);
+});
+
+test('guardは対象workflowを変えないPRにコメントを出さない', () => {
+  const result = runGuard({ files: ['src/app.ts'] });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.body, '');
+});
+
+test('guardは同じshaとdigestの印を重複して出さない', () => {
+  const files = [WORKFLOW_PATH, 'docs/agents/review.md'];
+  const digest = pathsDigest(files);
+  const existing = `<!-- ${EXEMPTION_MARKER} sha=${HEAD} result=eligible source=pull_request_target files_sha256=${digest} -->`;
+  const result = runGuard({ files, actionLines: existing });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.body, '');
+});
