@@ -4,7 +4,10 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { WORKFLOW_PATH } from '../scripts/check-claude-review-exemption.mjs';
+
+const REPO = fileURLToPath(new URL('../../', import.meta.url));
 
 const HEAD = '0123456789abcdef0123456789abcdef01234567';
 const BASE = 'abcdef0123456789abcdef0123456789abcdef01';
@@ -60,7 +63,7 @@ fi
 `;
 }
 
-function runCompletionResult({ files, claudeLines = '', actionLines = '', outcomes = {} }) {
+function runCompletionResult({ files, claudeLines = '', actionLines = '', outcomes = {}, resultFile = '' }) {
   const dir = mkdtempSync(join(tmpdir(), 'claude-completion-'));
   try {
     const bin = join(dir, 'gh');
@@ -83,6 +86,9 @@ function runCompletionResult({ files, claudeLines = '', actionLines = '', outcom
       BASE_SHA: BASE,
       RUN_URL: 'https://example.test/run',
       GITHUB_RUN_ID: '12345',
+      GITHUB_WORKSPACE: REPO,
+      RUNNER_TEMP: '',
+      CLAUDE_RESULT_FILE: resultFile,
       REVIEWED_OUTCOME: outcomes.reviewed ?? 'success',
       CHECKOUT_OUTCOME: outcomes.checkout ?? 'success',
       BASE_OUTCOME: outcomes.base ?? 'success',
@@ -261,6 +267,57 @@ test('レビュー省略の判定もbaseつきの成功印だけを見る', () =
   assert.match(script, /base=\$\{BASE_SHA\}/);
   assert.match(script, /git\/ref\/heads\/\$\{BASE_REF\}/);
   assert.match(script, /base_sha=\$\{BASE_SHA\}/);
+});
+
+test('費用0で利用が空なら、未実施として分け、成功にはしない', () => {
+  const resultFile = join(tmpdir(), `claude-not-run-${process.pid}.json`);
+  writeFileSync(resultFile, JSON.stringify({
+    type: 'result',
+    subtype: 'success',
+    is_error: true,
+    duration_ms: 320,
+    num_turns: 1,
+    total_cost_usd: 0,
+    modelUsage: {},
+  }));
+  try {
+    const result = runCompletionResult({
+      files: ['src/app.ts'],
+      outcomes: { claude: 'failure' },
+      resultFile,
+    });
+    const first = result.body.split('\n')[0];
+    assert.equal(first, `<!-- claude-review-finished sha=${HEAD} source=actions result=failure reason=claude-not-run run=12345 -->`);
+    assert.match(result.body, /未実施（Claudeが動かなかった）/);
+    assert.equal(result.body.includes('claude-review-done'), false);
+    assert.equal(result.body.includes('result=success'), false);
+    assert.equal(result.output.includes('claude-review-receipt'), false);
+  } finally {
+    rmSync(resultFile, { force: true });
+  }
+});
+
+test('費用か利用がある失敗は、いままでどおり失敗にする', () => {
+  const resultFile = join(tmpdir(), `claude-ran-${process.pid}.json`);
+  writeFileSync(resultFile, JSON.stringify({
+    type: 'result',
+    is_error: true,
+    num_turns: 2,
+    total_cost_usd: 0.01,
+    modelUsage: { 'claude-sonnet-5-5': { inputTokens: 10 } },
+  }));
+  try {
+    const body = runCompletion({
+      files: ['src/app.ts'],
+      outcomes: { claude: 'failure' },
+      resultFile,
+    });
+    assert.equal(body.split('\n')[0], `<!-- claude-review-finished sha=${HEAD} source=actions result=failure reason=step-failed run=12345 -->`);
+    assert.equal(body.includes('未実施'), false);
+    assert.equal(body.includes('claude-review-done'), false);
+  } finally {
+    rmSync(resultFile, { force: true });
+  }
 });
 
 test('failureでも claude-review-done を出さない', () => {
