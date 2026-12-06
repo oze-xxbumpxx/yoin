@@ -116,13 +116,11 @@ export function parseEscapePullNumber(text) {
   );
   const target = section?.[1] ?? cleaned;
   const original = target.match(
-    /元\s*[:：]?\s*(?:#\s*(\d{1,7})|\/pull\/(\d{1,7})|(\d{1,7}))/,
+    /元(?:の?PR)?\s*[:：]?\s*(?:#\s*(\d{1,7})|\/pull\/(\d{1,7})|(\d{1,7}))/,
   );
   if (original) return Number(original[1] ?? original[2] ?? original[3]);
-  const leadingPlain = target.match(/^\s*(\d{1,7})(?=\s|$)/);
-  if (leadingPlain) return Number(leadingPlain[1]);
-  const reference = target.match(/#(\d+)|\/pull\/(\d+)/);
-  return reference ? Number(reference[1] ?? reference[2]) : null;
+  const firstNumber = target.match(/(?:^|\D)(\d{1,7})(?!\d)/);
+  return firstNumber ? Number(firstNumber[1]) : null;
 }
 
 export function escapePullNumbersFromIssues(issues) {
@@ -212,50 +210,157 @@ export function monthStart(cwd = process.cwd(), ref = "origin/main") {
     : reportAt;
 }
 
-function pagedJsonObject(path, key) {
+function pagedJsonObject(path, key, firstPayload) {
   const items = [];
   for (let page = 1; ; page += 1) {
-    const payload = apiJson(["api", withPage(path, page)]);
+    const payload =
+      page === 1 && firstPayload
+        ? firstPayload
+        : apiJson(["api", withPage(path, page)]);
     const batch = payload[key] ?? [];
     items.push(...batch);
-    if (
-      items.length >= (payload.total_count ?? items.length) ||
-      batch.length < 100
-    )
-      return items;
+    const total = payload.total_count ?? items.length;
+    if (items.length >= total) return items;
+    if (batch.length < 100)
+      throw new Error(`paged response truncated: ${path}`);
   }
 }
 
-function workflowRunsPath(repo, branch) {
-  return `repos/${repo}/actions/workflows/ci.yml/runs?event=pull_request&branch=${encodeURIComponent(branch)}`;
+function isoSeconds(time) {
+  return new Date(time).toISOString().replace(/\.\d{3}Z$/, "Z");
 }
 
-function qualityRunsForBranch(repo, branch) {
-  const bySha = new Map();
-  for (const run of pagedJsonObject(
-    workflowRunsPath(repo, branch),
-    "workflow_runs",
+function gitLines(args, cwd) {
+  return execFileSync("git", args, { cwd, encoding: "utf8" })
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+function mergeCommitsByHead(cwd, ref, since, until) {
+  const merges = new Map();
+  for (const line of gitLines(
+    [
+      "log",
+      "--first-parent",
+      "--format=%H%x00%P",
+      `--since=${isoSeconds(since)}`,
+      `--until=${isoSeconds(until)}`,
+      ref,
+      "--",
+    ],
+    cwd,
   )) {
-    const jobs = pagedJsonObject(
+    const [, parentText] = line.split("\0");
+    const parents = (parentText ?? "").split(/\s+/).filter(Boolean);
+    if (parents.length >= 2)
+      merges.set(parents[1], { base: parents[0], head: parents[1] });
+  }
+  return merges;
+}
+
+function commitShasByPull(cwd, ref, pulls, since, until) {
+  const merges = mergeCommitsByHead(cwd, ref, since, until);
+  const commits = new Map();
+  for (const pull of pulls) {
+    const merge = merges.get(pull.headSha);
+    commits.set(
+      pull.number,
+      merge
+        ? gitLines(["rev-list", `${merge.base}..${merge.head}`], cwd)
+        : pull.headSha
+          ? [pull.headSha]
+          : [],
+    );
+  }
+  return commits;
+}
+
+function workflowRunsPath(repo, createdAfter, createdBefore) {
+  const created = `${isoSeconds(createdAfter)}..${isoSeconds(createdBefore)}`;
+  return `repos/${repo}/actions/workflows/ci.yml/runs?event=pull_request&created=${encodeURIComponent(created)}`;
+}
+
+function addQualityRun(bySha, sha, run) {
+  const runs = bySha.get(sha) ?? [];
+  runs.push(run);
+  bySha.set(sha, runs);
+}
+
+function workflowRuns(repo, createdAfter, createdBefore) {
+  const collect = (start, end) => {
+    const path = workflowRunsPath(repo, start, end);
+    const first = apiJson(["api", withPage(path, 1)]);
+    const batch = first.workflow_runs ?? [];
+    const total = first.total_count ?? batch.length;
+    if (total <= 1000) return pagedJsonObject(path, "workflow_runs", first);
+    if (end - start <= 1000)
+      throw new Error(`too many workflow runs in one second: ${total}`);
+    const middle = start + Math.floor((end - start) / 2);
+    return [...collect(start, middle), ...collect(middle, end)];
+  };
+  const runs = new Map();
+  for (const run of collect(createdAfter, createdBefore)) runs.set(run.id, run);
+  return [...runs.values()];
+}
+
+function qualityRunsForPulls(repo, pulls, commitShasByNumber) {
+  const histories = new Map(pulls.map((pull) => [pull.number, new Map()]));
+  const owners = new Map();
+  for (const pull of pulls) {
+    for (const sha of commitShasByNumber.get(pull.number) ?? []) {
+      if (!owners.has(sha)) owners.set(sha, pull.number);
+      else if (owners.get(sha) !== pull.number) owners.set(sha, null);
+    }
+  }
+  if (![...owners.values()].some(Boolean)) return new Map();
+
+  const createdAfter =
+    Math.min(
+      ...pulls.map((pull) => Date.parse(pull.createdAt ?? pull.mergedAt)),
+    ) -
+    60 * 1000;
+  const createdBefore =
+    Math.max(...pulls.map((pull) => Date.parse(pull.mergedAt))) + 60 * 1000;
+  for (const run of workflowRuns(repo, createdAfter, createdBefore)) {
+    const owner = owners.get(run.head_sha);
+    if (!owner) continue;
+    const bySha = histories.get(owner);
+    if (run.conclusion === "success" && run.run_attempt === 1) {
+      addQualityRun(bySha, run.head_sha, {
+        conclusion: "success",
+        at: run.run_started_at ?? run.created_at ?? null,
+      });
+      continue;
+    }
+    for (const job of pagedJsonObject(
       `repos/${repo}/actions/runs/${run.id}/jobs?filter=all`,
       "jobs",
-    );
-    for (const job of jobs) {
+    )) {
       if (job.name !== "Quality") continue;
-      const sha = job.head_sha ?? run.head_sha;
-      if (!sha) continue;
-      const runs = bySha.get(sha) ?? [];
-      runs.push({
+      addQualityRun(bySha, run.head_sha, {
         conclusion: job.conclusion ?? null,
         at: job.started_at ?? null,
       });
-      bySha.set(sha, runs);
     }
   }
-  return [...bySha.entries()].map(([sha, runs]) => ({ sha, runs }));
+  return new Map(
+    pulls.map((pull) => [
+      pull.number,
+      [...(histories.get(pull.number) ?? new Map()).entries()].map(
+        ([sha, runs]) => ({ sha, runs }),
+      ),
+    ]),
+  );
 }
 
-export function pullsSince(repo, since, until) {
+export function pullsSince(
+  repo,
+  since,
+  until,
+  cwd = process.cwd(),
+  ref = "origin/main",
+) {
   const prs = [];
   for (const pull of pagedJsonArray(`repos/${repo}/pulls?state=closed`)) {
     const mergedAt = pull.merged_at;
@@ -270,19 +375,27 @@ export function pullsSince(repo, since, until) {
     const files = pagedJsonArray(`repos/${repo}/pulls/${number}/files`).map(
       (file) => file.filename,
     );
-    const shas = pull.head?.ref
-      ? qualityRunsForBranch(repo, pull.head.ref)
-      : [];
     prs.push({
       number,
       mergedAt,
+      createdAt: pull.created_at,
+      headSha: pull.head?.sha,
+      mergedTime,
       title: pull.title,
       labels: (pull.labels ?? []).map((label) => label.name),
       files,
-      shas,
     });
   }
-  return prs;
+  const qualityEnd = since + 30 * DAY;
+  const qualityPulls = prs.filter(
+    (pull) => pull.mergedTime >= since && pull.mergedTime < qualityEnd,
+  );
+  const commits = commitShasByPull(cwd, ref, qualityPulls, since, qualityEnd);
+  const qualityHistories = qualityRunsForPulls(repo, qualityPulls, commits);
+  return prs.map(({ createdAt, headSha, mergedTime, ...pr }) => ({
+    ...pr,
+    shas: qualityHistories.get(pr.number) ?? [],
+  }));
 }
 
 function manualEscapeIssues(repo) {

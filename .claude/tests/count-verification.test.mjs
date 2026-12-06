@@ -149,7 +149,7 @@ test("計測開始はmainに入った日のうち後の日にする", () => {
   }
 });
 
-test("pullsSinceはQualityのworkflow実行履歴を取る", () => {
+test("pullsSinceは同じbranchの別PRへQuality履歴を混ぜない", () => {
   const dir = testTempDir("count-verification-gh-");
   const bin = join(dir, "bin");
   mkdirSync(bin);
@@ -157,39 +157,51 @@ test("pullsSinceはQualityのworkflow実行履歴を取る", () => {
 const endpoint = process.argv[3] ?? "";
 const out = (value) => console.log(JSON.stringify(value));
 if (process.argv[2] !== "api") process.exit(2);
-if (endpoint.includes("check-runs") || endpoint.includes("/pulls/12/commits")) process.exit(3);
+if (endpoint.includes("check-runs") || endpoint.includes("/commits")) process.exit(3);
 if (endpoint.startsWith("repos/o/r/pulls?")) {
   out([
-    { number: 12, merged_at: "2026-01-20T00:00:00Z", title: "feat".padEnd(1100 * 1024, "x"), labels: [], head: { ref: "feature/x" } },
-    { number: 13, merged_at: "2026-03-01T00:00:00Z", title: "feat: outside", labels: [], head: { ref: "outside" } },
+    { number: 12, created_at: "2026-01-10T00:00:00Z", merged_at: "2026-01-20T00:00:00Z", title: "feat".padEnd(1100 * 1024, "x"), labels: [], head: { ref: "feature/x", sha: "b" } },
+    { number: 14, created_at: "2026-01-21T00:00:00Z", merged_at: "2026-01-25T00:00:00Z", title: "feat: reuse", labels: [], head: { ref: "feature/x", sha: "c" } },
+    { number: 13, created_at: "2026-02-20T00:00:00Z", merged_at: "2026-03-01T00:00:00Z", title: "feat: outside", labels: [], head: { ref: "outside", sha: "z" } },
   ]);
 } else if (endpoint.includes("/pulls/13/files")) {
   process.exit(4);
-} else if (endpoint.includes("/pulls/12/files")) {
+} else if (endpoint.includes("/pulls/12/files") || endpoint.includes("/pulls/14/files")) {
   out([{ filename: "src/a.ts" }]);
 } else if (endpoint.includes("actions/workflows/ci.yml/runs")) {
-  if (!endpoint.includes("branch=feature%2Fx")) process.exit(5);
-  out({ total_count: 2, workflow_runs: [
-    { id: 101, head_sha: "a" },
-    { id: 102, head_sha: "b" },
+  if (endpoint.includes("branch=") || !endpoint.includes("created=")) process.exit(5);
+  out({ total_count: 3, workflow_runs: [
+    { id: 101, head_sha: "a", conclusion: "success", run_attempt: 1, run_started_at: "2026-01-19T01:00:00Z" },
+    { id: 102, head_sha: "b", conclusion: "success", run_attempt: 2, created_at: "2026-01-20T00:00:00Z" },
+    { id: 103, head_sha: "c", conclusion: "failure", run_attempt: 1, created_at: "2026-01-24T00:00:00Z" },
   ] });
 } else if (endpoint.includes("/actions/runs/101/jobs")) {
-  if (!endpoint.includes("filter=all")) process.exit(6);
-  out({ total_count: 3, jobs: [
-    { name: "Quality", conclusion: "failure", started_at: "2026-01-19T00:00:00Z", head_sha: "a" },
-    { name: "Quality", conclusion: "success", started_at: "2026-01-19T01:00:00Z", head_sha: "a" },
-    { name: "lint", conclusion: "failure", started_at: "2026-01-19T00:30:00Z", head_sha: "a" },
-  ] });
+  process.exit(7);
 } else if (endpoint.includes("/actions/runs/102/jobs")) {
+  if (!endpoint.includes("filter=all")) process.exit(6);
+  out({ total_count: 2, jobs: [
+    { name: "Quality", conclusion: "failure", started_at: "2026-01-19T00:00:00Z" },
+    { name: "Quality", conclusion: "success", started_at: "2026-01-19T01:00:00Z" },
+  ] });
+} else if (endpoint.includes("/actions/runs/103/jobs")) {
   out({ total_count: 1, jobs: [
-    { name: "Quality", conclusion: "success", started_at: "2026-01-20T00:00:00Z", head_sha: "b" },
+    { name: "Quality", conclusion: "failure", started_at: "2026-01-24T00:00:00Z" },
   ] });
 } else {
   out([]);
 }
 `;
+  const fakeGit = `#!/usr/bin/env node
+const args = process.argv.slice(2);
+if (args[0] === "log") console.log("merge12\\0base12 b\\nmerge14\\0base14 c");
+else if (args[0] === "rev-list" && args.includes("base12..b")) console.log("b\\na");
+else if (args[0] === "rev-list" && args.includes("base14..c")) console.log("c");
+else process.exit(8);
+`;
   writeFileSync(join(bin, "gh"), fakeGh);
+  writeFileSync(join(bin, "git"), fakeGit);
   chmodSync(join(bin, "gh"), 0o755);
+  chmodSync(join(bin, "git"), 0o755);
   const previousPath = process.env.PATH;
   process.env.PATH = `${bin}:${previousPath}`;
   try {
@@ -198,7 +210,7 @@ if (endpoint.startsWith("repos/o/r/pulls?")) {
       Date.parse("2026-01-01T00:00:00Z"),
       Date.parse("2026-02-14T00:00:00Z"),
     );
-    assert.equal(prs.length, 1);
+    assert.equal(prs.length, 2);
     assert.deepEqual(prs[0].files, ["src/a.ts"]);
     assert.deepEqual(
       prs[0].shas.map((sha) => [
@@ -206,9 +218,16 @@ if (endpoint.startsWith("repos/o/r/pulls?")) {
         sha.runs.map((run) => run.conclusion),
       ]),
       [
-        ["a", ["failure", "success"]],
-        ["b", ["success"]],
+        ["a", ["success"]],
+        ["b", ["failure", "success"]],
       ],
+    );
+    assert.deepEqual(
+      prs[1].shas.map((sha) => [
+        sha.sha,
+        sha.runs.map((run) => run.conclusion),
+      ]),
+      [["c", ["failure"]]],
     );
   } finally {
     process.env.PATH = previousPath;
@@ -235,6 +254,15 @@ test("verification-escape Issueの元PRを見逃しに足す", () => {
     12,
   );
   assert.equal(parseEscapePullNumber(body.replace("元: #12", "12")), 12);
+  assert.equal(parseEscapePullNumber(body.replace("元: #12", "PR 12")), 12);
+  assert.equal(parseEscapePullNumber(body.replace("元: #12", "12番")), 12);
+  assert.equal(parseEscapePullNumber(body.replace("元: #12", "12.")), 12);
+  assert.equal(
+    parseEscapePullNumber(
+      body.replace("元: #12 / 修正: #34", "元のPR: 12 / 修正したPR: 34"),
+    ),
+    12,
+  );
   const emptyTarget = body
     .replace("元: #12 / 修正: #34\n", "")
     .replace(
