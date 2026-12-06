@@ -253,6 +253,8 @@ test('baseが違う成功印では重複投稿を止めない', () => {
 test('レビュー省略の判定もbaseつきの成功印だけを見る', () => {
   const script = extractRunStep('Check for an existing review of this sha');
   assert.match(script, /base=\$\{BASE_SHA\}/);
+  assert.match(script, /git\/ref\/heads\/\$\{BASE_REF\}/);
+  assert.match(script, /base_sha=\$\{BASE_SHA\}/);
 });
 
 test('failureでも claude-review-done を出さない', () => {

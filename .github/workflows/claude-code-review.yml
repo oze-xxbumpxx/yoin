@@ -41,9 +41,11 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_REF: ${{ github.base_ref }}
         run: |
           set -euo pipefail
+          BASE_SHA="$(gh api "repos/${REPO}/git/ref/heads/${BASE_REF}" --jq .object.sha)"
+          echo "base_sha=${BASE_SHA}" >> "$GITHUB_OUTPUT"
           claude_lines="$(gh api --paginate "repos/${REPO}/issues/${PR}/comments" \
             --jq '.[] | select(.user.login == "claude[bot]") | .body | split("\n")[0]')"
           action_lines="$(gh api --paginate "repos/${REPO}/issues/${PR}/comments" \
@@ -246,7 +248,7 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ steps.reviewed.outputs.base_sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           REVIEWED_OUTCOME: ${{ steps.reviewed.outcome }}
           CHECKOUT_OUTCOME: ${{ steps.checkout.outcome }}
