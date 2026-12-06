@@ -175,7 +175,7 @@ test('通常PRでメインコメントがある成功だけ claude-review-done �
     outcomes: { claude: 'success' },
   });
   const first = body.split('\n')[0];
-  assert.equal(first, `<!-- claude-review-done sha=${HEAD} source=actions result=success run=12345 -->`);
+  assert.equal(first, `<!-- claude-review-done sha=${HEAD} base=${BASE} source=actions result=success run=12345 -->`);
   assert.match(body, /結果: success/);
 });
 
@@ -236,7 +236,23 @@ test('旧形式の完了印があっても新形式の成功印を出す', () =>
     outcomes: { claude: 'success' },
   });
   const first = body.split('\n')[0];
-  assert.equal(first, `<!-- claude-review-done sha=${HEAD} source=actions result=success run=12345 -->`);
+  assert.equal(first, `<!-- claude-review-done sha=${HEAD} base=${BASE} source=actions result=success run=12345 -->`);
+});
+
+
+test('baseが違う成功印では重複投稿を止めない', () => {
+  const body = runCompletion({
+    files: ['src/app.ts'],
+    claudeLines: `<!-- claude-review round=1 sha=${HEAD} asked=0 source=actions -->`,
+    actionLines: `<!-- claude-review-done sha=${HEAD} base=${HEAD} source=actions result=success run=12345 -->`,
+    outcomes: { claude: 'success' },
+  });
+  assert.equal(body.split('\n')[0], `<!-- claude-review-done sha=${HEAD} base=${BASE} source=actions result=success run=12345 -->`);
+});
+
+test('レビュー省略の判定もbaseつきの成功印だけを見る', () => {
+  const script = extractRunStep('Check for an existing review of this sha');
+  assert.match(script, /base=\$\{BASE_SHA\}/);
 });
 
 test('failureでも claude-review-done を出さない', () => {
@@ -253,7 +269,7 @@ test('同じshaの成功印がある再実行では重複投稿も証明もし�
   const result = runCompletionResult({
     files: ['src/app.ts'],
     claudeLines: `<!-- claude-review round=1 sha=${HEAD} asked=0 source=actions -->`,
-    actionLines: `<!-- claude-review-done sha=${HEAD} source=actions result=success run=12345 -->`,
+    actionLines: `<!-- claude-review-done sha=${HEAD} base=${BASE} source=actions result=success run=12345 -->`,
     outcomes: { claude: 'skipped' },
   });
   assert.equal(result.body, '');

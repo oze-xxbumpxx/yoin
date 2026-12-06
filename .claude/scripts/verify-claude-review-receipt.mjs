@@ -13,9 +13,9 @@ export const DONE_MARKER = 'claude-review-done';
 export const WORKFLOW_PATH = '.github/workflows/claude-code-review.yml';
 const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
-export function parseDoneRunId(line, headSha) {
+export function parseDoneRunId(line, headSha, baseSha) {
   const escaped = headSha.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const match = line.match(new RegExp(`^<!-- ${DONE_MARKER} sha=${escaped} source=actions result=success run=([0-9]+) -->$`));
+  const match = line.match(new RegExp(`^<!-- ${DONE_MARKER} sha=${escaped} base=${baseSha} source=actions result=success run=([0-9]+) -->$`));
   return match?.[1] ?? null;
 }
 
@@ -111,10 +111,10 @@ async function fetchLogs(repo, runId, token, attempt) {
   }
 }
 
-export function verifyCandidates({ claudeLines, actionLines }, headSha) {
+export function verifyCandidates({ claudeLines, actionLines }, headSha, baseSha) {
   return {
     mainReview: hasMainReview(claudeLines, headSha),
-    runIds: actionLines.map((line) => parseDoneRunId(line, headSha)).filter(Boolean),
+    runIds: actionLines.map((line) => parseDoneRunId(line, headSha, baseSha)).filter(Boolean),
   };
 }
 
@@ -157,7 +157,7 @@ async function main() {
   const candidates = verifyCandidates({
     claudeLines: commentFirstLines(repo, number, 'claude[bot]'),
     actionLines: commentFirstLines(repo, number, 'github-actions[bot]'),
-  }, headSha);
+  }, headSha, baseSha);
   if (!candidates.mainReview) {
     console.error('同じshaのClaudeメインコメントが無い');
     process.exitCode = 1;

@@ -41,6 +41,7 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
           claude_lines="$(gh api --paginate "repos/${REPO}/issues/${PR}/comments" \
@@ -48,7 +49,7 @@ jobs:
           action_lines="$(gh api --paginate "repos/${REPO}/issues/${PR}/comments" \
             --jq '.[] | select(.user.login == "github-actions[bot]") | .body | split("\n")[0]')"
           if printf '%s\n' "$claude_lines" | grep -F "sha=${HEAD_SHA}" | grep -F -q "claude-review round=" \
-            && printf '%s\n' "$action_lines" | grep -E -q "^<!-- claude-review-done sha=${HEAD_SHA} source=actions result=success run=[0-9]+ -->$"; then
+            && printf '%s\n' "$action_lines" | grep -E -q "^<!-- claude-review-done sha=${HEAD_SHA} base=${BASE_SHA} source=actions result=success run=[0-9]+ -->$"; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
             echo "このshaのClaudeレビューと成功の完了印は既にあるので、Claudeの実行を飛ばす" >> "$GITHUB_STEP_SUMMARY"
           else
@@ -283,7 +284,7 @@ jobs:
           done <<EOF
           $files_payload
           EOF
-          if printf '%s\n' "$finished" | grep -E -q "^<!-- claude-review-done sha=${HEAD_SHA} source=actions result=success run=[0-9]+ -->$"; then
+          if printf '%s\n' "$finished" | grep -E -q "^<!-- claude-review-done sha=${HEAD_SHA} base=${BASE_SHA} source=actions result=success run=[0-9]+ -->$"; then
             echo "success comment already exists for ${HEAD_SHA}"
             exit 0
           fi
@@ -316,7 +317,7 @@ jobs:
             reason="review-not-completed"
           fi
           if [ "$result" = "success" ]; then
-            first="<!-- claude-review-done sha=${HEAD_SHA} source=actions result=success run=${GITHUB_RUN_ID} -->"
+            first="<!-- claude-review-done sha=${HEAD_SHA} base=${BASE_SHA} source=actions result=success run=${GITHUB_RUN_ID} -->"
             summary="✅ Claudeレビュー完了（sha: ${short}、メインコメント: ${posted}、結果: success）"
           elif [ "$result" = "skipped" ]; then
             first="<!-- claude-review-finished sha=${HEAD_SHA} source=actions result=skipped reason=${reason} run=${GITHUB_RUN_ID} -->"

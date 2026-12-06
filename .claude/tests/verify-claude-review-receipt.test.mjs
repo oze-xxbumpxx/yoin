@@ -17,11 +17,12 @@ const BASE = 'abcdef0123456789abcdef0123456789abcdef01';
 
 test('完了印から完全一致のrun idだけを取り出す', () => {
   assert.equal(
-    parseDoneRunId(`<!-- claude-review-done sha=${HEAD} source=actions result=success run=12345 -->`, HEAD),
+    parseDoneRunId(`<!-- claude-review-done sha=${HEAD} base=${BASE} source=actions result=success run=12345 -->`, HEAD, BASE),
     '12345',
   );
-  assert.equal(parseDoneRunId(`<!-- claude-review-done sha=${HEAD} source=actions result=success -->`, HEAD), null);
-  assert.equal(parseDoneRunId(`x <!-- claude-review-done sha=${HEAD} source=actions result=success run=12345 -->`, HEAD), null);
+  assert.equal(parseDoneRunId(`<!-- claude-review-done sha=${HEAD} base=${BASE} source=actions result=success -->`, HEAD, BASE), null);
+  assert.equal(parseDoneRunId(`<!-- claude-review-done sha=${HEAD} base=${HEAD} source=actions result=success run=12345 -->`, HEAD, BASE), null);
+  assert.equal(parseDoneRunId(`x <!-- claude-review-done sha=${HEAD} base=${BASE} source=actions result=success run=12345 -->`, HEAD, BASE), null);
 });
 
 test('run metadataはworkflow path event sha conclusionを全部確かめる', () => {
@@ -106,8 +107,8 @@ test('attemptのログ取得に失敗しても後のattemptを確かめる', asy
 test('候補は同じshaのメインコメントと完了印のrun idを分ける', () => {
   const result = verifyCandidates({
     claudeLines: [`<!-- claude-review round=1 sha=${HEAD} asked=0 source=actions -->`],
-    actionLines: [`<!-- claude-review-done sha=${HEAD} source=actions result=success run=12345 -->`],
-  }, HEAD);
+    actionLines: [`<!-- claude-review-done sha=${HEAD} base=${BASE} source=actions result=success run=12345 -->`],
+  }, HEAD, BASE);
   assert.equal(result.mainReview, true);
   assert.deepEqual(result.runIds, ['12345']);
 });
