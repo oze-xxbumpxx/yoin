@@ -3,14 +3,15 @@
 // コメントは手がかりで、証明はGitHubがrunに結び付けた完了投稿stepのログだけにする。
 
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const RECEIPT_PREFIX = 'claude-review-receipt';
 export const DONE_MARKER = 'claude-review-done';
 export const WORKFLOW_PATH = '.github/workflows/claude-code-review.yml';
+const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
 export function parseDoneRunId(line, headSha) {
   const escaped = headSha.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -60,18 +61,38 @@ function runMetadata(repo, runId) {
   return JSON.parse(runGh(['api', `repos/${repo}/actions/runs/${runId}`]));
 }
 
-function fetchLogs(repo, runId, token) {
-  const dir = mkdtempSync(join(tmpdir(), 'claude-review-receipt-'));
+export function logsEndpoint(repo, runId, attempt) {
+  const base = `https://api.github.com/repos/${repo}/actions/runs/${runId}`;
+  return attempt ? `${base}/attempts/${attempt}/logs` : `${base}/logs`;
+}
+
+async function downloadLogs(url, token) {
+  const first = await fetch(url, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+    },
+    redirect: 'manual',
+  });
+  if (!responseOkOrRedirect(first)) throw new Error('log download failed');
+  const response = first.status >= 300 && first.status < 400
+    ? await fetch(first.headers.get('location'), { redirect: 'follow' })
+    : first;
+  if (!response.ok) throw new Error('log download failed');
+  return Buffer.from(await response.arrayBuffer());
+}
+
+function responseOkOrRedirect(response) {
+  return response.ok || (response.status >= 300 && response.status < 400 && response.headers.get('location'));
+}
+
+async function fetchLogs(repo, runId, token, attempt) {
+  const dir = mkdtempSync(join(REPO_ROOT, '.claude-review-receipt-'));
   try {
     const zip = join(dir, 'logs.zip');
-    execFileSync('curl', [
-      '-fsSL',
-      '-H', `Authorization: Bearer ${token}`,
-      '-H', 'Accept: application/vnd.github+json',
-      '-H', 'X-GitHub-Api-Version: 2022-11-28',
-      `https://api.github.com/repos/${repo}/actions/runs/${runId}/logs`,
-      '-o', zip,
-    ], { stdio: ['ignore', 'ignore', 'ignore'] });
+    const body = await downloadLogs(logsEndpoint(repo, runId, attempt), token);
+    writeFileSync(zip, body);
     const names = execFileSync('unzip', ['-Z1', zip], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
       .split('\n')
       .filter((name) => name.endsWith('.txt') && isCompletionLogName(name));
@@ -96,9 +117,19 @@ export function verifyCandidates({ claudeLines, actionLines }, headSha) {
   };
 }
 
+function authToken() {
+  const configured = process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? '';
+  if (configured !== '') return configured;
+  try {
+    return execFileSync('gh', ['auth', 'token'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  } catch {
+    return '';
+  }
+}
+
 async function main() {
   const [repo, number, headSha] = process.argv.slice(2);
-  const token = process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? '';
+  const token = authToken();
   if (!repo || !number || !/^[0-9a-f]{40}$/.test(headSha ?? '') || token === '') {
     throw new Error('使い方: GH_TOKEN=<token> node .claude/scripts/verify-claude-review-receipt.mjs <owner/repo> <PR番号> <完全なhead SHA>');
   }
@@ -112,10 +143,14 @@ async function main() {
     return;
   }
   for (const runId of candidates.runIds) {
-    if (!validRun(runMetadata(repo, runId), headSha)) continue;
-    if (hasReceipt(fetchLogs(repo, runId, token), headSha, runId)) {
-      console.log(`Claudeレビュー完了を確認: run ${runId}`);
-      return;
+    const run = runMetadata(repo, runId);
+    if (!validRun(run, headSha)) continue;
+    const attempts = Number(run.run_attempt ?? 1);
+    for (let attempt = 1; attempt <= attempts; attempt += 1) {
+      if (hasReceipt(await fetchLogs(repo, runId, token, attempt), headSha, runId)) {
+        console.log(`Claudeレビュー完了を確認: run ${runId} attempt ${attempt}`);
+        return;
+      }
     }
   }
   console.error('run metadataとrunログの証明が一致しない');

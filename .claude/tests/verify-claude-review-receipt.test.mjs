@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
   hasReceipt,
   isCompletionLogName,
+  logsEndpoint,
   parseDoneRunId,
   receiptLine,
   validRun,
@@ -51,6 +52,18 @@ test('証明を読むログは完了投稿stepのファイルだけに限る', (
   assert.equal(isCompletionLogName('security/12_Post that the Claude review finished.txt'), true);
   assert.equal(isCompletionLogName('security/10_Run anthropics/claude-code-action@v1.txt'), false);
   assert.equal(isCompletionLogName('security/0_security.txt'), false);
+});
+
+
+test('再実行を含めてattemptごとのログURLを作る', () => {
+  assert.equal(
+    logsEndpoint('oze-xxbumpxx/yoin', '12345', 2),
+    'https://api.github.com/repos/oze-xxbumpxx/yoin/actions/runs/12345/attempts/2/logs',
+  );
+  assert.equal(
+    logsEndpoint('oze-xxbumpxx/yoin', '12345', 0),
+    'https://api.github.com/repos/oze-xxbumpxx/yoin/actions/runs/12345/logs',
+  );
 });
 
 test('候補は同じshaのメインコメントと完了印のrun idを分ける', () => {
