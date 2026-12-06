@@ -152,7 +152,7 @@ const out = (value) => console.log(JSON.stringify(value));
 if (process.argv[2] !== "api") process.exit(2);
 if (endpoint.includes("check-runs") && !endpoint.includes("filter=all")) process.exit(3);
 if (endpoint.startsWith("repos/o/r/pulls?")) {
-  out([{ number: 12, merged_at: "2026-01-20T00:00:00Z", title: "feat", labels: [] }]);
+  out([{ number: 12, merged_at: "2026-01-20T00:00:00Z", title: "feat".padEnd(1100 * 1024, "x"), labels: [] }]);
 } else if (endpoint.includes("/pulls/12/files")) {
   out([{ filename: "src/a.ts" }]);
 } else if (endpoint.includes("/pulls/12/commits")) {
