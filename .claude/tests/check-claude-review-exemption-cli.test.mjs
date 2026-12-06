@@ -39,7 +39,7 @@ fi
 `;
 }
 
-function runGuard({ files, actionLines = '', failGh = false }) {
+function runGuard({ files, actionLines = '', failGh = false, useEvent = false }) {
   const dir = mkdtempSync(join(tmpdir(), 'exemption-guard-'));
   try {
     const bin = join(dir, 'gh');
@@ -55,9 +55,19 @@ function runGuard({ files, actionLines = '', failGh = false }) {
       FAKE_GH_FAIL: failGh ? '1' : '',
       GH_TOKEN: 'test-token',
       REPO: 'oze-xxbumpxx/yoin',
-      PR_NUMBER: '1',
-      HEAD_SHA: HEAD,
+      ...(useEvent ? {} : { PR_NUMBER: '1', HEAD_SHA: HEAD }),
     };
+    if (useEvent) {
+      const eventPath = join(dir, 'event.json');
+      writeFileSync(eventPath, JSON.stringify({
+        workflow_run: {
+          event: 'pull_request',
+          path: WORKFLOW_PATH,
+          pull_requests: [{ number: 1, head: { sha: HEAD } }],
+        },
+      }));
+      env.GITHUB_EVENT_PATH = eventPath;
+    }
     const result = spawnSync(process.execPath, [scriptPath], { cwd: dir, env, encoding: 'utf8' });
     return {
       ...result,
@@ -75,7 +85,7 @@ test('guardはworkflowと検査まわりだけのPRにeligibleの機械印を残
   const digest = pathsDigest(files);
   assert.equal(
     result.body.split('\n')[0],
-    `<!-- ${EXEMPTION_MARKER} sha=${HEAD} result=eligible source=pull_request_target files_sha256=${digest} -->`,
+    `<!-- ${EXEMPTION_MARKER} sha=${HEAD} result=eligible source=workflow_run files_sha256=${digest} -->`,
   );
 });
 
@@ -86,9 +96,21 @@ test('guardはアプリのコード混在をblockedにしてチェックを落�
   const digest = pathsDigest(files);
   assert.equal(
     result.body.split('\n')[0],
-    `<!-- ${EXEMPTION_MARKER} sha=${HEAD} result=blocked source=pull_request_target files_sha256=${digest} -->`,
+    `<!-- ${EXEMPTION_MARKER} sha=${HEAD} result=blocked source=workflow_run files_sha256=${digest} -->`,
   );
   assert.match(result.body, /対象外: "src\/app\.ts"/);
+});
+
+
+test('guardはworkflow_runのpayloadから対象PRを解決する', () => {
+  const files = [WORKFLOW_PATH, 'docs/agents/review.md'];
+  const result = runGuard({ files, useEvent: true });
+  assert.equal(result.status, 0, result.stderr);
+  const digest = pathsDigest(files);
+  assert.equal(
+    result.body.split('\n')[0],
+    `<!-- ${EXEMPTION_MARKER} sha=${HEAD} result=eligible source=workflow_run files_sha256=${digest} -->`,
+  );
 });
 
 test('guardは失敗の詳細をログへ出さない', () => {
@@ -107,7 +129,7 @@ test('guardは対象workflowを変えないPRにコメントを出さない', ()
 test('guardは同じshaとdigestの印を重複して出さない', () => {
   const files = [WORKFLOW_PATH, 'docs/agents/review.md'];
   const digest = pathsDigest(files);
-  const existing = `<!-- ${EXEMPTION_MARKER} sha=${HEAD} result=eligible source=pull_request_target files_sha256=${digest} -->`;
+  const existing = `<!-- ${EXEMPTION_MARKER} sha=${HEAD} result=eligible source=workflow_run files_sha256=${digest} -->`;
   const result = runGuard({ files, actionLines: existing });
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.body, '');

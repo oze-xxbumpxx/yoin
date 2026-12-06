@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // Claudeレビュー完了印の免除が、workflowと検査まわりだけのPRに限られるかを確かめる。
-// pull_request_target でベースブランチの版を実行し、PR側のworkflowやスクリプトを信用しない。
+// workflow_run でベースブランチの版を実行し、PR側のworkflowやスクリプトを信用しない。
 
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -96,12 +96,12 @@ function summaryLine(result) {
 
 function commentBody(result, headSha, digest) {
   const markerKind = result.eligible ? 'eligible' : 'blocked';
-  const firstLine = `<!-- ${EXEMPTION_MARKER} sha=${headSha} result=${markerKind} source=pull_request_target files_sha256=${digest} -->`;
+  const firstLine = `<!-- ${EXEMPTION_MARKER} sha=${headSha} result=${markerKind} source=workflow_run files_sha256=${digest} -->`;
   const short = headSha.slice(0, 7);
   if (result.eligible) {
     return {
       firstLine,
-      body: `${firstLine}\n⏭️ Claudeレビュー完了印の免除対象（sha: ${short}）。変更はworkflowと検査・ハーネス文書だけです。このコメントは手がかりで、マージ判断ではコメントだけを根拠にしません。現在の差分を再計算し、このguardのpull_request_target実行が現在headで成功していること、現在headでの品質・セキュリティBotの敵対確認、人レビューを確かめます。\n`,
+      body: `${firstLine}\n⏭️ Claudeレビュー完了印の免除対象（sha: ${short}）。変更はworkflowと検査・ハーネス文書だけです。このコメントは手がかりで、マージ判断ではコメントだけを根拠にしません。現在の差分を再計算し、このguardのworkflow_run実行が現在headで成功していること、現在headでの品質・セキュリティBotの敵対確認、人レビューを確かめます。\n`,
     };
   }
   const detail = result.kind === 'file-list-truncated'
@@ -113,13 +113,34 @@ function commentBody(result, headSha, digest) {
   };
 }
 
-async function main() {
-  const repo = process.env.REPO ?? '';
+
+export function workflowRunTarget(event) {
+  const run = event?.workflow_run;
+  if (run?.event !== 'pull_request' || run?.path !== WORKFLOW_PATH) return null;
+  const pullRequests = run?.pull_requests ?? [];
+  if (pullRequests.length !== 1) return null;
+  const number = String(pullRequests[0]?.number ?? '');
+  const headSha = pullRequests[0]?.head?.sha ?? '';
+  if (!/^[0-9]+$/.test(number) || !/^[0-9a-f]{40}$/.test(headSha)) return null;
+  return { number, headSha };
+}
+
+function targetFromEnvironment() {
   const number = process.env.PR_NUMBER ?? '';
   const headSha = process.env.HEAD_SHA ?? '';
-  if (repo === '' || number === '' || !/^[0-9a-f]{40}$/.test(headSha)) {
-    throw new Error('REPO、PR_NUMBER、40桁のHEAD_SHAが必要です');
+  if (/^[0-9]+$/.test(number) && /^[0-9a-f]{40}$/.test(headSha)) return { number, headSha };
+  const eventPath = process.env.GITHUB_EVENT_PATH ?? '';
+  if (eventPath === '') return null;
+  return workflowRunTarget(JSON.parse(readFileSync(eventPath, 'utf8')));
+}
+
+async function main() {
+  const repo = process.env.REPO ?? '';
+  const target = targetFromEnvironment();
+  if (repo === '' || target === null) {
+    throw new Error('REPOと、pull_requestのClaude Reviewに対応するPRが必要です');
   }
+  const { number, headSha } = target;
   const paths = fetchPaths(repo, number);
   const result = classifyExemption(paths);
   const line = summaryLine(result);

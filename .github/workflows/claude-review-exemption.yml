@@ -1,11 +1,12 @@
 # Claudeレビュー完了印の免除が、workflowと検査まわりだけのPRに限られるかを見る。
-# pull_request_target でベースブランチのworkflowを使い、判定スクリプトもベースSHAから1本だけ取り出す。PRのheadのコードは実行しない。
+# workflow_run でベースブランチのworkflowを使い、判定スクリプトもベースSHAから1本だけ取り出す。PRのheadのコードは実行しない。publicリポジトリの既定policyで止まるpull_request_targetは使わない。
 # 対象外のファイルが混ざるPRは、このチェックを失敗させ、機械可読のblockedコメントを残す。
 name: Claude review exemption guard
 
 on:
-  pull_request_target:
-    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_run:
+    workflows: ["Claude Review"]
+    types: [completed]
 
 permissions:
   contents: read
@@ -13,7 +14,7 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: claude-review-exemption-${{ github.event.pull_request.number }}
+  group: claude-review-exemption-${{ github.event.workflow_run.id }}
   cancel-in-progress: true
 
 jobs:
@@ -26,10 +27,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          BASE_REPO: ${{ github.event.pull_request.base.repo.full_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_REPO: ${{ github.repository }}
+          BASE_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           work="$(mktemp -d)"

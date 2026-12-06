@@ -6,6 +6,7 @@ import {
   FILE_LIST_LIMIT,
   isExemptionPath,
   pathsDigest,
+  workflowRunTarget,
   WORKFLOW_PATH,
 } from '../scripts/check-claude-review-exemption.mjs';
 
@@ -63,13 +64,37 @@ test('免除guardはベースブランチの信頼したコードだけを実行
     new URL('../../.github/workflows/claude-review-exemption.yml', import.meta.url),
     'utf8',
   );
-  assert.match(workflow, /pull_request_target:/);
-  assert.match(workflow, /BASE_REPO: \$\{\{ github\.event\.pull_request\.base\.repo\.full_name \}\}/);
-  assert.match(workflow, /BASE_SHA: \$\{\{ github\.event\.pull_request\.base\.sha \}\}/);
+  assert.match(workflow, /workflow_run:/);
+  assert.equal(workflow.includes('pull_request_target:'), false);
+  assert.match(workflow, /workflows: \["Claude Review"\]/);
+  assert.match(workflow, /BASE_REPO: \$\{\{ github\.repository \}\}/);
+  assert.match(workflow, /BASE_SHA: \$\{\{ github\.sha \}\}/);
   assert.match(workflow, /contents\/\.claude\/scripts\/check-claude-review-exemption\.mjs\?ref=\$\{BASE_SHA\}/);
   assert.equal(workflow.includes('uses:'), false);
   assert.match(workflow, /pull-requests: read/);
   assert.match(workflow, /issues: write/);
+});
+
+
+test('workflow_runのpayloadから対象PRとheadを取り出す', () => {
+  const head = '0123456789abcdef0123456789abcdef01234567';
+  const event = {
+    workflow_run: {
+      event: 'pull_request',
+      path: WORKFLOW_PATH,
+      pull_requests: [{ number: 235, head: { sha: head } }],
+    },
+  };
+  assert.deepEqual(workflowRunTarget(event), { number: '235', headSha: head });
+  for (const override of [
+    { event: 'push' },
+    { path: '.github/workflows/other.yml' },
+    { pull_requests: [] },
+    { pull_requests: [{ number: 235, head: { sha: head } }, { number: 236, head: { sha: head } }] },
+    { pull_requests: [{ number: 235, head: { sha: 'bad' } }] },
+  ]) {
+    assert.equal(workflowRunTarget({ workflow_run: { ...event.workflow_run, ...override } }), null, JSON.stringify(override));
+  }
 });
 
 test('差分の入力はrenameの旧パスも拾う', () => {
@@ -90,7 +115,7 @@ test('差分の入力はrenameの旧パスも拾う', () => {
 test('マージ判断はguardコメントだけを根拠にしない', () => {
   const reviewDoc = readFileSync(new URL('../../docs/agents/review.md', import.meta.url), 'utf8');
   assert.match(reviewDoc, /コメントだけを根拠にしない/);
-  assert.match(reviewDoc, /pull_request_target`実行が成功している/);
+  assert.match(reviewDoc, /workflow_run`実行が成功している/);
   assert.match(reviewDoc, /run idがそのshaへの`pull_request`の`Claude Review`実行/);
   assert.match(reviewDoc, /ほかのworkflowや`\.github\/CODEOWNERS`は免除しない/);
   assert.match(reviewDoc, /上限3000件/);
