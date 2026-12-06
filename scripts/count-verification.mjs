@@ -113,7 +113,6 @@ export function reportBody(input) {
     : `いまは広げない。${input.verdict.reasons.join("。")}。`;
   return [
     "機械が書いた週次の報告である。この本文はリポジトリに残さない。",
-    "",
     `見逃し0件の判定は、${judge}。`,
     `見逃し: ${(input.escapes ?? []).length}件`,
     `窓が開いているPR: ${(input.waiting ?? []).length}件`,
@@ -121,7 +120,6 @@ export function reportBody(input) {
     `Qualityが失敗したPR: ${input.failedCount}件`,
     `誤検知率: ${rate}`,
     `見本の見逃し: ${input.goldMisses ?? "不明"}件`,
-    "",
     decision,
   ].join("\n");
 }
@@ -138,16 +136,10 @@ function linesOf(args) {
 }
 
 function monthStart() {
+  const args = ["log", "--diff-filter=A", "--format=%cI", "-1", "--"];
   const text = execFileSync(
     "git",
-    [
-      "log",
-      "--diff-filter=A",
-      "--format=%cI",
-      "-1",
-      "--",
-      ".github/workflows/verification-report.yml",
-    ],
+    [...args, ".github/workflows/verification-report.yml"],
     { encoding: "utf8" },
   ).trim();
   return text || null;
