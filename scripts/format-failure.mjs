@@ -1,3 +1,6 @@
+// このリポジトリで --fix が消す規則。no-unreachable と boundaries/* は消えない。
+const FIXABLE_LINT_RULES = new Set(["no-debugger"]);
+
 const CHECKS = [
   ["test", "dynamic", /FAIL: test\b|Playwright tests/],
   ["lint", "static", /FAIL: lint\b/],
@@ -153,6 +156,14 @@ function finish(json, rows) {
       json.layer = guessed.layer;
     }
   }
+  if (json.check === "lint") {
+    const repair = lintRepair(rows);
+    if (repair) {
+      json.path = repair.path;
+      json.line = repair.line;
+      json.message = repair.message;
+    }
+  }
   if (!json.path) {
     const file = rows
       .map((row) => row.text.trim())
@@ -162,7 +173,7 @@ function finish(json, rows) {
   if (!json.message || json.message === "失敗の行が無い") {
     json.message = lastUseful(rows) || "ログを読めなかった";
   }
-  const limit = json.check === "format" ? 2000 : 180;
+  const limit = json.check === "format" || json.check === "lint" ? 2000 : 180;
   json.message = redact(json.message).slice(0, limit);
   return json;
 }
@@ -176,6 +187,85 @@ function warnFiles(rows) {
     if (match && !files.includes(match[1])) files.push(match[1]);
   }
   return files;
+}
+
+function lintRepair(rows) {
+  const findings = [];
+  let current = null;
+  for (const row of rows) {
+    const text = row.text.trim();
+    const file = lintFile(text);
+    if (file) {
+      current = file;
+      continue;
+    }
+    const error = text.match(/^(\d+):\d+\s+error\s+\S.*\s([\w/@-]+)$/);
+    if (error && current) {
+      findings.push({
+        path: current,
+        line: Number(error[1]),
+        rule: error[2],
+      });
+    }
+  }
+  if (findings.length === 0) return null;
+  const rules = unique(findings.map((item) => item.rule));
+  const fixableRules = rules.filter((rule) => FIXABLE_LINT_RULES.has(rule));
+  const stuckRules = rules.filter((rule) => !FIXABLE_LINT_RULES.has(rule));
+  const files = unique(
+    findings
+      .filter((item) => FIXABLE_LINT_RULES.has(item.rule))
+      .map((item) => item.path),
+  );
+  if (files.length === 0) {
+    return {
+      path: findings[0].path,
+      line: findings[0].line,
+      message: `規則${stuckRules.join("、")}は--fixで直らない。手で直さず止まって持ち主に聞く。`,
+    };
+  }
+  const shown = files.slice(0, 20);
+  const rest = files.length - shown.length;
+  const tail = rest > 0 ? ` ほか${rest}件` : "";
+  const stuck = stuckRules.length
+    ? `直らない規則は${stuckRules.join("、")}。`
+    : "";
+  const first = findings.find((item) => item.path === shown[0]);
+  return {
+    path: shown[0],
+    line: first ? first.line : null,
+    message: `直せる規則は${fixableRules.join("、")}。${stuck}pnpm exec eslint --fix ${shown.join(" ")}${tail}。--fixのあともerrorが残ったら、手で直さず止まって持ち主に聞く。`,
+  };
+}
+
+function lintFile(text) {
+  const ext = "ts|tsx|mts|cts|js|jsx|mjs|cjs";
+  const fileName = new RegExp(`^[\\w./-]+\\.(?:${ext})$`);
+  if (!text.startsWith("/") && fileName.test(text)) return text;
+  if (!text.startsWith("/") || !fileName.test(text.slice(1))) return null;
+  const roots = ["apps/", "scripts/", "src/", "tests/", "db/"];
+  let best = null;
+  for (const root of roots) {
+    const at = text.lastIndexOf(`/${root}`);
+    if (at < 0) continue;
+    const rel = text.slice(at + 1);
+    if (!best || rel.length > best.length) best = rel;
+  }
+  if (best) return best;
+  const marker = "/yoin/";
+  const at = text.lastIndexOf(marker);
+  if (at < 0) return null;
+  const rel = text.slice(at + marker.length);
+  if (new RegExp(`^[\\w./-]+\\.(?:${ext})$`).test(rel)) return rel;
+  return null;
+}
+
+function unique(items) {
+  const found = [];
+  for (const item of items) {
+    if (!found.includes(item)) found.push(item);
+  }
+  return found;
 }
 
 function guessCheck(rows) {
