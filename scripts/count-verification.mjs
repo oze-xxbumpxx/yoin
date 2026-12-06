@@ -115,12 +115,14 @@ export function parseEscapePullNumber(text) {
     /##[ \t]*対象のPR[ \t]*\r?\n([\s\S]*?)(?=\r?\n##[ \t]|$)/,
   );
   const target = section?.[1] ?? cleaned;
-  const reference = target.match(
-    /#(\d+)|\/pull\/(\d+)|(?:^|\s)(\d{1,7})(?=\s|$)/,
+  const original = target.match(
+    /元\s*[:：]?\s*(?:#\s*(\d{1,7})|\/pull\/(\d{1,7})|(\d{1,7}))/,
   );
-  return reference
-    ? Number(reference[1] ?? reference[2] ?? reference[3])
-    : null;
+  if (original) return Number(original[1] ?? original[2] ?? original[3]);
+  const reference = target.match(/#(\d+)|\/pull\/(\d+)/);
+  if (reference) return Number(reference[1] ?? reference[2]);
+  const plain = target.match(/(?:^|\s)(\d{1,7})(?=\s|$)/);
+  return plain ? Number(plain[1]) : null;
 }
 
 export function escapePullNumbersFromIssues(issues) {
