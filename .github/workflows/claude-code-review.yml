@@ -320,12 +320,36 @@ jobs:
             result="failure"
             reason="review-not-completed"
           fi
+          # モデルが動いていない失敗だけを分ける。費用0、modelUsageが空、num_turnsが1以下。時間の短さでは分けない。
+          # ジョブは失敗のままにする。緑のsecurityはレビュー済みと読まれる。完了証明は出さない。
+          claude_not_run="false"
+          if [ "$CLAUDE_OUTCOME" = "failure" ] \
+            && [ "$REVIEWED_OUTCOME" != "failure" ] && [ "$REVIEWED_OUTCOME" != "cancelled" ] \
+            && [ "$CHECKOUT_OUTCOME" != "failure" ] && [ "$CHECKOUT_OUTCOME" != "cancelled" ] \
+            && [ "$BASE_OUTCOME" != "failure" ] && [ "$BASE_OUTCOME" != "cancelled" ] \
+            && [ "$INPUT_OUTCOME" != "failure" ] && [ "$INPUT_OUTCOME" != "cancelled" ]; then
+            signal="${CLAUDE_RESULT_FILE:-${RUNNER_TEMP:-}/claude-execution-output.json}"
+            root="${GITHUB_WORKSPACE:-.}"
+            if [ -n "$signal" ] && [ -f "$signal" ] && [ -f "$root/.claude/scripts/claude-not-run.mjs" ]; then
+              # 判定スクリプトにはPRへ書けるトークンを渡さない。
+              if env -u GH_TOKEN -u GITHUB_TOKEN node "$root/.claude/scripts/claude-not-run.mjs" "$signal"; then
+                claude_not_run="true"
+              fi
+            fi
+          fi
+          if [ "$claude_not_run" = "true" ]; then
+            result="not-run"
+            reason="claude-not-run"
+          fi
           if [ "$result" = "success" ]; then
             first="<!-- claude-review-done sha=${HEAD_SHA} base=${BASE_SHA} source=actions result=success run=${GITHUB_RUN_ID} -->"
             summary="✅ Claudeレビュー完了（sha: ${short}、メインコメント: ${posted}、結果: success）"
           elif [ "$result" = "skipped" ]; then
             first="<!-- claude-review-finished sha=${HEAD_SHA} source=actions result=skipped reason=${reason} run=${GITHUB_RUN_ID} -->"
             summary="⏭️ Claudeレビュー対象外（sha: ${short}、メインコメント: ${posted}、理由: ${reason}）"
+          elif [ "$result" = "not-run" ]; then
+            first="<!-- claude-review-finished sha=${HEAD_SHA} source=actions result=failure reason=claude-not-run run=${GITHUB_RUN_ID} -->"
+            summary="未実施（Claudeが動かなかった）。原因は実行結果から分からない。利用上限やログインの失敗がありうる。この印はレビューの成功ではない。"
           else
             first="<!-- claude-review-finished sha=${HEAD_SHA} source=actions result=failure reason=${reason} run=${GITHUB_RUN_ID} -->"
             summary="❌ Claudeレビュー未完了（sha: ${short}、メインコメント: ${posted}、理由: ${reason}）"

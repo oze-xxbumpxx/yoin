@@ -46,6 +46,8 @@ Issueの devin ラベル ──> 使っていない（付いたIssueは無い）
 | 月曜9:17 | yoin 分析・成長 | アプリが公開済みかを確かめる。公開後は`docs/measurement-plan.md`の定義で直前1週間を集計し、改善案を1つ添える | オーナー。未公開なら何もしない |
 | 月曜9:00 | Code Reaper | 未使用コード、未使用依存、展開し終えたfeature flagを調べ、除去ごとに小さなPRを作る。既に開いているPRと重なるものは飛ばす | 小さなPR。コードだけでは辿れない利用経路はPRで明示する |
 
+Claudeが実行されなかった印は`claude-review-finished`の`reason=claude-not-run`である。本文は「未実施（Claudeが動かなかった）」。成功ではない。マージ可判定は「まだ（Claude未実施のため人が見る）」とし、CodexとDevin Reviewの結果を要約する。「マージ可」にはしない。
+
 ## Botごとの役割
 
 ### 入口
