@@ -13,7 +13,7 @@ const ready = {
   headRepo: "oze-xxbumpxx/yoin",
   draft: false,
   labels: [],
-  paths: ["docs/guide.md", ".claude/tests/example.test.mjs"],
+  paths: [".claude/tests/example.test.mjs"],
   lines: 20,
   autoMergeEnabled: "true",
   quality: "success",
@@ -62,7 +62,7 @@ test("書いた人自身の合格、fork、下書き、ラベル、変数なし�
 test("対象外のファイルは、最初の3件と残り件数を書く", () => {
   const summary = planAutoMerge({
     ...ready,
-    paths: ["src/a.ts", "src/b.ts", "src/c.ts", "src/d.ts", "docs/ok.md"],
+    paths: ["src/a.ts", "src/b.ts", "src/c.ts", "src/d.ts"],
     autoMergeEnabled: "true",
   }).summary;
   assert.match(
@@ -70,10 +70,12 @@ test("対象外のファイルは、最初の3件と残り件数を書く", () =
     /対象外のファイルがある: src\/a\.ts、src\/b\.ts、src\/c\.ts、ほか1件/,
   );
   assert.equal(summary.includes("src/d.ts"), false);
-  assert.equal(summary.includes("docs/ok.md"), false);
 });
 
 test("決まりの文書と、アプリのコードと、400行超と、過去の失敗は対象外", () => {
+  assert.equal(isAllowedPath("docs/AGENTS.md"), false);
+  assert.equal(isAllowedPath("docs/claude-code/x.md"), false);
+  assert.equal(isAllowedPath("docs/guide.md"), false);
   assert.equal(isAllowedPath("docs/agents/review.md"), false);
   assert.equal(isAllowedPath("docs/verification/pipeline.md"), false);
   assert.equal(isAllowedPath("docs/decisions/register.md"), false);
