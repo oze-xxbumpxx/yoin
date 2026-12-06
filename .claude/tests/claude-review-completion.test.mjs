@@ -72,6 +72,7 @@ function runCompletion({ files, claudeLines = '', actionLines = '', outcomes = {
       PR: '1',
       HEAD_SHA: HEAD,
       RUN_URL: 'https://example.test/run',
+      GITHUB_RUN_ID: '12345',
       REVIEWED_OUTCOME: outcomes.reviewed ?? 'success',
       CHECKOUT_OUTCOME: outcomes.checkout ?? 'success',
       BASE_OUTCOME: outcomes.base ?? 'success',
@@ -92,7 +93,7 @@ test('通常PRでメインコメントがある成功だけ claude-review-done �
     outcomes: { claude: 'success' },
   });
   const first = body.split('\n')[0];
-  assert.equal(first, `<!-- claude-review-done sha=${HEAD} source=actions result=success -->`);
+  assert.equal(first, `<!-- claude-review-done sha=${HEAD} source=actions result=success run=12345 -->`);
   assert.match(body, /結果: success/);
 });
 
@@ -102,7 +103,7 @@ test('workflowと検査まわりだけのPRは done にせず workflow-harness-o
     outcomes: { claude: 'skipped' },
   });
   const first = body.split('\n')[0];
-  assert.equal(first, `<!-- claude-review-finished sha=${HEAD} source=actions result=skipped reason=workflow-harness-only -->`);
+  assert.equal(first, `<!-- claude-review-finished sha=${HEAD} source=actions result=skipped reason=workflow-harness-only run=12345 -->`);
   assert.equal(body.includes('claude-review-done'), false);
 });
 
@@ -112,7 +113,7 @@ test('workflowにアプリのコードが混ざるPRは skipped にせず failur
     outcomes: { claude: 'success' },
   });
   const first = body.split('\n')[0];
-  assert.equal(first, `<!-- claude-review-finished sha=${HEAD} source=actions result=failure reason=workflow-mixed-scope -->`);
+  assert.equal(first, `<!-- claude-review-finished sha=${HEAD} source=actions result=failure reason=workflow-mixed-scope run=12345 -->`);
   assert.equal(body.includes('claude-review-done'), false);
 });
 
@@ -122,8 +123,29 @@ test('通常PRでClaudeがskippedでも skipped の完了印にせず failure �
     outcomes: { claude: 'skipped' },
   });
   const first = body.split('\n')[0];
-  assert.equal(first, `<!-- claude-review-finished sha=${HEAD} source=actions result=failure reason=review-not-completed -->`);
+  assert.equal(first, `<!-- claude-review-finished sha=${HEAD} source=actions result=failure reason=review-not-completed run=12345 -->`);
   assert.equal(body.includes('claude-review-done'), false);
+});
+
+test('メインコメントだけが残った再実行では成功印にしない', () => {
+  const body = runCompletion({
+    files: ['src/app.ts'],
+    claudeLines: `<!-- claude-review round=1 sha=${HEAD} asked=0 source=actions -->`,
+    outcomes: { claude: 'skipped' },
+  });
+  const first = body.split('\n')[0];
+  assert.equal(first, `<!-- claude-review-finished sha=${HEAD} source=actions result=failure reason=review-not-completed run=12345 -->`);
+});
+
+test('旧形式の完了印があっても新形式の成功印を出す', () => {
+  const body = runCompletion({
+    files: ['src/app.ts'],
+    claudeLines: `<!-- claude-review round=1 sha=${HEAD} asked=0 source=actions -->`,
+    actionLines: `<!-- claude-review-done sha=${HEAD} source=actions -->`,
+    outcomes: { claude: 'success' },
+  });
+  const first = body.split('\n')[0];
+  assert.equal(first, `<!-- claude-review-done sha=${HEAD} source=actions result=success run=12345 -->`);
 });
 
 test('failureでも claude-review-done を出さない', () => {
@@ -132,7 +154,7 @@ test('failureでも claude-review-done を出さない', () => {
     outcomes: { claude: 'failure' },
   });
   const first = body.split('\n')[0];
-  assert.equal(first, `<!-- claude-review-finished sha=${HEAD} source=actions result=failure reason=step-failed -->`);
+  assert.equal(first, `<!-- claude-review-finished sha=${HEAD} source=actions result=failure reason=step-failed run=12345 -->`);
   assert.equal(body.includes('claude-review-done'), false);
 });
 
@@ -140,7 +162,7 @@ test('同じshaの成功印がある再実行では重複投稿しない', () =>
   const body = runCompletion({
     files: ['src/app.ts'],
     claudeLines: `<!-- claude-review round=1 sha=${HEAD} asked=0 source=actions -->`,
-    actionLines: `<!-- claude-review-done sha=${HEAD} source=actions result=success -->`,
+    actionLines: `<!-- claude-review-done sha=${HEAD} source=actions result=success run=12345 -->`,
     outcomes: { claude: 'skipped' },
   });
   assert.equal(body, '');
