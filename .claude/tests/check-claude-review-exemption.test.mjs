@@ -67,6 +67,10 @@ test('免除guardはベースブランチの信頼したコードだけを実行
   assert.match(workflow, /workflow_run:/);
   assert.equal(workflow.includes('pull_request_target:'), false);
   assert.match(workflow, /workflows: \["Claude Review"\]/);
+  assert.match(workflow, /workflow_dispatch:/);
+  assert.match(workflow, /pr_number:/);
+  assert.match(workflow, /head_sha:/);
+  assert.match(workflow, /github\.ref_name == github\.event\.repository\.default_branch/);
   assert.match(workflow, /BASE_REPO: \$\{\{ github\.repository \}\}/);
   assert.equal(workflow.includes('BASE_SHA: ${{ github.sha }}'), false);
   assert.match(workflow, /git\/ref\/heads\/\$\{default_branch\}/);
