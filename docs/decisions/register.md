@@ -6,7 +6,7 @@
 
 番号は出典へのリンクで、論点の記録は`<機能名>/<論点のid>`、ADRは`ADR-0008/3`の形。ADRの選んだ案と推奨と同じかは、ADRの本文と論点の記録にある。
 
-## 大関さんの決定（111件）
+## 大関さんの決定（112件）
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
@@ -77,6 +77,7 @@
 | [first-slice-cloudflare/fs-recover](../discussions/first-slice-cloudflare.md) | アプリの決まり | パスキーの端末をすべてなくした人をどう戻すか | A）オーナーがS-21（メンバーと招待）から「戻すリンク」を出し、本人が新しいパスキーを登録する。古いパスキーは消す | 同じ | 2026-11-28 |
 | [first-slice-cloudflare/fs-failed-notice](../discussions/first-slice-cloudflare.md) | アプリの決まり | 送れなかったリマインドを誰に知らせるか | A）本人にだけ、ホームの帯とS-23の「送れなかった」の印で知らせる | 同じ | 2026-11-28 |
 | [first-slice-cloudflare/fs-held](../discussions/first-slice-cloudflare.md) | 画面の体験 | DBを戻したあと止めたリマインドを、オーナーがどこで決めるか | A）オーナーの画面に、止めたリマインドの一覧と「送る」「送らない」のボタンを出す。止めたものが無いときは出さない | 同じ | 2026-11-28 |
+| [first-slice-cloudflare/fs-device-limit](../discussions/first-slice-cloudflare.md) | アプリの決まり | 1人が登録できる通知先を何台までにするか | A）1人10台までにする。11台目の新しい`endpoint`は`invalid_input`で断る | 同じ | 2026-12-06 |
 | [first-slice/scope](../discussions/first-slice.md) | 設計判断 | 最初の1本で、どのストーリーまで作るか | A）流れに要るものだけ作る。招待リンクの発行と参加（G-01・G-02）、単発の公演を下書きから確定（C-02・C-03）、公演を見る（C-07）、申込の登録と状態を進める（T-01・T-02）、3種類のリマインド（T-03）、通知先の登録・届かない帯・通知から申込を開く（N-01〜N-03） | 同じ | 2026-11-23 |
 | [first-slice/iphone-onboarding-order](../discussions/first-slice.md) | 画面の体験 | iPhoneで、登録とホーム画面への追加をどの順に案内するか | A）Safariで招待リンクを開き、ログインして参加まで済ませる。そのあと「ホーム画面に追加して、そこから開いてください」と案内し、ホーム画面から開いたらもう一度ログインして通知を許可する | 同じ | 2026-11-22 |
 | [first-slice/push-content](../discussions/first-slice.md) | 画面の体験 | ロック画面のリマインドに、公演名と受付名を出すか | A）公演名・受付名・期限を出す（例「入金期限は明日21:00 / 〇〇ツアー 東京公演 FC先行」） | 同じ | 2026-11-22 |
