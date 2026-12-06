@@ -28,23 +28,36 @@ test('run metadataはworkflow path event sha conclusionを全部確かめる', (
     path: WORKFLOW_PATH,
     head_sha: HEAD,
     conclusion: 'success',
+    pull_requests: [{ number: 1 }],
   };
-  assert.equal(validRun(valid, HEAD), true);
+  assert.equal(validRun(valid, HEAD, '1'), true);
   for (const override of [
     { event: 'workflow_dispatch' },
     { path: '.github/workflows/merge-evidence.yml' },
     { head_sha: 'abcdef0123456789abcdef0123456789abcdef01' },
     { conclusion: 'failure' },
   ]) {
-    assert.equal(validRun({ ...valid, ...override }, HEAD), false, JSON.stringify(override));
+    assert.equal(validRun({ ...valid, ...override }, HEAD, '1'), false, JSON.stringify(override));
   }
 });
 
+
+test('run metadataは対象PRが違うものを認めない', () => {
+  const run = {
+    event: 'pull_request',
+    path: WORKFLOW_PATH,
+    head_sha: HEAD,
+    conclusion: 'success',
+    pull_requests: [{ number: 2 }],
+  };
+  assert.equal(validRun(run, HEAD, '1'), false);
+});
+
 test('完了証明はrun idが一致する行だけを認める', () => {
-  const line = receiptLine(HEAD, '12345');
-  assert.equal(hasReceipt(`2026-12-06T00:00:00Z ${line}\n`, HEAD, '12345'), true);
-  assert.equal(hasReceipt(`2026-12-06T00:00:00Z ${receiptLine(HEAD, '54321')}\n`, HEAD, '12345'), false);
-  assert.equal(hasReceipt('', HEAD, '12345'), false);
+  const line = receiptLine(HEAD, '1', '12345');
+  assert.equal(hasReceipt(`2026-12-06T00:00:00Z ${line}\n`, HEAD, '1', '12345'), true);
+  assert.equal(hasReceipt(`2026-12-06T00:00:00Z ${receiptLine(HEAD, '1', '54321')}\n`, HEAD, '1', '12345'), false);
+  assert.equal(hasReceipt('', HEAD, '1', '12345'), false);
 });
 
 

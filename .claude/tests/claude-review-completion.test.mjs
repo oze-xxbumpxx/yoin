@@ -183,7 +183,7 @@ test('成功のrunログにはrun idと一致する完了証明を残す', () =>
     claudeLines: `<!-- claude-review round=1 sha=${HEAD} asked=0 source=actions -->`,
     outcomes: { claude: 'success' },
   });
-  assert.match(result.output, new RegExp(`claude-review-receipt sha=${HEAD} run=12345 result=success`));
+  assert.match(result.output, new RegExp(`claude-review-receipt sha=${HEAD} pr=1 run=12345 result=success`));
 });
 
 test('workflowと検査まわりだけのPRは done にせず workflow-harness-only の skipped にする', () => {

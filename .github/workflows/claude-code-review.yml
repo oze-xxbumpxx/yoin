@@ -317,7 +317,7 @@ jobs:
           if [ "$result" = "success" ]; then
             first="<!-- claude-review-done sha=${HEAD_SHA} source=actions result=success run=${GITHUB_RUN_ID} -->"
             summary="✅ Claudeレビュー完了（sha: ${short}、メインコメント: ${posted}、結果: success）"
-            echo "claude-review-receipt sha=${HEAD_SHA} run=${GITHUB_RUN_ID} result=success"
+            echo "claude-review-receipt sha=${HEAD_SHA} pr=${PR} run=${GITHUB_RUN_ID} result=success"
           elif [ "$result" = "skipped" ]; then
             first="<!-- claude-review-finished sha=${HEAD_SHA} source=actions result=skipped reason=${reason} run=${GITHUB_RUN_ID} -->"
             summary="⏭️ Claudeレビュー対象外（sha: ${short}、メインコメント: ${posted}、理由: ${reason}）"

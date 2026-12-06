@@ -19,15 +19,16 @@ export function parseDoneRunId(line, headSha) {
   return match?.[1] ?? null;
 }
 
-export function receiptLine(headSha, runId) {
-  return `${RECEIPT_PREFIX} sha=${headSha} run=${runId} result=success`;
+export function receiptLine(headSha, prNumber, runId) {
+  return `${RECEIPT_PREFIX} sha=${headSha} pr=${prNumber} run=${runId} result=success`;
 }
 
-export function validRun(run, headSha) {
+export function validRun(run, headSha, prNumber) {
   return run?.event === 'pull_request'
     && run?.path === WORKFLOW_PATH
     && run?.head_sha === headSha
-    && run?.conclusion === 'success';
+    && run?.conclusion === 'success'
+    && (run?.pull_requests ?? []).some((pr) => String(pr.number) === String(prNumber));
 }
 
 
@@ -35,8 +36,8 @@ export function isCompletionLogName(name) {
   return name.toLowerCase().replace(/[^a-z0-9]/g, '').includes('postthattheclaudereviewfinished');
 }
 
-export function hasReceipt(logText, headSha, runId) {
-  return logText.includes(receiptLine(headSha, runId));
+export function hasReceipt(logText, headSha, prNumber, runId) {
+  return logText.includes(receiptLine(headSha, prNumber, runId));
 }
 
 function runGh(args) {
@@ -144,10 +145,10 @@ async function main() {
   }
   for (const runId of candidates.runIds) {
     const run = runMetadata(repo, runId);
-    if (!validRun(run, headSha)) continue;
+    if (!validRun(run, headSha, number)) continue;
     const attempts = Number(run.run_attempt ?? 1);
     for (let attempt = 1; attempt <= attempts; attempt += 1) {
-      if (hasReceipt(await fetchLogs(repo, runId, token, attempt), headSha, runId)) {
+      if (hasReceipt(await fetchLogs(repo, runId, token, attempt), headSha, number, runId)) {
         console.log(`Claudeレビュー完了を確認: run ${runId} attempt ${attempt}`);
         return;
       }
