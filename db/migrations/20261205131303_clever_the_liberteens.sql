@@ -7,6 +7,7 @@ CREATE TABLE `notification_push_subscriptions` (
 	`label` text NOT NULL,
 	`created_at` integer NOT NULL,
 	`last_failed_at` integer,
+	`expires_at` integer,
 	FOREIGN KEY (`user_id`) REFERENCES `groups_users`(`id`) ON UPDATE no action ON DELETE restrict
 );
 --> statement-breakpoint

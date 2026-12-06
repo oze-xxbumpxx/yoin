@@ -3,6 +3,7 @@ import { defineConfig } from "void/config";
 export const worker = {
   name: "yoin",
   compatibility_date: "2026-02-24",
+  vars: { VAPID_PUBLIC_KEY: process.env.VAPID_PUBLIC_KEY },
   d1_databases: [
     {
       binding: "DB",

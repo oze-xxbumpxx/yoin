@@ -5,7 +5,7 @@ import { Button } from "../components/ui/button";
 import { useAccount } from "./account-provider";
 import { concertColor, concertWeekday, shade, ticketSerial, ticketTextColor } from "./concert-utils";
 import { usePrefersDark } from "./concerts";
-import type { Concert, TicketApplication, TicketApplicationInput } from "./registration";
+import type { Concert, PushSubscription, TicketApplication, TicketApplicationInput } from "./registration";
 import { RegistrationError } from "./registration";
 import {
   ActionProgress, detailClass, fieldClass, labelClass, newRequestId, Notice, notifyTicketApplicationsChanged, RegistrationScreen, registrationMessage, useAction,
@@ -37,7 +37,7 @@ function ticketError(error: unknown) {
   return registrationMessage(error);
 }
 
-type DetailData = { application: TicketApplication; concert: Concert };
+type DetailData = { application: TicketApplication; concert: Concert; pushSubscriptions: PushSubscription[] | null };
 
 export function TicketApplicationScreen() {
   const { groupId = "", applicationId = "" } = useParams();
@@ -51,8 +51,11 @@ export function TicketApplicationScreen() {
     if (api === null) return;
     let active = true;
     void api.ticketApplication(groupId, applicationId).then(async (application) => {
-      const concert = await api.concert(groupId, application.concertId);
-      return { application, concert };
+      const [concert, pushSubscriptions] = await Promise.all([
+        api.concert(groupId, application.concertId),
+        api.pushSubscriptions().catch(() => null),
+      ]);
+      return { application, concert, pushSubscriptions };
     }).then((result) => {
       if (active) { setData(result); setLoadError(null); }
     }).catch((error: unknown) => {
@@ -233,7 +236,7 @@ function TicketApplicationDetail({ data, reload }: { data: DetailData; reload: (
       </section>}
       {application.displayStatus === "expired" && <p role="alert" className="rounded-md bg-card p-4 font-bold text-destructive">入金期限を過ぎています。入金済みなら状態を進めてください。</p>}
       {application.pickupAvailable && application.status !== "picked_up" && <p className="rounded-md bg-accent-soft p-4 font-bold text-accent-ink">受取できます。</p>}
-      <DeadlineAndReminders application={application} />
+      <DeadlineAndReminders application={application} pushSubscriptions={data.pushSubscriptions} />
       <Notice message={action.message} />
       {applicant && <div className="mt-auto grid gap-3 pb-2">
         <div className="flex gap-3">
@@ -305,7 +308,10 @@ function ApplicationTicket({ application, concert }: { application: TicketApplic
   );
 }
 
-function DeadlineAndReminders({ application }: { application: TicketApplication }) {
+function DeadlineAndReminders({ application, pushSubscriptions }: {
+  application: TicketApplication;
+  pushSubscriptions: PushSubscription[] | null;
+}) {
   const { groupId = "" } = useParams();
   const rows = [
     { label: "結果発表", at: application.resultAnnouncedAt, kinds: ["result"], inactive: application.status !== "applied" },
@@ -322,6 +328,8 @@ function DeadlineAndReminders({ application }: { application: TicketApplication 
           : reminder.status === "canceled" ? "取り消しました"
           : reminder.sentToAnyDevice ? "届きました" : "送信なし";
         const scheduled = reminders.some((reminder) => reminder.status === "scheduled");
+        const healthyPushDevice = pushSubscriptions !== null && pushSubscriptions.length > 0 &&
+          pushSubscriptions.every((subscription) => subscription.lastFailedAt === null);
         let reminderText: ReactNode = null;
         if (application.reminders !== undefined) {
           if (row.at === null) reminderText = "期限を入れると予約します。";
@@ -329,7 +337,9 @@ function DeadlineAndReminders({ application }: { application: TicketApplication 
             reminderText = reminders.every((reminder) => reminder.status === "scheduled") && reminders.length === 2
               ? <>
                 <span className="block">前日 20:00 と 3時間前に予約してあります。</span>
-                <Link to={`/groups/${groupId}/account`} className="mt-0.5 inline-block font-bold underline">通知先を登録すると届きます</Link>
+                <Link to={`/groups/${groupId}/push`} className="mt-0.5 inline-block font-bold underline">
+                  {healthyPushDevice ? "通知が届きます" : "通知先を登録すると届きます"}
+                </Link>
               </>
               : row.kinds.map((kind) => {
                 const reminder = reminders.find((entry) => entry.kind === kind);

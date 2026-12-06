@@ -31,11 +31,13 @@ export function GroupHome() {
   useEffect(() => {
     if (api === null) return;
     let active = true;
-    void Promise.all([
+    const core = Promise.all([
       api.group(groupId), api.members(groupId), api.concerts(groupId, "upcoming"), api.concerts(groupId, "past"),
-      api.ticketApplications(groupId, { applicant: "me" }), api.pushSubscriptions(),
-    ]).then(([group, members, upcoming, past, applications, pushSubscriptions]) => {
-      if (active) { setData({ group, members, upcoming, past, applications, pushSubscriptions }); setLoadError(null); }
+      api.ticketApplications(groupId, { applicant: "me" }),
+    ]);
+    const pushSubscriptions = api.pushSubscriptions().catch(() => [] as PushSubscription[]);
+    void Promise.all([core, pushSubscriptions]).then(([[group, members, upcoming, past, applications], subscriptions]) => {
+      if (active) { setData({ group, members, upcoming, past, applications, pushSubscriptions: subscriptions }); setLoadError(null); }
     }).catch((error: unknown) => { if (active) setLoadError(registrationMessage(error)); });
     return () => { active = false; };
   }, [api, groupId]);

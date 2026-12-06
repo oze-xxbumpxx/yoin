@@ -38,7 +38,7 @@ type Operation = "verifySetup" | "completeSetup" | "readInvite" | "restartInvite
   "me" | "myGroups" | "group" | "members" | "createGroup" | "issueRecoveryLink" | "readRecovery" | "completeRecovery" |
   "readOwnerRecovery" | "artists" | "venues" | "listConcertDrafts" | "createConcertDraft" | "updateConcertDraft" |
   "deleteConcertDraft" | "confirmConcertDraft" | "concerts" | "concert" |
-  "pushSubscriptions" | "registerPushSubscription" | "deletePushSubscription" |
+  "pushSubscriptions" | "registerPushSubscription" |
   "ticketApplications" | "createTicketApplication" | "ticketApplication" | "updateTicketApplication" |
   "changeTicketApplicationStatus" | "deleteTicketApplication";
 type Environment = {
@@ -211,10 +211,6 @@ export async function groupRequest(
         const result = await pushSubscriptions.registerSubscription(actor, await body(request), request.headers.get("User-Agent"));
         return json(pushSubscriptionResponse(result.subscription), result.status);
       }
-      case "deletePushSubscription":
-        await emptyBody(request);
-        await pushSubscriptions.deleteSubscription(actor, resourceId);
-        return empty(204);
       case "createGroup": {
         const result = await register.createGroup(actor, await body(request));
         return json({ id: result.id }, result.status);

@@ -14,10 +14,11 @@ export type PushMessage = {
 
 export type VapidCredentials = {
   privateKey: string;
+  publicKey: string;
   subject: string;
 };
 
-export type PreparedVapidCredentials = VapidCredentials & {
+export type PreparedVapidCredentials = Omit<VapidCredentials, "publicKey"> & {
   key: CryptoKey;
   publicKey: Uint8Array;
 };
@@ -55,108 +56,34 @@ async function hkdf(salt: Uint8Array, inputKeyMaterial: Uint8Array, info: Uint8A
   return new Uint8Array(bits);
 }
 
-type EcPoint = { x: bigint; y: bigint; z: bigint };
-
-const fieldPrime = BigInt("0xffffffff00000001000000000000000000000000ffffffffffffffffffffffff");
-const groupOrder = BigInt("0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551");
-const generatorX = BigInt("0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296");
-const generatorY = BigInt("0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5");
-const infinityPoint: EcPoint = { x: 0n, y: 1n, z: 0n };
-
-function mod(value: bigint): bigint {
-  const result = value % fieldPrime;
-  return result >= 0n ? result : result + fieldPrime;
+function invalidVapidConfiguration(): never {
+  throw new Error("invalid VAPID configuration");
 }
 
-function modInverse(value: bigint): bigint {
-  let base = mod(value);
-  let exponent = fieldPrime - 2n;
-  let result = 1n;
-  while (exponent > 0n) {
-    if ((exponent & 1n) === 1n) result = mod(result * base);
-    base = mod(base * base);
-    exponent >>= 1n;
+async function importVapidKeyPair(privateKey: string, publicKey: string): Promise<{ key: CryptoKey; publicKey: Uint8Array }> {
+  try {
+    const publicBytes = base64UrlToBytes(publicKey);
+    if (publicBytes.length !== 65 || publicBytes[0] !== 4) invalidVapidConfiguration();
+    const x = bytesToBase64Url(publicBytes.slice(1, 33));
+    const y = bytesToBase64Url(publicBytes.slice(33, 65));
+    const key = await crypto.subtle.importKey("jwk", {
+      kty: "EC", crv: "P-256", x, y, d: privateKey,
+    }, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+    const verifyKey = await crypto.subtle.importKey("raw", publicBytes as BufferSource, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+    const probe = textEncoder.encode("yoin/vapid-key-check");
+    const signature = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, probe as BufferSource);
+    if (!await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, verifyKey, signature, probe as BufferSource)) {
+      invalidVapidConfiguration();
+    }
+    return { key, publicKey: publicBytes };
+  } catch {
+    invalidVapidConfiguration();
   }
-  return result;
-}
-
-function doublePoint(point: EcPoint): EcPoint {
-  if (point.z === 0n || point.y === 0n) return infinityPoint;
-  const delta = mod(point.z * point.z);
-  const gamma = mod(point.y * point.y);
-  const beta = mod(point.x * gamma);
-  const alpha = mod(3n * mod(point.x - delta) * mod(point.x + delta));
-  const x = mod(alpha * alpha - 8n * beta);
-  const z = mod((point.y + point.z) * (point.y + point.z) - gamma - delta);
-  const y = mod(alpha * (4n * beta - x) - 8n * gamma * gamma);
-  return { x, y, z };
-}
-
-function addPoints(left: EcPoint, right: EcPoint): EcPoint {
-  if (left.z === 0n) return right;
-  if (right.z === 0n) return left;
-  const leftZSquared = mod(left.z * left.z);
-  const rightZSquared = mod(right.z * right.z);
-  const u1 = mod(left.x * rightZSquared);
-  const u2 = mod(right.x * leftZSquared);
-  const s1 = mod(left.y * right.z * rightZSquared);
-  const s2 = mod(right.y * left.z * leftZSquared);
-  if (u1 === u2) return s1 === s2 ? doublePoint(left) : infinityPoint;
-  const h = mod(u2 - u1);
-  const i = mod(4n * h * h);
-  const j = mod(h * i);
-  const r = mod(2n * (s2 - s1));
-  const v = mod(u1 * i);
-  const x = mod(r * r - j - 2n * v);
-  const y = mod(r * (v - x) - 2n * s1 * j);
-  const z = mod(((left.z + right.z) * (left.z + right.z) - leftZSquared - rightZSquared) * h);
-  return { x, y, z };
-}
-
-function bigIntTo32Bytes(value: bigint): Uint8Array {
-  const bytes = new Uint8Array(32);
-  let current = value;
-  for (let index = 31; index >= 0; index -= 1) {
-    bytes[index] = Number(current & 0xffn);
-    current >>= 8n;
-  }
-  return bytes;
-}
-
-function p256PublicKeyFromPrivate(privateScalar: Uint8Array): Uint8Array {
-  const scalarBytes = privateScalar.length === 32 ? privateScalar : privateScalar.slice(-32);
-  let scalar = 0n;
-  for (const byte of scalarBytes) scalar = (scalar << 8n) + BigInt(byte);
-  if (scalar <= 0n || scalar >= groupOrder) throw new Error("invalid VAPID private key");
-  let result = infinityPoint;
-  let addend: EcPoint = { x: generatorX, y: generatorY, z: 1n };
-  while (scalar > 0n) {
-    if ((scalar & 1n) === 1n) result = addPoints(result, addend);
-    addend = doublePoint(addend);
-    scalar >>= 1n;
-  }
-  const inverseZ = modInverse(result.z);
-  const inverseZSquared = mod(inverseZ * inverseZ);
-  const x = mod(result.x * inverseZSquared);
-  const y = mod(result.y * inverseZSquared * inverseZ);
-  return concatBytes(new Uint8Array([4]), bigIntTo32Bytes(x), bigIntTo32Bytes(y));
-}
-
-async function importVapidPrivateKey(privateKey: string): Promise<{ key: CryptoKey; publicKey: Uint8Array }> {
-  const scalar = base64UrlToBytes(privateKey);
-  if (scalar.length !== 32) throw new Error("invalid VAPID private key");
-  const publicKey = p256PublicKeyFromPrivate(scalar);
-  const x = bytesToBase64Url(publicKey.slice(1, 33));
-  const y = bytesToBase64Url(publicKey.slice(33, 65));
-  const key = await crypto.subtle.importKey("jwk", {
-    kty: "EC", crv: "P-256", x, y, d: privateKey, ext: true,
-  }, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
-  return { key, publicKey };
 }
 
 export async function prepareVapidCredentials(credentials: VapidCredentials): Promise<PreparedVapidCredentials> {
-  if (!/^(?:mailto:|https:)/u.test(credentials.subject)) throw new Error("invalid VAPID subject");
-  const { key, publicKey } = await importVapidPrivateKey(credentials.privateKey);
+  if (!/^(?:mailto:|https:)/u.test(credentials.subject)) invalidVapidConfiguration();
+  const { key, publicKey } = await importVapidKeyPair(credentials.privateKey, credentials.publicKey);
   return { ...credentials, key, publicKey };
 }
 

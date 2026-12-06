@@ -47,13 +47,13 @@ export type NotificationSendSummary = {
   expiredWhileSending: number;
   sendLogFailures: number;
   deletedSendLogs: number;
-  deletedRevocations: number;
+  deletedExpiredSubscriptions: number;
 };
 
 function emptySummary(): NotificationSendSummary {
   return {
     claimed: 0, attemptedDevices: 0, completed: 0, continued: 0, retryScheduled: 0,
-    lostClaims: 0, expiredWhileSending: 0, sendLogFailures: 0, deletedSendLogs: 0, deletedRevocations: 0,
+    lostClaims: 0, expiredWhileSending: 0, sendLogFailures: 0, deletedSendLogs: 0, deletedExpiredSubscriptions: 0,
   };
 }
 
@@ -73,13 +73,15 @@ export function notificationSender({ db, sendLogDb, vapid, now = () => Date.now(
     const rows = await query(`SELECT id, user_id AS userId, send_at AS sendAt, attempts, retry_at AS retryAt,
       recover_until AS recoverUntil, title, body, url, status, claimed_at AS claimedAt, sent_at AS sentAt
       FROM notification_reminders
-      WHERE recover_until > ? AND (
-        (status = 'scheduled' AND send_at <= ? AND attempts < 4) OR
-        (status = 'sending' AND claimed_at IS NULL AND retry_at IS NULL) OR
-        (status = 'sending' AND claimed_at IS NULL AND retry_at <= ? AND attempts < 4) OR
-        (status = 'sending' AND claimed_at IS NOT NULL AND claimed_at < ?)
-      )
-      ORDER BY send_at, id LIMIT 25`, timestamp, timestamp, timestamp, timestamp - reminderClaimTimeout)
+      WHERE
+        (status = 'scheduled' AND recover_until > ? AND send_at <= ? AND attempts < 4) OR
+        (status = 'sending' AND (
+          (claimed_at IS NULL AND retry_at IS NULL) OR
+          (claimed_at IS NULL AND retry_at <= ? AND attempts < 4) OR
+          (claimed_at IS NOT NULL AND claimed_at < ?) OR
+          (claimed_at IS NULL AND recover_until <= ?)
+        ))
+      ORDER BY send_at, id LIMIT 25`, timestamp, timestamp, timestamp, timestamp - reminderClaimTimeout, timestamp)
       .all<ReminderClaimRow>();
     return rows.results;
   }
@@ -87,22 +89,27 @@ export function notificationSender({ db, sendLogDb, vapid, now = () => Date.now(
   async function claim(id: string, timestamp: number): Promise<ReminderClaimRow | null> {
     return query(`UPDATE notification_reminders SET
         status = 'sending', claimed_at = ?, retry_at = NULL,
-        attempts = CASE WHEN status = 'scheduled' OR (claimed_at IS NULL AND retry_at IS NOT NULL) THEN attempts + 1 ELSE attempts END
-      WHERE id = ? AND recover_until > ? AND (
-        (status = 'scheduled' AND send_at <= ? AND attempts < 4) OR
-        (status = 'sending' AND claimed_at IS NULL AND retry_at IS NULL) OR
-        (status = 'sending' AND claimed_at IS NULL AND retry_at <= ? AND attempts < 4) OR
-        (status = 'sending' AND claimed_at IS NOT NULL AND claimed_at < ?)
+        attempts = CASE WHEN status = 'scheduled' OR (claimed_at IS NULL AND retry_at IS NOT NULL AND recover_until > ?)
+          THEN attempts + 1 ELSE attempts END
+      WHERE id = ? AND (
+        (status = 'scheduled' AND recover_until > ? AND send_at <= ? AND attempts < 4) OR
+        (status = 'sending' AND (
+          (claimed_at IS NULL AND retry_at IS NULL) OR
+          (claimed_at IS NULL AND retry_at <= ? AND attempts < 4) OR
+          (claimed_at IS NOT NULL AND claimed_at < ?) OR
+          (claimed_at IS NULL AND recover_until <= ?)
+        ))
       )
       RETURNING id, user_id AS userId, send_at AS sendAt, attempts, retry_at AS retryAt,
         recover_until AS recoverUntil, title, body, url, status, claimed_at AS claimedAt, sent_at AS sentAt`,
-      timestamp, id, timestamp, timestamp, timestamp, timestamp - reminderClaimTimeout)
+      timestamp, timestamp, id, timestamp, timestamp, timestamp, timestamp - reminderClaimTimeout, timestamp)
       .first<ReminderClaimRow>();
   }
 
   async function targets(reminder: ReminderClaimRow): Promise<SubscriptionTarget[]> {
     const subscriptions = await query(`SELECT id, endpoint, p256dh, auth FROM notification_push_subscriptions
-      WHERE user_id = ? ORDER BY created_at, id`, reminder.userId).all<SubscriptionTarget>();
+      WHERE user_id = ? AND (expires_at IS NULL OR expires_at > ?) ORDER BY created_at, id`, reminder.userId, now())
+      .all<SubscriptionTarget>();
     if (subscriptions.results.length === 0) return [];
     const deliveries = await query(`SELECT push_subscription_id AS pushSubscriptionId, attempt_no AS attemptNo, status, attempted_at AS attemptedAt
       FROM notification_reminder_deliveries WHERE reminder_id = ?`, reminder.id).all<DeliveryRow>();
@@ -193,7 +200,7 @@ export function notificationSender({ db, sendLogDb, vapid, now = () => Date.now(
   async function finishRound(reminder: ReminderClaimRow, timestamp: number, stopSending = false): Promise<"retry" | "completed" | "continued" | "lost"> {
     if (!await stillClaimed(reminder)) return "lost";
     const remaining = await targets(reminder);
-    if (remaining.length > 0 && !stopSending) {
+    if (remaining.length > 0 && !stopSending && reminder.recoverUntil > timestamp) {
       return await releaseForContinuation(reminder, timestamp) ? "continued" : "lost";
     }
     const rows = await query(`SELECT push_subscription_id AS pushSubscriptionId, attempt_no AS attemptNo, status, attempted_at AS attemptedAt
@@ -323,14 +330,13 @@ export function notificationSender({ db, sendLogDb, vapid, now = () => Date.now(
     return attempted;
   }
 
-  async function cleanupSendLog(timestamp: number): Promise<{ sendLogs: number; revocations: number }> {
+  async function cleanupNotificationRecords(timestamp: number): Promise<{ sendLogs: number; expiredSubscriptions: number }> {
     const cutoff = timestamp - sendLogRetention;
     const sendLogs = await sendLogDb.prepare("DELETE FROM send_log WHERE sent_at < ? RETURNING reminder_id")
       .bind(cutoff).all<{ reminder_id: string }>();
-    const revocations = await sendLogDb.prepare(`DELETE FROM revocations
-      WHERE status <> 'pending' AND COALESCE(revoked_at, created_at) < ? RETURNING id`)
-      .bind(cutoff).all<{ id: string }>();
-    return { sendLogs: sendLogs.results.length, revocations: revocations.results.length };
+    const expiredSubscriptions = await query(`DELETE FROM notification_push_subscriptions
+      WHERE expires_at IS NOT NULL AND expires_at <= ? RETURNING id`, timestamp).all<{ id: string }>();
+    return { sendLogs: sendLogs.results.length, expiredSubscriptions: expiredSubscriptions.results.length };
   }
 
   async function sendDueReminders({ cleanup = true }: { cleanup?: boolean } = {}): Promise<NotificationSendSummary> {
@@ -341,20 +347,22 @@ export function notificationSender({ db, sendLogDb, vapid, now = () => Date.now(
     let preparedVapid: PreparedVapidCredentials | null = null;
     while (summary.claimed < claimLimit && summary.attemptedDevices < deviceLimit) {
       const timestamp = now();
+      const candidateRows = await candidates(timestamp);
+      if (candidateRows.length === 0) break;
+      preparedVapid ??= await prepareVapidCredentials(vapid);
       let claimed: ReminderClaimRow | null = null;
-      for (const candidate of await candidates(timestamp)) {
+      for (const candidate of candidateRows) {
         claimed = await claim(candidate.id, timestamp);
         if (claimed !== null) break;
       }
       if (claimed === null) break;
       summary.claimed += 1;
-      preparedVapid ??= await prepareVapidCredentials(vapid);
       await processReminder(claimed, deviceLimit - summary.attemptedDevices, summary, preparedVapid);
     }
     if (cleanup) {
-      const deleted = await cleanupSendLog(now());
+      const deleted = await cleanupNotificationRecords(now());
       summary.deletedSendLogs = deleted.sendLogs;
-      summary.deletedRevocations = deleted.revocations;
+      summary.deletedExpiredSubscriptions = deleted.expiredSubscriptions;
     }
     return summary;
   }

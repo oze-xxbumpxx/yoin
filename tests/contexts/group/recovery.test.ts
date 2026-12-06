@@ -983,4 +983,27 @@ describe("C06 recovery schema", () => {
     expect(sqlite.prepare("SELECT name FROM pragma_table_info('auth_session') WHERE name = 'recoveryId'").get()).toBeDefined();
     expect(member.userId).not.toBe(ownerData.userId);
   });
+  it("deletes terminal revocation records after ninety days while keeping pending records", async () => {
+    const day = 24 * 60 * 60_000;
+    const cutoff = now - 91 * day;
+    const recent = now - 89 * day;
+    const rows = [
+      ["old-complete", "completed", cutoff, cutoff],
+      ["old-abort", "aborted", cutoff, null],
+      ["old-pending", "pending", cutoff, null],
+      ["new-complete", "completed", recent, recent],
+      ["new-abort", "aborted", recent, null],
+    ] as const;
+    for (const [recordId, status, createdAt, revokedAt] of rows) {
+      sendSqlite.prepare(`INSERT INTO revocations (id, auth_user_id, kept_passkey_id, session_id, recovery_link_id, status, created_at, revoked_at, abort_reason)
+        VALUES (?, 'auth', 'passkey', 'session', NULL, ?, ?, ?, NULL)`).run(recordId, status, createdAt, revokedAt);
+    }
+
+    expect(await recovery.cleanupFinishedRevocations(now)).toBe(2);
+    expect(sendSqlite.prepare("SELECT id FROM revocations ORDER BY id").all().map((row) => row.id)).toEqual([
+      "new-abort", "new-complete", "old-pending",
+    ]);
+    expect(await recovery.cleanupFinishedRevocations(now)).toBe(0);
+  });
+
 });

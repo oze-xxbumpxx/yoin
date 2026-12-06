@@ -174,14 +174,25 @@ export function recoveryMaintenance(deps: RecoveryDeps, hooks: MaintenanceHooks)
     return deleted.results.length;
   }
 
+  async function cleanupFinishedRevocations(timestamp: number, limit = 100): Promise<number> {
+    const cutoff = timestamp - 90 * 24 * 60 * 60_000;
+    const deleted = await sendLogDb.prepare(`DELETE FROM revocations
+      WHERE id IN (
+        SELECT id FROM revocations
+        WHERE status <> 'pending' AND COALESCE(revoked_at, created_at) < ? LIMIT ?
+      ) RETURNING id`).bind(cutoff, limit).all<{ id: string }>();
+    return deleted.results.length;
+  }
+
   async function runMaintenance({ cleanup = true }: { cleanup?: boolean } = {}) {
     const resumed = await resumePendingRevocations();
-    const cleaned = cleanup ? await cleanupExpiredAttempts() : 0;
+    const cleaned = await cleanupExpiredAttempts();
     const deletedLinks = cleanup ? await cleanupFinishedRecoveryLinks() : 0;
-    return { ...resumed, cleaned, deletedLinks };
+    const deletedRevocations = cleanup ? await cleanupFinishedRevocations(now()) : 0;
+    return { ...resumed, cleaned, deletedLinks, deletedRevocations };
   }
 
   return {
-    mainRecoveryComplete, resumePendingRevocations, cleanupExpiredAttempts, cleanupFinishedRecoveryLinks, runMaintenance,
+    mainRecoveryComplete, resumePendingRevocations, cleanupExpiredAttempts, cleanupFinishedRecoveryLinks, cleanupFinishedRevocations, runMaintenance,
   };
 }

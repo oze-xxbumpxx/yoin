@@ -33,6 +33,7 @@ export const notificationPushSubscriptions = sqliteTable("notification_push_subs
   label: text().notNull(),
   createdAt: integer("created_at").notNull(),
   lastFailedAt: integer("last_failed_at"),
+  expiresAt: integer("expires_at"),
 }, (t) => [
   uniqueIndex("notification_push_subscriptions_endpoint_unique").on(t.endpoint),
 ]);

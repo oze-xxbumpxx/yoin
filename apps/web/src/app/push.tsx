@@ -23,7 +23,7 @@ export function PushDevices() {
   const [currentEndpoint, setCurrentEndpoint] = useState<string | null>(null);
   const [permission, setPermission] = useState<NotificationPermission | "unsupported">("unsupported");
   const [loadError, setLoadError] = useState<string | null>(null);
-  const action = useAction<"register" | "delete">();
+  const action = useAction<"register">();
 
   useEffect(() => {
     setPermission(pushPermission());
@@ -78,13 +78,6 @@ export function PushDevices() {
                 <p className={detailClass}>登録 <time dateTime={subscription.createdAt}>{formatJapanShortDateTime(subscription.createdAt)}</time></p>
                 {subscription.lastFailedAt !== null && <p className="text-[13px] text-destructive">最後に送れなかった時刻 <time dateTime={subscription.lastFailedAt}>{formatJapanShortDateTime(subscription.lastFailedAt)}</time></p>}
               </div>
-              <Button variant="outline" className="min-h-10 shrink-0 px-3 text-[13px]" disabled={action.pending} onClick={() => {
-                if (api === null) return;
-                void action.run(async () => {
-                  await api.deletePushSubscription(subscription.id);
-                  await reload();
-                }, "delete", pushMessage);
-              }}>外す</Button>
             </li>)}
           </ul>
         )}

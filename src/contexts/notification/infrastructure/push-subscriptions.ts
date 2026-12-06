@@ -1,4 +1,4 @@
-import { GroupError, groupAccess, groupQueries, isGuardFailure, isUuid7, newUuid7 } from "../../group/index.ts";
+import { GroupError, groupAccess, groupQueries, isGuardFailure, newUuid7 } from "../../group/index.ts";
 import type { GroupDatabase } from "../../group/index.ts";
 import { base64UrlToBytes } from "./web-push.ts";
 
@@ -11,13 +11,19 @@ export type PushSubscriptionRow = {
   label: string;
   createdAt: number;
   lastFailedAt: number | null;
+  expiresAt: number | null;
 };
 
 type PushSubscriptionInput = {
   endpoint: string;
   p256dh: string;
   auth: string;
+  expiresAt: number | null;
 };
+
+const subscriptionColumns = `id, user_id AS userId, endpoint, p256dh, auth, label, created_at AS createdAt,
+  last_failed_at AS lastFailedAt, expires_at AS expiresAt`;
+const subscriptionLimit = 10;
 
 function invalid(): never {
   throw new GroupError("invalid_input");
@@ -34,18 +40,25 @@ function base64UrlBytes(value: unknown, length: number): Uint8Array {
   }
 }
 
-export function allowedPushEndpoint(endpoint: string): boolean {
+function normalizedAllowedPushEndpoint(endpoint: string): string | null {
   let url: URL;
   try {
     url = new URL(endpoint);
   } catch {
-    return false;
+    return null;
   }
-  if (endpoint.trim() !== endpoint || url.protocol !== "https:" || endpoint.length > 2048 || url.username !== "" || url.password !== "" || url.hash !== "") return false;
+  const authority = /^[a-z][a-z0-9+.-]*:\/\/([^/?#]*)/iu.exec(endpoint)?.[1] ?? "";
+  if (endpoint.trim() !== endpoint || url.protocol !== "https:" || endpoint.length > 2048 || url.href.length > 2048 ||
+    url.username !== "" || url.password !== "" || url.hash !== "" || authority.includes(":")) return null;
   const host = url.hostname.toLowerCase();
-  return host === "web.push.apple.com" || host === "fcm.googleapis.com" ||
-    host === "updates.push.services.mozilla.com" ||
-    (host.endsWith(".notify.windows.com") && host.length > ".notify.windows.com".length);
+  if (host !== "web.push.apple.com" && host !== "fcm.googleapis.com" &&
+    host !== "updates.push.services.mozilla.com" &&
+    !(host.endsWith(".notify.windows.com") && host.length > ".notify.windows.com".length)) return null;
+  return url.href;
+}
+
+export function allowedPushEndpoint(endpoint: string): boolean {
+  return normalizedAllowedPushEndpoint(endpoint) !== null;
 }
 
 async function parseInput(value: unknown): Promise<PushSubscriptionInput> {
@@ -53,7 +66,9 @@ async function parseInput(value: unknown): Promise<PushSubscriptionInput> {
   const object = value as Record<string, unknown>;
   const allowed = ["endpoint", "keys", "expirationTime"];
   if (Object.keys(object).some((key) => !allowed.includes(key))) invalid();
-  if (typeof object.endpoint !== "string" || !allowedPushEndpoint(object.endpoint)) invalid();
+  if (typeof object.endpoint !== "string") invalid();
+  const endpoint = normalizedAllowedPushEndpoint(object.endpoint);
+  if (endpoint === null) invalid();
   if (object.keys === null || typeof object.keys !== "object" || Array.isArray(object.keys)) invalid();
   const keys = object.keys as Record<string, unknown>;
   if (Object.keys(keys).some((key) => key !== "p256dh" && key !== "auth")) invalid();
@@ -65,8 +80,14 @@ async function parseInput(value: unknown): Promise<PushSubscriptionInput> {
     invalid();
   }
   base64UrlBytes(keys.auth, 16);
-  if (object.expirationTime !== undefined && object.expirationTime !== null && typeof object.expirationTime !== "number") invalid();
-  return { endpoint: object.endpoint, p256dh: keys.p256dh, auth: keys.auth };
+  if (object.expirationTime !== undefined && object.expirationTime !== null &&
+    (typeof object.expirationTime !== "number" || !Number.isFinite(object.expirationTime) || object.expirationTime < 0)) invalid();
+  return {
+    endpoint,
+    p256dh: keys.p256dh,
+    auth: keys.auth,
+    expiresAt: typeof object.expirationTime === "number" ? object.expirationTime : null,
+  };
 }
 
 function deviceKind(userAgent: string): string {
@@ -100,24 +121,48 @@ export function pushSubscriptionService({ db, now = () => Date.now(), newId = ne
   const access = groupAccess(db);
   const { query, guard } = groupQueries(db);
 
+  async function findByEndpoint(endpoint: string) {
+    return query(`SELECT ${subscriptionColumns} FROM notification_push_subscriptions WHERE endpoint = ?`, endpoint)
+      .first<PushSubscriptionRow>();
+  }
+
   async function listSubscriptions(authUserId: string | null): Promise<PushSubscriptionRow[]> {
     const actor = await access.requireUser(authUserId);
-    const rows = await query(`SELECT id, user_id AS userId, endpoint, p256dh, auth, label, created_at AS createdAt,
-      last_failed_at AS lastFailedAt FROM notification_push_subscriptions WHERE user_id = ? ORDER BY created_at, id`, actor.id)
+    const rows = await query(`SELECT ${subscriptionColumns} FROM notification_push_subscriptions
+      WHERE user_id = ? AND (expires_at IS NULL OR expires_at > ?) ORDER BY created_at, id`, actor.id, now())
       .all<PushSubscriptionRow>();
     return rows.results;
+  }
+
+  async function updateExisting(existing: PushSubscriptionRow, parsed: PushSubscriptionInput, userAgent: string | null, actorId: string) {
+    const label = pushSubscriptionLabel(userAgent);
+    try {
+      await db.batch([
+        guard("SELECT 1 FROM groups_users WHERE id = ? AND status = 'active'", actorId),
+        query(`UPDATE notification_push_subscriptions SET p256dh = ?, auth = ?, label = ?, expires_at = ?
+          WHERE id = ? AND user_id = ?`, parsed.p256dh, parsed.auth, label, parsed.expiresAt, existing.id, actorId),
+      ]);
+    } catch (error) {
+      if (isGuardFailure(error)) throw new GroupError("account_closing");
+      throw error;
+    }
+    return {
+      subscription: { ...existing, p256dh: parsed.p256dh, auth: parsed.auth, label, expiresAt: parsed.expiresAt },
+      status: 200 as const,
+    };
   }
 
   async function registerSubscription(authUserId: string | null, input: unknown, userAgent: string | null) {
     const actor = await access.requireUser(authUserId);
     const parsed = await parseInput(input);
-    const existing = await query(`SELECT id, user_id AS userId, endpoint, p256dh, auth, label, created_at AS createdAt,
-      last_failed_at AS lastFailedAt FROM notification_push_subscriptions WHERE endpoint = ?`, parsed.endpoint)
-      .first<PushSubscriptionRow>();
+    const existing = await findByEndpoint(parsed.endpoint);
     if (existing !== null) {
       if (existing.userId !== actor.id) throw new GroupError("already_exists");
-      return { subscription: existing, status: 200 as const };
+      return await updateExisting(existing, parsed, userAgent, actor.id);
     }
+    const count = await query(`SELECT COUNT(*) AS count FROM notification_push_subscriptions
+      WHERE user_id = ? AND endpoint <> ?`, actor.id, parsed.endpoint).first<{ count: number }>();
+    if ((count?.count ?? 0) >= subscriptionLimit) invalid();
     const createdAt = now();
     const subscription: PushSubscriptionRow = {
       id: newId(createdAt),
@@ -128,21 +173,26 @@ export function pushSubscriptionService({ db, now = () => Date.now(), newId = ne
       label: pushSubscriptionLabel(userAgent),
       createdAt,
       lastFailedAt: null,
+      expiresAt: parsed.expiresAt,
     };
     try {
       await db.batch([
         guard("SELECT 1 FROM groups_users WHERE id = ? AND status = 'active'", actor.id),
-        query(`INSERT INTO notification_push_subscriptions (id, user_id, endpoint, p256dh, auth, label, created_at, last_failed_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, NULL)`, subscription.id, subscription.userId, subscription.endpoint,
-          subscription.p256dh, subscription.auth, subscription.label, subscription.createdAt),
+        guard(`SELECT 1 WHERE (SELECT COUNT(*) FROM notification_push_subscriptions
+          WHERE user_id = ? AND endpoint <> ?) < ${subscriptionLimit}`, actor.id, parsed.endpoint),
+        query(`INSERT INTO notification_push_subscriptions (id, user_id, endpoint, p256dh, auth, label, created_at, last_failed_at, expires_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)`, subscription.id, subscription.userId, subscription.endpoint,
+          subscription.p256dh, subscription.auth, subscription.label, subscription.createdAt, subscription.expiresAt),
       ]);
     } catch (error) {
-      if (isGuardFailure(error)) throw new GroupError("account_closing");
+      if (isGuardFailure(error)) {
+        const user = await query("SELECT status FROM groups_users WHERE id = ?", actor.id).first<{ status: string }>();
+        if (user?.status !== "active") throw new GroupError("account_closing");
+        invalid();
+      }
       if (error instanceof Error && error.message.includes("UNIQUE")) {
-        const raced = await query(`SELECT id, user_id AS userId, endpoint, p256dh, auth, label, created_at AS createdAt,
-          last_failed_at AS lastFailedAt FROM notification_push_subscriptions WHERE endpoint = ?`, parsed.endpoint)
-          .first<PushSubscriptionRow>();
-        if (raced?.userId === actor.id) return { subscription: raced, status: 200 as const };
+        const raced = await findByEndpoint(parsed.endpoint);
+        if (raced?.userId === actor.id) return await updateExisting(raced, parsed, userAgent, actor.id);
         throw new GroupError("already_exists");
       }
       throw error;
@@ -150,19 +200,5 @@ export function pushSubscriptionService({ db, now = () => Date.now(), newId = ne
     return { subscription, status: 201 as const };
   }
 
-  async function deleteSubscription(authUserId: string | null, subscriptionId: string): Promise<void> {
-    const actor = await access.requireUser(authUserId);
-    if (!isUuid7(subscriptionId)) return;
-    try {
-      await db.batch([
-        guard("SELECT 1 FROM groups_users WHERE id = ? AND status = 'active'", actor.id),
-        query("DELETE FROM notification_push_subscriptions WHERE id = ? AND user_id = ?", subscriptionId, actor.id),
-      ]);
-    } catch (error) {
-      if (isGuardFailure(error)) throw new GroupError("account_closing");
-      throw error;
-    }
-  }
-
-  return { listSubscriptions, registerSubscription, deleteSubscription };
+  return { listSubscriptions, registerSubscription };
 }

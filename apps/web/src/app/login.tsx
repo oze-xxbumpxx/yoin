@@ -90,6 +90,7 @@ export function AccountSettings() {
             <dd className="mt-1 font-bold wrap-anywhere">{account.account.user.displayName}</dd>
           </dl>
         )}
+        <Button asChild variant="outline"><Link to="../push">通知先を確かめる</Link></Button>
         <Button variant="outline" aria-busy={action.pending} disabled={!account || action.pending} onClick={() => {
           if (!account) return;
           void action.run(async () => { await account.signOut(); await navigate("/login", { replace: true }); });

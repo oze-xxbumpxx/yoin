@@ -81,8 +81,8 @@ function session(name: "a" | "b" | "u"): RegistrationSession {
   return { authSessionId: `session-${name}`, authUserId: users[name].auth, registrationTicketId: null, recoveryId: null };
 }
 
-async function api(operation: "pushSubscriptions" | "registerPushSubscription" | "deletePushSubscription", options: {
-  as?: "a" | "b" | "u" | null; input?: unknown; method?: "GET" | "POST" | "DELETE"; subscriptionId?: string; userAgent?: string;
+async function api(operation: "pushSubscriptions" | "registerPushSubscription", options: {
+  as?: "a" | "b" | "u" | null; input?: unknown; method?: "GET" | "POST"; subscriptionId?: string; userAgent?: string;
 } = {}) {
   const method = options.method ?? (options.input === undefined ? "GET" : "POST");
   const response = await groupRequest(operation, new Request(`${origin}/api/me/push-subscriptions`, {
@@ -113,12 +113,13 @@ async function pushKeys() {
   };
 }
 
-function inputFor(endpoint: string, keys: { p256dh: string; auth: string }) {
-  return { endpoint, expirationTime: null, keys };
+function inputFor(endpoint: string, keys: { p256dh: string; auth: string }, expirationTime: number | null = null) {
+  return { endpoint, expirationTime, keys };
 }
 
 function subscriptionRows() {
-  return sqlite.prepare(`SELECT id, user_id AS userId, endpoint, p256dh, auth, label, created_at AS createdAt, last_failed_at AS lastFailedAt
+  return sqlite.prepare(`SELECT id, user_id AS userId, endpoint, p256dh, auth, label, created_at AS createdAt,
+    last_failed_at AS lastFailedAt, expires_at AS expiresAt
     FROM notification_push_subscriptions ORDER BY created_at, id`).all() as Record<string, unknown>[];
 }
 
@@ -203,6 +204,8 @@ describe("A09 push subscriptions", () => {
       "https://evilnotify.windows.com/device",
       "https://user@fcm.googleapis.com/device",
       "https://fcm.googleapis.com/device#fragment",
+      "https://fcm.googleapis.com:443/device",
+      "https://web.push.apple.com:444/device",
       " https://fcm.googleapis.com/padded",
     ]) {
       const before = subscriptionRows();
@@ -213,24 +216,6 @@ describe("A09 push subscriptions", () => {
     }
     const microsoft = await api("registerPushSubscription", { as: "b", input: inputFor("https://wns2-par02pn.notify.windows.com/device", keys) });
     expect(microsoft.status).toBe(201);
-  });
-
-  it("deletes only the owner's subscription and treats other IDs as absent", async () => {
-    const keys = await pushKeys();
-    const owned = await api("registerPushSubscription", { as: "b", input: inputFor("https://web.push.apple.com/owned", keys) });
-    const otherKeys = await pushKeys();
-    const other = await api("registerPushSubscription", { as: "a", input: inputFor("https://web.push.apple.com/other", otherKeys) });
-    expect(owned.status).toBe(201);
-    expect(other.status).toBe(201);
-
-    const removeOther = await api("deletePushSubscription", { as: "b", method: "DELETE", subscriptionId: String(other.body?.id), input: {} });
-    expect(removeOther.status).toBe(204);
-    expect(subscriptionRows().some((row) => row.id === other.body?.id)).toBe(true);
-    const missing = await api("deletePushSubscription", { as: "b", method: "DELETE", subscriptionId: newUuid7(start + 1000), input: {} });
-    expect(missing.status).toBe(204);
-    const removeOwned = await api("deletePushSubscription", { as: "b", method: "DELETE", subscriptionId: String(owned.body?.id), input: {} });
-    expect(removeOwned.status).toBe(204);
-    expect(subscriptionRows().some((row) => row.id === owned.body?.id)).toBe(false);
   });
 
   it("requires an active signed-in user before reading or writing", async () => {
@@ -254,6 +239,100 @@ describe("A09 push subscriptions", () => {
     expect(subscriptionRows()).toEqual([]);
   });
 
+  it("stores the normalized endpoint and treats spellings of one endpoint as the same row", async () => {
+    const keys = await pushKeys();
+    const canonical = "https://fcm.googleapis.com/fcm/send/device-normalized";
+    const first = await api("registerPushSubscription", {
+      as: "b", input: inputFor("HTTPS://FCM.GOOGLEAPIS.COM/fcm/send/device-normalized", keys),
+    });
+    expect(first.status).toBe(201);
+    expect(first.body?.endpoint).toBe(canonical);
+    expect(subscriptionRows().map((row) => row.endpoint)).toEqual([canonical]);
+
+    const fullWidth = await api("registerPushSubscription", {
+      as: "b", input: inputFor("https://ｆｃｍ.googleapis.com/fcm/send/device-normalized", keys),
+    });
+    expect(fullWidth.status).toBe(200);
+    expect(fullWidth.body?.id).toBe(first.body?.id);
+    expect(subscriptionRows()).toHaveLength(1);
+
+    const conflict = await api("registerPushSubscription", {
+      as: "a", input: inputFor("https://ＦＣＭ.googleapis.com/fcm/send/device-normalized", keys),
+    });
+    expect(conflict.status).toBe(409);
+    expect(conflict.body).toMatchObject({ code: "already_exists" });
+    expect(subscriptionRows()).toHaveLength(1);
+  });
+
+  it("accepts ten devices, rejects an eleventh without writes, and still accepts re-registration", async () => {
+    for (let index = 0; index < 10; index += 1) {
+      const keys = await pushKeys();
+      const response = await api("registerPushSubscription", {
+        as: "b", input: inputFor(`https://fcm.googleapis.com/fcm/send/limit-${index}`, keys),
+      });
+      expect(response.status).toBe(201);
+    }
+    expect(subscriptionRows()).toHaveLength(10);
+    const keys = await pushKeys();
+    const before = subscriptionRows();
+    const eleventh = await api("registerPushSubscription", {
+      as: "b", input: inputFor("https://fcm.googleapis.com/fcm/send/limit-11", keys),
+    });
+    expect(eleventh.status).toBe(422);
+    expect(eleventh.body).toMatchObject({ code: "invalid_input" });
+    expect(subscriptionRows()).toEqual(before);
+
+    const repeat = await api("registerPushSubscription", {
+      as: "b", input: inputFor("https://fcm.googleapis.com/fcm/send/limit-0", keys),
+    });
+    expect(repeat.status).toBe(200);
+    expect(subscriptionRows()).toHaveLength(10);
+  });
+
+  it("does not exceed ten devices when two registrations race at nine devices", async () => {
+    for (let index = 0; index < 9; index += 1) {
+      const keys = await pushKeys();
+      const response = await api("registerPushSubscription", {
+        as: "b", input: inputFor(`https://fcm.googleapis.com/fcm/send/race-limit-${index}`, keys),
+      });
+      expect(response.status).toBe(201);
+    }
+    const keys = await pushKeys();
+    const pair = await Promise.all([
+      api("registerPushSubscription", { as: "b", input: inputFor("https://fcm.googleapis.com/fcm/send/race-new-a", keys) }),
+      api("registerPushSubscription", { as: "b", input: inputFor("https://fcm.googleapis.com/fcm/send/race-new-b", keys) }),
+    ]);
+    expect(pair.map((response) => response.status).sort()).toEqual([201, 422]);
+    expect(subscriptionRows()).toHaveLength(10);
+  });
+
+  it("stores expirationTime and does not list an expired subscription", async () => {
+    const keys = await pushKeys();
+    const current = Date.now();
+    const active = await api("registerPushSubscription", {
+      as: "b", input: inputFor("https://fcm.googleapis.com/fcm/send/expiration-active", keys, current + 60_000),
+    });
+    const expired = await api("registerPushSubscription", {
+      as: "b", input: inputFor("https://fcm.googleapis.com/fcm/send/expiration-expired", keys, current - 1),
+    });
+    const withoutExpiration = await api("registerPushSubscription", {
+      as: "b", input: inputFor("https://fcm.googleapis.com/fcm/send/expiration-none", keys),
+    });
+    expect([active.status, expired.status, withoutExpiration.status]).toEqual([201, 201, 201]);
+    const expirations = new Map(subscriptionRows().map((row) => [row.endpoint, row.expiresAt]));
+    expect(expirations).toEqual(new Map([
+      ["https://fcm.googleapis.com/fcm/send/expiration-active", current + 60_000],
+      ["https://fcm.googleapis.com/fcm/send/expiration-expired", current - 1],
+      ["https://fcm.googleapis.com/fcm/send/expiration-none", null],
+    ]));
+    const mine = await api("pushSubscriptions", { as: "b" });
+    const endpoints = (mine.body as unknown as { endpoint: string }[]).map((row) => row.endpoint);
+    expect(endpoints).toEqual([
+      "https://fcm.googleapis.com/fcm/send/expiration-active",
+      "https://fcm.googleapis.com/fcm/send/expiration-none",
+    ]);
+  });
+
   it("rejects malformed keys, unknown fields and overlong endpoints without writes", async () => {
     const keys = await pushKeys();
     const endpoint = "https://web.push.apple.com/valid";
@@ -264,12 +343,14 @@ describe("A09 push subscriptions", () => {
       { endpoint, keys: { p256dh: keys.p256dh, auth: keys.p256dh } },
       { endpoint, keys, extra: "x" },
       { endpoint: `https://web.push.apple.com/${"x".repeat(2048)}`, keys },
+      { endpoint, keys, expirationTime: -1 },
+      { endpoint, keys, expirationTime: "soon" },
       null,
       [],
     ];
     for (const input of cases) {
       const response = await api("registerPushSubscription", { as: "b", input });
-      expect(response.status).toBe(422);
+      expect(response.status, JSON.stringify(input)).toBe(422);
     }
     expect(subscriptionRows()).toEqual([]);
   });

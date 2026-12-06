@@ -114,6 +114,14 @@ describe("W02 registration screens", () => {
     expect(pending.aborted).toBe(true);
   });
 
+  it("always links account settings to notification destinations", async () => {
+    renderApp("/groups/band/account", {
+      readAccount: async () => ({ kind: "registered", user: { userId: "owner", displayName: "Owner", personalGroupId: "personal", canIssueRecoveryLinks: true } }),
+    });
+    const link = await screen.findByRole("link", { name: "通知先を確かめる" });
+    expect(link.getAttribute("href")).toBe("/groups/band/push");
+  });
+
   it("logs out locally without BroadcastChannel", async () => {
     vi.stubGlobal("BroadcastChannel", undefined);
     const signOut = vi.fn(async () => {});

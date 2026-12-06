@@ -46,6 +46,7 @@ export function groupRecovery({ db, sendLogDb, secrets, now = Date.now }: Recove
     runMaintenance: maintenance.runMaintenance,
     cleanupExpiredAttempts: maintenance.cleanupExpiredAttempts,
     cleanupFinishedRecoveryLinks: maintenance.cleanupFinishedRecoveryLinks,
+    cleanupFinishedRevocations: maintenance.cleanupFinishedRevocations,
     resumePendingRevocations: maintenance.resumePendingRevocations,
     mainRecoveryComplete: maintenance.mainRecoveryComplete,
   };

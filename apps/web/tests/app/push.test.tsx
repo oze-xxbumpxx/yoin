@@ -141,19 +141,14 @@ describe("W06 push device screen", () => {
     expect(screen.getByText(/iPhoneの「設定」→「通知」→「yoin」/u)).toBeTruthy();
   });
 
-  it("shows failure time and deletes only after a confirmed click", async () => {
-    let rows = [row({ lastFailedAt: "2027-01-02T10:00:00.000+09:00" })];
-    const remove = vi.fn(async () => { rows = []; return null; });
+  it("shows failure time without a removal control", async () => {
+    const rows = [row({ lastFailedAt: "2027-01-02T10:00:00.000+09:00" })];
     const api = apiWithPush({
       pushSubscriptions: vi.fn(async () => rows),
-      deletePushSubscription: remove,
     });
     renderPushDevices(api);
     expect(await screen.findByText(/最後に送れなかった時刻/u)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "外す" }));
-    await screen.findByText("登録した端末はありません。");
-    expect(remove).toHaveBeenCalledWith(row().id);
+    expect(screen.queryByRole("button", { name: "外す" })).toBeNull();
   });
-
 
 });

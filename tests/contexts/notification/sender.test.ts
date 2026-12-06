@@ -5,6 +5,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import fc from "fast-check";
+import type { AsyncCommand } from "fast-check";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { newUuid7 } from "../../../src/contexts/group/index.ts";
 import type { GroupDatabase, GroupStatement } from "../../../src/contexts/group/index.ts";
@@ -118,7 +119,7 @@ function sender(fetchImplementation: typeof fetch) {
   return notificationSender({
     db,
     sendLogDb: sendDb,
-    vapid: { privateKey: vapidPrivateKey, subject: "mailto:push-test@example.invalid" },
+    vapid: { privateKey: vapidPrivateKey, publicKey: vapidPublicKey, subject: "mailto:push-test@example.invalid" },
     now: () => now,
     fetchImplementation,
   });
@@ -220,6 +221,96 @@ afterEach(() => {
   sqlite.close();
   sendSqlite.close();
 });
+
+
+type CommandModel = { unused: boolean };
+
+type PropertyReal = {
+  reminderId: string;
+  recoverUntil: number;
+  runners: Record<"first" | "second", ReturnType<typeof notificationSender>>;
+  calls: { endpoint: string; at: number }[];
+  violations: string[];
+  terminalEndpoints: Set<string>;
+  cancelCallCount: number | null;
+  completionTransitions: number;
+  wasSent: boolean;
+  originalBatch: GroupDatabase["batch"];
+};
+
+function assertSenderPropertyInvariant(real: PropertyReal) {
+  const duplicates = sendSqlite.prepare(`SELECT reminder_id, push_subscription_id, send_at, COUNT(*) AS count
+    FROM send_log GROUP BY reminder_id, push_subscription_id, send_at HAVING COUNT(*) > 1`).all();
+  expect(duplicates).toEqual([]);
+  const reminder = reminderRow(real.reminderId);
+  if (real.cancelCallCount !== null) expect(reminder.status).toBe("canceled");
+  if (reminder.status === "canceled") {
+    expect(reminder.claimedAt).toBeNull();
+    if (real.cancelCallCount !== null) expect(real.calls).toHaveLength(real.cancelCallCount);
+  }
+  if (reminder.status === "sent" && !real.wasSent) {
+    real.completionTransitions += 1;
+    real.wasSent = true;
+  }
+  if (reminder.status !== "sent") real.wasSent = false;
+  expect(real.completionTransitions).toBeLessThanOrEqual(1);
+  if (real.completionTransitions === 1) expect(reminder.status).toBe("sent");
+  expect(real.violations).toEqual([]);
+}
+
+class CronCommand implements AsyncCommand<CommandModel, PropertyReal> {
+  constructor(readonly name: "first" | "second") {}
+  check(): boolean { return true; }
+  async run(_model: CommandModel, real: PropertyReal): Promise<void> {
+    try {
+      await real.runners[this.name].sendDueReminders({ cleanup: false });
+    } catch (error) {
+      if (!(error instanceof Error) || error.message !== "fixture batch interruption") throw error;
+    }
+    assertSenderPropertyInvariant(real);
+  }
+  toString(): string { return `cron:${this.name}`; }
+}
+
+class CancelReminderCommand implements AsyncCommand<CommandModel, PropertyReal> {
+  check(): boolean { return true; }
+  async run(_model: CommandModel, real: PropertyReal): Promise<void> {
+    const changed = sqlite.prepare(`UPDATE notification_reminders SET status = 'canceled', claimed_at = NULL, retry_at = NULL
+      WHERE id = ? AND status IN ('scheduled', 'sending')`).run(real.reminderId).changes;
+    if (changed > 0 && real.cancelCallCount === null) real.cancelCallCount = real.calls.length;
+    assertSenderPropertyInvariant(real);
+  }
+  toString(): string { return "cancel-reminder"; }
+}
+
+class AdvanceClockCommand implements AsyncCommand<CommandModel, PropertyReal> {
+  constructor(readonly minutes: number) {}
+  check(): boolean { return true; }
+  async run(_model: CommandModel, real: PropertyReal): Promise<void> {
+    now += this.minutes * minute;
+    assertSenderPropertyInvariant(real);
+  }
+  toString(): string { return `advance-clock:${this.minutes}`; }
+}
+
+class BatchInterruptionCommand implements AsyncCommand<CommandModel, PropertyReal> {
+  constructor(readonly phase: "before" | "after") {}
+  check(): boolean { return true; }
+  async run(_model: CommandModel, real: PropertyReal): Promise<void> {
+    const original = real.originalBatch;
+    let armed = true;
+    db.batch = async <T,>(statements: GroupStatement[]) => {
+      if (!armed) return original<T>(statements);
+      armed = false;
+      db.batch = original;
+      if (this.phase === "before") throw new Error("fixture batch interruption");
+      const result = await original<T>(statements);
+      throw new Error("fixture batch interruption");
+    };
+    assertSenderPropertyInvariant(real);
+  }
+  toString(): string { return `batch-interruption:${this.phase}`; }
+}
 
 describe("N04-N07 reminder sender", () => {
   it("sends an encrypted declarative notification once and writes the send log before the main result", async () => {
@@ -541,6 +632,98 @@ describe("N04-N07 reminder sender", () => {
     expect(reminderRow(reminder.id)).toMatchObject({ status: "sent", attempts: 1, claimedAt: null });
   });
 
+  it("does not send to expired subscriptions and removes them during cleanup", async () => {
+    const active = await makeDevice("https://push.invalid/expiration-active");
+    const expired = await makeDevice("https://push.invalid/expiration-expired");
+    const boundary = await makeDevice("https://push.invalid/expiration-boundary");
+    sqlite.prepare("UPDATE notification_push_subscriptions SET expires_at = ? WHERE id = ?").run(now - 1, expired.id);
+    sqlite.prepare("UPDATE notification_push_subscriptions SET expires_at = ? WHERE id = ?").run(now, boundary.id);
+    insertReminder();
+    const calls: string[] = [];
+    const fetcher = (input: RequestInfo | URL) => {
+      calls.push(String(input));
+      return Promise.resolve(new Response(null, { status: 201 }));
+    };
+    const summary = await sender(fetcher as typeof fetch).sendDueReminders();
+    expect(summary).toMatchObject({ attemptedDevices: 1, completed: 1, deletedExpiredSubscriptions: 2 });
+    expect(calls).toEqual([active.endpoint]);
+    expect(sqlite.prepare("SELECT COUNT(*) AS count FROM notification_push_subscriptions WHERE id IN (?, ?)")
+      .get(expired.id, boundary.id)?.count).toBe(0);
+  });
+
+  it("completes a partially sent round after its deadline without another push", async () => {
+    const endpoints: string[] = [];
+    for (let index = 0; index < 6; index += 1) {
+      endpoints.push(`https://push.invalid/overdue-${index}`);
+      await makeDevice(endpoints[index]);
+    }
+    const reminder = insertReminder({ recoverUntil: now + minute });
+    const calls: string[] = [];
+    const fetcher = (input: RequestInfo | URL) => {
+      calls.push(String(input));
+      return Promise.resolve(new Response(null, { status: 201 }));
+    };
+    const first = await sender(fetcher as typeof fetch).sendDueReminders({ cleanup: false });
+    expect(first).toMatchObject({ attemptedDevices: 5, continued: 1 });
+    expect(calls).toHaveLength(5);
+    const firstSentAt = now;
+
+    now = reminder.recoverUntil + 1;
+    const second = await sender(fetcher as typeof fetch).sendDueReminders({ cleanup: false });
+    expect(second).toMatchObject({ claimed: 1, attemptedDevices: 0, completed: 1 });
+    expect(calls).toHaveLength(5);
+    expect(reminderRow(reminder.id)).toMatchObject({ status: "sent", sentAt: firstSentAt, claimedAt: null, retryAt: null });
+  });
+
+  it("completes an overdue retry round and keeps the failure mark without another push", async () => {
+    const failed = await makeDevice("https://push.invalid/overdue-failed");
+    const succeeded = await makeDevice("https://push.invalid/overdue-succeeded");
+    const reminder = insertReminder({ recoverUntil: now + 10 * minute });
+    const calls: string[] = [];
+    const fetcher = (input: RequestInfo | URL) => {
+      calls.push(String(input));
+      return Promise.resolve(new Response(null, { status: String(input) === failed.endpoint ? 500 : 201 }));
+    };
+    const first = await sender(fetcher as typeof fetch).sendDueReminders({ cleanup: false });
+    expect(first).toMatchObject({ attemptedDevices: 2, retryScheduled: 1 });
+    expect(reminderRow(reminder.id)).toMatchObject({ status: "sending", retryAt: now + 5 * minute });
+
+    now = reminder.recoverUntil + 1;
+    const callCount = calls.length;
+    const second = await sender(fetcher as typeof fetch).sendDueReminders({ cleanup: false });
+    expect(second).toMatchObject({ claimed: 1, attemptedDevices: 0, completed: 1 });
+    expect(calls).toHaveLength(callCount);
+    expect(reminderRow(reminder.id)).toMatchObject({ status: "sent", retryAt: null, claimedAt: null });
+    expect(sqlite.prepare("SELECT last_failed_at AS lastFailedAt FROM notification_push_subscriptions WHERE id = ?").get(failed.id))
+      .toMatchObject({ lastFailedAt: reminder.recoverUntil - 10 * minute });
+    expect(sqlite.prepare("SELECT last_failed_at AS lastFailedAt FROM notification_push_subscriptions WHERE id = ?").get(succeeded.id))
+      .toMatchObject({ lastFailedAt: null });
+  });
+
+  it("does not claim a due reminder when the VAPID pair cannot be read", async () => {
+    await makeDevice("https://push.invalid/bad-vapid");
+    const reminder = insertReminder();
+    const other = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign"]);
+    const jwk = await crypto.subtle.exportKey("jwk", other.privateKey);
+    if (jwk.x === undefined || jwk.y === undefined) throw new Error("Missing mismatched test key");
+    const mismatchedPublicKey = bytesToBase64Url(new Uint8Array([4, ...base64UrlToBytes(jwk.x), ...base64UrlToBytes(jwk.y)]));
+    const calls: string[] = [];
+    const fetcher = (input: RequestInfo | URL) => {
+      calls.push(String(input));
+      return Promise.resolve(new Response(null, { status: 201 }));
+    };
+    const runner = notificationSender({
+      db,
+      sendLogDb: sendDb,
+      vapid: { privateKey: vapidPrivateKey, publicKey: mismatchedPublicKey, subject: "mailto:push-test@example.invalid" },
+      now: () => now,
+      fetchImplementation: fetcher as typeof fetch,
+    });
+    await expect(runner.sendDueReminders()).rejects.toThrow("invalid VAPID configuration");
+    expect(calls).toEqual([]);
+    expect(reminderRow(reminder.id)).toMatchObject({ status: "scheduled", attempts: 0, claimedAt: null, retryAt: null });
+  });
+
   it("continues after the five-device cap without resending successful devices", async () => {
     const endpoints: string[] = [];
     for (let index = 0; index < 6; index += 1) {
@@ -723,7 +906,7 @@ describe("N04-N07 reminder sender", () => {
       return Promise.resolve(new Response(null, { status: 201 }));
     };
     const summary = await sender(fetcher as typeof fetch).sendDueReminders();
-    expect(summary).toEqual({ claimed: 0, attemptedDevices: 0, completed: 0, continued: 0, retryScheduled: 0, expiredWhileSending: 0, lostClaims: 0, sendLogFailures: 0, deletedSendLogs: 0, deletedRevocations: 0 });
+    expect(summary).toEqual({ claimed: 0, attemptedDevices: 0, completed: 0, continued: 0, retryScheduled: 0, expiredWhileSending: 0, lostClaims: 0, sendLogFailures: 0, deletedSendLogs: 0, deletedExpiredSubscriptions: 0 });
     expect(calls).toEqual([]);
     expect(sendSqlite.prepare("SELECT COUNT(*) AS count FROM send_log").get()?.count).toBe(1);
   });
@@ -742,56 +925,114 @@ describe("N04-N07 reminder sender", () => {
     expect(calls).toEqual(["https://push.invalid/reconciled-control"]);
   });
 
-  it("cleans send and revocation records older than ninety days but keeps pending revocations", async () => {
+  it("cleans send records and expired subscriptions without touching revocation records", async () => {
     const cutoff = now - 91 * 24 * 60 * minute;
     sendSqlite.prepare("INSERT INTO send_log (reminder_id, push_subscription_id, attempt_no, sent_at, send_at) VALUES ('old', 'device', 1, ?, ?)")
       .run(cutoff, cutoff);
     sendSqlite.prepare("INSERT INTO send_log (reminder_id, push_subscription_id, attempt_no, sent_at, send_at) VALUES ('new', 'device', 1, ?, ?)")
       .run(now, now);
-    for (const [recordId, status, revokedAt] of [["old-complete", "completed", cutoff], ["old-abort", "aborted", null], ["old-pending", "pending", null]] as const) {
-      sendSqlite.prepare(`INSERT INTO revocations (id, auth_user_id, kept_passkey_id, session_id, recovery_link_id, status, created_at, revoked_at, abort_reason)
-        VALUES (?, 'auth', 'passkey', 'session', NULL, ?, ?, ?, NULL)`).run(recordId, status, cutoff, revokedAt);
-    }
+    await makeDevice("https://push.invalid/expired-subscription");
+    await makeDevice("https://push.current.test/expired-boundary");
+    sqlite.prepare("UPDATE notification_push_subscriptions SET expires_at = ? WHERE endpoint = ?").run(now - 1, "https://push.invalid/expired-subscription");
+    sqlite.prepare("UPDATE notification_push_subscriptions SET expires_at = ? WHERE endpoint = ?").run(now, "https://push.current.test/expired-boundary");
+    sendSqlite.prepare(`INSERT INTO revocations (id, auth_user_id, kept_passkey_id, session_id, recovery_link_id, status, created_at, revoked_at, abort_reason)
+      VALUES ('old-complete', 'auth', 'passkey', 'session', NULL, 'completed', ?, ?, NULL)`).run(cutoff, cutoff);
     const summary = await sender((() => Promise.resolve(new Response(null, { status: 201 }))) as typeof fetch).sendDueReminders();
-    expect(summary).toMatchObject({ deletedSendLogs: 1, deletedRevocations: 2 });
+    expect(summary).toMatchObject({ deletedSendLogs: 1, deletedExpiredSubscriptions: 2 });
     expect(sendSqlite.prepare("SELECT reminder_id AS id FROM send_log ORDER BY reminder_id").all()).toEqual([{ id: "new" }]);
-    expect(sendSqlite.prepare("SELECT id FROM revocations").all()).toEqual([{ id: "old-pending" }]);
+    expect(sendSqlite.prepare("SELECT id FROM revocations").all()).toEqual([{ id: "old-complete" }]);
+    expect(sqlite.prepare("SELECT COUNT(*) AS count FROM notification_push_subscriptions").get()?.count).toBe(0);
   });
-  it("keeps cleanup retention invariants and is idempotent for generated records", async () => {
+  it("satisfies send invariants for generated cron, cancellation, clock and interruption sequences", async () => {
+    const pair = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
+    const keys = {
+      p256dh: bytesToBase64Url(new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey))),
+      auth: bytesToBase64Url(crypto.getRandomValues(new Uint8Array(16))),
+    };
+    const commandArbitraries = [
+      fc.constant(new CronCommand("first")),
+      fc.constant(new CronCommand("second")),
+      fc.constant(new CancelReminderCommand()),
+      fc.constantFrom(1, 5, 10, 11).map((minutes) => new AdvanceClockCommand(minutes)),
+      fc.constant(new BatchInterruptionCommand("before")),
+      fc.constant(new BatchInterruptionCommand("after")),
+    ];
+    await fc.assert(fc.asyncProperty(fc.commands(commandArbitraries, { maxCommands: 11 })
+      .map((generated) => [new CronCommand("first"), new AdvanceClockCommand(1), new CronCommand("second"), ...generated]), async (commands) => {
+      sqlite.exec("DELETE FROM notification_reminder_deliveries; DELETE FROM notification_push_subscriptions; DELETE FROM notification_reminders");
+      sendSqlite.exec("DELETE FROM send_log");
+      now = start;
+      db.batch = database(sqlite, "main").batch;
+      const endpoints = ["success", "gone", "failed"].map((name) => `https://push.invalid/commands-${name}`);
+      endpoints.forEach((endpoint, index) => {
+        sqlite.prepare(`INSERT INTO notification_push_subscriptions (id, user_id, endpoint, p256dh, auth, label, created_at, last_failed_at)
+          VALUES (?, 'user-b', ?, ?, ?, 'Device', ?, NULL)`).run(newUuid7(start + 1000 + index), endpoint, keys.p256dh, keys.auth, start);
+      });
+      const reminder = insertReminder({ recoverUntil: start + 15 * minute, dedupeKey: `ticket:commands-${idClock}:result` });
+      const calls: PropertyReal["calls"] = [];
+      const violations: string[] = [];
+      const terminalEndpoints = new Set<string>();
+      const fetcher = (input: RequestInfo | URL) => {
+        const endpoint = String(input);
+        calls.push({ endpoint, at: now });
+        if (now >= reminder.recoverUntil) violations.push("send-after-deadline");
+        if (terminalEndpoints.has(endpoint)) violations.push("send-to-terminal-device");
+        if (endpoint.endsWith("/commands-success")) {
+          terminalEndpoints.add(endpoint);
+          return Promise.resolve(new Response(null, { status: 201 }));
+        }
+        if (endpoint.endsWith("/commands-gone")) {
+          terminalEndpoints.add(endpoint);
+          return Promise.resolve(new Response(null, { status: 410 }));
+        }
+        return Promise.resolve(new Response(null, { status: 500 }));
+      };
+      const makeRunner = () => notificationSender({
+        db,
+        sendLogDb: sendDb,
+        vapid: { privateKey: vapidPrivateKey, publicKey: vapidPublicKey, subject: "mailto:push-test@example.invalid" },
+        now: () => now,
+        fetchImplementation: fetcher as typeof fetch,
+        claimLimit: 1,
+        deviceLimit: 2,
+      });
+      const real: PropertyReal = {
+        reminderId: reminder.id,
+        recoverUntil: reminder.recoverUntil,
+        runners: { first: makeRunner(), second: makeRunner() },
+        calls,
+        violations,
+        terminalEndpoints,
+        cancelCallCount: null,
+        completionTransitions: 0,
+        wasSent: false,
+        originalBatch: db.batch,
+      };
+      await fc.asyncModelRun(() => ({ model: { unused: true }, real }), commands);
+      assertSenderPropertyInvariant(real);
+    }), { numRuns: 8 });
+  });
+
+  it("keeps send-log cleanup retention invariants and is idempotent for generated records", async () => {
     await fc.assert(fc.asyncProperty(
-      fc.array(fc.record({
-        ageDays: fc.integer({ min: 85, max: 95 }),
-        revocationStatus: fc.constantFrom("pending", "completed", "aborted"),
-      }), { minLength: 0, maxLength: 10 }),
-      async (records) => {
-        sendSqlite.exec("DELETE FROM send_log; DELETE FROM revocations");
+      fc.array(fc.integer({ min: 85, max: 95 }), { minLength: 0, maxLength: 10 }),
+      async (ages) => {
+        sendSqlite.exec("DELETE FROM send_log");
         now = start;
-        records.forEach((record, index) => {
-          const timestamp = now - record.ageDays * 24 * 60 * minute;
+        ages.forEach((ageDays, index) => {
+          const timestamp = now - ageDays * 24 * 60 * minute;
           sendSqlite.prepare("INSERT INTO send_log (reminder_id, push_subscription_id, attempt_no, sent_at, send_at) VALUES (?, ?, 1, ?, ?)")
             .run(`generated-log-${index}`, `device-${index}`, timestamp, timestamp);
-          sendSqlite.prepare(`INSERT INTO revocations (id, auth_user_id, kept_passkey_id, session_id, status, created_at, revoked_at)
-            VALUES (?, ?, 'passkey', 'session', ?, ?, ?)`)
-            .run(`generated-revocation-${index}`, `auth-${index}`, record.revocationStatus, timestamp,
-              record.revocationStatus === "completed" ? timestamp : null);
         });
         const runner = sender((() => Promise.resolve(new Response(null, { status: 201 }))) as typeof fetch);
         await runner.sendDueReminders();
         const firstLogs = sendSqlite.prepare("SELECT * FROM send_log ORDER BY reminder_id").all();
-        const firstRevocations = sendSqlite.prepare("SELECT * FROM revocations ORDER BY id").all() as { id: string; status: string; created_at: number; revoked_at: number | null }[];
-        expect(firstLogs).toHaveLength(records.filter((record) => record.ageDays <= 90).length);
-        expect(firstRevocations).toHaveLength(records.filter((record) =>
-          record.revocationStatus === "pending" || record.ageDays <= 90).length);
-        for (const row of firstRevocations) {
-          if (row.status !== "pending") expect(now - (row.revoked_at ?? row.created_at)).toBeLessThanOrEqual(90 * 24 * 60 * minute);
-        }
+        expect(firstLogs).toHaveLength(ages.filter((ageDays) => ageDays <= 90).length);
         await runner.sendDueReminders();
         expect(sendSqlite.prepare("SELECT * FROM send_log ORDER BY reminder_id").all()).toEqual(firstLogs);
-        expect(sendSqlite.prepare("SELECT * FROM revocations ORDER BY id").all()).toEqual(firstRevocations);
       },
     ), { numRuns: 20 });
   });
-
 });
 
 describe("N07 payload construction", () => {

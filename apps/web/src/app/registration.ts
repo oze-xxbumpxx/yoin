@@ -129,8 +129,6 @@ export function createRegistrationApi(baseUrl: string, fetcher: typeof fetch = f
     pushSubscriptions: () => call<PushSubscription[]>("/api/me/push-subscriptions", "GET"),
     registerPushSubscription: (subscription: unknown) =>
       call<PushSubscription>("/api/me/push-subscriptions", "POST", subscription),
-    deletePushSubscription: (subscriptionId: string) =>
-      call<null>(`/api/me/push-subscriptions/${encodeURIComponent(subscriptionId)}`, "DELETE", {}),
     group: (id: string) => call<Group>(`/api/groups/${encodeURIComponent(id)}`, "GET"),
     members: (id: string) => call<Member[]>(`/api/groups/${encodeURIComponent(id)}/members`, "GET"),
     artists: (id: string) => call<Artist[]>(`/api/groups/${encodeURIComponent(id)}/artists`, "GET"),
