@@ -25,15 +25,7 @@ export function isAllowedPath(filePath) {
   ) {
     return true;
   }
-  if (
-    filePath.startsWith("docs/decisions/") ||
-    filePath.startsWith("docs/agents/") ||
-    filePath.startsWith("docs/verification/") ||
-    filePath.startsWith("docs/tests/")
-  ) {
-    return false;
-  }
-  return filePath.startsWith("docs/") && filePath.endsWith(".md");
+  return false;
 }
 
 export function judgeEligibility(input) {
