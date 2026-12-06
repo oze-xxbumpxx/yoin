@@ -57,10 +57,12 @@ jobs:
           else
             echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
+      # event時点のmerge commitを使わない。差分は実行時のgh pr diff、working treeはheadそのものに揃える。
       - uses: actions/checkout@v6
         id: checkout
         if: success() && steps.reviewed.outputs.skip != 'true'
         with:
+          ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 1
       # レビューの基準は、PRの版ではなくベースブランチのREVIEW.mdにする。
       # actionがベースの版に戻すのはAGENTS.mdとCLAUDE.mdなどで、REVIEW.mdは戻さない。

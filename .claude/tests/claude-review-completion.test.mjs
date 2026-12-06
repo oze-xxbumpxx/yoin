@@ -160,6 +160,12 @@ function runCompletion(options) {
   return runCompletionResult(options).body;
 }
 
+
+test('checkoutはevent時点のmerge commitではなくheadそのものにする', () => {
+  const workflow = readFileSync(new URL('../../.github/workflows/claude-code-review.yml', import.meta.url), 'utf8');
+  assert.match(workflow, /ref: \$\{\{ github\.event\.pull_request\.head\.sha \}\}/);
+});
+
 test('完了印のない同じshaの再入力は前回shaを比較元にしない', () => {
   const marker = `<!-- claude-review round=1 sha=${HEAD} asked=0 source=actions -->\nprevious review`;
   const result = runInput({ trustedJsonl: JSON.stringify(marker) });
