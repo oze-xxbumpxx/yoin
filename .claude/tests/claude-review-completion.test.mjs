@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { WORKFLOW_PATH } from '../scripts/check-claude-review-exemption.mjs';
 
 const HEAD = '0123456789abcdef0123456789abcdef01234567';
+const BASE = 'abcdef0123456789abcdef0123456789abcdef01';
 
 function extractRunStep(stepName) {
   const workflow = readFileSync(new URL('../../.github/workflows/claude-code-review.yml', import.meta.url), 'utf8');
@@ -79,6 +80,7 @@ function runCompletionResult({ files, claudeLines = '', actionLines = '', outcom
       REPO: 'oze-xxbumpxx/yoin',
       PR: '1',
       HEAD_SHA: HEAD,
+      BASE_SHA: BASE,
       RUN_URL: 'https://example.test/run',
       GITHUB_RUN_ID: '12345',
       REVIEWED_OUTCOME: outcomes.reviewed ?? 'success',
@@ -183,7 +185,7 @@ test('成功のrunログにはrun idと一致する完了証明を残す', () =>
     claudeLines: `<!-- claude-review round=1 sha=${HEAD} asked=0 source=actions -->`,
     outcomes: { claude: 'success' },
   });
-  assert.match(result.output, new RegExp(`claude-review-receipt sha=${HEAD} pr=1 run=12345 result=success`));
+  assert.match(result.output, new RegExp(`claude-review-receipt sha=${HEAD} pr=1 base=${BASE} run=12345 result=success`));
 });
 
 test('workflowと検査まわりだけのPRは done にせず workflow-harness-only の skipped にする', () => {
@@ -247,12 +249,18 @@ test('failureでも claude-review-done を出さない', () => {
   assert.equal(body.includes('claude-review-done'), false);
 });
 
-test('同じshaの成功印がある再実行では重複投稿しない', () => {
-  const body = runCompletion({
+test('同じshaの成功印がある再実行では重複投稿も証明もしない', () => {
+  const result = runCompletionResult({
     files: ['src/app.ts'],
     claudeLines: `<!-- claude-review round=1 sha=${HEAD} asked=0 source=actions -->`,
     actionLines: `<!-- claude-review-done sha=${HEAD} source=actions result=success run=12345 -->`,
     outcomes: { claude: 'skipped' },
   });
-  assert.equal(body, '');
+  assert.equal(result.body, '');
+  assert.equal(result.output.includes('claude-review-receipt'), false);
+});
+
+test('成功証明は完了コメントを投稿したあとに出す', () => {
+  const script = extractCompletionStep();
+  assert.ok(script.indexOf('gh pr comment') < script.indexOf('claude-review-receipt'));
 });

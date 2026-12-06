@@ -13,6 +13,7 @@ import {
 } from '../scripts/verify-claude-review-receipt.mjs';
 
 const HEAD = '0123456789abcdef0123456789abcdef01234567';
+const BASE = 'abcdef0123456789abcdef0123456789abcdef01';
 
 test('完了印から完全一致のrun idだけを取り出す', () => {
   assert.equal(
@@ -55,10 +56,11 @@ test('run metadataは対象PRが違うものを認めない', () => {
 });
 
 test('完了証明はrun idが一致する行だけを認める', () => {
-  const line = receiptLine(HEAD, '1', '12345');
-  assert.equal(hasReceipt(`2026-12-06T00:00:00Z ${line}\n`, HEAD, '1', '12345'), true);
-  assert.equal(hasReceipt(`2026-12-06T00:00:00Z ${receiptLine(HEAD, '1', '54321')}\n`, HEAD, '1', '12345'), false);
-  assert.equal(hasReceipt('', HEAD, '1', '12345'), false);
+  const line = receiptLine(HEAD, '1', BASE, '12345');
+  assert.equal(hasReceipt(`2026-12-06T00:00:00Z ${line}\n`, HEAD, '1', BASE, '12345'), true);
+  assert.equal(hasReceipt(`2026-12-06T00:00:00Z ${receiptLine(HEAD, '1', BASE, '54321')}\n`, HEAD, '1', BASE, '12345'), false);
+  assert.equal(hasReceipt(`2026-12-06T00:00:00Z ${line}\n`, HEAD, '1', HEAD, '12345'), false);
+  assert.equal(hasReceipt('', HEAD, '1', BASE, '12345'), false);
 });
 
 
@@ -90,10 +92,11 @@ test('attemptのログ取得に失敗しても後のattemptを確かめる', asy
     attempts: 2,
     headSha: HEAD,
     prNumber: '1',
+    baseSha: BASE,
     fetchLogsImpl: async (_repo, _runId, _token, attemptNumber) => {
       calls.push(attemptNumber);
       if (attemptNumber === 1) throw new Error('missing');
-      return receiptLine(HEAD, '1', '12345');
+      return receiptLine(HEAD, '1', BASE, '12345');
     },
   });
   assert.equal(attempt, 2);

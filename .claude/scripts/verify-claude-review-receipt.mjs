@@ -19,8 +19,8 @@ export function parseDoneRunId(line, headSha) {
   return match?.[1] ?? null;
 }
 
-export function receiptLine(headSha, prNumber, runId) {
-  return `${RECEIPT_PREFIX} sha=${headSha} pr=${prNumber} run=${runId} result=success`;
+export function receiptLine(headSha, prNumber, baseSha, runId) {
+  return `${RECEIPT_PREFIX} sha=${headSha} pr=${prNumber} base=${baseSha} run=${runId} result=success`;
 }
 
 export function validRun(run, headSha, prNumber) {
@@ -36,8 +36,8 @@ export function isCompletionLogName(name) {
   return name.toLowerCase().replace(/[^a-z0-9]/g, '').includes('postthattheclaudereviewfinished');
 }
 
-export function hasReceipt(logText, headSha, prNumber, runId) {
-  return logText.includes(receiptLine(headSha, prNumber, runId));
+export function hasReceipt(logText, headSha, prNumber, baseSha, runId) {
+  return logText.includes(receiptLine(headSha, prNumber, baseSha, runId));
 }
 
 function runGh(args) {
@@ -119,7 +119,7 @@ export function verifyCandidates({ claudeLines, actionLines }, headSha) {
 }
 
 
-export async function findReceiptAttempt({ repo, runId, token, attempts, headSha, prNumber, fetchLogsImpl = fetchLogs }) {
+export async function findReceiptAttempt({ repo, runId, token, attempts, headSha, prNumber, baseSha, fetchLogsImpl = fetchLogs }) {
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
     let logs;
     try {
@@ -127,9 +127,14 @@ export async function findReceiptAttempt({ repo, runId, token, attempts, headSha
     } catch {
       continue;
     }
-    if (hasReceipt(logs, headSha, prNumber, runId)) return attempt;
+    if (hasReceipt(logs, headSha, prNumber, baseSha, runId)) return attempt;
   }
   return null;
+}
+
+
+function pullBaseSha(repo, number) {
+  return runGh(['api', `repos/${repo}/pulls/${number}`, '--jq', '.base.sha']).trim();
 }
 
 function authToken() {
@@ -148,6 +153,7 @@ async function main() {
   if (!repo || !number || !/^[0-9a-f]{40}$/.test(headSha ?? '') || token === '') {
     throw new Error('使い方: GH_TOKEN=<token> node .claude/scripts/verify-claude-review-receipt.mjs <owner/repo> <PR番号> <完全なhead SHA>');
   }
+  const baseSha = pullBaseSha(repo, number);
   const candidates = verifyCandidates({
     claudeLines: commentFirstLines(repo, number, 'claude[bot]'),
     actionLines: commentFirstLines(repo, number, 'github-actions[bot]'),
@@ -168,6 +174,7 @@ async function main() {
       attempts,
       headSha,
       prNumber: number,
+      baseSha,
     });
     if (attempt !== null) {
       console.log(`Claudeレビュー完了を確認: run ${runId} attempt ${attempt}`);

@@ -245,6 +245,7 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           REVIEWED_OUTCOME: ${{ steps.reviewed.outcome }}
           CHECKOUT_OUTCOME: ${{ steps.checkout.outcome }}
@@ -317,7 +318,6 @@ jobs:
           if [ "$result" = "success" ]; then
             first="<!-- claude-review-done sha=${HEAD_SHA} source=actions result=success run=${GITHUB_RUN_ID} -->"
             summary="✅ Claudeレビュー完了（sha: ${short}、メインコメント: ${posted}、結果: success）"
-            echo "claude-review-receipt sha=${HEAD_SHA} pr=${PR} run=${GITHUB_RUN_ID} result=success"
           elif [ "$result" = "skipped" ]; then
             first="<!-- claude-review-finished sha=${HEAD_SHA} source=actions result=skipped reason=${reason} run=${GITHUB_RUN_ID} -->"
             summary="⏭️ Claudeレビュー対象外（sha: ${short}、メインコメント: ${posted}、理由: ${reason}）"
@@ -333,3 +333,7 @@ jobs:
             "$first" \
             "$summary" \
             "実行: ${RUN_URL}")"
+          # 成功コメントを投稿できたあとにだけ証明を出す。先に出すと、重複で投稿を止めたrunの証明が偽の完了印に使える。
+          if [ "$result" = "success" ]; then
+            echo "claude-review-receipt sha=${HEAD_SHA} pr=${PR} base=${BASE_SHA} run=${GITHUB_RUN_ID} result=success"
+          fi
