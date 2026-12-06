@@ -7,7 +7,6 @@ import {
   evaluateSnapshot,
   machineLine,
   REQUIRED_CHECKS,
-  runIdFromCheck,
   skipReason,
 } from "../scripts/mergeability-precheck.mjs";
 
@@ -77,16 +76,9 @@ test("必須checkは同名の新しい結果だけを見て、無ければmissin
   assert.equal(checkState([], "Quality"), "missing");
 });
 
-test("Actionsのrun idはcheckのURLからだけ取る", () => {
-  assert.equal(runIdFromCheck({ html_url: "https://github.com/o/r/actions/runs/123/job/456" }), "123");
-  assert.equal(runIdFromCheck({ details_url: "https://github.com/o/r/actions/runs/999" }), "999");
-  assert.equal(runIdFromCheck({ html_url: "https://example.test/actions/runs/123" }), "123");
-  assert.equal(runIdFromCheck({ html_url: "https://github.com/o/r/actions/runs" }), null);
-});
-
 test("workflowはベースの信頼したscriptだけを実行し、マージ権限を持たない", () => {
   const workflow = readFileSync(new URL("../../.github/workflows/mergeability-precheck.yml", import.meta.url), "utf8");
-  assert.match(workflow, /pull_request_target:/);
+  assert.equal(workflow.includes("pull_request_target:"), false);
   assert.match(workflow, /workflow_run:/);
   assert.match(workflow, /schedule:/);
   assert.match(workflow, /contents\/\.claude\/scripts\/\$\{script\}\?ref=\$\{BASE_REF\}/);
@@ -95,5 +87,6 @@ test("workflowはベースの信頼したscriptだけを実行し、マージ権
   assert.equal(workflow.includes("pull_request_review:"), false);
   assert.equal(workflow.includes("contents: write"), false);
   assert.match(workflow, /issues: write/);
+  assert.match(workflow, /verify-claude-review-exemption\.mjs/);
   assert.match(workflow, /actions: read/);
 });

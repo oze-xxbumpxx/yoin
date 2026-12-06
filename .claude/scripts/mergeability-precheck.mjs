@@ -4,11 +4,10 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { classifyExemption } from "./check-claude-review-exemption.mjs";
 
 export const MARKER = "mergeability-precheck";
 export const REQUIRED_CHECKS = ["Quality", "マージに必要な証拠"];
-export const EXEMPTION_WORKFLOW = ".github/workflows/claude-review-exemption.yml";
+export const EXEMPTION_GUARD = ".github/workflows/claude-review-exemption.yml";
 const API = "https://api.github.com";
 
 export function isNonMergeTrial(pull) {
@@ -126,39 +125,17 @@ function verifyActionsClaude({ token, repo, number, headSha }) {
   }
 }
 
-export function runIdFromCheck(check) {
-  for (const url of [check.html_url, check.details_url]) {
-    const match = String(url ?? "").match(/\/actions\/runs\/(\d+)/);
-    if (match) return match[1];
-  }
-  return null;
-}
-
-async function actionRunMatches({ token, repo, runId, headSha, number, path, event }) {
+function verifyExemption({ token, repo, number, headSha }) {
+  const script = fileURLToPath(new URL("./verify-claude-review-exemption.mjs", import.meta.url));
   try {
-    const run = await api(token, `repos/${repo}/actions/runs/${runId}`);
-    return run.event === event && run.path === path && run.head_sha === headSha && run.conclusion === "success"
-      && (run.pull_requests ?? []).some((pull) => String(pull.number) === String(number));
+    execFileSync(process.execPath, [script, repo, String(number), headSha], {
+      env: { ...process.env, GH_TOKEN: token },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    return { ok: true, kind: "exemption", reason: "ok" };
   } catch {
-    return false;
+    return { ok: false, kind: "none", reason: "exemption-receipt-missing" };
   }
-}
-
-async function pullPaths(token, repo, number) {
-  const files = await paginated(token, `repos/${repo}/pulls/${number}/files`);
-  return files.flatMap((file) => [file.filename, file.previous_filename].filter(Boolean));
-}
-
-async function verifyExemption({ token, repo, number, headSha, checkRuns }) {
-  const scope = classifyExemption(await pullPaths(token, repo, number));
-  if (!scope.eligible) return { ok: false, kind: "none", reason: `exemption-${scope.kind}` };
-  for (const check of checkRuns.filter((run) => run.name === "claude-review-exemption" && run.conclusion === "success")) {
-    const runId = runIdFromCheck(check);
-    if (runId && await actionRunMatches({ token, repo, runId, headSha, number, path: EXEMPTION_WORKFLOW, event: "pull_request_target" })) {
-      return { ok: true, kind: "exemption", reason: "ok" };
-    }
-  }
-  return { ok: false, kind: "none", reason: "exemption-guard-missing" };
 }
 
 async function claudeResult(input) {
@@ -212,7 +189,8 @@ async function targetNumbers(token, repo) {
   const headSha = process.env.HEAD_SHA ?? "";
   if (headSha !== "") {
     const pulls = await api(token, `repos/${repo}/commits/${headSha}/pulls`);
-    return pulls.filter((pull) => pull.state === "open").map((pull) => String(pull.number));
+    const numbers = pulls.filter((pull) => pull.state === "open").map((pull) => String(pull.number));
+    if (numbers.length > 0 || process.env.WORKFLOW_RUN_PATH !== EXEMPTION_GUARD) return numbers;
   }
   return (await paginated(token, `repos/${repo}/pulls?state=open`)).map((pull) => String(pull.number));
 }

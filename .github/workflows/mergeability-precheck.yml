@@ -1,22 +1,9 @@
 # PRのマージ可否のうち、機械に決められる条件だけをベースブランチのコードで確かめる。
 # 結果はチェックを増やして止めるのでなく、同じheadの短い機械可読コメントに残す。
-# review threadのresolve/unresolveはworkflowの起きないイベントなので、毎時のscheduleでも最新化する。
+# pull_request_targetはpublicリポジトリの既定policyで止まるため使わず、workflow_runと毎時のscheduleで最新化する。
 name: Mergeability precheck
 
 on:
-  pull_request_target:
-    types:
-      [
-        opened,
-        reopened,
-        edited,
-        ready_for_review,
-        converted_to_draft,
-        synchronize,
-        closed,
-        labeled,
-        unlabeled,
-      ]
   workflow_run:
     workflows:
       ["CI", "Merge evidence", "Claude Review", "Claude review exemption guard"]
@@ -33,7 +20,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: mergeability-precheck-${{ github.event.pull_request.number || join(github.event.workflow_run.pull_requests.*.number, '-') || github.event_name }}
+  group: mergeability-precheck-${{ join(github.event.workflow_run.pull_requests.*.number, '-') || github.event_name }}
   cancel-in-progress: true
 
 jobs:
@@ -46,15 +33,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.pull_request.number || join(github.event.workflow_run.pull_requests.*.number, ',') || '' }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha || '' }}
+          PR_NUMBER: ${{ join(github.event.workflow_run.pull_requests.*.number, ',') || '' }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha || '' }}
+          WORKFLOW_RUN_PATH: ${{ github.event.workflow_run.path || '' }}
           BASE_REF: ${{ github.event.repository.default_branch || 'main' }}
         run: |
           set -euo pipefail
           work="$(mktemp -d)"
           trap 'rm -rf "$work"' EXIT
           mkdir -p "$work/.claude/scripts"
-          for script in mergeability-precheck.mjs verify-claude-review-receipt.mjs check-claude-review-exemption.mjs; do
+          for script in mergeability-precheck.mjs verify-claude-review-receipt.mjs verify-claude-review-exemption.mjs check-claude-review-exemption.mjs; do
             gh api "repos/${REPO}/contents/.claude/scripts/${script}?ref=${BASE_REF}" \
               --header "Accept: application/vnd.github.raw" \
               > "$work/.claude/scripts/${script}"
