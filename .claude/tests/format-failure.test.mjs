@@ -43,6 +43,65 @@ test("Actionsのログ行から、行数超過の検査と場所を読む", () =
   assert.equal(typed.line, 1);
 });
 
+test("整形の失敗は、ファイルとprettier --writeを理由にする", () => {
+  const log = [
+    "\u001b[33m[warn]\u001b[39m scripts/trial-devin-format.mjs",
+    "[warn] Code style issues found in the above file. Run Prettier with --write to fix.",
+  ].join("\n");
+  const json = failureJson(log);
+  assert.equal(json.check, "format");
+  assert.equal(json.path, "scripts/trial-devin-format.mjs");
+  assert.match(
+    json.message,
+    /prettier --write scripts\/trial-devin-format\.mjs/,
+  );
+});
+
+test("eslintと型と試験の行から、検査名を読む", () => {
+  const lint = failureJson(
+    "src/a.ts\n  3:1  error  Unexpected debugger  no-debugger",
+  );
+  assert.equal(lint.check, "lint");
+  assert.equal(lint.path, "src/a.ts");
+  const typed = failureJson("scripts/a.ts(2,1): error TS2322: bad");
+  assert.equal(typed.check, "type-check");
+  assert.equal(typed.line, 2);
+  const testFailure = failureJson(
+    "FAIL tests/a.test.ts\nAssertionError: expected 1 to be 2",
+  );
+  assert.equal(testFailure.check, "test");
+  assert.equal(testFailure.layer, "dynamic");
+});
+
+test("読めない失敗でも、理由を空にしない", () => {
+  const json = failureJson("##[group]Run something\n最後の行です");
+  assert.notEqual(json.message, "失敗の行が無い");
+  assert.match(json.message, /最後の行です/);
+  assert.equal(failureJson("").message, "ログを読めなかった");
+});
+
+test("整形が複数ファイルでも、20件までと残り件数を書く", () => {
+  const names = Array.from(
+    { length: 21 },
+    (_, i) => `[warn] scripts/f${i}.mjs`,
+  );
+  const json = failureJson(
+    names.concat("[warn] Code style issues found").join("\n"),
+  );
+  assert.equal(json.check, "format");
+  assert.match(json.message, /scripts\/f0\.mjs/);
+  assert.match(json.message, /scripts\/f19\.mjs/);
+  assert.match(json.message, /ほか1件/);
+  assert.equal(json.message.includes("scripts/f20.mjs"), false);
+});
+
+test("読めない失敗の理由も伏字にする", () => {
+  const token = "gh" + "p_" + "b".repeat(20);
+  const json = failureJson(`command output: ${token}`);
+  assert.equal(json.message.includes(token), false);
+  assert.match(json.message, /\[redacted\]/);
+});
+
 test("整形の失敗は、warnのファイルを場所にする", () => {
   const log = [
     "[warn] scripts/trial-prettier-break.mjs",

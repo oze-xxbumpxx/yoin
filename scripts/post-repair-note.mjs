@@ -54,20 +54,43 @@ async function failedLog() {
     return "";
   }
   if (!jobId) return "";
+  const endpoint = `repos/${repo}/actions/jobs/${jobId}/logs`;
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    try {
-      const text = run(
-        "gh",
-        ["api", `repos/${repo}/actions/jobs/${jobId}/logs`],
-        8 * 1024 * 1024,
-      );
-      if (text.trim() !== "") return text;
-    } catch {
-      // ジョブが終わった直後は、ログがまだ置けていないことがある。
-    }
+    const text = readJobLog(endpoint);
+    if (text.trim() !== "") return text;
     if (attempt < 2) await sleep(2000);
   }
   return "";
+}
+
+function readJobLog(endpoint) {
+  try {
+    return run(
+      "gh",
+      ["api", "--allow-escape-sequences", endpoint],
+      8 * 1024 * 1024,
+    );
+  } catch (error) {
+    const detail = `${error.stderr || ""}${error.message || ""}`;
+    if (!/unknown flag/.test(detail)) return "";
+  }
+  const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN || "";
+  if (!token) return "";
+  try {
+    return run(
+      "curl",
+      [
+        "-fsSL",
+        "-H",
+        `Authorization: Bearer ${token}`,
+        "-L",
+        `https://api.github.com/${endpoint}`,
+      ],
+      8 * 1024 * 1024,
+    );
+  } catch {
+    return "";
+  }
 }
 
 function previousBodies() {
