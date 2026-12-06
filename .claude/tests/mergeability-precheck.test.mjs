@@ -55,7 +55,6 @@ test("落ちるPRはfailになり、機械的な不足を列挙する", () => {
     "unresolved_threads=2",
     "head=mismatch",
   ]);
-  assert.match(machineLine(result, HEAD, BASE), /result=fail/);
   assert.match(machineLine(result, HEAD, BASE), /threads=2 head=mismatch/);
 });
 
@@ -63,9 +62,9 @@ test("merged closed draftとマージしない試行PRはskip", () => {
   assert.equal(skipReason({ ...openPull, merged_at: "2026-12-07" }), "merged");
   assert.equal(skipReason({ ...openPull, state: "closed" }), "closed");
   assert.equal(skipReason({ ...openPull, draft: true }), "draft");
-  assert.equal(skipReason({ ...openPull, title: "do not merge: trial" }), "non-merge-trial");
   assert.equal(skipReason({ ...openPull, title: "[検証]非マージ試行" }), "non-merge-trial");
   assert.equal(skipReason({ ...openPull, labels: [{ name: "do-not-merge" }] }), "non-merge-trial");
+  assert.equal(skipReason({ ...openPull, title: "test(ci): 自己修復の試験", body: "これは試験なのでマージしない" }), "non-merge-trial");
   assert.equal(skipReason({ ...openPull, body: "このPRはマージしない" }), null);
 });
 

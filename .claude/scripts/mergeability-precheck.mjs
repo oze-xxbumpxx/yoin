@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 // PRのマージ可否のうち、機械に決められる条件だけを確かめ、短い結果をPRに残す。
-// pull_request_target か workflow_run の、ベースブランチのworkflowからだけ実行する。
 
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
@@ -11,15 +10,17 @@ export const MARKER = "mergeability-precheck";
 export const REQUIRED_CHECKS = ["Quality", "マージに必要な証拠"];
 export const EXEMPTION_WORKFLOW = ".github/workflows/claude-review-exemption.yml";
 const API = "https://api.github.com";
-const ACTIONS = "github-actions[bot]";
 
 export function isNonMergeTrial(pull) {
   const labels = (pull.labels ?? []).map((label) =>
     String(typeof label === "string" ? label : label?.name ?? "").toLowerCase(),
   );
   const title = String(pull.title ?? "").toLowerCase();
+  const text = `${title}\n${pull.body ?? ""}`.toLowerCase();
+  const noMerge = /マージしない|マージ不可|\bdo not merge\b/.test(text);
+  const trialTitle = /試行|試験|\btrial\b/.test(title);
   return labels.some((label) => ["do-not-merge", "no-merge", "merge-disabled"].includes(label))
-    || /\bdo not merge\b/.test(title) || title.includes("非マージ試行") || title.includes("マージしない試行");
+    || /非マージ試行|マージしない試行|\bdo not merge\b/.test(title) || (trialTitle && noMerge);
 }
 
 export function skipReason(pull) {
@@ -168,7 +169,7 @@ async function claudeResult(input) {
 
 async function upsertComment({ token, repo, number, comments, body }) {
   const existing = (comments ?? [])
-    .filter((comment) => comment.user?.login === ACTIONS && String(comment.body ?? "").split("\n")[0].startsWith(`<!-- ${MARKER} `))
+    .filter((comment) => comment.user?.login === "github-actions[bot]" && String(comment.body ?? "").split("\n")[0].startsWith(`<!-- ${MARKER} `))
     .sort((a, b) => Number(b.id) - Number(a.id))[0];
   if (existing?.body === body) return;
   if (existing) {
