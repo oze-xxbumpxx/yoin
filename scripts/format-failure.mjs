@@ -1,5 +1,5 @@
-// このリポジトリで --fix が消す規則。no-unreachable と boundaries/* は消えない。
-const FIXABLE_LINT_RULES = new Set(["no-debugger"]);
+// --fix で消える規則だけを入れる。今の no-debugger、no-unreachable、boundaries/* は消えない。
+export const FIXABLE_LINT_RULES = new Set();
 
 const CHECKS = [
   ["test", "dynamic", /FAIL: test\b|Playwright tests/],
@@ -194,19 +194,24 @@ function lintRepair(rows) {
   let current = null;
   for (const row of rows) {
     const text = row.text.trim();
-    const file = lintFile(text);
-    if (file) {
-      current = file;
+    if (text === "") continue;
+    if (/^\d+:\d+\s+error\s+\S/.test(text)) {
+      const error = text.match(/^(\d+):\d+\s+error\s+\S.*\s([\w/@-]+)$/);
+      if (error && current) {
+        findings.push({
+          path: current,
+          line: Number(error[1]),
+          rule: error[2],
+        });
+      }
       continue;
     }
-    const error = text.match(/^(\d+):\d+\s+error\s+\S.*\s([\w/@-]+)$/);
-    if (error && current) {
-      findings.push({
-        path: current,
-        line: Number(error[1]),
-        rule: error[2],
-      });
+    const header = lintFile(text);
+    if (header) {
+      current = header;
+      continue;
     }
+    if (isUnparsedHeader(text)) current = null;
   }
   if (findings.length === 0) return null;
   const rules = unique(findings.map((item) => item.rule));
@@ -234,13 +239,25 @@ function lintRepair(rows) {
   return {
     path: shown[0],
     line: first ? first.line : null,
-    message: `直せる規則は${fixableRules.join("、")}。${stuck}pnpm exec eslint --fix ${shown.join(" ")}${tail}。--fixのあともerrorが残ったら、手で直さず止まって持ち主に聞く。`,
+    message: `直せる規則は${fixableRules.join("、")}。${stuck}pnpm exec eslint --fix ${shown.map(shellQuote).join(" ")}${tail}。--fixのあともerrorが残ったら、手で直さず止まって持ち主に聞く。`,
   };
+}
+
+function shellQuote(path) {
+  return `'${path.replaceAll("'", `'\\''`)}'`;
+}
+
+function isUnparsedHeader(text) {
+  if (/^\d+:\d+\s+error\b/.test(text)) return false;
+  if (/^[✖✓]/.test(text)) return false;
+  if (text.startsWith("[warn]")) return false;
+  if (/\[[^\]]+\]/.test(text) && /[\\/]/.test(text)) return true;
+  return /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/.test(text);
 }
 
 function lintFile(text) {
   const ext = "ts|tsx|mts|cts|js|jsx|mjs|cjs";
-  const fileName = new RegExp(`^[\\w./-]+\\.(?:${ext})$`);
+  const fileName = new RegExp(`^[\\w./\\[\\]-]+\\.(?:${ext})$`);
   if (!text.startsWith("/") && fileName.test(text)) return text;
   if (!text.startsWith("/") || !fileName.test(text.slice(1))) return null;
   const roots = ["apps/", "scripts/", "src/", "tests/", "db/"];
@@ -256,7 +273,7 @@ function lintFile(text) {
   const at = text.lastIndexOf(marker);
   if (at < 0) return null;
   const rel = text.slice(at + marker.length);
-  if (new RegExp(`^[\\w./-]+\\.(?:${ext})$`).test(rel)) return rel;
+  if (new RegExp(`^[\\w./\\[\\]-]+\\.(?:${ext})$`).test(rel)) return rel;
   return null;
 }
 

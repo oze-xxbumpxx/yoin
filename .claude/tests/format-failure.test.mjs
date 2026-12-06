@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { failureJson } from "../../scripts/format-failure.mjs";
+import { failureJson, FIXABLE_LINT_RULES } from "../../scripts/format-failure.mjs";
 
 const keys = ["layer", "check", "message", "path", "line"];
 
@@ -190,7 +194,7 @@ test("トークンの形は理由に残さない", () => {
   assert.match(json.message, /\[redacted\]/);
 });
 
-test("直せるlintは、ファイルとeslint --fixを理由にする", () => {
+test("no-debuggerは、eslint --fixを理由にしない", () => {
   const log = [
     "/home/runner/work/yoin/yoin/scripts/trial-lint.mjs",
     "  1:1  error  Unexpected 'debugger' statement  no-debugger",
@@ -201,9 +205,10 @@ test("直せるlintは、ファイルとeslint --fixを理由にする", () => {
   assert.equal(json.layer, "static");
   assert.equal(json.path, "scripts/trial-lint.mjs");
   assert.equal(json.line, 1);
+  assert.equal(json.message.includes("pnpm exec eslint --fix"), false);
   assert.equal(
     json.message,
-    "直せる規則はno-debugger。pnpm exec eslint --fix scripts/trial-lint.mjs。--fixのあともerrorが残ったら、手で直さず止まって持ち主に聞く。",
+    "規則no-debuggerは--fixで直らない。手で直さず止まって持ち主に聞く。",
   );
 });
 
@@ -226,22 +231,26 @@ test("直らないlintは、eslint --fixを理由にしない", () => {
 });
 
 test("lintの--fixは直せるファイルを20件まで書く", () => {
-  const lines = [];
-  for (let i = 0; i < 21; i += 1) {
-    lines.push(`/home/runner/work/yoin/yoin/scripts/f${i}.mjs`);
-    lines.push("  1:1  error  Unexpected 'debugger' statement  no-debugger");
+  FIXABLE_LINT_RULES.add("future-fix");
+  try {
+    const lines = [];
+    for (let i = 0; i < 21; i += 1) {
+      lines.push(`/home/runner/work/yoin/yoin/scripts/f${i}.mjs`);
+      lines.push("  1:1  error  needs a fixer  future-fix");
+    }
+    lines.push("apps/web/src/stuck.ts");
+    lines.push("  2:1  error  Unreachable code  no-unreachable");
+    const json = failureJson(lines.join("\n"));
+    assert.equal(json.path, "scripts/f0.mjs");
+    assert.match(json.message, /直せる規則はfuture-fix。直らない規則はno-unreachable。/);
+    assert.match(json.message, /pnpm exec eslint --fix 'scripts\/f0\.mjs'/);
+    assert.match(json.message, /'scripts\/f19\.mjs'/);
+    assert.equal(json.message.includes("scripts/f20.mjs"), false);
+    assert.match(json.message, /ほか1件/);
+    assert.equal(json.message.includes("apps/web/src/stuck.ts"), false);
+  } finally {
+    FIXABLE_LINT_RULES.delete("future-fix");
   }
-  lines.push("apps/web/src/stuck.ts");
-  lines.push("  2:1  error  Unreachable code  no-unreachable");
-  const json = failureJson(lines.join("\n"));
-  assert.equal(json.path, "scripts/f0.mjs");
-  assert.match(json.message, /直せる規則はno-debugger。直らない規則はno-unreachable。/);
-  assert.match(json.message, /pnpm exec eslint --fix scripts\/f0\.mjs/);
-  assert.match(json.message, /scripts\/f19\.mjs/);
-  assert.equal(json.message.includes("scripts/f20.mjs"), false);
-  assert.match(json.message, /ほか1件/);
-  assert.equal(json.message.includes("apps/web/src/stuck.ts"), false);
-  assert.match(json.message, /手で直さず止まって持ち主に聞く/);
 });
 
 test("lintの理由に、ログのトークンを残さない", () => {
@@ -253,9 +262,10 @@ test("lintの理由に、ログのトークンを残さない", () => {
     ].join("\n"),
   );
   assert.equal(described.message.includes(token), false);
+  assert.equal(described.message.includes("pnpm exec eslint --fix"), false);
   assert.equal(
     described.message,
-    "直せる規則はno-debugger。pnpm exec eslint --fix scripts/a.mjs。--fixのあともerrorが残ったら、手で直さず止まって持ち主に聞く。",
+    "規則no-debuggerは--fixで直らない。手で直さず止まって持ち主に聞く。",
   );
   const named = failureJson(
     ["scripts/a.mjs", `  1:1  error  nope  ${token}`].join("\n"),
@@ -264,3 +274,82 @@ test("lintの理由に、ログのトークンを残さない", () => {
   assert.match(named.message, /\[redacted\]/);
   assert.equal(named.message.includes("pnpm exec eslint --fix"), false);
 });
+
+test("動的ルートだけのlintは、そのファイルを場所にする", () => {
+  const log = [
+    "/home/runner/work/yoin/yoin/apps/web/src/app/[groupId]/page.tsx",
+    "  8:3  error  Unexpected 'debugger' statement  no-debugger",
+  ].join("\n");
+  const json = failureJson(log);
+  assert.equal(json.path, "apps/web/src/app/[groupId]/page.tsx");
+  assert.equal(json.line, 8);
+  assert.equal(json.message.includes("pnpm exec eslint --fix"), false);
+});
+
+test("動的ルートの診断を、前のファイルに付けない", () => {
+  FIXABLE_LINT_RULES.add("future-fix");
+  try {
+    const log = [
+      "src/a.ts",
+      "  1:1  error  Unreachable code  no-unreachable",
+      "apps/web/src/app/[groupId]/page.tsx",
+      "  4:1  error  needs a fixer  future-fix",
+    ].join("\n");
+    const json = failureJson(log);
+    assert.equal(json.path, "apps/web/src/app/[groupId]/page.tsx");
+    assert.match(
+      json.message,
+      /eslint --fix 'apps\/web\/src\/app\/\[groupId\]\/page\.tsx'/,
+    );
+    assert.equal(json.message.includes("src/a.ts"), false);
+  } finally {
+    FIXABLE_LINT_RULES.delete("future-fix");
+  }
+});
+
+test("読めない見出しの診断を、前のファイルに付けない", () => {
+  FIXABLE_LINT_RULES.add("future-fix");
+  try {
+    const log = [
+      "src/a.ts",
+      "  1:1  error  needs a fixer  future-fix",
+      "src/not a path [group]/oops",
+      "  4:1  error  needs a fixer  future-fix",
+    ].join("\n");
+    const json = failureJson(log);
+    assert.equal(json.path, "src/a.ts");
+    assert.match(json.message, /eslint --fix 'src\/a\.ts'/);
+    assert.equal(json.message.includes("'src/a.ts' '"), false);
+  } finally {
+    FIXABLE_LINT_RULES.delete("future-fix");
+  }
+});
+
+test("許可リストは、実物のeslint --fixで消える規則だけ", () => {
+  const root = fileURLToPath(new URL("../..", import.meta.url));
+  const file = join(root, "scripts", `.tmp-lint-allowlist-${process.pid}.mjs`);
+  try {
+    writeFileSync(file, "debugger;\n");
+    assert.match(runEslint(root, [file]), /no-debugger/);
+    runEslint(root, ["--fix", file]);
+    assert.match(readFileSync(file, "utf8"), /debugger/);
+    assert.equal(FIXABLE_LINT_RULES.has("no-debugger"), false);
+    assert.equal(FIXABLE_LINT_RULES.has("no-unreachable"), false);
+    if (FIXABLE_LINT_RULES.size > 0) {
+      assert.fail("許可リストに足した規則は、この試験で--fixを確かめる");
+    }
+  } finally {
+    rmSync(file, { force: true });
+  }
+});
+
+function runEslint(root, args) {
+  try {
+    return execFileSync("pnpm", ["exec", "eslint", ...args], {
+      cwd: root,
+      encoding: "utf8",
+    });
+  } catch (error) {
+    return `${error.stdout || ""}${error.stderr || ""}`;
+  }
+}
