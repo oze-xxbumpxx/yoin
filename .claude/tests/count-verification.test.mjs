@@ -168,10 +168,15 @@ if (endpoint.startsWith("repos/o/r/pulls?")) {
   process.exit(4);
 } else if (endpoint.includes("actions/workflows/ci.yml/runs")) {
   if (endpoint.includes("branch=") || !endpoint.includes("created=")) process.exit(5);
-  out({ total_count: 3, workflow_runs: [
-    { id: 101, head_sha: "a", conclusion: "success", run_attempt: 1, run_started_at: "2026-01-19T01:00:00Z" },
-    { id: 102, head_sha: "b", conclusion: "success", run_attempt: 2, created_at: "2026-01-20T00:00:00Z" },
-    { id: 103, head_sha: "c", conclusion: "failure", run_attempt: 1, created_at: "2026-01-24T00:00:00Z" },
+  out({ total_count: 4, workflow_runs: [
+    { id: 100, head_sha: "old", conclusion: "failure", run_attempt: 1, created_at: "2026-01-18T00:00:00Z", pull_requests: [{ number: 12 }] },
+    { id: 101, head_sha: "a", conclusion: "success", run_attempt: 1, run_started_at: "2026-01-19T01:00:00Z", pull_requests: [{ number: 12 }] },
+    { id: 102, head_sha: "b", conclusion: "success", run_attempt: 2, created_at: "2026-01-20T00:00:00Z", pull_requests: [{ number: 12 }] },
+    { id: 103, head_sha: "c", conclusion: "failure", run_attempt: 1, created_at: "2026-01-24T00:00:00Z", pull_requests: [{ number: 14 }] },
+  ] });
+} else if (endpoint.includes("/actions/runs/100/jobs")) {
+  out({ total_count: 1, jobs: [
+    { name: "Quality", conclusion: "failure", started_at: "2026-01-18T00:00:00Z" },
   ] });
 } else if (endpoint.includes("/actions/runs/101/jobs")) {
   process.exit(7);
@@ -217,6 +222,7 @@ else process.exit(8);
         sha.runs.map((run) => run.conclusion),
       ]),
       [
+        ["old", ["failure"]],
         ["a", ["success"]],
         ["b", ["failure", "success"]],
       ],

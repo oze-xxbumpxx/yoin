@@ -311,6 +311,21 @@ function workflowRuns(repo, createdAfter, createdBefore) {
   return [...runs.values()];
 }
 
+function workflowRunOwners(run, histories, owners) {
+  const pullRequests = run.pull_requests ?? [];
+  const direct = [
+    ...new Set(
+      pullRequests
+        .map((pull) => pull?.number)
+        .filter((number) => histories.has(number)),
+    ),
+  ];
+  if (direct.length > 0) return direct;
+  if (pullRequests.length > 0) return [];
+  const owner = owners.get(run.head_sha);
+  return owner ? [owner] : [];
+}
+
 function qualityRunsForPulls(repo, pulls, commitShasByNumber) {
   const histories = new Map(pulls.map((pull) => [pull.number, new Map()]));
   const owners = new Map();
@@ -330,25 +345,29 @@ function qualityRunsForPulls(repo, pulls, commitShasByNumber) {
   const createdBefore =
     Math.max(...pulls.map((pull) => Date.parse(pull.mergedAt))) + 60 * 1000;
   for (const run of workflowRuns(repo, createdAfter, createdBefore)) {
-    const owner = owners.get(run.head_sha);
-    if (!owner) continue;
-    const bySha = histories.get(owner);
+    const runOwners = workflowRunOwners(run, histories, owners);
+    if (runOwners.length === 0) continue;
+    const records = [];
     if (run.conclusion === "success" && run.run_attempt === 1) {
-      addQualityRun(bySha, run.head_sha, {
+      records.push({
         conclusion: "success",
         at: run.run_started_at ?? run.created_at ?? null,
       });
-      continue;
+    } else {
+      for (const job of pagedJsonObject(
+        `repos/${repo}/actions/runs/${run.id}/jobs?filter=all`,
+        "jobs",
+      )) {
+        if (job.name !== "Quality") continue;
+        records.push({
+          conclusion: job.conclusion ?? null,
+          at: job.started_at ?? null,
+        });
+      }
     }
-    for (const job of pagedJsonObject(
-      `repos/${repo}/actions/runs/${run.id}/jobs?filter=all`,
-      "jobs",
-    )) {
-      if (job.name !== "Quality") continue;
-      addQualityRun(bySha, run.head_sha, {
-        conclusion: job.conclusion ?? null,
-        at: job.started_at ?? null,
-      });
+    for (const owner of runOwners) {
+      const bySha = histories.get(owner);
+      for (const record of records) addQualityRun(bySha, run.head_sha, record);
     }
   }
   return new Map(
