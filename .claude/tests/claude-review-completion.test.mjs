@@ -51,6 +51,8 @@ if [[ "\${1:-}" == "api" ]]; then
     printf '%s\\n' "\${FAKE_WORKFLOW_FILES:-}"
   elif [[ "$args" == *"pulls/"*"/files"* ]]; then
     printf '%s\\n' "\${FAKE_FILES_B64:-}"
+  elif [[ "$args" == *"pulls/"* ]]; then
+    printf '%s\\n' "\${FAKE_CURRENT_HEAD_SHA:-\${HEAD_SHA:-}}"
   elif [[ "$args" == *"claude[bot]"* ]]; then
     printf '%s\\n' "\${FAKE_CLAUDE_LINES:-}"
   elif [[ "$args" == *"github-actions[bot]"* ]]; then
@@ -71,7 +73,7 @@ fi
 `;
 }
 
-function runReviewed({ files, claudeLines = '', actionLines = '' }) {
+function runReviewed({ files, claudeLines = '', actionLines = '', currentHeadSha = HEAD }) {
   const dir = mkdtempSync(join(tmpdir(), 'claude-reviewed-'));
   try {
     const bin = join(dir, 'gh');
@@ -88,6 +90,7 @@ function runReviewed({ files, claudeLines = '', actionLines = '' }) {
       FAKE_WORKFLOW_FILES: workflowChanged ? WORKFLOW_PATH : '',
       FAKE_CLAUDE_LINES: claudeLines,
       FAKE_ACTION_LINES: actionLines,
+      FAKE_CURRENT_HEAD_SHA: currentHeadSha,
       GH_TOKEN: 'test-token',
       REPO: 'oze-xxbumpxx/yoin',
       PR: '1',
@@ -230,6 +233,12 @@ test('guard用workflowを変えるPRではaction実行前にskipにする', () =
 test('通常PRではaction実行前のskipをfalseにする', () => {
   const output = runReviewed({ files: ['src/app.ts'] });
   assert.match(output, /skip=false/);
+});
+
+test('headが進んだ古い実行ではaction実行前にskipにする', () => {
+  const output = runReviewed({ files: ['src/app.ts'], currentHeadSha: 'f'.repeat(40) });
+  assert.match(output, /skip=true/);
+  assert.doesNotMatch(output, /skip=false/);
 });
 
 test('レビュー省略の事前判定は2つのreview workflowを見る', () => {
