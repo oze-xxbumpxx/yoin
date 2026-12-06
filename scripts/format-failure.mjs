@@ -138,8 +138,13 @@ function findLocation(rows) {
 }
 
 function finish(json, rows) {
-  if (json.check === "format" && json.path) {
-    json.message = `${json.path} の整形が崩れている。pnpm exec prettier --write ${json.path}`;
+  const formatFiles = warnFiles(rows);
+  if (json.check === "format" && formatFiles.length > 0) {
+    const shown = formatFiles.slice(0, 20);
+    const rest = formatFiles.length - shown.length;
+    const tail = rest > 0 ? ` ほか${rest}件` : "";
+    json.path = shown[0];
+    json.message = `整形が崩れている。pnpm exec prettier --write ${shown.join(" ")}${tail}`;
   }
   if (json.check === "Quality") {
     const guessed = guessCheck(rows);
@@ -157,8 +162,20 @@ function finish(json, rows) {
   if (!json.message || json.message === "失敗の行が無い") {
     json.message = lastUseful(rows) || "ログを読めなかった";
   }
-  json.message = json.message.slice(0, 180);
+  const limit = json.check === "format" ? 2000 : 180;
+  json.message = redact(json.message).slice(0, limit);
   return json;
+}
+
+function warnFiles(rows) {
+  const files = [];
+  for (const row of rows) {
+    const match = row.text.match(
+      /\[warn\]\s+([\w./-]+\.(?:mjs|js|ts|tsx|yml|yaml))/,
+    );
+    if (match && !files.includes(match[1])) files.push(match[1]);
+  }
+  return files;
 }
 
 function guessCheck(rows) {
@@ -180,7 +197,7 @@ function lastUseful(rows) {
         !/^##\[(group|endgroup)\]/.test(text) &&
         !/^(shell:|env:)/.test(text),
     );
-  return useful.slice(-2).join(" ").slice(0, 180);
+  return useful.slice(-2).join(" ");
 }
 
 function redact(text) {
