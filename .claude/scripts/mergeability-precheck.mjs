@@ -33,8 +33,10 @@ export function skipReason(pull) {
 export function checkState(checkRuns, name) {
   const matches = (checkRuns ?? []).filter((run) => run.name === name);
   if (matches.length === 0) return "missing";
-  if (matches.some((run) => ["failure", "cancelled", "timed_out", "action_required"].includes(run.conclusion))) return "failure";
-  if (matches.every((run) => ["success", "skipped", "neutral"].includes(run.conclusion))) return "success";
+  const time = (run) => Date.parse(run.completed_at ?? run.started_at ?? "") || Number(run.id) || 0;
+  const newest = [...matches].sort((a, b) => time(b) - time(a) || Number(b.id ?? 0) - Number(a.id ?? 0))[0];
+  if (["failure", "cancelled", "timed_out", "action_required"].includes(newest.conclusion)) return "failure";
+  if (["success", "skipped", "neutral"].includes(newest.conclusion)) return "success";
   return "pending";
 }
 
