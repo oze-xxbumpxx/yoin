@@ -119,7 +119,11 @@ export function parseEscapePullNumber(text) {
     /(?:^|\r?\n)\s*元(?:の?PR)?\s*[:：]?\s*(?:#\s*(\d{1,7})|\/pull\/(\d{1,7})|(\d{1,7}))/,
   );
   if (original) return Number(original[1] ?? original[2] ?? original[3]);
-  const firstNumber = target.match(/(?:^|\D)(\d{1,7})(?!\d)/);
+  const unmarked = target.replace(
+    /(^|\r?\n)\s*\d{1,7}[.)]\s+(?=#|\/pull\/|\d)/g,
+    "$1",
+  );
+  const firstNumber = unmarked.match(/(?:^|\D)(\d{1,7})(?!\d)/);
   return firstNumber ? Number(firstNumber[1]) : null;
 }
 
