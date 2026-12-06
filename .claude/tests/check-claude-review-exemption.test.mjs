@@ -120,6 +120,7 @@ test('workflow_run payloadの失敗理由を秘密を含まない固定文言で
   assert.match(workflowRunProblem({ workflow_run: { ...base, pull_requests: [] } }), /PRがありません/);
   assert.match(workflowRunProblem({ workflow_run: { ...base, pull_requests: [{ number: 235, head: { sha: head } }, { number: 236, head: { sha: head } }] } }), /複数のPR/);
   assert.match(workflowRunProblem({ workflow_run: { ...base, event: 'push' } }), /pull_requestのClaude Reviewではありません/);
+  assert.equal(workflowRunProblem({ workflow_run: base }), null);
 });
 
 test('差分の入力はrenameの旧パスも拾う', () => {

@@ -145,7 +145,12 @@ export function workflowRunProblem(event) {
     return 'workflow_run payloadにPRがありません。forkでは空になることがあるため、workflow_dispatchで現在headを指定してください';
   }
   if (pullRequests.length !== 1) return 'workflow_run payloadに複数のPRがあります';
-  return 'workflow_run payloadのPR番号またはhead SHAが不正です';
+  const number = String(pullRequests[0]?.number ?? '');
+  const headSha = pullRequests[0]?.head?.sha ?? '';
+  if (!/^[0-9]+$/.test(number) || !/^[0-9a-f]{40}$/.test(headSha)) {
+    return 'workflow_run payloadのPR番号またはhead SHAが不正です';
+  }
+  return null;
 }
 
 function publicError(message) {
