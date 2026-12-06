@@ -235,7 +235,7 @@
 - 選択肢:
   - A) `workflow_run`のguardでベースブランチの判定を動かし、免除対象をClaudeレビューのworkflow・guard・`.github/AGENTS.md`・`.claude/`・`.agents/`・`docs/`・`AGENTS.md`・`CLAUDE.md`・`REVIEW.md`だけに限る。成功だけをheadとbaseの両SHAとrun idつきの`claude-review-done`にし、そのrunが対象PRのものであることと、base SHAを含む証明が完了コメントの投稿後にだけrunのログへ出ることを検証する。skippedとfailureを`claude-review-finished`に分け、ファイル一覧がAPI上限の3000件に達したらfail closedにする
     - 利点: PRが判定のコードを書き換えても、ベースブランチのguardがファイル範囲を確かめる。head SHAとファイル一覧のdigestを照合できる。未レビューと成功の印が分かれる
-    - 欠点: guardが増える。許可パスの一覧を保守する必要がある
+    - 欠点: guardが増える。許可パスの一覧を保守する必要がある。`Claude Review`が起動しない変更では、回復用の`workflow_dispatch`を人が起動する
   - B) `claude-code-review.yml`の完了コメントだけで範囲を判定する
     - 利点: workflowを増やさない
     - 欠点: workflowを変えるPRが判定そのものを書き換えられる。悪用を機械で止められない

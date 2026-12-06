@@ -115,7 +115,9 @@ test('差分の入力はrenameの旧パスも拾う', () => {
 test('マージ判断はguardコメントだけを根拠にしない', () => {
   const reviewDoc = readFileSync(new URL('../../docs/agents/review.md', import.meta.url), 'utf8');
   assert.match(reviewDoc, /コメントだけを根拠にしない/);
-  assert.match(reviewDoc, /workflow_run`実行が成功している/);
+  assert.match(reviewDoc, /verify-claude-review-exemption\.mjs/);
+  assert.match(reviewDoc, /workflow_dispatch/);
+  assert.match(reviewDoc, /runログの証明が無い/);
   assert.match(reviewDoc, /run idがそのshaへの`pull_request`の`Claude Review`実行/);
   assert.match(reviewDoc, /ほかのworkflowや`\.github\/CODEOWNERS`は免除しない/);
   assert.match(reviewDoc, /上限3000件/);

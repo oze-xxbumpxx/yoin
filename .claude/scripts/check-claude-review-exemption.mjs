@@ -12,6 +12,7 @@ import { pathToFileURL } from 'node:url';
 export const WORKFLOW_PATH = '.github/workflows/claude-code-review.yml';
 export const EXEMPTION_MARKER = 'claude-review-exemption';
 export const FILE_LIST_LIMIT = 3000;
+export const RECEIPT_PREFIX = 'claude-review-exemption-receipt';
 
 const EXEMPT_FILES = new Set([
   'AGENTS.md',
@@ -55,6 +56,10 @@ function runGh(args) {
   return execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
 }
 
+function fetchCurrentHeadSha(repo, number) {
+  return runGh(['api', `repos/${repo}/pulls/${number}`, '--jq', '.head.sha']).trim();
+}
+
 function fetchPaths(repo, number) {
   const output = runGh([
     'api',
@@ -94,9 +99,13 @@ function summaryLine(result) {
   return `Claudeレビュー免除は使えない: ${displayPaths(result.outside)}`;
 }
 
-function commentBody(result, headSha, digest) {
+export function exemptionReceiptLine(headSha, prNumber, digest, runId) {
+  return `${RECEIPT_PREFIX} sha=${headSha} pr=${prNumber} files_sha256=${digest} run=${runId} result=eligible`;
+}
+
+function commentBody(result, headSha, digest, runId, source) {
   const markerKind = result.eligible ? 'eligible' : 'blocked';
-  const firstLine = `<!-- ${EXEMPTION_MARKER} sha=${headSha} result=${markerKind} source=workflow_run files_sha256=${digest} -->`;
+  const firstLine = `<!-- ${EXEMPTION_MARKER} sha=${headSha} result=${markerKind} source=${source} files_sha256=${digest} run=${runId} -->`;
   const short = headSha.slice(0, 7);
   if (result.eligible) {
     return {
@@ -141,6 +150,15 @@ async function main() {
     throw new Error('REPOと、pull_requestのClaude Reviewに対応するPRが必要です');
   }
   const { number, headSha } = target;
+  const currentHeadSha = fetchCurrentHeadSha(repo, number);
+  if (currentHeadSha !== headSha) {
+    throw new Error('対象PRの現在headとpayloadのheadが一致しません');
+  }
+  const runId = process.env.GITHUB_RUN_ID ?? '';
+  if (!/^[0-9]+$/.test(runId)) {
+    throw new Error('GITHUB_RUN_IDが必要です');
+  }
+  const source = process.env.GITHUB_EVENT_NAME === 'workflow_dispatch' ? 'workflow_dispatch' : 'workflow_run';
   const paths = fetchPaths(repo, number);
   const result = classifyExemption(paths);
   const line = summaryLine(result);
@@ -151,7 +169,7 @@ async function main() {
   if (result.kind === 'not-workflow') return;
 
   const digest = pathsDigest(paths);
-  const comment = commentBody(result, headSha, digest);
+  const comment = commentBody(result, headSha, digest, runId, source);
   if (!existingFirstLines(repo, number).includes(comment.firstLine)) {
     const dir = mkdtempSync(join(tmpdir(), 'claude-review-exemption-'));
     try {
@@ -164,7 +182,11 @@ async function main() {
       rmSync(dir, { recursive: true, force: true });
     }
   }
-  if (!result.eligible) process.exitCode = 1;
+  if (!result.eligible) {
+    process.exitCode = 1;
+    return;
+  }
+  console.log(exemptionReceiptLine(headSha, number, digest, runId));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

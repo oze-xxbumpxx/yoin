@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { test } from 'node:test';
-import { EXEMPTION_MARKER, WORKFLOW_PATH, pathsDigest } from '../scripts/check-claude-review-exemption.mjs';
+import { EXEMPTION_MARKER, WORKFLOW_PATH, exemptionReceiptLine, pathsDigest } from '../scripts/check-claude-review-exemption.mjs';
 
 const HEAD = 'abcdef0123456789abcdef0123456789abcdef01';
 const scriptPath = join(dirname(fileURLToPath(import.meta.url)), '../scripts/check-claude-review-exemption.mjs');
@@ -21,6 +21,8 @@ if [[ "\${1:-}" == "api" ]]; then
   args="$*"
   if [[ "$args" == *"/pulls/"*"/files"* ]]; then
     printf '%s\\n' "\${FAKE_FILES_JSONL:-}"
+  elif [[ "$args" == *"/pulls/"* ]]; then
+    printf '%s\\n' "\${FAKE_HEAD_SHA:-abcdef0123456789abcdef0123456789abcdef01}"
   elif [[ "$args" == *"/issues/"*"/comments"* ]]; then
     printf '%s\\n' "\${FAKE_ACTION_LINES:-}"
   fi
@@ -39,7 +41,7 @@ fi
 `;
 }
 
-function runGuard({ files, actionLines = '', failGh = false, useEvent = false }) {
+function runGuard({ files, actionLines = '', failGh = false, useEvent = false, currentHead = HEAD }) {
   const dir = mkdtempSync(join(tmpdir(), 'exemption-guard-'));
   try {
     const bin = join(dir, 'gh');
@@ -52,6 +54,8 @@ function runGuard({ files, actionLines = '', failGh = false, useEvent = false })
       GH_BODY_FILE: bodyFile,
       FAKE_FILES_JSONL: files.map((path) => JSON.stringify(path)).join('\n'),
       FAKE_ACTION_LINES: actionLines,
+      FAKE_HEAD_SHA: currentHead,
+      GITHUB_RUN_ID: '12345',
       FAKE_GH_FAIL: failGh ? '1' : '',
       GH_TOKEN: 'test-token',
       REPO: 'oze-xxbumpxx/yoin',
@@ -85,8 +89,9 @@ test('guardはworkflowと検査まわりだけのPRにeligibleの機械印を残
   const digest = pathsDigest(files);
   assert.equal(
     result.body.split('\n')[0],
-    `<!-- ${EXEMPTION_MARKER} sha=${HEAD} result=eligible source=workflow_run files_sha256=${digest} -->`,
+    `<!-- ${EXEMPTION_MARKER} sha=${HEAD} result=eligible source=workflow_run files_sha256=${digest} run=12345 -->`,
   );
+  assert.match(result.stdout, new RegExp(exemptionReceiptLine(HEAD, '1', digest, '12345')));
 });
 
 test('guardはアプリのコード混在をblockedにしてチェックを落とす', () => {
@@ -96,7 +101,7 @@ test('guardはアプリのコード混在をblockedにしてチェックを落�
   const digest = pathsDigest(files);
   assert.equal(
     result.body.split('\n')[0],
-    `<!-- ${EXEMPTION_MARKER} sha=${HEAD} result=blocked source=workflow_run files_sha256=${digest} -->`,
+    `<!-- ${EXEMPTION_MARKER} sha=${HEAD} result=blocked source=workflow_run files_sha256=${digest} run=12345 -->`,
   );
   assert.match(result.body, /対象外: "src\/app\.ts"/);
 });
@@ -109,8 +114,15 @@ test('guardはworkflow_runのpayloadから対象PRを解決する', () => {
   const digest = pathsDigest(files);
   assert.equal(
     result.body.split('\n')[0],
-    `<!-- ${EXEMPTION_MARKER} sha=${HEAD} result=eligible source=workflow_run files_sha256=${digest} -->`,
+    `<!-- ${EXEMPTION_MARKER} sha=${HEAD} result=eligible source=workflow_run files_sha256=${digest} run=12345 -->`,
   );
+});
+
+
+test('guardはpayloadのheadと現在headが違うとき失敗する', () => {
+  const result = runGuard({ files: [WORKFLOW_PATH], currentHead: '999990123456789abcdef0123456789abcdef01' });
+  assert.equal(result.status, 1);
+  assert.equal(result.body, '');
 });
 
 test('guardは失敗の詳細をログへ出さない', () => {
@@ -129,7 +141,7 @@ test('guardは対象workflowを変えないPRにコメントを出さない', ()
 test('guardは同じshaとdigestの印を重複して出さない', () => {
   const files = [WORKFLOW_PATH, 'docs/agents/review.md'];
   const digest = pathsDigest(files);
-  const existing = `<!-- ${EXEMPTION_MARKER} sha=${HEAD} result=eligible source=workflow_run files_sha256=${digest} -->`;
+  const existing = `<!-- ${EXEMPTION_MARKER} sha=${HEAD} result=eligible source=workflow_run files_sha256=${digest} run=12345 -->`;
   const result = runGuard({ files, actionLines: existing });
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.body, '');
