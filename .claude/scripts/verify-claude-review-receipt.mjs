@@ -118,6 +118,20 @@ export function verifyCandidates({ claudeLines, actionLines }, headSha) {
   };
 }
 
+
+export async function findReceiptAttempt({ repo, runId, token, attempts, headSha, prNumber, fetchLogsImpl = fetchLogs }) {
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    let logs;
+    try {
+      logs = await fetchLogsImpl(repo, runId, token, attempt);
+    } catch {
+      continue;
+    }
+    if (hasReceipt(logs, headSha, prNumber, runId)) return attempt;
+  }
+  return null;
+}
+
 function authToken() {
   const configured = process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? '';
   if (configured !== '') return configured;
@@ -147,11 +161,17 @@ async function main() {
     const run = runMetadata(repo, runId);
     if (!validRun(run, headSha, number)) continue;
     const attempts = Number(run.run_attempt ?? 1);
-    for (let attempt = 1; attempt <= attempts; attempt += 1) {
-      if (hasReceipt(await fetchLogs(repo, runId, token, attempt), headSha, number, runId)) {
-        console.log(`Claudeレビュー完了を確認: run ${runId} attempt ${attempt}`);
-        return;
-      }
+    const attempt = await findReceiptAttempt({
+      repo,
+      runId,
+      token,
+      attempts,
+      headSha,
+      prNumber: number,
+    });
+    if (attempt !== null) {
+      console.log(`Claudeレビュー完了を確認: run ${runId} attempt ${attempt}`);
+      return;
     }
   }
   console.error('run metadataとrunログの証明が一致しない');

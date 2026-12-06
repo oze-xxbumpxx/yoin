@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  findReceiptAttempt,
   hasReceipt,
   isCompletionLogName,
   logsEndpoint,
@@ -77,6 +78,26 @@ test('再実行を含めてattemptごとのログURLを作る', () => {
     logsEndpoint('oze-xxbumpxx/yoin', '12345', 0),
     'https://api.github.com/repos/oze-xxbumpxx/yoin/actions/runs/12345/logs',
   );
+});
+
+
+test('attemptのログ取得に失敗しても後のattemptを確かめる', async () => {
+  const calls = [];
+  const attempt = await findReceiptAttempt({
+    repo: 'oze-xxbumpxx/yoin',
+    runId: '12345',
+    token: 'token',
+    attempts: 2,
+    headSha: HEAD,
+    prNumber: '1',
+    fetchLogsImpl: async (_repo, _runId, _token, attemptNumber) => {
+      calls.push(attemptNumber);
+      if (attemptNumber === 1) throw new Error('missing');
+      return receiptLine(HEAD, '1', '12345');
+    },
+  });
+  assert.equal(attempt, 2);
+  assert.deepEqual(calls, [1, 2]);
 });
 
 test('候補は同じshaのメインコメントと完了印のrun idを分ける', () => {
