@@ -46,11 +46,20 @@ jobs:
           set -euo pipefail
           BASE_SHA="$(gh api "repos/${REPO}/git/ref/heads/${BASE_REF}" --jq .object.sha)"
           echo "base_sha=${BASE_SHA}" >> "$GITHUB_OUTPUT"
+          CURRENT_HEAD_SHA="$(gh api "repos/${REPO}/pulls/${PR}" --jq .head.sha)"
+          workflow_files="$(gh api --paginate "repos/${REPO}/pulls/${PR}/files" \
+            --jq '.[] | (.filename, (.previous_filename // empty)) | select(. == ".github/workflows/claude-code-review.yml" or . == ".github/workflows/claude-review-exemption.yml")')"
           claude_lines="$(gh api --paginate "repos/${REPO}/issues/${PR}/comments" \
             --jq '.[] | select(.user.login == "claude[bot]") | .body | split("\n")[0]')"
           action_lines="$(gh api --paginate "repos/${REPO}/issues/${PR}/comments" \
             --jq '.[] | select(.user.login == "github-actions[bot]") | .body | split("\n")[0]')"
-          if printf '%s\n' "$claude_lines" | grep -F "sha=${HEAD_SHA}" | grep -F -q "claude-review round=" \
+          if [ "$CURRENT_HEAD_SHA" != "$HEAD_SHA" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "PRの現在headではない古い実行なので、Claudeの実行を飛ばす" >> "$GITHUB_STEP_SUMMARY"
+          elif [ -n "$workflow_files" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "レビュー用workflowを変えるPRなので、Claudeの実行を飛ばす" >> "$GITHUB_STEP_SUMMARY"
+          elif printf '%s\n' "$claude_lines" | grep -F "sha=${HEAD_SHA}" | grep -F -q "claude-review round=" \
             && printf '%s\n' "$action_lines" | grep -E -q "^<!-- claude-review-done sha=${HEAD_SHA} base=${BASE_SHA} source=actions result=success run=[0-9]+ -->$"; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
             echo "このshaのClaudeレビューと成功の完了印は既にあるので、Claudeの実行を飛ばす" >> "$GITHUB_STEP_SUMMARY"

@@ -36,13 +36,23 @@ function extractInputStep() {
   return extractRunStep('Prepare review input');
 }
 
+function extractReviewedStep() {
+  return extractRunStep('Check for an existing review of this sha');
+}
+
 function fakeGh() {
   return `#!/usr/bin/env bash
 set -euo pipefail
 if [[ "\${1:-}" == "api" ]]; then
   args="$*"
-  if [[ "$args" == *"pulls/"*"/files"* ]]; then
+  if [[ "$args" == *"git/ref/heads"* ]]; then
+    printf '%s\\n' "\${FAKE_BASE_SHA:-abcdef0123456789abcdef0123456789abcdef01}"
+  elif [[ "$args" == *"pulls/"*"/files"* && "$args" == *"claude-review-exemption.yml"* ]]; then
+    printf '%s\\n' "\${FAKE_WORKFLOW_FILES:-}"
+  elif [[ "$args" == *"pulls/"*"/files"* ]]; then
     printf '%s\\n' "\${FAKE_FILES_B64:-}"
+  elif [[ "$args" == *"pulls/"* ]]; then
+    printf '%s\\n' "\${FAKE_CURRENT_HEAD_SHA:-\${HEAD_SHA:-}}"
   elif [[ "$args" == *"claude[bot]"* ]]; then
     printf '%s\\n' "\${FAKE_CLAUDE_LINES:-}"
   elif [[ "$args" == *"github-actions[bot]"* ]]; then
@@ -61,6 +71,39 @@ elif [[ "\${1:-}" == "pr" && "\${2:-}" == "comment" ]]; then
   printf '%s' "$body" > "$GH_BODY_FILE"
 fi
 `;
+}
+
+function runReviewed({ files, claudeLines = '', actionLines = '', currentHeadSha = HEAD }) {
+  const dir = mkdtempSync(join(tmpdir(), 'claude-reviewed-'));
+  try {
+    const bin = join(dir, 'gh');
+    writeFileSync(bin, fakeGh());
+    chmodSync(bin, 0o755);
+    const script = join(dir, 'reviewed.sh');
+    writeFileSync(script, extractReviewedStep());
+    const outputFile = join(dir, 'github-output.txt');
+    const workflowChanged = files.some((path) => path === WORKFLOW_PATH || path === GUARD_WORKFLOW_PATH);
+    const env = {
+      ...process.env,
+      PATH: `${dir}:${process.env.PATH}`,
+      FAKE_FILES_B64: files.map((path) => Buffer.from(path, 'utf8').toString('base64')).join('\n'),
+      FAKE_WORKFLOW_FILES: workflowChanged ? WORKFLOW_PATH : '',
+      FAKE_CLAUDE_LINES: claudeLines,
+      FAKE_ACTION_LINES: actionLines,
+      FAKE_CURRENT_HEAD_SHA: currentHeadSha,
+      GH_TOKEN: 'test-token',
+      REPO: 'oze-xxbumpxx/yoin',
+      PR: '1',
+      HEAD_SHA: HEAD,
+      BASE_REF: 'main',
+      GITHUB_OUTPUT: outputFile,
+      GITHUB_STEP_SUMMARY: join(dir, 'summary.md'),
+    };
+    execFileSync('bash', [script], { cwd: dir, env, encoding: 'utf8' });
+    return readFileSync(outputFile, 'utf8');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 function runCompletionResult({ files, claudeLines = '', actionLines = '', outcomes = {}, resultFile = '' }) {
@@ -178,6 +221,30 @@ test('完了印のない同じshaの再入力は前回shaを比較元にしな�
   assert.match(result.state, /previous_sha=\n/);
   assert.equal(result.hasSinceDiff, false);
   assert.equal(result.calls.includes(`/compare/${HEAD}...${HEAD}`), false);
+});
+
+
+test('guard用workflowを変えるPRではaction実行前にskipにする', () => {
+  const output = runReviewed({ files: [GUARD_WORKFLOW_PATH, 'docs/agents/review.md'] });
+  assert.match(output, /skip=true/);
+  assert.match(output, /base_sha=/);
+});
+
+test('通常PRではaction実行前のskipをfalseにする', () => {
+  const output = runReviewed({ files: ['src/app.ts'] });
+  assert.match(output, /skip=false/);
+});
+
+test('headが進んだ古い実行ではaction実行前にskipにする', () => {
+  const output = runReviewed({ files: ['src/app.ts'], currentHeadSha: 'f'.repeat(40) });
+  assert.match(output, /skip=true/);
+  assert.doesNotMatch(output, /skip=false/);
+});
+
+test('レビュー省略の事前判定は2つのreview workflowを見る', () => {
+  const script = extractReviewedStep();
+  assert.match(script, /claude-code-review\.yml/);
+  assert.match(script, /claude-review-exemption\.yml/);
 });
 
 test('通常PRでメインコメントがある成功だけ claude-review-done になる', () => {
