@@ -1,1 +1,1 @@
-export const trial={a:1}
+export const trial = { a: 1 };
