@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
   isExpectedHeadConflict,
+  resolvePrNumber,
   summarizePullFiles,
 } from "../../scripts/request-auto-merge.mjs";
 
@@ -83,4 +84,12 @@ test("sha不一致の409だけをhead変更とみなす", () => {
     }),
     false,
   );
+});
+
+test("PR番号はcommitに1件だけあるときだけ使う", () => {
+  assert.equal(resolvePrNumber("123", [{ number: 123 }]), "123");
+  assert.equal(resolvePrNumber("", [{ number: 123 }]), "123");
+  assert.equal(resolvePrNumber("123", [{ number: 123 }, { number: 124 }]), "");
+  assert.equal(resolvePrNumber("123", [{ number: 124 }]), "");
+  assert.equal(resolvePrNumber("123", []), "");
 });

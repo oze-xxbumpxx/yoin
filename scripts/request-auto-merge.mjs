@@ -9,15 +9,21 @@ function run(args) {
   return execFileSync("gh", args, { encoding: "utf8" });
 }
 
+export function resolvePrNumber(given, pulls) {
+  if (!Array.isArray(pulls) || pulls.length !== 1) return "";
+  const number = Number(pulls[0]?.number);
+  if (!Number.isInteger(number) || number <= 0) return "";
+  const unique = String(number);
+  if (given !== "" && given !== unique) return "";
+  return unique;
+}
+
 function prNumber(repo) {
   const given = process.env.PR_NUMBER ?? "";
-  if (given !== "") return given;
   const sha = process.env.HEAD_SHA ?? "";
   if (sha === "") return "";
   const pulls = JSON.parse(run(["api", `repos/${repo}/commits/${sha}/pulls`]));
-  if (pulls.length !== 1) return "";
-  const number = Number(pulls[0].number);
-  return Number.isInteger(number) && number > 0 ? String(number) : "";
+  return resolvePrNumber(given, pulls);
 }
 
 function view(repo, number) {
