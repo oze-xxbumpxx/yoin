@@ -257,6 +257,10 @@ test("verification-escape Issueの元PRを見逃しに足す", () => {
   assert.equal(parseEscapePullNumber(body.replace("元: #12", "12番")), 12);
   assert.equal(parseEscapePullNumber(body.replace("元: #12", "12.")), 12);
   assert.equal(
+    parseEscapePullNumber(body.replace("元: #12", "変更元: #34\n元: 12")),
+    12,
+  );
+  assert.equal(
     parseEscapePullNumber(
       body.replace("元: #12 / 修正: #34", "元のPR: 12 / 修正したPR: 34"),
     ),
