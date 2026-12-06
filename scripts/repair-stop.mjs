@@ -12,7 +12,9 @@ export function repairStop({
   if (
     previous &&
     previous.check === current.check &&
-    previous.message === current.message
+    previous.message === current.message &&
+    previous.path === current.path &&
+    previous.line === current.line
   ) {
     reasons.push("same-failure");
   }

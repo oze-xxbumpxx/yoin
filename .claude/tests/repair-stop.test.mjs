@@ -54,6 +54,36 @@ test("最初の差分の2倍を超えたら止まる", () => {
   assert.deepEqual(result.reasons, ["over-double"]);
 });
 
+test("同じ規則でも場所が違えば、同じ失敗にしない", () => {
+  const message = "規則no-debuggerは--fixで直らない。手で直さず止まって持ち主に聞く。";
+  const result = repairStop({
+    attempts: 2,
+    previous: { check: "lint", message, path: "src/a.ts", line: 1 },
+    current: { check: "lint", message, path: "src/b.ts", line: 4 },
+    lines: 10,
+    originalLines: 10,
+  });
+  assert.equal(result.reasons.includes("same-failure"), false);
+  assert.equal(result.stop, false);
+});
+
+test("同じファイルの同じ行が続いたら止まる", () => {
+  const item = {
+    check: "lint",
+    message: "規則no-debuggerは--fixで直らない。",
+    path: "src/a.ts",
+    line: 1,
+  };
+  const result = repairStop({
+    attempts: 2,
+    previous: item,
+    current: { ...item },
+    lines: 10,
+    originalLines: 10,
+  });
+  assert.deepEqual(result.reasons, ["same-failure"]);
+});
+
 test("どれにも当たらなければ直してよい", () => {
   const result = repairStop({
     attempts: 1,
