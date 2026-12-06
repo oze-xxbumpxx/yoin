@@ -116,21 +116,22 @@ function hadFailure(repo, branch, labels) {
   }
 }
 
+export function isExpectedHeadConflict(error) {
+  const text = `${error?.stderr ?? ""}\n${error?.message ?? ""}`;
+  return text.includes("HTTP 409") || text.includes("Head branch was modified");
+}
+
 function mergeAtHead(repo, number, sha) {
-  execFileSync(
-    "gh",
-    [
-      "api",
-      `repos/${repo}/pulls/${number}/merge`,
-      "-X",
-      "PUT",
-      "-f",
-      "merge_method=merge",
-      "-f",
-      `sha=${sha}`,
-    ],
-    { stdio: "inherit" },
-  );
+  run([
+    "api",
+    `repos/${repo}/pulls/${number}/merge`,
+    "-X",
+    "PUT",
+    "-f",
+    "merge_method=merge",
+    "-f",
+    `sha=${sha}`,
+  ]);
 }
 
 function commentOnce(repo, number) {
@@ -205,7 +206,11 @@ async function main() {
   if (plan.action !== "merge") return;
   try {
     mergeAtHead(repo, number, expectedHead);
-  } catch {
+  } catch (error) {
+    if (isExpectedHeadConflict(error)) {
+      console.log("headが変わったので、コメントはしない");
+      return;
+    }
     commentOnce(repo, number);
   }
 }

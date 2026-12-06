@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { summarizePullFiles } from "../../scripts/request-auto-merge.mjs";
+import {
+  isExpectedHeadConflict,
+  summarizePullFiles,
+} from "../../scripts/request-auto-merge.mjs";
 
 test("特権のauto-merge workflowは既定ブランチのコードだけを実行する", () => {
   const workflow = readFileSync(".github/workflows/auto-merge.yml", "utf8");
@@ -61,4 +64,22 @@ test("PRファイルAPIの差分で、renameの新旧パスと行数を作る", 
     "db/migrations/meta/0001_snapshot.json",
   ]);
   assert.equal(result.lines, 7);
+});
+
+test("sha不一致の409だけをhead変更とみなす", () => {
+  assert.equal(
+    isExpectedHeadConflict({
+      stderr:
+        "gh: Head branch was modified. Review and try the merge again. (HTTP 409)",
+      message: "Command failed",
+    }),
+    true,
+  );
+  assert.equal(
+    isExpectedHeadConflict({
+      stderr: "gh: Pull Request is not mergeable (HTTP 405)",
+      message: "Command failed",
+    }),
+    false,
+  );
 });
