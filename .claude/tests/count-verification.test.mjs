@@ -143,7 +143,7 @@ test("計測開始はmainに入った日のうち後の日にする", () => {
 });
 
 test("pullsSinceはPRの全コミットのQuality履歴を取る", () => {
-  const dir = mkdtempSync(join(tmpdir(), "count-verification-gh-"));
+  const dir = testTempDir("count-verification-gh-");
   const bin = join(dir, "bin");
   mkdirSync(bin);
   const fakeGh = `#!/usr/bin/env node
@@ -152,7 +152,12 @@ const out = (value) => console.log(JSON.stringify(value));
 if (process.argv[2] !== "api") process.exit(2);
 if (endpoint.includes("check-runs") && !endpoint.includes("filter=all")) process.exit(3);
 if (endpoint.startsWith("repos/o/r/pulls?")) {
-  out([{ number: 12, merged_at: "2026-01-20T00:00:00Z", title: "feat".padEnd(1100 * 1024, "x"), labels: [] }]);
+  out([
+    { number: 12, merged_at: "2026-01-20T00:00:00Z", title: "feat".padEnd(1100 * 1024, "x"), labels: [] },
+    { number: 13, merged_at: "2026-03-01T00:00:00Z", title: "feat: outside", labels: [] },
+  ]);
+} else if (endpoint.includes("/pulls/13/files")) {
+  process.exit(4);
 } else if (endpoint.includes("/pulls/12/files")) {
   out([{ filename: "src/a.ts" }]);
 } else if (endpoint.includes("/pulls/12/commits")) {
@@ -175,7 +180,12 @@ if (endpoint.startsWith("repos/o/r/pulls?")) {
   const previousPath = process.env.PATH;
   process.env.PATH = `${bin}:${previousPath}`;
   try {
-    const prs = pullsSince("o/r", Date.parse("2026-01-01T00:00:00Z"));
+    const prs = pullsSince(
+      "o/r",
+      Date.parse("2026-01-01T00:00:00Z"),
+      Date.parse("2026-02-14T00:00:00Z"),
+    );
+    assert.equal(prs.length, 1);
     assert.deepEqual(prs[0].files, ["src/a.ts"]);
     assert.deepEqual(
       prs[0].shas.map((sha) => [

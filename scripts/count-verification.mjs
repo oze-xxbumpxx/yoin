@@ -245,11 +245,17 @@ function qualityRunsForSha(repo, sha) {
   }
 }
 
-export function pullsSince(repo, since) {
+export function pullsSince(repo, since, until) {
   const prs = [];
   for (const pull of pagedJsonArray(`repos/${repo}/pulls?state=closed`)) {
     const mergedAt = pull.merged_at;
-    if (!mergedAt || new Date(mergedAt).getTime() < since - DAY) continue;
+    const mergedTime = mergedAt ? new Date(mergedAt).getTime() : null;
+    if (
+      mergedTime === null ||
+      mergedTime < since - DAY ||
+      (until !== undefined && mergedTime >= until)
+    )
+      continue;
     const number = pull.number;
     const files = pagedJsonArray(`repos/${repo}/pulls/${number}/files`).map(
       (file) => file.filename,
@@ -281,7 +287,7 @@ function main() {
   const repo = process.env.REPO || process.env.GITHUB_REPOSITORY;
   const now = new Date();
   const month = monthWindow(monthStart(), now);
-  const prs = month.started ? pullsSince(repo, month.start) : [];
+  const prs = month.started ? pullsSince(repo, month.start, month.judgeAt) : [];
   const subjects = prs.filter((pr) => {
     const at = new Date(pr.mergedAt).getTime();
     return at >= month.start && at < month.end;
