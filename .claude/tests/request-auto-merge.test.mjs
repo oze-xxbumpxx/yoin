@@ -9,6 +9,7 @@ import {
 test("特権のauto-merge workflowは既定ブランチのコードだけを実行する", () => {
   const workflow = readFileSync(".github/workflows/auto-merge.yml", "utf8");
   assert.equal(/^  pull_request:/m.test(workflow), false);
+  assert.match(workflow, /  contents: write/);
   assert.match(
     workflow,
     /ref: \$\{\{ github\.event\.repository\.default_branch \|\| 'main' \}\}/,
