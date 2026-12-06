@@ -33,7 +33,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: mergeability-precheck-${{ github.event.pull_request.number || github.event_name }}
+  group: mergeability-precheck-${{ github.event.pull_request.number || join(github.event.workflow_run.pull_requests.*.number, '-') || github.event_name }}
   cancel-in-progress: true
 
 jobs:
