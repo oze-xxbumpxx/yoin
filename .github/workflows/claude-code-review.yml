@@ -118,6 +118,10 @@ jobs:
           # 古い形の印（asked=の無いもの）は、mustを頼んだときだけ付けていたので、頼んだ回に数える。
           asked=$(grep -c -E 'asked=1|^<!-- claude-review round=[0-9]+ -->' .review-input/markers.txt || true)
           prev=$(tail -n 1 .review-input/markers.txt | sed -n 's/.* sha=\([0-9a-f]\{40\}\).*/\1/p')
+          # 成功の完了印が無くて同じshaをやり直すときは、前回の印を比較元にしない。差分が空になり、見るべき変更が抜けるため。
+          if [ "$prev" = "$HEAD_SHA" ]; then
+            prev=""
+          fi
           tail -n 1 .review-input/trusted.jsonl | jq -r '.' > .review-input/previous.md || true
           [ -s .review-input/previous.md ] || rm -f .review-input/previous.md
           if [ -n "$prev" ]; then

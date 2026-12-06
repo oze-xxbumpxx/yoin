@@ -8,9 +8,9 @@ import { WORKFLOW_PATH } from '../scripts/check-claude-review-exemption.mjs';
 
 const HEAD = '0123456789abcdef0123456789abcdef01234567';
 
-function extractCompletionStep() {
+function extractRunStep(stepName) {
   const workflow = readFileSync(new URL('../../.github/workflows/claude-code-review.yml', import.meta.url), 'utf8');
-  const step = workflow.indexOf('      - name: Post that the Claude review finished');
+  const step = workflow.indexOf(`      - name: ${stepName}`);
   assert.notEqual(step, -1);
   const runToken = '        run: |';
   const run = workflow.indexOf(runToken, step);
@@ -22,6 +22,14 @@ function extractCompletionStep() {
     lines.push(line.slice(10));
   }
   return lines.join('\n');
+}
+
+function extractCompletionStep() {
+  return extractRunStep('Post that the Claude review finished');
+}
+
+function extractInputStep() {
+  return extractRunStep('Prepare review input');
 }
 
 function fakeGh() {
@@ -85,6 +93,70 @@ function runCompletion({ files, claudeLines = '', actionLines = '', outcomes = {
     rmSync(dir, { recursive: true, force: true });
   }
 }
+
+
+function fakeInputGh() {
+  return `#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\n' "$*" >> "$GH_CALLS_FILE"
+if [[ "\${1:-}" == "pr" && "\${2:-}" == "diff" ]]; then
+  if [[ "$*" == *"--name-only"* ]]; then
+    echo 'src/app.ts'
+  else
+    echo 'full diff'
+  fi
+elif [[ "\${1:-}" == "api" ]]; then
+  args="$*"
+  if [[ "$args" == *"/pulls/1 --jq"* ]]; then
+    printf '# title\n\nbody\n'
+  elif [[ "$args" == *"/issues/1/comments"* && "$args" == *'startswith("<!-- claude-review round='* ]]; then
+    printf '%s\n' "\${FAKE_TRUSTED_JSONL:-}"
+  elif [[ "$args" == *"/compare/"* ]]; then
+    echo 'since diff'
+  fi
+fi
+`;
+}
+
+function runInput({ trustedJsonl }) {
+  const dir = mkdtempSync(join(tmpdir(), 'claude-input-'));
+  try {
+    const bin = join(dir, 'gh');
+    writeFileSync(bin, fakeInputGh());
+    chmodSync(bin, 0o755);
+    const script = join(dir, 'input.sh');
+    writeFileSync(script, extractInputStep());
+    const callsFile = join(dir, 'gh-calls.txt');
+    const env = {
+      ...process.env,
+      PATH: `${dir}:${process.env.PATH}`,
+      GH_CALLS_FILE: callsFile,
+      FAKE_TRUSTED_JSONL: trustedJsonl,
+      GH_TOKEN: 'test-token',
+      REPO: 'oze-xxbumpxx/yoin',
+      PR: '1',
+      HEAD_SHA: HEAD,
+      OWNER: 'oze-xxbumpxx',
+      CLAUDE_LOGIN: 'claude[bot]',
+    };
+    execFileSync('bash', [script], { cwd: dir, env, encoding: 'utf8' });
+    return {
+      state: readFileSync(join(dir, '.review-input/state.txt'), 'utf8'),
+      calls: existsSync(callsFile) ? readFileSync(callsFile, 'utf8') : '',
+      hasSinceDiff: existsSync(join(dir, '.review-input/since.diff')),
+    };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('完了印のない同じshaの再入力は前回shaを比較元にしない', () => {
+  const marker = `<!-- claude-review round=1 sha=${HEAD} asked=0 source=actions -->\nprevious review`;
+  const result = runInput({ trustedJsonl: JSON.stringify(marker) });
+  assert.match(result.state, /previous_sha=\n/);
+  assert.equal(result.hasSinceDiff, false);
+  assert.equal(result.calls.includes(`/compare/${HEAD}...${HEAD}`), false);
+});
 
 test('通常PRでメインコメントがある成功だけ claude-review-done になる', () => {
   const body = runCompletion({
