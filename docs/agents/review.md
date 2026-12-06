@@ -45,7 +45,7 @@
 ### ユーザーが読むところ（重みづけ）
 
 ユーザーは重大なところを中心に読む。上の「人がじっくり見る変更」に当たる差分は、「必ず見る」に入れる。Claude CodeはPRの説明の先頭と、完了のコメントの本文の先頭（`review-devin-pr`の完了の印`<!-- claude-review-done … -->`の直後）に「重点的に見てほしいところ」を書き、次の2段に分ける。
-完了の印の名前は`claude-review-done`だけである。`claude-review-finished`と`claude-review-exemption`は完了の印にしない。Devinはこの印に反応しない。
+完了の印は、`claude-review-done`で`result=success`のときだけである。`result=未実施（Claudeが動かなかった）`は、Claudeが実行されていない印で、完了ではない。このときのマージ判断は「まだ（Claude未実施のため人が見る）」とする。CodexとDevin Reviewの結果を要約して添える。「マージ可」にはしない。原因は実行結果から分からない。利用上限やログインの失敗がありうる。`claude-review-finished`と`claude-review-exemption`は完了の印にしない。Devinはこの印に反応しない。
 
 | 段 | 何が入るか | ユーザーの読み方 |
 | --- | --- | --- |
