@@ -278,7 +278,7 @@ jobs:
             [ -n "$encoded" ] || continue
             file_count=$((file_count+1))
             path="$(printf '%s' "$encoded" | base64 -d)"
-            if [ "$path" = ".github/workflows/claude-code-review.yml" ]; then
+            if [ "$path" = ".github/workflows/claude-code-review.yml" ] || [ "$path" = ".github/workflows/claude-review-exemption.yml" ]; then
               workflow_changed="true"
             fi
             case "$path" in

@@ -206,15 +206,15 @@
 - 優先度: 高
 - 状態: 決定
 - なぜ今: `.github/workflows/claude-code-review.yml`を変えるPRでは、ActionsのClaudeレビューが既定ブランチと一致するまで動かない。それなのに、マージ判断が「成功かつメインコメントあり」の完了印を要求すると、正規の方法では通れない。
-- 根拠: PR #144で、メインコメント無しのまま成功の完了印が出たことを直したあとも、workflow変更PRではメインコメントが出ないことを確認。2026-12-02のスワイプレビュー（batch `oze-xxbumpxx-yoin-decision-140-032c2c12858296710ff7ae2a`）で選ばれた2
+- 根拠: PR #144で、メインコメント無しのまま成功の完了印が出たことを直したあとも、Claudeレビュー用workflow変更PRではメインコメントが出ないことを確認。2026-12-02のスワイプレビュー（batch `oze-xxbumpxx-yoin-decision-140-032c2c12858296710ff7ae2a`）で選ばれた2
 - 選択肢:
   - A) Claude Codeのセッション側レビューで、同じheadに`source=session`の本コメントを付ける（スワイプの1）
     - 利点: 今の「成功かつメインコメントあり」の条件を変えない。レビュー本文も残る
     - 欠点: workflowを変えるPRのたびに手元のClaude Codeが要る。依頼と確認の往復が増える
-  - B) workflow変更PRはActionsレビュー対象外とし、品質・セキュリティBotの敵対確認と人レビューで判定する（スワイプの2）
+  - B) Claudeレビュー用workflow変更PRはActionsレビュー対象外とし、品質・セキュリティBotの敵対確認と人レビューで判定する（スワイプの2）
     - 利点: 仕組み上取れない完了印を要求しない。検査そのものを変えるPRの確認責任を、実装担当と別のBotと人に明確に置ける
     - 欠点: ActionsのClaudeレビューの代わりに、敵対確認と人レビューを必須にしなければならない
-- 推奨: B（workflow変更PRで必ず起きる行き止まりを無くし、確認の責任を明確にできる）
+- 推奨: B（Claudeレビュー用workflow変更PRで必ず起きる行き止まりを無くし、確認の責任を明確にできる）
 - 決定: B
 - 推奨と同じか: 同じ
 - 理由: スワイプレビューで2（この記録のB）を選択
@@ -222,7 +222,7 @@
 - 反映先: docs/agents/review.md、docs/agents/bot-roles.md、.github/AGENTS.md、.github/workflows/claude-code-review.yml、.claude/skills/review-devin-pr/SKILL.md、.agents/skills/devin-workflow/SKILL.md
 - 決めた日: 2026-12-02
 
-### workflow変更PRの免除範囲をどう機械判定するか
+### Claudeレビュー用workflow変更PRの免除範囲をどう機械判定するか
 
 <!-- id: workflow-exemption-scope -->
 
@@ -230,18 +230,18 @@
 - 種類: 設計
 - 優先度: 高
 - 状態: 仮決定
-- なぜ今: PR #145の事後レビューで、workflow変更とアプリのコードが混ざっても免除になる、skippedとfailureも`claude-review-done`になる、通常PRのskippedが免除と区別できない、の3件が見つかった。2026-12-02の「workflow変更PRはActionsレビュー対象外」の判断は保ったまま、範囲を機械で絞る必要がある。
+- なぜ今: PR #145の事後レビューで、Claudeレビュー用workflow変更とアプリのコードが混ざっても免除になる、skippedとfailureも`claude-review-done`になる、通常PRのskippedが免除と区別できない、の3件が見つかった。2026-12-02の「workflow変更PRはActionsレビュー対象外」の判断は保ったまま、範囲を機械で絞る必要がある。
 - 根拠: workflowを変えるPRは、そのPRの中で検査そのものを書き換えられる。免除の判定を同じPRのworkflowだけに任せると、判定自体も書き換えられる。
 - 選択肢:
-  - A) `workflow_run`のguardでベースブランチの判定を動かし、免除対象をClaudeレビューのworkflow・guard・`.github/AGENTS.md`・`.claude/`・`.agents/`・`docs/`・`AGENTS.md`・`CLAUDE.md`・`REVIEW.md`だけに限る。成功だけをheadとbaseの両SHAとrun idつきの`claude-review-done`にし、そのrunが対象PRのものであることと、base SHAを含む証明が完了コメントの投稿後にだけrunのログへ出ることを検証する。skippedとfailureを`claude-review-finished`に分け、ファイル一覧がAPI上限の3000件に達したらfail closedにする
+  - A) `workflow_run`のguardでtrigger時のベースブランチSHAの判定を動かし、免除対象をClaudeレビューのworkflow・guard・`.github/AGENTS.md`・`.claude/`・`.agents/`・`docs/`・`AGENTS.md`・`CLAUDE.md`・`REVIEW.md`だけに限る。成功だけをheadとbaseの両SHAとrun idつきの`claude-review-done`にし、そのrunが対象PRのものであることと、base SHAを含む証明が完了コメントの投稿後にだけrunのログへ出ることを検証する。skippedとfailureを`claude-review-finished`に分け、ファイル一覧がAPI上限の3000件に達したらfail closedにする
     - 利点: PRが判定のコードを書き換えても、ベースブランチのguardがファイル範囲を確かめる。head SHAとファイル一覧のdigestを照合できる。未レビューと成功の印が分かれる
-    - 欠点: guardが増える。許可パスの一覧を保守する必要がある。`Claude Review`が起動しない変更では、回復用の`workflow_dispatch`を人が起動する
+    - 欠点: guardが増える。許可パスの一覧を保守する必要がある。`Claude Review`が起動しない変更やfork PRでは、回復用の`workflow_dispatch`を人が起動する
   - B) `claude-code-review.yml`の完了コメントだけで範囲を判定する
     - 利点: workflowを増やさない
     - 欠点: workflowを変えるPRが判定そのものを書き換えられる。悪用を機械で止められない
   - C) 免除をやめる
     - 利点: 判定は単純になる
-    - 欠点: 2026-12-02に選ばれた、workflow変更PRをActionsレビュー対象外にする判断と矛盾する
+    - 欠点: 2026-12-02に選ばれた、Claudeレビュー用workflow変更PRをActionsレビュー対象外にする判断と矛盾する
 - 推奨: A（ownerの決定を保ちながら、混在と未レビューを機械で区別できる）
 - 決定: A
 - 推奨と同じか: 同じ

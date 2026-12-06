@@ -4,7 +4,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { WORKFLOW_PATH } from '../scripts/check-claude-review-exemption.mjs';
+import { GUARD_WORKFLOW_PATH, WORKFLOW_PATH } from '../scripts/check-claude-review-exemption.mjs';
 
 const HEAD = '0123456789abcdef0123456789abcdef01234567';
 const BASE = 'abcdef0123456789abcdef0123456789abcdef01';
@@ -197,6 +197,17 @@ test('成功のrunログにはrun idと一致する完了証明を残す', () =>
 test('workflowと検査まわりだけのPRは done にせず workflow-harness-only の skipped にする', () => {
   const body = runCompletion({
     files: [WORKFLOW_PATH, 'docs/agents/review.md', '.claude/tests/example.test.mjs'],
+    outcomes: { claude: 'skipped' },
+  });
+  const first = body.split('\n')[0];
+  assert.equal(first, `<!-- claude-review-finished sha=${HEAD} source=actions result=skipped reason=workflow-harness-only run=12345 -->`);
+  assert.equal(body.includes('claude-review-done'), false);
+});
+
+
+test('guard用workflowだけのPRもworkflow-harness-onlyのskippedにする', () => {
+  const body = runCompletion({
+    files: [GUARD_WORKFLOW_PATH, 'docs/agents/review.md'],
     outcomes: { claude: 'skipped' },
   });
   const first = body.split('\n')[0];

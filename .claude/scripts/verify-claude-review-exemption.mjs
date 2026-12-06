@@ -19,15 +19,24 @@ function escapeRegExp(value) {
 export function parseGuardRunId(line, headSha, digest) {
   const sha = escapeRegExp(headSha);
   const hash = escapeRegExp(digest);
-  const match = line.match(new RegExp(`^<!-- ${EXEMPTION_MARKER} sha=${sha} result=eligible source=(workflow_run|workflow_dispatch) files_sha256=${hash} run=([0-9]+) -->$`));
-  return match?.[2] ?? null;
+  const match = line.match(new RegExp(`^<!-- ${EXEMPTION_MARKER} sha=${sha} result=eligible source=(workflow_run|workflow_dispatch) files_sha256=${hash} base_sha=([0-9a-f]{40}) run=([0-9]+) -->$`));
+  return match ? { baseSha: match[2], runId: match[3] } : null;
 }
 
-export function validGuardRun(run, defaultBranch) {
+export function validGuardRun(run, defaultBranch, baseSha) {
   return (run?.event === 'workflow_run' || run?.event === 'workflow_dispatch')
     && run?.path === GUARD_WORKFLOW_PATH
     && run?.head_branch === defaultBranch
+    && run?.head_sha === baseSha
     && run?.conclusion === 'success';
+}
+
+export function validRunMetadata(repo, runId, defaultBranch, baseSha, runMetadataImpl = runMetadata) {
+  try {
+    return validGuardRun(runMetadataImpl(repo, runId), defaultBranch, baseSha);
+  } catch {
+    return false;
+  }
 }
 
 function runGh(args) {
@@ -98,18 +107,18 @@ async function main() {
   }
   const digest = pathsDigest(paths);
   const branch = defaultBranch(repo);
-  const runIds = [...new Set(commentFirstLines(repo, number)
+  const candidates = commentFirstLines(repo, number)
     .map((line) => parseGuardRunId(line, headSha, digest))
-    .filter(Boolean))];
-  for (const runId of runIds) {
-    if (!validGuardRun(runMetadata(repo, runId), branch)) continue;
+    .filter(Boolean);
+  for (const { runId, baseSha } of candidates) {
+    if (!validRunMetadata(repo, runId, branch, baseSha)) continue;
     let logs;
     try {
       logs = runLogs(repo, runId);
     } catch {
       continue;
     }
-    if (logs.includes(exemptionReceiptLine(headSha, number, digest, runId))) {
+    if (logs.includes(exemptionReceiptLine(headSha, number, digest, baseSha, runId))) {
       console.log(`Claudeレビュー免除を確認: run ${runId}`);
       return;
     }

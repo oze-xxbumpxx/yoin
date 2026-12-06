@@ -6,8 +6,10 @@ import {
   FILE_LIST_LIMIT,
   isExemptionPath,
   pathsDigest,
+  workflowRunProblem,
   workflowRunTarget,
   WORKFLOW_PATH,
+  GUARD_WORKFLOW_PATH,
 } from '../scripts/check-claude-review-exemption.mjs';
 
 test('workflowと検査まわりだけの変更は免除対象', () => {
@@ -35,6 +37,15 @@ test('workflowにアプリのコードが混ざると免除対象外', () => {
   assert.equal(result.kind, 'mixed-scope');
   assert.equal(result.eligible, false);
   assert.deepEqual(result.outside, ['src/contexts/group/index.ts']);
+});
+
+
+test('guard用workflowだけの変更も免除対象', () => {
+  const result = classifyExemption([GUARD_WORKFLOW_PATH, 'docs/agents/review.md']);
+  assert.equal(result.kind, 'workflow-harness-only');
+  assert.equal(result.eligible, true);
+  assert.equal(classifyExemption([GUARD_WORKFLOW_PATH, 'src/app.ts']).kind, 'mixed-scope');
+  assert.equal(classifyExemption(['src/app.ts']).kind, 'not-workflow');
 });
 
 test('対象のworkflowを変えないPRは免除の判定に入らない', () => {
@@ -72,8 +83,8 @@ test('免除guardはベースブランチの信頼したコードだけを実行
   assert.match(workflow, /head_sha:/);
   assert.match(workflow, /github\.ref_name == github\.event\.repository\.default_branch/);
   assert.match(workflow, /BASE_REPO: \$\{\{ github\.repository \}\}/);
-  assert.equal(workflow.includes('BASE_SHA: ${{ github.sha }}'), false);
-  assert.match(workflow, /git\/ref\/heads\/\$\{default_branch\}/);
+  assert.match(workflow, /BASE_SHA: \$\{\{ github\.sha \}\}/);
+  assert.equal(workflow.includes('git/ref/heads/${default_branch}'), false);
   assert.match(workflow, /contents\/\.claude\/scripts\/check-claude-review-exemption\.mjs\?ref=\$\{BASE_SHA\}/);
   assert.equal(workflow.includes('uses:'), false);
   assert.match(workflow, /pull-requests: read/);
@@ -102,6 +113,15 @@ test('workflow_runのpayloadから対象PRとheadを取り出す', () => {
   }
 });
 
+
+test('workflow_run payloadの失敗理由を秘密を含まない固定文言で分ける', () => {
+  const head = '0123456789abcdef0123456789abcdef01234567';
+  const base = { event: 'pull_request', path: WORKFLOW_PATH, pull_requests: [{ number: 235, head: { sha: head } }] };
+  assert.match(workflowRunProblem({ workflow_run: { ...base, pull_requests: [] } }), /PRがありません/);
+  assert.match(workflowRunProblem({ workflow_run: { ...base, pull_requests: [{ number: 235, head: { sha: head } }, { number: 236, head: { sha: head } }] } }), /複数のPR/);
+  assert.match(workflowRunProblem({ workflow_run: { ...base, event: 'push' } }), /pull_requestのClaude Reviewではありません/);
+});
+
 test('差分の入力はrenameの旧パスも拾う', () => {
   const script = readFileSync(
     new URL('../scripts/check-claude-review-exemption.mjs', import.meta.url),
@@ -123,6 +143,7 @@ test('マージ判断はguardコメントだけを根拠にしない', () => {
   assert.match(reviewDoc, /verify-claude-review-exemption\.mjs/);
   assert.match(reviewDoc, /workflow_dispatch/);
   assert.match(reviewDoc, /runログの証明が無い/);
+  assert.match(reviewDoc, /base SHA|base_sha/);
   assert.match(reviewDoc, /run idがそのshaへの`pull_request`の`Claude Review`実行/);
   assert.match(reviewDoc, /ほかのworkflowや`\.github\/CODEOWNERS`は免除しない/);
   assert.match(reviewDoc, /上限3000件/);

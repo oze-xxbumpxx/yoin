@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export const WORKFLOW_PATH = '.github/workflows/claude-code-review.yml';
+export const GUARD_WORKFLOW_PATH = '.github/workflows/claude-review-exemption.yml';
 export const EXEMPTION_MARKER = 'claude-review-exemption';
 export const FILE_LIST_LIMIT = 3000;
 export const RECEIPT_PREFIX = 'claude-review-exemption-receipt';
@@ -20,7 +21,7 @@ const EXEMPT_FILES = new Set([
   'REVIEW.md',
   '.github/AGENTS.md',
   WORKFLOW_PATH,
-  '.github/workflows/claude-review-exemption.yml',
+  GUARD_WORKFLOW_PATH,
 ]);
 const EXEMPT_PREFIXES = ['.claude/', '.agents/', 'docs/'];
 
@@ -38,7 +39,7 @@ export function pathsDigest(paths) {
 
 export function classifyExemption(paths) {
   const files = sortedUnique(paths);
-  const workflowChanged = files.includes(WORKFLOW_PATH);
+  const workflowChanged = files.some((path) => path === WORKFLOW_PATH || path === GUARD_WORKFLOW_PATH);
   const outside = files.filter((path) => !isExemptionPath(path));
   if (files.length >= FILE_LIST_LIMIT) {
     return { kind: 'file-list-truncated', eligible: false, workflowChanged, outside, files };
@@ -99,13 +100,13 @@ function summaryLine(result) {
   return `Claudeレビュー免除は使えない: ${displayPaths(result.outside)}`;
 }
 
-export function exemptionReceiptLine(headSha, prNumber, digest, runId) {
-  return `${RECEIPT_PREFIX} sha=${headSha} pr=${prNumber} files_sha256=${digest} run=${runId} result=eligible`;
+export function exemptionReceiptLine(headSha, prNumber, digest, baseSha, runId) {
+  return `${RECEIPT_PREFIX} sha=${headSha} pr=${prNumber} files_sha256=${digest} base_sha=${baseSha} run=${runId} result=eligible`;
 }
 
-function commentBody(result, headSha, digest, runId, source) {
+function commentBody(result, headSha, digest, baseSha, runId, source) {
   const markerKind = result.eligible ? 'eligible' : 'blocked';
-  const firstLine = `<!-- ${EXEMPTION_MARKER} sha=${headSha} result=${markerKind} source=${source} files_sha256=${digest} run=${runId} -->`;
+  const firstLine = `<!-- ${EXEMPTION_MARKER} sha=${headSha} result=${markerKind} source=${source} files_sha256=${digest} base_sha=${baseSha} run=${runId} -->`;
   const short = headSha.slice(0, 7);
   if (result.eligible) {
     return {
@@ -134,29 +135,48 @@ export function workflowRunTarget(event) {
   return { number, headSha };
 }
 
+export function workflowRunProblem(event) {
+  const run = event?.workflow_run;
+  if (run?.event !== 'pull_request' || run?.path !== WORKFLOW_PATH) {
+    return 'workflow_run payloadがpull_requestのClaude Reviewではありません';
+  }
+  const pullRequests = run?.pull_requests ?? [];
+  if (pullRequests.length === 0) {
+    return 'workflow_run payloadにPRがありません。forkでは空になることがあるため、workflow_dispatchで現在headを指定してください';
+  }
+  if (pullRequests.length !== 1) return 'workflow_run payloadに複数のPRがあります';
+  return 'workflow_run payloadのPR番号またはhead SHAが不正です';
+}
+
+function publicError(message) {
+  return Object.assign(new Error(message), { publicMessage: message });
+}
+
 function targetFromEnvironment() {
   const number = process.env.PR_NUMBER ?? '';
   const headSha = process.env.HEAD_SHA ?? '';
-  if (/^[0-9]+$/.test(number) && /^[0-9a-f]{40}$/.test(headSha)) return { number, headSha };
+  if (/^[0-9]+$/.test(number) && /^[0-9a-f]{40}$/.test(headSha)) return { target: { number, headSha }, problem: null };
   const eventPath = process.env.GITHUB_EVENT_PATH ?? '';
-  if (eventPath === '') return null;
-  return workflowRunTarget(JSON.parse(readFileSync(eventPath, 'utf8')));
+  if (eventPath === '') return { target: null, problem: null };
+  const event = JSON.parse(readFileSync(eventPath, 'utf8'));
+  return { target: workflowRunTarget(event), problem: workflowRunProblem(event) };
 }
 
 async function main() {
   const repo = process.env.REPO ?? '';
-  const target = targetFromEnvironment();
+  const { target, problem } = targetFromEnvironment();
   if (repo === '' || target === null) {
-    throw new Error('REPOと、pull_requestのClaude Reviewに対応するPRが必要です');
+    throw publicError(problem ?? 'REPOと、pull_requestのClaude Reviewに対応するPR1件が必要です');
   }
   const { number, headSha } = target;
   const currentHeadSha = fetchCurrentHeadSha(repo, number);
   if (currentHeadSha !== headSha) {
-    throw new Error('対象PRの現在headとpayloadのheadが一致しません');
+    throw publicError('対象PRの現在headとpayloadのheadが一致しません');
   }
   const runId = process.env.GITHUB_RUN_ID ?? '';
-  if (!/^[0-9]+$/.test(runId)) {
-    throw new Error('GITHUB_RUN_IDが必要です');
+  const baseSha = process.env.BASE_SHA ?? '';
+  if (!/^[0-9]+$/.test(runId) || !/^[0-9a-f]{40}$/.test(baseSha)) {
+    throw new Error('GITHUB_RUN_IDと40桁のBASE_SHAが必要です');
   }
   const source = process.env.GITHUB_EVENT_NAME === 'workflow_dispatch' ? 'workflow_dispatch' : 'workflow_run';
   const paths = fetchPaths(repo, number);
@@ -169,13 +189,13 @@ async function main() {
   if (result.kind === 'not-workflow') return;
 
   const digest = pathsDigest(paths);
-  const comment = commentBody(result, headSha, digest, runId, source);
+  const comment = commentBody(result, headSha, digest, baseSha, runId, source);
   if (!existingFirstLines(repo, number).includes(comment.firstLine)) {
     const dir = mkdtempSync(join(tmpdir(), 'claude-review-exemption-'));
     try {
       const path = join(dir, 'comment.md');
-      writeFileSync(path, comment.body);
-      execFileSync('gh', ['pr', 'comment', number, '--repo', repo, '--body-file', path], {
+      writeFileSync(path, JSON.stringify({ body: comment.body }));
+      execFileSync('gh', ['api', `repos/${repo}/issues/${number}/comments`, '--input', path], {
         stdio: ['ignore', 'inherit', 'ignore'],
       });
     } finally {
@@ -186,12 +206,12 @@ async function main() {
     process.exitCode = 1;
     return;
   }
-  console.log(exemptionReceiptLine(headSha, number, digest, runId));
+  console.log(exemptionReceiptLine(headSha, number, digest, baseSha, runId));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main().catch(() => {
-    console.error('Claudeレビュー免除の確認に失敗した');
+  main().catch((error) => {
+    console.error(error?.publicMessage ?? 'Claudeレビュー免除の確認に失敗した');
     process.exitCode = 1;
   });
 }
