@@ -164,10 +164,8 @@ if (endpoint.startsWith("repos/o/r/pulls?")) {
     { number: 14, created_at: "2026-01-21T00:00:00Z", merged_at: "2026-01-25T00:00:00Z", title: "feat: reuse", labels: [], head: { ref: "feature/x", sha: "c" } },
     { number: 13, created_at: "2026-02-20T00:00:00Z", merged_at: "2026-03-01T00:00:00Z", title: "feat: outside", labels: [], head: { ref: "outside", sha: "z" } },
   ]);
-} else if (endpoint.includes("/pulls/13/files")) {
+} else if (endpoint.includes("/pulls/12/files") || endpoint.includes("/pulls/13/files") || endpoint.includes("/pulls/14/files")) {
   process.exit(4);
-} else if (endpoint.includes("/pulls/12/files") || endpoint.includes("/pulls/14/files")) {
-  out([{ filename: "src/a.ts" }]);
 } else if (endpoint.includes("actions/workflows/ci.yml/runs")) {
   if (endpoint.includes("branch=") || !endpoint.includes("created=")) process.exit(5);
   out({ total_count: 3, workflow_runs: [
@@ -194,6 +192,7 @@ if (endpoint.startsWith("repos/o/r/pulls?")) {
   const fakeGit = `#!/usr/bin/env node
 const args = process.argv.slice(2);
 if (args[0] === "log") console.log("merge12\\0base12 b\\nmerge14\\0base14 c");
+else if (args[0] === "diff" && args.includes("--name-only")) console.log("src/a.ts");
 else if (args[0] === "rev-list" && args.includes("base12..b")) console.log("b\\na");
 else if (args[0] === "rev-list" && args.includes("base14..c")) console.log("c");
 else process.exit(8);

@@ -251,29 +251,32 @@ function mergeCommitsByHead(cwd, ref, since, until) {
     ],
     cwd,
   )) {
-    const [, parentText] = line.split("\0");
+    const [mergeSha, parentText] = line.split("\0");
     const parents = (parentText ?? "").split(/\s+/).filter(Boolean);
     if (parents.length >= 2)
-      merges.set(parents[1], { base: parents[0], head: parents[1] });
+      merges.set(parents[1], { mergeSha, base: parents[0], head: parents[1] });
   }
   return merges;
 }
 
-function commitShasByPull(cwd, ref, pulls, since, until) {
+function pullDetailsByPull(cwd, ref, pulls, since, until) {
   const merges = mergeCommitsByHead(cwd, ref, since, until);
-  const commits = new Map();
+  const details = new Map();
   for (const pull of pulls) {
     const merge = merges.get(pull.headSha);
-    commits.set(
-      pull.number,
-      merge
-        ? gitLines(["rev-list", `${merge.base}..${merge.head}`], cwd)
-        : pull.headSha
-          ? [pull.headSha]
-          : [],
-    );
+    if (!merge) {
+      details.set(pull.number, {
+        files: null,
+        shas: pull.headSha ? [pull.headSha] : [],
+      });
+      continue;
+    }
+    details.set(pull.number, {
+      files: gitLines(["diff", "--name-only", merge.base, merge.mergeSha], cwd),
+      shas: gitLines(["rev-list", `${merge.base}..${merge.head}`], cwd),
+    });
   }
-  return commits;
+  return details;
 }
 
 function workflowRunsPath(repo, createdAfter, createdBefore) {
@@ -372,9 +375,6 @@ export function pullsSince(
     )
       continue;
     const number = pull.number;
-    const files = pagedJsonArray(`repos/${repo}/pulls/${number}/files`).map(
-      (file) => file.filename,
-    );
     prs.push({
       number,
       mergedAt,
@@ -383,17 +383,36 @@ export function pullsSince(
       mergedTime,
       title: pull.title,
       labels: (pull.labels ?? []).map((label) => label.name),
-      files,
     });
   }
   const qualityEnd = since + 30 * DAY;
   const qualityPulls = prs.filter(
     (pull) => pull.mergedTime >= since && pull.mergedTime < qualityEnd,
   );
-  const commits = commitShasByPull(cwd, ref, qualityPulls, since, qualityEnd);
+  const details = pullDetailsByPull(
+    cwd,
+    ref,
+    prs,
+    since - DAY,
+    until ?? Date.now(),
+  );
+  for (const pull of prs) {
+    const detail = details.get(pull.number);
+    if (detail?.files) continue;
+    detail.files = pagedJsonArray(
+      `repos/${repo}/pulls/${pull.number}/files`,
+    ).map((file) => file.filename);
+  }
+  const commits = new Map(
+    qualityPulls.map((pull) => [
+      pull.number,
+      details.get(pull.number)?.shas ?? [],
+    ]),
+  );
   const qualityHistories = qualityRunsForPulls(repo, qualityPulls, commits);
   return prs.map(({ createdAt, headSha, mergedTime, ...pr }) => ({
     ...pr,
+    files: details.get(pr.number)?.files ?? [],
     shas: qualityHistories.get(pr.number) ?? [],
   }));
 }
