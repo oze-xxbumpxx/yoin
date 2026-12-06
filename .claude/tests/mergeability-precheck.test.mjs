@@ -70,10 +70,10 @@ test("merged closed draftとマージしない試行PRはskip", () => {
 
 test("必須checkは同名の新しい結果だけを見て、無ければmissing、途中はpending", () => {
   assert.deepEqual(REQUIRED_CHECKS, ["Quality", "マージに必要な証拠"]);
-  const run = (name, conclusion, time, id) => ({ name, conclusion, completed_at: time, id });
-  assert.equal(checkState([run("Quality", "failure", "2026-12-07T00:00:00Z", 1), run("Quality", "success", "2026-12-07T00:01:00Z", 2)], "Quality"), "success");
-  assert.equal(checkState([run("Quality", "success", "2026-12-07T00:00:00Z", 1), run("Quality", "failure", "2026-12-07T00:01:00Z", 2)], "Quality"), "failure");
-  assert.equal(checkState([run("Quality", null, null, 3)], "Quality"), "pending");
+  const run = (name, conclusion, id) => ({ name, conclusion, id });
+  assert.equal(checkState([run("Quality", "failure", 1), run("Quality", "success", 2)], "Quality"), "success");
+  assert.equal(checkState([run("Quality", "success", 1), run("Quality", "failure", 2)], "Quality"), "failure");
+  assert.equal(checkState([run("Quality", null, 3)], "Quality"), "pending");
   assert.equal(checkState([], "Quality"), "missing");
 });
 
