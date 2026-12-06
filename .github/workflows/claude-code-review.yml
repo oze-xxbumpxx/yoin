@@ -331,7 +331,8 @@ jobs:
             signal="${CLAUDE_RESULT_FILE:-${RUNNER_TEMP:-}/claude-execution-output.json}"
             root="${GITHUB_WORKSPACE:-.}"
             if [ -n "$signal" ] && [ -f "$signal" ] && [ -f "$root/.claude/scripts/claude-not-run.mjs" ]; then
-              if node "$root/.claude/scripts/claude-not-run.mjs" "$signal"; then
+              # 判定スクリプトにはPRへ書けるトークンを渡さない。
+              if env -u GH_TOKEN -u GITHUB_TOKEN node "$root/.claude/scripts/claude-not-run.mjs" "$signal"; then
                 claude_not_run="true"
               fi
             fi
@@ -347,7 +348,7 @@ jobs:
             first="<!-- claude-review-finished sha=${HEAD_SHA} source=actions result=skipped reason=${reason} run=${GITHUB_RUN_ID} -->"
             summary="⏭️ Claudeレビュー対象外（sha: ${short}、メインコメント: ${posted}、理由: ${reason}）"
           elif [ "$result" = "not-run" ]; then
-            first="<!-- claude-review-done sha=${HEAD_SHA} base=${BASE_SHA} source=actions result=未実施（Claudeが動かなかった） run=${GITHUB_RUN_ID} -->"
+            first="<!-- claude-review-finished sha=${HEAD_SHA} source=actions result=failure reason=claude-not-run run=${GITHUB_RUN_ID} -->"
             summary="未実施（Claudeが動かなかった）。原因は実行結果から分からない。利用上限やログインの失敗がありうる。この印はレビューの成功ではない。"
           else
             first="<!-- claude-review-finished sha=${HEAD_SHA} source=actions result=failure reason=${reason} run=${GITHUB_RUN_ID} -->"

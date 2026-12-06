@@ -287,8 +287,9 @@ test('費用0で利用が空なら、未実施として分け、成功にはし�
       resultFile,
     });
     const first = result.body.split('\n')[0];
-    assert.equal(first, `<!-- claude-review-done sha=${HEAD} base=${BASE} source=actions result=未実施（Claudeが動かなかった） run=12345 -->`);
+    assert.equal(first, `<!-- claude-review-finished sha=${HEAD} source=actions result=failure reason=claude-not-run run=12345 -->`);
     assert.match(result.body, /未実施（Claudeが動かなかった）/);
+    assert.equal(result.body.includes('claude-review-done'), false);
     assert.equal(result.body.includes('result=success'), false);
     assert.equal(result.output.includes('claude-review-receipt'), false);
   } finally {

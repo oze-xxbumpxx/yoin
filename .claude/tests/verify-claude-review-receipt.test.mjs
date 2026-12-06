@@ -22,6 +22,7 @@ test('完了印から完全一致のrun idだけを取り出す', () => {
     '12345',
   );
   assert.equal(parseDoneRunId(`<!-- claude-review-done sha=${HEAD} base=${BASE} source=actions result=success -->`, HEAD, BASE), null);
+  assert.equal(parseDoneRunId(`<!-- claude-review-finished sha=${HEAD} source=actions result=failure reason=claude-not-run run=12345 -->`, HEAD, BASE), null);
   assert.equal(parseDoneRunId(`<!-- claude-review-done sha=${HEAD} base=${BASE} source=actions result=未実施（Claudeが動かなかった） run=12345 -->`, HEAD, BASE), null);
   assert.equal(parseDoneRunId(`<!-- claude-review-done sha=${HEAD} base=${HEAD} source=actions result=success run=12345 -->`, HEAD, BASE), null);
   assert.equal(parseDoneRunId(`x <!-- claude-review-done sha=${HEAD} base=${BASE} source=actions result=success run=12345 -->`, HEAD, BASE), null);
