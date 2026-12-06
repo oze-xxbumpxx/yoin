@@ -23,13 +23,14 @@ export function failureJson(log) {
   const check = detectCheck(rows);
   const hit = CHECKS.find((item) => item[0] === check);
   const located = locate(rows, hit);
-  return {
+  const json = {
     layer: hit ? hit[1] : "static",
     check,
     message: firstMessage(rows, hit),
     path: located.path,
     line: located.line,
   };
+  return finish(json, rows);
 }
 
 function parseRow(line) {
@@ -134,6 +135,52 @@ function findLocation(rows) {
     }
   }
   return { path: pathOnly, line: null };
+}
+
+function finish(json, rows) {
+  if (json.check === "format" && json.path) {
+    json.message = `${json.path} の整形が崩れている。pnpm exec prettier --write ${json.path}`;
+  }
+  if (json.check === "Quality") {
+    const guessed = guessCheck(rows);
+    if (guessed) {
+      json.check = guessed.check;
+      json.layer = guessed.layer;
+    }
+  }
+  if (!json.path) {
+    const file = rows
+      .map((row) => row.text.trim())
+      .find((text) => /^[\w./-]+\.(?:ts|tsx|mjs|js|yml|yaml)$/.test(text));
+    if (file) json.path = file;
+  }
+  if (!json.message || json.message === "失敗の行が無い") {
+    json.message = lastUseful(rows) || "ログを読めなかった";
+  }
+  json.message = json.message.slice(0, 180);
+  return json;
+}
+
+function guessCheck(rows) {
+  const blob = rows.map((row) => row.text).join("\n");
+  if (/error TS\d+/.test(blob)) return { check: "type-check", layer: "static" };
+  if (/\bFAIL\b/.test(blob) && /\.test\./.test(blob)) {
+    return { check: "test", layer: "dynamic" };
+  }
+  if (/\d+:\d+\s+error\b/.test(blob)) return { check: "lint", layer: "static" };
+  return null;
+}
+
+function lastUseful(rows) {
+  const useful = rows
+    .map((row) => row.text)
+    .filter(
+      (text) =>
+        text &&
+        !/^##\[(group|endgroup)\]/.test(text) &&
+        !/^(shell:|env:)/.test(text),
+    );
+  return useful.slice(-2).join(" ").slice(0, 180);
 }
 
 function redact(text) {
