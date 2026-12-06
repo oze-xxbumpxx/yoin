@@ -13,6 +13,10 @@ const scriptPath = join(dirname(fileURLToPath(import.meta.url)), '../scripts/che
 function fakeGh() {
   return `#!/usr/bin/env bash
 set -euo pipefail
+if [[ "\${FAKE_GH_FAIL:-}" == "1" ]]; then
+  echo 'fatal token-secret' >&2
+  exit 1
+fi
 if [[ "\${1:-}" == "api" ]]; then
   args="$*"
   if [[ "$args" == *"/pulls/"*"/files"* ]]; then
@@ -35,7 +39,7 @@ fi
 `;
 }
 
-function runGuard({ files, actionLines = '' }) {
+function runGuard({ files, actionLines = '', failGh = false }) {
   const dir = mkdtempSync(join(tmpdir(), 'exemption-guard-'));
   try {
     const bin = join(dir, 'gh');
@@ -48,6 +52,7 @@ function runGuard({ files, actionLines = '' }) {
       GH_BODY_FILE: bodyFile,
       FAKE_FILES_JSONL: files.map((path) => JSON.stringify(path)).join('\n'),
       FAKE_ACTION_LINES: actionLines,
+      FAKE_GH_FAIL: failGh ? '1' : '',
       GH_TOKEN: 'test-token',
       REPO: 'oze-xxbumpxx/yoin',
       PR_NUMBER: '1',
@@ -84,6 +89,13 @@ test('guardはアプリのコード混在をblockedにしてチェックを落�
     `<!-- ${EXEMPTION_MARKER} sha=${HEAD} result=blocked source=pull_request_target files_sha256=${digest} -->`,
   );
   assert.match(result.body, /対象外: "src\/app\.ts"/);
+});
+
+test('guardは失敗の詳細をログへ出さない', () => {
+  const result = runGuard({ files: [WORKFLOW_PATH], failGh: true });
+  assert.equal(result.status, 1);
+  assert.equal(result.stderr.includes('token-secret'), false);
+  assert.match(result.stderr, /Claudeレビュー免除の確認に失敗した/);
 });
 
 test('guardは対象workflowを変えないPRにコメントを出さない', () => {

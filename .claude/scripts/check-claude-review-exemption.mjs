@@ -11,9 +11,17 @@ import { pathToFileURL } from 'node:url';
 
 export const WORKFLOW_PATH = '.github/workflows/claude-code-review.yml';
 export const EXEMPTION_MARKER = 'claude-review-exemption';
+export const FILE_LIST_LIMIT = 3000;
 
-const EXEMPT_FILES = new Set(['AGENTS.md', 'CLAUDE.md', 'REVIEW.md']);
-const EXEMPT_PREFIXES = ['.github/', '.claude/', '.agents/', 'docs/'];
+const EXEMPT_FILES = new Set([
+  'AGENTS.md',
+  'CLAUDE.md',
+  'REVIEW.md',
+  '.github/AGENTS.md',
+  WORKFLOW_PATH,
+  '.github/workflows/claude-review-exemption.yml',
+]);
+const EXEMPT_PREFIXES = ['.claude/', '.agents/', 'docs/'];
 
 export function isExemptionPath(path) {
   return EXEMPT_FILES.has(path) || EXEMPT_PREFIXES.some((prefix) => path.startsWith(prefix));
@@ -31,6 +39,9 @@ export function classifyExemption(paths) {
   const files = sortedUnique(paths);
   const workflowChanged = files.includes(WORKFLOW_PATH);
   const outside = files.filter((path) => !isExemptionPath(path));
+  if (files.length >= FILE_LIST_LIMIT) {
+    return { kind: 'file-list-truncated', eligible: false, workflowChanged, outside, files };
+  }
   if (!workflowChanged) {
     return { kind: 'not-workflow', eligible: false, workflowChanged, outside, files };
   }
@@ -41,7 +52,7 @@ export function classifyExemption(paths) {
 }
 
 function runGh(args) {
-  return execFileSync('gh', args, { encoding: 'utf8' });
+  return execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
 }
 
 function fetchPaths(repo, number) {
@@ -79,6 +90,7 @@ function displayPaths(paths) {
 function summaryLine(result) {
   if (result.kind === 'not-workflow') return 'Claudeレビュー免除の対象ではない';
   if (result.kind === 'workflow-harness-only') return 'Claudeレビュー免除の対象';
+  if (result.kind === 'file-list-truncated') return 'Claudeレビュー免除は使えない: ファイル一覧が上限に達した';
   return `Claudeレビュー免除は使えない: ${displayPaths(result.outside)}`;
 }
 
@@ -92,9 +104,12 @@ function commentBody(result, headSha, digest) {
       body: `${firstLine}\n⏭️ Claudeレビュー完了印の免除対象（sha: ${short}）。変更はworkflowと検査・ハーネス文書だけです。このコメントは手がかりで、マージ判断ではコメントだけを根拠にしません。現在の差分を再計算し、このguardのpull_request_target実行が現在headで成功していること、現在headでの品質・セキュリティBotの敵対確認、人レビューを確かめます。\n`,
     };
   }
+  const detail = result.kind === 'file-list-truncated'
+    ? `ファイル一覧がGitHub APIの上限${FILE_LIST_LIMIT}件に達したため、全件を確認できません。`
+    : `workflowの変更にアプリのコードや許可外のファイルが混ざっています。検査の変更とアプリの変更は別のPRに分けます。対象外: ${displayPaths(result.outside)}`;
   return {
     firstLine,
-    body: `${firstLine}\n❌ Claudeレビュー完了印の免除は使えない（sha: ${short}）。workflowの変更にアプリのコードや許可外のファイルが混ざっています。検査の変更とアプリの変更は別のPRに分けます。対象外: ${displayPaths(result.outside)}\n`,
+    body: `${firstLine}\n❌ Claudeレビュー完了印の免除は使えない（sha: ${short}）。${detail}\n`,
   };
 }
 
@@ -122,7 +137,7 @@ async function main() {
       const path = join(dir, 'comment.md');
       writeFileSync(path, comment.body);
       execFileSync('gh', ['pr', 'comment', number, '--repo', repo, '--body-file', path], {
-        stdio: 'inherit',
+        stdio: ['ignore', 'inherit', 'ignore'],
       });
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -132,8 +147,8 @@ async function main() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main().catch((error) => {
-    console.error(error instanceof Error ? error.message : String(error));
+  main().catch(() => {
+    console.error('Claudeレビュー免除の確認に失敗した');
     process.exitCode = 1;
   });
 }

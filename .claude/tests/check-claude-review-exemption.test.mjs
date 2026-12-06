@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
   classifyExemption,
+  FILE_LIST_LIMIT,
   isExemptionPath,
   pathsDigest,
   WORKFLOW_PATH,
@@ -42,10 +43,10 @@ test('対象のworkflowを変えないPRは免除の判定に入らない', () =
 });
 
 test('許可パスは明示した検査まわりだけ', () => {
-  for (const path of ['.github/workflows/ci.yml', '.claude/tests/a.test.mjs', '.agents/skills/a/SKILL.md', 'docs/guide.md', 'AGENTS.md', 'CLAUDE.md', 'REVIEW.md']) {
+  for (const path of ['.github/workflows/claude-review-exemption.yml', '.github/AGENTS.md', '.claude/tests/a.test.mjs', '.agents/skills/a/SKILL.md', 'docs/guide.md', 'AGENTS.md', 'CLAUDE.md', 'REVIEW.md']) {
     assert.equal(isExemptionPath(path), true, path);
   }
-  for (const path of ['src/app.ts', 'apps/web/src/App.tsx', 'routes/index.ts', 'scripts/request-auto-merge.mjs', 'tests/example.test.ts', 'package.json', 'pnpm-lock.yaml']) {
+  for (const path of ['.github/workflows/ci.yml', '.github/CODEOWNERS', 'src/app.ts', 'apps/web/src/App.tsx', 'routes/index.ts', 'scripts/request-auto-merge.mjs', 'tests/example.test.ts', 'package.json', 'pnpm-lock.yaml']) {
     assert.equal(isExemptionPath(path), false, path);
   }
 });
@@ -63,10 +64,10 @@ test('免除guardはベースブランチの信頼したコードだけを実行
     'utf8',
   );
   assert.match(workflow, /pull_request_target:/);
-  assert.match(workflow, /repository: \$\{\{ github\.event\.pull_request\.base\.repo\.full_name \}\}/);
-  assert.match(workflow, /ref: \$\{\{ github\.event\.pull_request\.base\.sha \}\}/);
-  assert.match(workflow, /persist-credentials: false/);
-  assert.equal(workflow.includes('ref: ${{ github.event.pull_request.head.sha }}'), false);
+  assert.match(workflow, /BASE_REPO: \$\{\{ github\.event\.pull_request\.base\.repo\.full_name \}\}/);
+  assert.match(workflow, /BASE_SHA: \$\{\{ github\.event\.pull_request\.base\.sha \}\}/);
+  assert.match(workflow, /contents\/\.claude\/scripts\/check-claude-review-exemption\.mjs\?ref=\$\{BASE_SHA\}/);
+  assert.equal(workflow.includes('uses:'), false);
   assert.match(workflow, /pull-requests: read/);
   assert.match(workflow, /issues: write/);
 });
@@ -90,4 +91,15 @@ test('マージ判断はguardコメントだけを根拠にしない', () => {
   const reviewDoc = readFileSync(new URL('../../docs/agents/review.md', import.meta.url), 'utf8');
   assert.match(reviewDoc, /コメントだけを根拠にしない/);
   assert.match(reviewDoc, /pull_request_target`実行が成功している/);
+  assert.match(reviewDoc, /run idがそのshaへの`pull_request`の`Claude Review`実行/);
+  assert.match(reviewDoc, /ほかのworkflowや`\.github\/CODEOWNERS`は免除しない/);
+  assert.match(reviewDoc, /上限3000件/);
+});
+
+test('ファイル一覧がAPIの上限に達したらfail closed', () => {
+  const files = Array.from({ length: FILE_LIST_LIMIT }, (_, index) => `docs/${index}.md`);
+  files[0] = WORKFLOW_PATH;
+  const result = classifyExemption(files);
+  assert.equal(result.kind, 'file-list-truncated');
+  assert.equal(result.eligible, false);
 });
