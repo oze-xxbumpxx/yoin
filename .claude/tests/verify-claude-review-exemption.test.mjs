@@ -15,14 +15,15 @@ test('免除guardの機械印からrun idだけを取り出す', () => {
 });
 
 test('免除証明はguard workflowの成功runだけに限る', () => {
-  const run = { event: 'workflow_run', path: GUARD_WORKFLOW_PATH, conclusion: 'success' };
-  assert.equal(validGuardRun(run), true);
-  assert.equal(validGuardRun({ ...run, event: 'workflow_dispatch' }), true);
+  const run = { event: 'workflow_run', path: GUARD_WORKFLOW_PATH, head_branch: 'main', conclusion: 'success' };
+  assert.equal(validGuardRun(run, 'main'), true);
+  assert.equal(validGuardRun({ ...run, event: 'workflow_dispatch' }, 'main'), true);
   for (const override of [
     { event: 'pull_request' },
     { path: WORKFLOW_PATH },
     { conclusion: 'failure' },
+    { head_branch: 'devin/example' },
   ]) {
-    assert.equal(validGuardRun({ ...run, ...override }), false, JSON.stringify(override));
+    assert.equal(validGuardRun({ ...run, ...override }, 'main'), false, JSON.stringify(override));
   }
 });

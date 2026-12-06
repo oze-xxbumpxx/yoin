@@ -23,9 +23,10 @@ export function parseGuardRunId(line, headSha, digest) {
   return match?.[2] ?? null;
 }
 
-export function validGuardRun(run) {
+export function validGuardRun(run, defaultBranch) {
   return (run?.event === 'workflow_run' || run?.event === 'workflow_dispatch')
     && run?.path === GUARD_WORKFLOW_PATH
+    && run?.head_branch === defaultBranch
     && run?.conclusion === 'success';
 }
 
@@ -62,6 +63,10 @@ function commentFirstLines(repo, number) {
   ]).split('\n').map((line) => line.trim()).filter(Boolean);
 }
 
+function defaultBranch(repo) {
+  return runGh(['api', `repos/${repo}`, '--jq', '.default_branch']).trim();
+}
+
 function runMetadata(repo, runId) {
   return JSON.parse(runGh(['api', `repos/${repo}/actions/runs/${runId}`]));
 }
@@ -92,12 +97,19 @@ async function main() {
     return;
   }
   const digest = pathsDigest(paths);
+  const branch = defaultBranch(repo);
   const runIds = [...new Set(commentFirstLines(repo, number)
     .map((line) => parseGuardRunId(line, headSha, digest))
     .filter(Boolean))];
   for (const runId of runIds) {
-    if (!validGuardRun(runMetadata(repo, runId))) continue;
-    if (runLogs(repo, runId).includes(exemptionReceiptLine(headSha, number, digest, runId))) {
+    if (!validGuardRun(runMetadata(repo, runId), branch)) continue;
+    let logs;
+    try {
+      logs = runLogs(repo, runId);
+    } catch {
+      continue;
+    }
+    if (logs.includes(exemptionReceiptLine(headSha, number, digest, runId))) {
       console.log(`Claudeレビュー免除を確認: run ${runId}`);
       return;
     }
