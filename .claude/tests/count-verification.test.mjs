@@ -8,9 +8,9 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import {
   escapePullNumbersFromIssues,
   escapeReport,
@@ -28,6 +28,13 @@ import {
 
 const DAY = 24 * 60 * 60 * 1000;
 const start = Date.parse("2026-01-01T00:00:00.000Z");
+
+function testTempDir(prefix) {
+  const root = fileURLToPath(new URL("../../", import.meta.url));
+  const base = join(root, "node_modules", ".cache");
+  mkdirSync(base, { recursive: true });
+  return mkdtempSync(join(base, prefix));
+}
 
 test("14日以内の同じファイルだけを見逃しにする", () => {
   assert.equal(isFixOrRevertTitle("fix(web): 落ちる"), true);
@@ -93,7 +100,7 @@ test("同じコミットの再実行だけを誤検知にし、size-exceptionは
 });
 
 test("計測開始はmainに入った日のうち後の日にする", () => {
-  const dir = mkdtempSync(join(tmpdir(), "count-verification-git-"));
+  const dir = testTempDir("count-verification-git-");
   const write = (path, text) => {
     const full = join(dir, path);
     mkdirSync(dirname(full), { recursive: true });
