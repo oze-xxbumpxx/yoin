@@ -132,25 +132,6 @@ export function escapePullNumbersFromIssues(issues) {
   return [...new Set(numbers)];
 }
 
-export function qualityRunsFromCheckRuns(checkRuns) {
-  return (checkRuns ?? [])
-    .filter((run) => run.name === "Quality")
-    .map((run) => ({
-      conclusion: run.conclusion ?? null,
-      at: run.started_at ?? null,
-    }));
-}
-
-export function shasFromPullCommits(commits) {
-  return [
-    ...new Set((commits ?? []).map((commit) => commit.sha).filter(Boolean)),
-  ];
-}
-
-export function checkRunsPath(repo, sha) {
-  return `repos/${repo}/commits/${sha}/check-runs?check_name=Quality&filter=all`;
-}
-
 export function reportBody(input) {
   const rate =
     input.rate === null ? "まだ割れない" : `${Math.round(input.rate * 100)}%`;
@@ -231,18 +212,47 @@ export function monthStart(cwd = process.cwd(), ref = "origin/main") {
     : reportAt;
 }
 
-function qualityRunsForSha(repo, sha) {
-  const checkRuns = [];
+function pagedJsonObject(path, key) {
+  const items = [];
   for (let page = 1; ; page += 1) {
-    const payload = apiJson(["api", withPage(checkRunsPath(repo, sha), page)]);
-    const batch = payload.check_runs ?? [];
-    checkRuns.push(...batch);
+    const payload = apiJson(["api", withPage(path, page)]);
+    const batch = payload[key] ?? [];
+    items.push(...batch);
     if (
-      checkRuns.length >= (payload.total_count ?? checkRuns.length) ||
+      items.length >= (payload.total_count ?? items.length) ||
       batch.length < 100
     )
-      return qualityRunsFromCheckRuns(checkRuns);
+      return items;
   }
+}
+
+function workflowRunsPath(repo, branch) {
+  return `repos/${repo}/actions/workflows/ci.yml/runs?event=pull_request&branch=${encodeURIComponent(branch)}`;
+}
+
+function qualityRunsForBranch(repo, branch) {
+  const bySha = new Map();
+  for (const run of pagedJsonObject(
+    workflowRunsPath(repo, branch),
+    "workflow_runs",
+  )) {
+    const jobs = pagedJsonObject(
+      `repos/${repo}/actions/runs/${run.id}/jobs?filter=all`,
+      "jobs",
+    );
+    for (const job of jobs) {
+      if (job.name !== "Quality") continue;
+      const sha = job.head_sha ?? run.head_sha;
+      if (!sha) continue;
+      const runs = bySha.get(sha) ?? [];
+      runs.push({
+        conclusion: job.conclusion ?? null,
+        at: job.started_at ?? null,
+      });
+      bySha.set(sha, runs);
+    }
+  }
+  return [...bySha.entries()].map(([sha, runs]) => ({ sha, runs }));
 }
 
 export function pullsSince(repo, since, until) {
@@ -260,11 +270,9 @@ export function pullsSince(repo, since, until) {
     const files = pagedJsonArray(`repos/${repo}/pulls/${number}/files`).map(
       (file) => file.filename,
     );
-    const commits = pagedJsonArray(`repos/${repo}/pulls/${number}/commits`);
-    const shas = shasFromPullCommits(commits).map((sha) => ({
-      sha,
-      runs: qualityRunsForSha(repo, sha),
-    }));
+    const shas = pull.head?.ref
+      ? qualityRunsForBranch(repo, pull.head.ref)
+      : [];
     prs.push({
       number,
       mergedAt,

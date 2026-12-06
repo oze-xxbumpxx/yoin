@@ -149,7 +149,7 @@ test("計測開始はmainに入った日のうち後の日にする", () => {
   }
 });
 
-test("pullsSinceはPRの全コミットのQuality履歴を取る", () => {
+test("pullsSinceはQualityのworkflow実行履歴を取る", () => {
   const dir = testTempDir("count-verification-gh-");
   const bin = join(dir, "bin");
   mkdirSync(bin);
@@ -157,26 +157,32 @@ test("pullsSinceはPRの全コミットのQuality履歴を取る", () => {
 const endpoint = process.argv[3] ?? "";
 const out = (value) => console.log(JSON.stringify(value));
 if (process.argv[2] !== "api") process.exit(2);
-if (endpoint.includes("check-runs") && !endpoint.includes("filter=all")) process.exit(3);
+if (endpoint.includes("check-runs") || endpoint.includes("/pulls/12/commits")) process.exit(3);
 if (endpoint.startsWith("repos/o/r/pulls?")) {
   out([
-    { number: 12, merged_at: "2026-01-20T00:00:00Z", title: "feat".padEnd(1100 * 1024, "x"), labels: [] },
-    { number: 13, merged_at: "2026-03-01T00:00:00Z", title: "feat: outside", labels: [] },
+    { number: 12, merged_at: "2026-01-20T00:00:00Z", title: "feat".padEnd(1100 * 1024, "x"), labels: [], head: { ref: "feature/x" } },
+    { number: 13, merged_at: "2026-03-01T00:00:00Z", title: "feat: outside", labels: [], head: { ref: "outside" } },
   ]);
 } else if (endpoint.includes("/pulls/13/files")) {
   process.exit(4);
 } else if (endpoint.includes("/pulls/12/files")) {
   out([{ filename: "src/a.ts" }]);
-} else if (endpoint.includes("/pulls/12/commits")) {
-  out([{ sha: "a" }, { sha: "b" }]);
-} else if (endpoint.includes("/commits/a/check-runs")) {
-  out({ total_count: 2, check_runs: [
-    { name: "Quality", conclusion: "failure", started_at: "2026-01-19T00:00:00Z" },
-    { name: "Quality", conclusion: "success", started_at: "2026-01-19T01:00:00Z" },
+} else if (endpoint.includes("actions/workflows/ci.yml/runs")) {
+  if (!endpoint.includes("branch=feature%2Fx")) process.exit(5);
+  out({ total_count: 2, workflow_runs: [
+    { id: 101, head_sha: "a" },
+    { id: 102, head_sha: "b" },
   ] });
-} else if (endpoint.includes("/commits/b/check-runs")) {
-  out({ total_count: 1, check_runs: [
-    { name: "Quality", conclusion: "success", started_at: "2026-01-20T00:00:00Z" },
+} else if (endpoint.includes("/actions/runs/101/jobs")) {
+  if (!endpoint.includes("filter=all")) process.exit(6);
+  out({ total_count: 3, jobs: [
+    { name: "Quality", conclusion: "failure", started_at: "2026-01-19T00:00:00Z", head_sha: "a" },
+    { name: "Quality", conclusion: "success", started_at: "2026-01-19T01:00:00Z", head_sha: "a" },
+    { name: "lint", conclusion: "failure", started_at: "2026-01-19T00:30:00Z", head_sha: "a" },
+  ] });
+} else if (endpoint.includes("/actions/runs/102/jobs")) {
+  out({ total_count: 1, jobs: [
+    { name: "Quality", conclusion: "success", started_at: "2026-01-20T00:00:00Z", head_sha: "b" },
   ] });
 } else {
   out([]);
@@ -261,6 +267,8 @@ test("workflowはmainの全履歴を取ってから集計する", () => {
     workflow,
     /fetch --unshallow origin "\+main:refs\/remotes\/origin\/main"/,
   );
+  assert.match(workflow, /actions: read/);
+  assert.doesNotMatch(workflow, /checks: read/);
 });
 
 test("見本の見逃しが0で、ほかの条件もそろえば広げてよい", () => {
