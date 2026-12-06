@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const DAY = 24 * 60 * 60 * 1000;
+const REPORT_WORKFLOW_PATH = ".github/workflows/verification-report.yml";
+const PIPELINE_PATH = "docs/verification/pipeline.md";
 
 export function isFixOrRevertTitle(title) {
   return /^(?:fix(?:\([^)]*\))?:|revert\b)/i.test(String(title ?? "").trim());
@@ -24,7 +26,8 @@ export function monthWindow(monthStart, now) {
   return { started: true, start, end, judgeAt, canJudgeEscapes };
 }
 
-export function escapeReport(prs, now, subjects = prs) {
+export function escapeReport(prs, now, subjects = prs, manualEscapePulls = []) {
+  const manuallyReported = new Set(manualEscapePulls);
   const t = new Date(now).getTime();
   const escapes = [];
   const waiting = [];
@@ -32,17 +35,19 @@ export function escapeReport(prs, now, subjects = prs) {
     if (!pr.mergedAt) continue;
     const merged = new Date(pr.mergedAt).getTime();
     const windowEnd = merged + 14 * DAY;
-    const counted = prs.some((other) => {
-      if (other.number === pr.number || !other.mergedAt) return false;
-      const at = new Date(other.mergedAt).getTime();
-      return (
-        at > merged &&
-        at <= windowEnd &&
-        isFixOrRevertTitle(other.title) &&
-        sharesFile(pr.files, other.files) &&
-        !(other.labels ?? []).includes("not-escape")
-      );
-    });
+    const counted =
+      manuallyReported.has(pr.number) ||
+      prs.some((other) => {
+        if (other.number === pr.number || !other.mergedAt) return false;
+        const at = new Date(other.mergedAt).getTime();
+        return (
+          at > merged &&
+          at <= windowEnd &&
+          isFixOrRevertTitle(other.title) &&
+          sharesFile(pr.files, other.files) &&
+          !(other.labels ?? []).includes("not-escape")
+        );
+      });
     if (counted) escapes.push(pr.number);
     else if (t < windowEnd) waiting.push(pr.number);
   }
@@ -104,6 +109,44 @@ export function parseGoldMisses(text) {
   return match ? Number(match[1]) : null;
 }
 
+export function parseEscapePullNumber(text) {
+  const cleaned = String(text ?? "").replace(/<!--[\s\S]*?-->/g, "");
+  const section = cleaned.match(
+    /##\s*対象のPR\s*\r?\n([\s\S]*?)(?=\r?\n##\s|$)/,
+  );
+  const target = section?.[1] ?? cleaned;
+  const reference = target.match(/#(\d+)|\/pull\/(\d+)/);
+  if (reference) return Number(reference[1] ?? reference[2]);
+  const plain = target.match(/(?:^|\s)(\d{1,7})(?=\s|$)/);
+  return plain ? Number(plain[1]) : null;
+}
+
+export function escapePullNumbersFromIssues(issues) {
+  const numbers = (issues ?? [])
+    .map((issue) => parseEscapePullNumber(issue.body))
+    .filter((number) => number !== null);
+  return [...new Set(numbers)];
+}
+
+export function qualityRunsFromCheckRuns(checkRuns) {
+  return (checkRuns ?? [])
+    .filter((run) => run.name === "Quality")
+    .map((run) => ({
+      conclusion: run.conclusion ?? null,
+      at: run.started_at ?? null,
+    }));
+}
+
+export function shasFromPullCommits(commits) {
+  return [
+    ...new Set((commits ?? []).map((commit) => commit.sha).filter(Boolean)),
+  ];
+}
+
+export function checkRunsPath(repo, sha) {
+  return `repos/${repo}/commits/${sha}/check-runs?check_name=Quality&filter=all`;
+}
+
 export function reportBody(input) {
   const rate =
     input.rate === null ? "まだ割れない" : `${Math.round(input.rate * 100)}%`;
@@ -135,59 +178,96 @@ function linesOf(args) {
     .filter(Boolean);
 }
 
-function monthStart() {
-  const args = ["log", "--diff-filter=A", "--format=%cI", "-1", "--"];
+function apiJson(args) {
+  return JSON.parse(gh(args));
+}
+
+function withPage(path, page) {
+  const separator = path.includes("?") ? "&" : "?";
+  return `${path}${separator}per_page=100&page=${page}`;
+}
+
+function pagedJsonArray(path) {
+  const items = [];
+  for (let page = 1; ; page += 1) {
+    const batch = apiJson(["api", withPage(path, page)]);
+    if (!Array.isArray(batch)) throw new Error(`expected array: ${path}`);
+    items.push(...batch);
+    if (batch.length < 100) return items;
+  }
+}
+
+function addedAt(cwd, ref, path) {
   const text = execFileSync(
     "git",
-    [...args, ".github/workflows/verification-report.yml"],
-    { encoding: "utf8" },
+    [
+      "log",
+      "--first-parent",
+      "--diff-filter=A",
+      "--format=%cI",
+      "-1",
+      ref,
+      "--",
+      path,
+    ],
+    { cwd, encoding: "utf8" },
   ).trim();
   return text || null;
 }
 
-function pullsSince(repo, since) {
-  const prs = [];
-  const query =
-    '.[] | [.number, .merged_at, .title, .head.sha, ([.labels[].name] | join(","))] | @tsv';
-  for (const line of linesOf([
-    "api",
-    "--paginate",
-    `repos/${repo}/pulls?state=closed&per_page=50`,
-    "--jq",
-    query,
-  ])) {
-    const [number, mergedAt, title, sha, labels] = line.split("\t");
+export function monthStart(cwd = process.cwd(), ref = "origin/main") {
+  const pipelineAt = addedAt(cwd, ref, PIPELINE_PATH);
+  const reportAt = addedAt(cwd, ref, REPORT_WORKFLOW_PATH);
+  if (!pipelineAt || !reportAt) return null;
+  return new Date(pipelineAt).getTime() >= new Date(reportAt).getTime()
+    ? pipelineAt
+    : reportAt;
+}
+
+function qualityRunsForSha(repo, sha) {
+  const checkRuns = [];
+  for (let page = 1; ; page += 1) {
+    const payload = apiJson(["api", withPage(checkRunsPath(repo, sha), page)]);
+    const batch = payload.check_runs ?? [];
+    checkRuns.push(...batch);
     if (
-      !mergedAt ||
-      mergedAt === "null" ||
-      new Date(mergedAt).getTime() < since - DAY
+      checkRuns.length >= (payload.total_count ?? checkRuns.length) ||
+      batch.length < 100
     )
-      continue;
-    const files = linesOf([
-      "api",
-      `repos/${repo}/pulls/${number}/files`,
-      "--jq",
-      ".[].filename",
-    ]);
-    const runs = linesOf([
-      "api",
-      `repos/${repo}/commits/${sha}/check-runs?per_page=100`,
-      "--jq",
-      '.check_runs[] | select(.name == "Quality") | [.conclusion, .started_at] | @tsv',
-    ]).map((row) => {
-      const [conclusion, at] = row.split("\t");
-      return { conclusion, at };
-    });
+      return qualityRunsFromCheckRuns(checkRuns);
+  }
+}
+
+export function pullsSince(repo, since) {
+  const prs = [];
+  for (const pull of pagedJsonArray(`repos/${repo}/pulls?state=closed`)) {
+    const mergedAt = pull.merged_at;
+    if (!mergedAt || new Date(mergedAt).getTime() < since - DAY) continue;
+    const number = pull.number;
+    const files = pagedJsonArray(`repos/${repo}/pulls/${number}/files`).map(
+      (file) => file.filename,
+    );
+    const commits = pagedJsonArray(`repos/${repo}/pulls/${number}/commits`);
+    const shas = shasFromPullCommits(commits).map((sha) => ({
+      sha,
+      runs: qualityRunsForSha(repo, sha),
+    }));
     prs.push({
-      number: Number(number),
+      number,
       mergedAt,
-      title,
-      labels: labels ? labels.split(",") : [],
+      title: pull.title,
+      labels: (pull.labels ?? []).map((label) => label.name),
       files,
-      shas: [{ sha, runs }],
+      shas,
     });
   }
   return prs;
+}
+
+function manualEscapeIssues(repo) {
+  return pagedJsonArray(
+    `repos/${repo}/issues?state=all&labels=verification-escape`,
+  ).filter((issue) => !issue.pull_request);
 }
 
 function main() {
@@ -199,8 +279,11 @@ function main() {
     const at = new Date(pr.mergedAt).getTime();
     return at >= month.start && at < month.end;
   });
+  const manualEscapes = month.started
+    ? escapePullNumbersFromIssues(manualEscapeIssues(repo))
+    : [];
   const escapes = month.started
-    ? escapeReport(prs, now, subjects)
+    ? escapeReport(prs, now, subjects, manualEscapes)
     : { escapes: [], waiting: [] };
   const fps = falsePositivePrs(subjects);
   const failedCount = qualityFailedCount(subjects);
