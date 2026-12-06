@@ -41,7 +41,7 @@ Issueの devin ラベル ──> 使っていない（付いたIssueは無い）
 | --- | --- | --- | --- |
 | Issueの`devin`ラベル | 使っていない | ラベルでBotへ渡す流れは、文書にあったが起きていない。実装はDevinが`devin/`ブランチのPRで行う | 直近60件のPRのうち45件が`devin/`。ラベル付きIssueは0件 |
 | yoinのIssueが開く | yoin ユーザーサポート | 不具合、要望、質問などに分類し、既存ラベルを付ける。要点と不足情報を整理する。`devin`ラベルの有無では分けない | オーケストレーションくん。Issueへのコメントと外部送信はしない |
-| 下書きでないPRが`opened`・`ready_for_review`・`reopened`になる | yoin マージ可判定 | `AGENTS.md`、ADR、CI、Devin ReviewとCodexの指摘、未解決スレッド、docsとの差を見てマージ可かを判定する | PRに「マージ可」か「まだ」と根拠をコメントし、オーケストレーションくんにも伝える。マージとpushはしない |
+| 下書きでないPRが`opened`・`ready_for_review`・`reopened`になる | yoin マージ可判定 | `AGENTS.md`、ADR、CI、Devin ReviewとCodexの指摘、未解決スレッド、docsとの差を見てマージ可かを判定する。Actionsの`claude-review-done`は、run idが現在headへの`pull_request`の`Claude Review`実行で、workflow pathと`success`のconclusionをAPIで確かめたものだけを成功とみなす | PRに「マージ可」か「まだ」と根拠をコメントし、オーケストレーションくんにも伝える。マージとpushはしない |
 | 毎朝8:47 | yoin 運用・信頼性 | 前回の確認以降のCIとmainの失敗を調べる。失敗があれば子セッションに原因の当たりを付けさせる | 失敗時だけオーケストレーションくんに渡し、担当Botへの振り分けを頼む。失敗がなければ誰にも送らない |
 | 月曜9:17 | yoin 分析・成長 | アプリが公開済みかを確かめる。公開後は`docs/measurement-plan.md`の定義で直前1週間を集計し、改善案を1つ添える | オーナー。未公開なら何もしない |
 | 月曜9:00 | Code Reaper | 未使用コード、未使用依存、展開し終えたfeature flagを調べ、除去ごとに小さなPRを作る。既に開いているPRと重なるものは飛ばす | 小さなPR。コードだけでは辿れない利用経路はPRで明示する |
