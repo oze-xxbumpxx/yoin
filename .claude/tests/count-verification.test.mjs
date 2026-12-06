@@ -1,18 +1,40 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { execFileSync } from "node:child_process";
 import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import {
+  escapePullNumbersFromIssues,
   escapeReport,
   falsePositivePrs,
   falsePositiveRate,
   isFixOrRevertTitle,
+  monthStart,
   monthWindow,
+  parseEscapePullNumber,
   parseGoldMisses,
+  pullsSince,
   qualityFailedCount,
   wideningReady,
 } from "../../scripts/count-verification.mjs";
 
 const DAY = 24 * 60 * 60 * 1000;
 const start = Date.parse("2026-01-01T00:00:00.000Z");
+
+function testTempDir(prefix) {
+  const root = fileURLToPath(new URL("../../", import.meta.url));
+  const base = join(root, "node_modules", ".cache");
+  mkdirSync(base, { recursive: true });
+  return mkdtempSync(join(base, prefix));
+}
 
 test("14日以内の同じファイルだけを見逃しにする", () => {
   assert.equal(isFixOrRevertTitle("fix(web): 落ちる"), true);
@@ -75,6 +97,223 @@ test("同じコミットの再実行だけを誤検知にし、size-exceptionは
   assert.equal(qualityFailedCount([rerun, sized]), 2);
   assert.equal(falsePositiveRate(1, 5), 0.2);
   assert.equal(falsePositiveRate(0, 0), null);
+});
+
+test("計測開始はmainに入った日のうち後の日にする", () => {
+  const dir = testTempDir("count-verification-git-");
+  const write = (path, text) => {
+    const full = join(dir, path);
+    mkdirSync(dirname(full), { recursive: true });
+    writeFileSync(full, text);
+  };
+  const git = (args, at) =>
+    execFileSync("git", args, {
+      cwd: dir,
+      env: {
+        ...process.env,
+        GIT_AUTHOR_NAME: "test",
+        GIT_AUTHOR_EMAIL: "test@example.com",
+        GIT_COMMITTER_NAME: "test",
+        GIT_COMMITTER_EMAIL: "test@example.com",
+        GIT_AUTHOR_DATE: at,
+        GIT_COMMITTER_DATE: at,
+      },
+      stdio: "pipe",
+    });
+  try {
+    git(["init", "-q", "-b", "main"]);
+    write("docs/verification/pipeline.md", "pipeline\n");
+    git(["add", "."]);
+    git(["commit", "-q", "-m", "pipeline"], "2026-01-01T00:00:00Z");
+    git(["checkout", "-q", "-b", "topic"]);
+    write(".github/workflows/verification-report.yml", "workflow\n");
+    git(["add", "."]);
+    git(["commit", "-q", "-m", "report"], "2026-01-02T00:00:00Z");
+    git(["checkout", "-q", "main"]);
+    write("other.txt", "other\n");
+    git(["add", "."]);
+    git(["commit", "-q", "-m", "other"], "2026-01-03T00:00:00Z");
+    git(
+      ["merge", "-q", "--no-ff", "topic", "-m", "merge report"],
+      "2026-01-04T00:00:00Z",
+    );
+    write("later.txt", "later\n");
+    git(["add", "."]);
+    git(["commit", "-q", "-m", "later"], "2026-01-05T00:00:00Z");
+    assert.equal(
+      new Date(monthStart(dir, "main")).getTime(),
+      Date.parse("2026-01-04T00:00:00Z"),
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("pullsSinceは同じbranchの別PRへQuality履歴を混ぜない", () => {
+  const dir = testTempDir("count-verification-gh-");
+  const bin = join(dir, "bin");
+  mkdirSync(bin);
+  const fakeGh = `#!/usr/bin/env node
+const endpoint = process.argv[3] ?? "";
+const out = (value) => console.log(JSON.stringify(value));
+if (process.argv[2] !== "api") process.exit(2);
+if (endpoint.includes("check-runs") || endpoint.includes("/commits")) process.exit(3);
+if (endpoint.startsWith("repos/o/r/pulls?")) {
+  out([
+    { number: 12, created_at: "2026-01-10T00:00:00Z", merged_at: "2026-01-20T00:00:00Z", title: "feat".padEnd(1100 * 1024, "x"), labels: [], head: { ref: "feature/x", sha: "b" } },
+    { number: 14, created_at: "2026-01-21T00:00:00Z", merged_at: "2026-01-25T00:00:00Z", title: "feat: reuse", labels: [], head: { ref: "feature/x", sha: "c" } },
+    { number: 13, created_at: "2026-02-20T00:00:00Z", merged_at: "2026-03-01T00:00:00Z", title: "feat: outside", labels: [], head: { ref: "outside", sha: "z" } },
+  ]);
+} else if (endpoint.includes("/pulls/12/files") || endpoint.includes("/pulls/13/files") || endpoint.includes("/pulls/14/files")) {
+  process.exit(4);
+} else if (endpoint.includes("actions/workflows/ci.yml/runs")) {
+  if (endpoint.includes("branch=") || !endpoint.includes("created=")) process.exit(5);
+  out({ total_count: 4, workflow_runs: [
+    { id: 100, head_sha: "old", conclusion: "failure", run_attempt: 1, created_at: "2026-01-18T00:00:00Z", pull_requests: [{ number: 12 }] },
+    { id: 101, head_sha: "a", conclusion: "success", run_attempt: 1, run_started_at: "2026-01-19T01:00:00Z", pull_requests: [{ number: 12 }] },
+    { id: 102, head_sha: "b", conclusion: "success", run_attempt: 2, created_at: "2026-01-20T00:00:00Z", pull_requests: [{ number: 12 }] },
+    { id: 103, head_sha: "c", conclusion: "failure", run_attempt: 1, created_at: "2026-01-24T00:00:00Z", pull_requests: [{ number: 14 }] },
+  ] });
+} else if (endpoint.includes("/actions/runs/100/jobs")) {
+  out({ total_count: 1, jobs: [
+    { name: "Quality", conclusion: "failure", started_at: "2026-01-18T00:00:00Z" },
+  ] });
+} else if (endpoint.includes("/actions/runs/101/jobs")) {
+  process.exit(7);
+} else if (endpoint.includes("/actions/runs/102/jobs")) {
+  if (!endpoint.includes("filter=all")) process.exit(6);
+  out({ total_count: 2, jobs: [
+    { name: "Quality", conclusion: "failure", started_at: "2026-01-19T00:00:00Z" },
+    { name: "Quality", conclusion: "success", started_at: "2026-01-19T01:00:00Z" },
+  ] });
+} else if (endpoint.includes("/actions/runs/103/jobs")) {
+  out({ total_count: 1, jobs: [
+    { name: "Quality", conclusion: "failure", started_at: "2026-01-24T00:00:00Z" },
+  ] });
+} else {
+  out([]);
+}
+`;
+  const fakeGit = `#!/usr/bin/env node
+const args = process.argv.slice(2);
+if (args[0] === "log") console.log("merge12\\0base12 b\\nmerge14\\0base14 c");
+else if (args[0] === "diff" && args.includes("--name-only")) console.log("src/a.ts");
+else if (args[0] === "rev-list" && args.includes("base12..b")) console.log("b\\na");
+else if (args[0] === "rev-list" && args.includes("base14..c")) console.log("c");
+else process.exit(8);
+`;
+  writeFileSync(join(bin, "gh"), fakeGh);
+  writeFileSync(join(bin, "git"), fakeGit);
+  chmodSync(join(bin, "gh"), 0o755);
+  chmodSync(join(bin, "git"), 0o755);
+  const previousPath = process.env.PATH;
+  process.env.PATH = `${bin}:${previousPath}`;
+  try {
+    const prs = pullsSince(
+      "o/r",
+      Date.parse("2026-01-01T00:00:00Z"),
+      Date.parse("2026-02-14T00:00:00Z"),
+    );
+    assert.equal(prs.length, 2);
+    assert.deepEqual(prs[0].files, ["src/a.ts"]);
+    assert.deepEqual(
+      prs[0].shas.map((sha) => [
+        sha.sha,
+        sha.runs.map((run) => run.conclusion),
+      ]),
+      [
+        ["old", ["failure"]],
+        ["a", ["success"]],
+        ["b", ["failure", "success"]],
+      ],
+    );
+    assert.deepEqual(
+      prs[1].shas.map((sha) => [
+        sha.sha,
+        sha.runs.map((run) => run.conclusion),
+      ]),
+      [["c", ["failure"]]],
+    );
+  } finally {
+    process.env.PATH = previousPath;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("verification-escape Issueの元PRを見逃しに足す", () => {
+  const body = [
+    "## 背景",
+    "",
+    "<!-- コメントの#99は読まない -->",
+    "",
+    "## 対象のPR",
+    "",
+    "元: #12 / 修正: #34",
+    "",
+    "## 規則では見えない理由",
+  ].join("\n");
+  assert.equal(parseEscapePullNumber(body), 12);
+  assert.equal(parseEscapePullNumber(body.replace("元: #12", "元: 12")), 12);
+  assert.equal(
+    parseEscapePullNumber(body.replace("元: #12", "実行: 123456\n元: 12")),
+    12,
+  );
+  assert.equal(parseEscapePullNumber(body.replace("元: #12", "12")), 12);
+  assert.equal(parseEscapePullNumber(body.replace("元: #12", "PR 12")), 12);
+  assert.equal(parseEscapePullNumber(body.replace("元: #12", "12番")), 12);
+  assert.equal(parseEscapePullNumber(body.replace("元: #12", "12.")), 12);
+  assert.equal(
+    parseEscapePullNumber(body.replace("元: #12 / 修正: #34", "1. #12\n2. #34")),
+    12,
+  );
+  assert.equal(
+    parseEscapePullNumber(body.replace("元: #12 / 修正: #34", "1. 12\n2. 34")),
+    12,
+  );
+  assert.equal(
+    parseEscapePullNumber(body.replace("元: #12", "変更元: #34\n元: 12")),
+    12,
+  );
+  assert.equal(
+    parseEscapePullNumber(
+      body.replace("元: #12 / 修正: #34", "元のPR: 12 / 修正したPR: 34"),
+    ),
+    12,
+  );
+  const emptyTarget = body
+    .replace("元: #12 / 修正: #34\n", "")
+    .replace(
+      "## 規則では見えない理由",
+      "## 規則では見えない理由\n\n理由は #34 を見て直した",
+    );
+  assert.equal(parseEscapePullNumber(emptyTarget), null);
+  assert.deepEqual(
+    escapePullNumbersFromIssues([{ body }, { body }, { body: "対象なし" }]),
+    [12],
+  );
+  const base = {
+    number: 12,
+    mergedAt: new Date(start + 29 * DAY).toISOString(),
+    title: "feat: 足す",
+    files: ["src/a.ts"],
+    labels: [],
+  };
+  const result = escapeReport([base], start + 35 * DAY, [base], [12]);
+  assert.deepEqual(result.escapes, [12]);
+  assert.deepEqual(result.waiting, []);
+});
+
+test("workflowはmainの全履歴を取ってから集計する", () => {
+  const workflow = readFileSync(
+    new URL("../../.github/workflows/verification-report.yml", import.meta.url),
+    "utf8",
+  );
+  assert.match(
+    workflow,
+    /fetch --unshallow origin "\+main:refs\/remotes\/origin\/main"/,
+  );
+  assert.match(workflow, /actions: read/);
+  assert.doesNotMatch(workflow, /checks: read/);
 });
 
 test("見本の見逃しが0で、ほかの条件もそろえば広げてよい", () => {

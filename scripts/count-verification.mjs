@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const DAY = 24 * 60 * 60 * 1000;
+const REPORT_WORKFLOW_PATH = ".github/workflows/verification-report.yml";
+const PIPELINE_PATH = "docs/verification/pipeline.md";
 
 export function isFixOrRevertTitle(title) {
   return /^(?:fix(?:\([^)]*\))?:|revert\b)/i.test(String(title ?? "").trim());
@@ -24,7 +26,8 @@ export function monthWindow(monthStart, now) {
   return { started: true, start, end, judgeAt, canJudgeEscapes };
 }
 
-export function escapeReport(prs, now, subjects = prs) {
+export function escapeReport(prs, now, subjects = prs, manualEscapePulls = []) {
+  const manuallyReported = new Set(manualEscapePulls);
   const t = new Date(now).getTime();
   const escapes = [];
   const waiting = [];
@@ -32,17 +35,19 @@ export function escapeReport(prs, now, subjects = prs) {
     if (!pr.mergedAt) continue;
     const merged = new Date(pr.mergedAt).getTime();
     const windowEnd = merged + 14 * DAY;
-    const counted = prs.some((other) => {
-      if (other.number === pr.number || !other.mergedAt) return false;
-      const at = new Date(other.mergedAt).getTime();
-      return (
-        at > merged &&
-        at <= windowEnd &&
-        isFixOrRevertTitle(other.title) &&
-        sharesFile(pr.files, other.files) &&
-        !(other.labels ?? []).includes("not-escape")
-      );
-    });
+    const counted =
+      manuallyReported.has(pr.number) ||
+      prs.some((other) => {
+        if (other.number === pr.number || !other.mergedAt) return false;
+        const at = new Date(other.mergedAt).getTime();
+        return (
+          at > merged &&
+          at <= windowEnd &&
+          isFixOrRevertTitle(other.title) &&
+          sharesFile(pr.files, other.files) &&
+          !(other.labels ?? []).includes("not-escape")
+        );
+      });
     if (counted) escapes.push(pr.number);
     else if (t < windowEnd) waiting.push(pr.number);
   }
@@ -104,6 +109,31 @@ export function parseGoldMisses(text) {
   return match ? Number(match[1]) : null;
 }
 
+export function parseEscapePullNumber(text) {
+  const cleaned = String(text ?? "").replace(/<!--[\s\S]*?-->/g, "");
+  const section = cleaned.match(
+    /##[ \t]*対象のPR[ \t]*\r?\n([\s\S]*?)(?=\r?\n##[ \t]|$)/,
+  );
+  const target = section?.[1] ?? cleaned;
+  const original = target.match(
+    /(?:^|\r?\n)\s*元(?:の?PR)?\s*[:：]?\s*(?:#\s*(\d{1,7})|\/pull\/(\d{1,7})|(\d{1,7}))/,
+  );
+  if (original) return Number(original[1] ?? original[2] ?? original[3]);
+  const unmarked = target.replace(
+    /(^|\r?\n)\s*\d{1,7}[.)]\s+(?=#|\/pull\/|\d)/g,
+    "$1",
+  );
+  const firstNumber = unmarked.match(/(?:^|\D)(\d{1,7})(?!\d)/);
+  return firstNumber ? Number(firstNumber[1]) : null;
+}
+
+export function escapePullNumbersFromIssues(issues) {
+  const numbers = (issues ?? [])
+    .map((issue) => parseEscapePullNumber(issue.body))
+    .filter((number) => number !== null);
+  return [...new Set(numbers)];
+}
+
 export function reportBody(input) {
   const rate =
     input.rate === null ? "まだ割れない" : `${Math.round(input.rate * 100)}%`;
@@ -125,7 +155,10 @@ export function reportBody(input) {
 }
 
 function gh(args) {
-  return execFileSync("gh", args, { encoding: "utf8" });
+  return execFileSync("gh", args, {
+    encoding: "utf8",
+    maxBuffer: 16 * 1024 * 1024,
+  });
 }
 
 function linesOf(args) {
@@ -135,72 +168,298 @@ function linesOf(args) {
     .filter(Boolean);
 }
 
-function monthStart() {
-  const args = ["log", "--diff-filter=A", "--format=%cI", "-1", "--"];
+function apiJson(args) {
+  return JSON.parse(gh(args));
+}
+
+function withPage(path, page) {
+  const separator = path.includes("?") ? "&" : "?";
+  return `${path}${separator}per_page=100&page=${page}`;
+}
+
+function pagedJsonArray(path) {
+  const items = [];
+  for (let page = 1; ; page += 1) {
+    const batch = apiJson(["api", withPage(path, page)]);
+    if (!Array.isArray(batch)) throw new Error(`expected array: ${path}`);
+    items.push(...batch);
+    if (batch.length < 100) return items;
+  }
+}
+
+function addedAt(cwd, ref, path) {
   const text = execFileSync(
     "git",
-    [...args, ".github/workflows/verification-report.yml"],
-    { encoding: "utf8" },
+    [
+      "log",
+      "--first-parent",
+      "--diff-filter=A",
+      "--format=%cI",
+      "-1",
+      ref,
+      "--",
+      path,
+    ],
+    { cwd, encoding: "utf8" },
   ).trim();
   return text || null;
 }
 
-function pullsSince(repo, since) {
-  const prs = [];
-  const query =
-    '.[] | [.number, .merged_at, .title, .head.sha, ([.labels[].name] | join(","))] | @tsv';
-  for (const line of linesOf([
-    "api",
-    "--paginate",
-    `repos/${repo}/pulls?state=closed&per_page=50`,
-    "--jq",
-    query,
-  ])) {
-    const [number, mergedAt, title, sha, labels] = line.split("\t");
-    if (
-      !mergedAt ||
-      mergedAt === "null" ||
-      new Date(mergedAt).getTime() < since - DAY
-    )
+export function monthStart(cwd = process.cwd(), ref = "origin/main") {
+  const pipelineAt = addedAt(cwd, ref, PIPELINE_PATH);
+  const reportAt = addedAt(cwd, ref, REPORT_WORKFLOW_PATH);
+  if (!pipelineAt || !reportAt) return null;
+  return new Date(pipelineAt).getTime() >= new Date(reportAt).getTime()
+    ? pipelineAt
+    : reportAt;
+}
+
+function pagedJsonObject(path, key, firstPayload) {
+  const items = [];
+  for (let page = 1; ; page += 1) {
+    const payload =
+      page === 1 && firstPayload
+        ? firstPayload
+        : apiJson(["api", withPage(path, page)]);
+    const batch = payload[key] ?? [];
+    items.push(...batch);
+    const total = payload.total_count ?? items.length;
+    if (items.length >= total) return items;
+    if (batch.length < 100)
+      throw new Error(`paged response truncated: ${path}`);
+  }
+}
+
+function isoSeconds(time) {
+  return new Date(time).toISOString().replace(/\.\d{3}Z$/, "Z");
+}
+
+function gitLines(args, cwd) {
+  return execFileSync("git", args, { cwd, encoding: "utf8" })
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+function mergeCommitsByHead(cwd, ref, since, until) {
+  const merges = new Map();
+  for (const line of gitLines(
+    [
+      "log",
+      "--first-parent",
+      "--format=%H%x00%P",
+      `--since=${isoSeconds(since)}`,
+      `--until=${isoSeconds(until)}`,
+      ref,
+      "--",
+    ],
+    cwd,
+  )) {
+    const [mergeSha, parentText] = line.split("\0");
+    const parents = (parentText ?? "").split(/\s+/).filter(Boolean);
+    if (parents.length >= 2)
+      merges.set(parents[1], { mergeSha, base: parents[0], head: parents[1] });
+  }
+  return merges;
+}
+
+function pullDetailsByPull(cwd, ref, pulls, since, until) {
+  const merges = mergeCommitsByHead(cwd, ref, since, until);
+  const details = new Map();
+  for (const pull of pulls) {
+    const merge = merges.get(pull.headSha);
+    if (!merge) {
+      details.set(pull.number, {
+        files: null,
+        shas: pull.headSha ? [pull.headSha] : [],
+      });
       continue;
-    const files = linesOf([
-      "api",
-      `repos/${repo}/pulls/${number}/files`,
-      "--jq",
-      ".[].filename",
-    ]);
-    const runs = linesOf([
-      "api",
-      `repos/${repo}/commits/${sha}/check-runs?per_page=100`,
-      "--jq",
-      '.check_runs[] | select(.name == "Quality") | [.conclusion, .started_at] | @tsv',
-    ]).map((row) => {
-      const [conclusion, at] = row.split("\t");
-      return { conclusion, at };
-    });
-    prs.push({
-      number: Number(number),
-      mergedAt,
-      title,
-      labels: labels ? labels.split(",") : [],
-      files,
-      shas: [{ sha, runs }],
+    }
+    details.set(pull.number, {
+      files: gitLines(["diff", "--name-only", merge.base, merge.mergeSha], cwd),
+      shas: gitLines(["rev-list", `${merge.base}..${merge.head}`], cwd),
     });
   }
-  return prs;
+  return details;
+}
+
+function workflowRunsPath(repo, createdAfter, createdBefore) {
+  const created = `${isoSeconds(createdAfter)}..${isoSeconds(createdBefore)}`;
+  return `repos/${repo}/actions/workflows/ci.yml/runs?event=pull_request&created=${encodeURIComponent(created)}`;
+}
+
+function addQualityRun(bySha, sha, run) {
+  const runs = bySha.get(sha) ?? [];
+  runs.push(run);
+  bySha.set(sha, runs);
+}
+
+function workflowRuns(repo, createdAfter, createdBefore) {
+  const collect = (start, end) => {
+    const path = workflowRunsPath(repo, start, end);
+    const first = apiJson(["api", withPage(path, 1)]);
+    const batch = first.workflow_runs ?? [];
+    const total = first.total_count ?? batch.length;
+    if (total <= 1000) return pagedJsonObject(path, "workflow_runs", first);
+    if (end - start <= 1000)
+      throw new Error(`too many workflow runs in one second: ${total}`);
+    const middle = start + Math.floor((end - start) / 2);
+    return [...collect(start, middle), ...collect(middle, end)];
+  };
+  const runs = new Map();
+  for (const run of collect(createdAfter, createdBefore)) runs.set(run.id, run);
+  return [...runs.values()];
+}
+
+function workflowRunOwners(run, histories, owners) {
+  const pullRequests = run.pull_requests ?? [];
+  const direct = [
+    ...new Set(
+      pullRequests
+        .map((pull) => pull?.number)
+        .filter((number) => histories.has(number)),
+    ),
+  ];
+  if (direct.length > 0) return direct;
+  if (pullRequests.length > 0) return [];
+  const owner = owners.get(run.head_sha);
+  return owner ? [owner] : [];
+}
+
+function qualityRunsForPulls(repo, pulls, commitShasByNumber) {
+  const histories = new Map(pulls.map((pull) => [pull.number, new Map()]));
+  const owners = new Map();
+  for (const pull of pulls) {
+    for (const sha of commitShasByNumber.get(pull.number) ?? []) {
+      if (!owners.has(sha)) owners.set(sha, pull.number);
+      else if (owners.get(sha) !== pull.number) owners.set(sha, null);
+    }
+  }
+  if (![...owners.values()].some(Boolean)) return new Map();
+
+  const createdAfter =
+    Math.min(
+      ...pulls.map((pull) => Date.parse(pull.createdAt ?? pull.mergedAt)),
+    ) -
+    60 * 1000;
+  const createdBefore =
+    Math.max(...pulls.map((pull) => Date.parse(pull.mergedAt))) + 60 * 1000;
+  for (const run of workflowRuns(repo, createdAfter, createdBefore)) {
+    const runOwners = workflowRunOwners(run, histories, owners);
+    if (runOwners.length === 0) continue;
+    const records = [];
+    if (run.conclusion === "success" && run.run_attempt === 1) {
+      records.push({
+        conclusion: "success",
+        at: run.run_started_at ?? run.created_at ?? null,
+      });
+    } else {
+      for (const job of pagedJsonObject(
+        `repos/${repo}/actions/runs/${run.id}/jobs?filter=all`,
+        "jobs",
+      )) {
+        if (job.name !== "Quality") continue;
+        records.push({
+          conclusion: job.conclusion ?? null,
+          at: job.started_at ?? null,
+        });
+      }
+    }
+    for (const owner of runOwners) {
+      const bySha = histories.get(owner);
+      for (const record of records) addQualityRun(bySha, run.head_sha, record);
+    }
+  }
+  return new Map(
+    pulls.map((pull) => [
+      pull.number,
+      [...(histories.get(pull.number) ?? new Map()).entries()].map(
+        ([sha, runs]) => ({ sha, runs }),
+      ),
+    ]),
+  );
+}
+
+export function pullsSince(
+  repo,
+  since,
+  until,
+  cwd = process.cwd(),
+  ref = "origin/main",
+) {
+  const prs = [];
+  for (const pull of pagedJsonArray(`repos/${repo}/pulls?state=closed`)) {
+    const mergedAt = pull.merged_at;
+    const mergedTime = mergedAt ? new Date(mergedAt).getTime() : null;
+    if (
+      mergedTime === null ||
+      mergedTime < since - DAY ||
+      (until !== undefined && mergedTime >= until)
+    )
+      continue;
+    const number = pull.number;
+    prs.push({
+      number,
+      mergedAt,
+      createdAt: pull.created_at,
+      headSha: pull.head?.sha,
+      mergedTime,
+      title: pull.title,
+      labels: (pull.labels ?? []).map((label) => label.name),
+    });
+  }
+  const qualityEnd = since + 30 * DAY;
+  const qualityPulls = prs.filter(
+    (pull) => pull.mergedTime >= since && pull.mergedTime < qualityEnd,
+  );
+  const details = pullDetailsByPull(
+    cwd,
+    ref,
+    prs,
+    since - DAY,
+    until ?? Date.now(),
+  );
+  for (const pull of prs) {
+    const detail = details.get(pull.number);
+    if (detail?.files) continue;
+    detail.files = pagedJsonArray(
+      `repos/${repo}/pulls/${pull.number}/files`,
+    ).map((file) => file.filename);
+  }
+  const commits = new Map(
+    qualityPulls.map((pull) => [
+      pull.number,
+      details.get(pull.number)?.shas ?? [],
+    ]),
+  );
+  const qualityHistories = qualityRunsForPulls(repo, qualityPulls, commits);
+  return prs.map(({ createdAt, headSha, mergedTime, ...pr }) => ({
+    ...pr,
+    files: details.get(pr.number)?.files ?? [],
+    shas: qualityHistories.get(pr.number) ?? [],
+  }));
+}
+
+function manualEscapeIssues(repo) {
+  return pagedJsonArray(
+    `repos/${repo}/issues?state=all&labels=verification-escape`,
+  ).filter((issue) => !issue.pull_request);
 }
 
 function main() {
   const repo = process.env.REPO || process.env.GITHUB_REPOSITORY;
   const now = new Date();
   const month = monthWindow(monthStart(), now);
-  const prs = month.started ? pullsSince(repo, month.start) : [];
+  const prs = month.started ? pullsSince(repo, month.start, month.judgeAt) : [];
   const subjects = prs.filter((pr) => {
     const at = new Date(pr.mergedAt).getTime();
     return at >= month.start && at < month.end;
   });
+  const manualEscapes = month.started
+    ? escapePullNumbersFromIssues(manualEscapeIssues(repo))
+    : [];
   const escapes = month.started
-    ? escapeReport(prs, now, subjects)
+    ? escapeReport(prs, now, subjects, manualEscapes)
     : { escapes: [], waiting: [] };
   const fps = falsePositivePrs(subjects);
   const failedCount = qualityFailedCount(subjects);

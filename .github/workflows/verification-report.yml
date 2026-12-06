@@ -9,7 +9,7 @@ permissions:
   contents: read
   issues: write
   pull-requests: read
-  checks: read
+  actions: read
 
 jobs:
   report:
@@ -25,6 +25,7 @@ jobs:
           git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
           git -c http.extraheader="AUTHORIZATION: bearer ${GH_TOKEN}" fetch --depth=1 origin "${GITHUB_SHA}"
           git checkout --detach FETCH_HEAD
+          git -c http.extraheader="AUTHORIZATION: bearer ${GH_TOKEN}" fetch --unshallow origin "+main:refs/remotes/origin/main"
       - name: Install dependencies
         run: |
           corepack enable
