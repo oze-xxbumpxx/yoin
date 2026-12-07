@@ -72,13 +72,32 @@ async function actionRunForCheck(token, repo, check, headSha, cache) {
   return cache.get(suiteId);
 }
 
-function actionLogText(token, repo, runId) {
-  try {
-    return execFileSync("gh", ["run", "view", String(runId), "--repo", repo, "--log"], { env: { ...process.env, GH_TOKEN: token }, encoding: "utf8", maxBuffer: 32 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
-  } catch { return ""; }
+export function actionJobId(check) {
+  return `${check?.html_url ?? ""}\n${check?.details_url ?? ""}`.match(/\/job\/(\d+)(?:[/?#\s]|$)/)?.[1] ?? "";
 }
 
-export async function checksForPull(token, repo, checkRuns, number, headSha, baseSha) {
+export function actionLogArgs({ repo, runId, jobId = "" }) {
+  return jobId === ""
+    ? ["run", "view", String(runId), "--repo", repo, "--log"]
+    : ["run", "view", "--job", String(jobId), "--repo", repo, "--log"];
+}
+
+function actionLogText(token, repo, runId, jobId = "", cache = new Map()) {
+  const key = `${runId}:${jobId || "run"}`;
+  if (cache.has(key)) return cache.get(key);
+  const options = { env: { ...process.env, GH_TOKEN: token }, encoding: "utf8", maxBuffer: 32 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] };
+  let text = "";
+  if (jobId !== "") {
+    try { text = execFileSync("gh", actionLogArgs({ repo, runId, jobId }), options); } catch {}
+  }
+  if (text === "") {
+    try { text = execFileSync("gh", actionLogArgs({ repo, runId }), options); } catch {}
+  }
+  cache.set(key, text);
+  return text;
+}
+
+export async function checksForPull(token, repo, checkRuns, number, headSha, baseSha, logCache = new Map()) {
   const cache = new Map();
   const states = {};
   for (const name of REQUIRED_CHECKS) {
@@ -86,7 +105,7 @@ export async function checksForPull(token, repo, checkRuns, number, headSha, bas
       .sort((a, b) => Number(b.id ?? 0) - Number(a.id ?? 0))[0];
     const state = newest ? checkState([newest], name) : "missing";
     const workflowRun = newest && state === "success" ? await actionRunForCheck(token, repo, newest, headSha, cache) : null;
-    const logText = workflowRun ? actionLogText(token, repo, workflowRun.id) : "";
+    const logText = workflowRun ? actionLogText(token, repo, workflowRun.id, actionJobId(newest), logCache) : "";
     const input = { name, number, headSha, baseSha, workflowRun, logText };
     const verified = state === "success" && checkRunMatchesPull(input);
     states[name] = state === "success" && !verified ? (checkRunBaseMismatch(input) ? "base-mismatch" : "missing") : state;
@@ -120,8 +139,9 @@ export function machineLine(evaluation, headSha, baseSha = "", provenance = {}) 
   if (evaluation.result === "skip") return `${start}${baseSha ? ` base=${baseSha}` : ""}${proof} reason=${evaluation.skipReason} -->`;
   const base = baseSha === "" ? "" : ` base=${baseSha}`;
   const checks = REQUIRED_CHECKS.every((name) => evaluation.checks[name] === "success") ? "pass" : "fail";
+  const baseState = REQUIRED_CHECKS.some((name) => evaluation.checks[name] === "base-mismatch") ? " base_state=mismatch" : "";
   const claude = evaluation.claude.ok ? evaluation.claude.kind : "missing";
-  return `${start}${base}${proof} checks=${checks} claude=${claude} threads=${evaluation.unresolvedThreads} head=${evaluation.headMatch ? "match" : "mismatch"} -->`;
+  return `${start}${base}${proof} checks=${checks}${baseState} claude=${claude} threads=${evaluation.unresolvedThreads} head=${evaluation.headMatch ? "match" : "mismatch"} -->`;
 }
 
 export function receiptLine(evaluation, headSha, baseSha, provenance) {
@@ -246,7 +266,19 @@ async function writeResult({ token, repo, number, comments, evaluation, headSha,
   console.log(receiptLine(evaluation, headSha, baseSha, proof));
 }
 
-async function evaluateOne(token, repo, number, baseProvenance) {
+export function currentSnapshotMatches({ pull, base, headSha, baseSha, baseRef }) {
+  return pull?.state === "open" && pull.head?.sha === headSha && pull.base?.ref === baseRef && base?.commit?.sha === baseSha;
+}
+
+async function currentSnapshot(token, repo, number, baseRef, headSha, baseSha) {
+  const [pull, base] = await Promise.all([
+    api(token, `repos/${repo}/pulls/${number}`),
+    api(token, `repos/${repo}/branches/${encodeURIComponent(baseRef)}`),
+  ]);
+  return { pull, current: currentSnapshotMatches({ pull, base, headSha, baseSha, baseRef }) };
+}
+
+async function evaluateOne(token, repo, number, baseProvenance, logCache = new Map()) {
   const pull = await api(token, `repos/${repo}/pulls/${number}`);
   const headSha = pull.head?.sha ?? "";
   if (skipReason(pull) && pull.state !== "open") return evaluateSnapshot({ pull });
@@ -256,8 +288,11 @@ async function evaluateOne(token, repo, number, baseProvenance) {
   if (skipReason(pull)) {
     const evaluation = evaluateSnapshot({ pull });
     const comments = await paginated(token, `repos/${repo}/issues/${number}/comments`);
-    const proof = proofFor({ baseProvenance, number });
-    await writeResult({ token, repo, number, comments, evaluation, headSha, baseSha, proof });
+    const fresh = await currentSnapshot(token, repo, number, baseRef, headSha, baseSha);
+    if (fresh.current && skipReason(fresh.pull) === evaluation.skipReason) {
+      const proof = proofFor({ baseProvenance, number });
+      await writeResult({ token, repo, number, comments, evaluation, headSha, baseSha, proof });
+    }
     return evaluation;
   }
 
@@ -266,12 +301,11 @@ async function evaluateOne(token, repo, number, baseProvenance) {
     pullCheckRuns(token, repo, headSha),
     unresolvedThreadCount(token, repo, number),
   ]);
-  const checks = await checksForPull(token, repo, checkRuns, number, headSha, baseSha);
+  const checks = await checksForPull(token, repo, checkRuns, number, headSha, baseSha, logCache);
   const claude = await claudeResult({ token, repo, number, headSha });
-  const fresh = await api(token, `repos/${repo}/pulls/${number}`);
-  const headMatch = fresh.head?.sha === headSha && fresh.state === "open";
-  const evaluation = evaluateSnapshot({ pull, checks, claude, unresolvedThreads, headMatch });
-  if (headMatch) {
+  const fresh = await currentSnapshot(token, repo, number, baseRef, headSha, baseSha);
+  const evaluation = evaluateSnapshot({ pull: fresh.pull, checks, claude, unresolvedThreads, headMatch: fresh.current });
+  if (fresh.current) {
     const proof = proofFor({ baseProvenance, number });
     await writeResult({ token, repo, number, comments, evaluation, headSha, baseSha, proof });
   }
@@ -309,15 +343,21 @@ function ghText(args) {
   return execFileSync("gh", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
 }
 
+function requireCurrentHeadBase(repo, number, headSha, expectedBase) {
+  const pull = JSON.parse(ghText(["api", `repos/${repo}/pulls/${number}`]));
+  if (pull.head?.sha !== headSha) throw new Error("指定したshaは対象PRの現在headではない");
+  const baseRef = pull.base?.ref ?? "main";
+  const currentBase = ghText(["api", `repos/${repo}/branches/${encodeURIComponent(baseRef)}`, "--jq", ".commit.sha"]).trim();
+  if (expectedBase !== undefined && currentBase !== expectedBase) throw new Error("事前判定のbaseが現在のbaseではない");
+  return currentBase;
+}
+
 async function verifyMain() {
   const [repo, number, headSha] = process.argv.slice(3);
   if (!repo || !/^\d+$/.test(number ?? "") || !/^[0-9a-f]{40}$/.test(headSha ?? "")) {
     throw new Error("使い方: node .claude/scripts/mergeability-precheck.mjs --verify <owner/repo> <PR番号> <完全なhead SHA>");
   }
-  const pull = JSON.parse(ghText(["api", `repos/${repo}/pulls/${number}`]));
-  if (pull.head?.sha !== headSha) throw new Error("指定したshaは対象PRの現在headではない");
-  const baseRef = pull.base?.ref ?? "main";
-  const currentBase = ghText(["api", `repos/${repo}/branches/${encodeURIComponent(baseRef)}`, "--jq", ".commit.sha"]).trim();
+  const currentBase = requireCurrentHeadBase(repo, number, headSha);
   const branch = ghText(["api", `repos/${repo}`, "--jq", ".default_branch"]).trim();
   const lines = ghText([
     "api", "--paginate", `repos/${repo}/issues/${number}/comments`, "--jq",
@@ -337,6 +377,7 @@ async function verifyMain() {
     });
     const receipt = `${RECEIPT_PREFIX} sha=${fields.sha} pr=${fields.pr} base=${fields.base} run=${fields.run} script_sha=${fields.script_sha} result=${fields.result}`;
     if (logs.includes(receipt)) {
+      requireCurrentHeadBase(repo, number, headSha, fields.base);
       console.log(`mergeability-precheckを確認: run ${fields.run} result=${fields.result}`);
       return;
     }
@@ -351,8 +392,9 @@ async function main() {
   const scriptSha = process.env.SCRIPT_SHA ?? "";
   if (token === "" || repo === "") throw new Error("GH_TOKENとREPOが必要です");
   if (!/^\d+$/.test(runId) || !/^[0-9a-f]{40}$/.test(scriptSha)) throw new Error("RUN_IDとSCRIPT_SHAが必要です");
+  const logCache = new Map();
   for (const number of await targetNumbers(token, repo)) {
-    const evaluation = await evaluateOne(token, repo, number, { runId, scriptSha });
+    const evaluation = await evaluateOne(token, repo, number, { runId, scriptSha }, logCache);
     const line = `${MARKER} pr=${number} result=${evaluation.result}`;
     console.log(line);
     if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- ${line}\n`);
