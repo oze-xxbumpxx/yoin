@@ -202,7 +202,14 @@ const endpoint = process.argv[3] ?? "";
 const out = (value) => console.log(JSON.stringify(value));
 if (process.argv[2] !== "api") process.exit(2);
 if (endpoint.includes("check-runs") || endpoint.includes("/commits")) process.exit(3);
-if (endpoint.startsWith("repos/o/r/pulls?")) {
+if (endpoint === "graphql") {
+  const field = (key) => process.argv.find((part) => part.startsWith(key + "="))?.slice(key.length + 1);
+  const number = field("number");
+  out({ data: { repository: { pullRequest: { timelineItems: {
+    nodes: number === "12" ? [{ beforeCommit: { oid: "before-a" }, afterCommit: { oid: "b" } }] : [],
+    pageInfo: { hasNextPage: false, endCursor: null },
+  } } } } });
+} else if (endpoint.startsWith("repos/o/r/pulls?")) {
   out([
     { number: 12, created_at: "2026-01-10T00:00:00Z", merged_at: "2026-01-20T00:00:00Z", title: "feat".padEnd(1100 * 1024, "x"), labels: [], head: { ref: "feature/x", sha: "b" } },
     { number: 14, created_at: "2026-01-21T00:00:00Z", merged_at: "2026-01-25T00:00:00Z", title: "feat: reuse", labels: [], head: { ref: "feature/x", sha: "c" } },
@@ -211,15 +218,15 @@ if (endpoint.startsWith("repos/o/r/pulls?")) {
 } else if (endpoint.includes("/pulls/12/files") || endpoint.includes("/pulls/13/files") || endpoint.includes("/pulls/14/files")) {
   process.exit(4);
 } else if (endpoint.includes("/issues/12/timeline")) {
-  out([{ event: "head_ref_force_pushed", commit_id: "old" }]);
+  out([]);
 } else if (endpoint.includes("/issues/14/timeline")) {
   out([{ event: "committed", sha: "a" }]);
 } else if (endpoint.includes("actions/workflows/ci.yml/runs")) {
   if (endpoint.includes("branch=") || !endpoint.includes("created=")) process.exit(5);
   out({ total_count: 9, workflow_runs: [
     { id: 99, head_sha: "c", conclusion: "failure", run_attempt: 1, created_at: "2026-01-20T23:00:00Z", pull_requests: [] },
-    { id: 100, head_sha: "old", head_branch: "other-branch", conclusion: "failure", run_attempt: 1, created_at: "2026-01-18T00:00:00Z", pull_requests: [] },
-    { id: 107, head_sha: "old", head_branch: "feature/x", conclusion: "failure", run_attempt: 1, created_at: "2026-01-18T01:00:00Z", pull_requests: [] },
+    { id: 100, head_sha: "before-a", head_branch: "other-branch", conclusion: "failure", run_attempt: 1, created_at: "2026-01-18T00:00:00Z", pull_requests: [] },
+    { id: 107, head_sha: "before-a", head_branch: "feature/x", conclusion: "failure", run_attempt: 1, created_at: "2026-01-18T01:00:00Z", pull_requests: [] },
     { id: 101, head_sha: "a", conclusion: "success", run_attempt: 1, run_started_at: "2026-01-19T01:00:00Z", pull_requests: [] },
     { id: 102, head_sha: "b", conclusion: "success", run_attempt: 2, created_at: "2026-01-20T00:00:00Z", pull_requests: [] },
     { id: 103, head_sha: "c", conclusion: "timed_out", run_attempt: 1, created_at: "2026-01-24T00:00:00Z", pull_requests: [] },
@@ -280,7 +287,7 @@ else process.exit(8);
         sha.runs.map((run) => run.conclusion),
       ]),
       [
-        ["old", ["failure"]],
+        ["before-a", ["failure"]],
         ["a", ["success"]],
         ["b", ["failure", "success"]],
       ],

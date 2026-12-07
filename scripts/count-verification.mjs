@@ -204,6 +204,20 @@ function apiJson(args) {
   return JSON.parse(gh(args));
 }
 
+function graphqlJson(query, variables = {}) {
+  const args = ["api", "graphql", "-f", `query=${query}`];
+  for (const [key, value] of Object.entries(variables)) {
+    args.push(Number.isInteger(value) ? "-F" : "-f", `${key}=${value}`);
+  }
+  const payload = apiJson(args);
+  if (payload.errors?.length) {
+    throw new Error(
+      `graphql failed: ${payload.errors[0]?.message ?? "unknown"}`,
+    );
+  }
+  return payload;
+}
+
 function withPage(path, page) {
   const separator = path.includes("?") ? "&" : "?";
   return `${path}${separator}per_page=100&page=${page}`;
@@ -421,14 +435,48 @@ function qualityRunsForPulls(repo, pulls, commitShasByNumber) {
   );
 }
 
+function forcePushCommitShas(repo, number) {
+  const [owner, name] = repo.split("/");
+  const query = `query($owner: String!, $name: String!, $number: Int!, $after: String) {
+    repository(owner: $owner, name: $name) {
+      pullRequest(number: $number) {
+        timelineItems(first: 100, after: $after, itemTypes: [HEAD_REF_FORCE_PUSHED_EVENT]) {
+          nodes {
+            ... on HeadRefForcePushedEvent {
+              beforeCommit { oid }
+              afterCommit { oid }
+            }
+          }
+          pageInfo { hasNextPage endCursor }
+        }
+      }
+    }
+  }`;
+  const shas = [];
+  let after = null;
+  for (;;) {
+    const variables = { owner, name, number };
+    if (after) variables.after = after;
+    const timeline = graphqlJson(query, variables).data?.repository?.pullRequest
+      ?.timelineItems;
+    if (!timeline)
+      throw new Error(`missing force-push timeline: ${repo}#${number}`);
+    for (const node of timeline.nodes ?? []) {
+      shas.push(node.beforeCommit?.oid, node.afterCommit?.oid);
+    }
+    if (!timeline.pageInfo?.hasNextPage)
+      return [...new Set(shas.filter(Boolean))];
+    after = timeline.pageInfo.endCursor;
+  }
+}
+
 function timelineCommitShas(repo, number) {
-  return pagedJsonArray(`repos/${repo}/issues/${number}/timeline`).flatMap(
-    (event) =>
-      [
-        event.event === "committed" ? event.sha : null,
-        event.event === "head_ref_force_pushed" ? event.commit_id : null,
-      ].filter(Boolean),
-  );
+  return [
+    ...pagedJsonArray(`repos/${repo}/issues/${number}/timeline`).flatMap(
+      (event) => (event.event === "committed" ? [event.sha] : []),
+    ),
+    ...forcePushCommitShas(repo, number),
+  ].filter(Boolean);
 }
 
 export function pullsSince(
