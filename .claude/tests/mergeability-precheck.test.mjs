@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
-  CHECK_WORKFLOWS, checkRunBaseMismatch, checkRunMatchesPull, checkState, commentBody,
-  evaluateSnapshot, machineLine, receiptLine, REQUIRED_CHECKS, skipReason,
+  actionJobId, actionLogArgs, CHECK_WORKFLOWS, checkRunBaseMismatch, checkRunMatchesPull, checkState, commentBody,
+  currentSnapshotMatches, evaluateSnapshot, machineLine, receiptLine, REQUIRED_CHECKS, skipReason,
 } from "../scripts/mergeability-precheck.mjs";
 
 const HEAD = "0123456789abcdef0123456789abcdef01234567";
@@ -50,7 +50,9 @@ test("落ちるPRはfailになり、機械的な不足を列挙する", () => {
     "head=mismatch",
   ]);
   assert.match(machineLine(result, HEAD, BASE, PROOF), /threads=2 head=mismatch/);
-  assert.match(commentBody(evaluateSnapshot({ pull: openPull, checks: { Quality: "base-mismatch", マージに必要な証拠: "success" }, claude: { ok: true, kind: "actions" }, unresolvedThreads: 0, headMatch: true }), HEAD, BASE, PROOF), /base更新後はpush\/reopenが必要/);
+  const staleBase = evaluateSnapshot({ pull: openPull, checks: { Quality: "base-mismatch", マージに必要な証拠: "success" }, claude: { ok: true, kind: "actions" }, unresolvedThreads: 0, headMatch: true });
+  assert.match(machineLine(staleBase, HEAD, BASE, PROOF), /base_state=mismatch/);
+  assert.match(commentBody(staleBase, HEAD, BASE, PROOF), /base更新後はpush\/reopenが必要/);
 });
 
 test("merged closed draftとマージしない試行PRはskip", () => {
@@ -85,6 +87,24 @@ test("必須checkは対象PRと現在baseのrun logだけに結び付く", () =>
   assert.equal(match({ logText: "" }), false);
   assert.equal(checkRunBaseMismatch(input({ baseSha: "f".repeat(40) })), true);
   assert.equal(checkRunBaseMismatch(input()), false);
+});
+
+test("必須checkのjob idからjobログ用のcommandを作る", () => {
+  assert.equal(actionJobId({ html_url: "https://github.com/oze-xxbumpxx/yoin/actions/runs/99/job/12345" }), "12345");
+  assert.equal(actionJobId({ html_url: "https://github.com/oze-xxbumpxx/yoin/runs/99" }), "");
+  assert.deepEqual(actionLogArgs({ repo: "oze-xxbumpxx/yoin", runId: 99, jobId: "12345" }), ["run", "view", "--job", "12345", "--repo", "oze-xxbumpxx/yoin", "--log"]);
+  assert.deepEqual(actionLogArgs({ repo: "oze-xxbumpxx/yoin", runId: 99 }), ["run", "view", "99", "--repo", "oze-xxbumpxx/yoin", "--log"]);
+});
+
+test("書き込み直前のsnapshotはopenな同じhead base refだけを現在と見る", () => {
+  const pull = { ...openPull, head: { sha: HEAD }, base: { ref: "main" } };
+  const base = { commit: { sha: BASE } };
+  const input = { pull, base, headSha: HEAD, baseSha: BASE, baseRef: "main" };
+  assert.equal(currentSnapshotMatches(input), true);
+  assert.equal(currentSnapshotMatches({ ...input, pull: { ...pull, state: "closed" } }), false);
+  assert.equal(currentSnapshotMatches({ ...input, pull: { ...pull, head: { sha: "0".repeat(40) } } }), false);
+  assert.equal(currentSnapshotMatches({ ...input, pull: { ...pull, base: { ref: "release" } } }), false);
+  assert.equal(currentSnapshotMatches({ ...input, base: { commit: { sha: "0".repeat(40) } } }), false);
 });
 
 test("workflowは同一commitの信頼したscriptだけを実行し、PRコメントだけ書ける", () => {
