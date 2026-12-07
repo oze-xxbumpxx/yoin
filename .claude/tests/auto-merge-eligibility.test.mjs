@@ -26,6 +26,16 @@ test("許可パスと、別の作業者の合格なら、マージできる", ()
   assert.equal(planAutoMerge(ready).action, "merge");
 });
 
+test("skip-claude-reviewとskip-merge-evidenceは人がマージする", () => {
+  for (const label of ["skip-claude-review", "skip-merge-evidence"]) {
+    const input = { ...ready, labels: [label] };
+    assert.equal(judgeEligibility(input).ok, false, label);
+    const plan = planAutoMerge(input);
+    assert.equal(plan.action, "human", label);
+    assert.equal(plan.summary.includes(label), true, label);
+  }
+});
+
 test("書いた人自身の合格、fork、下書き、ラベル、変数なしは、人がマージする", () => {
   assert.equal(
     judgeEligibility({ ...ready, actor: ready.author }).reasons.includes(
