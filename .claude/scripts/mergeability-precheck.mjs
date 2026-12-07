@@ -4,11 +4,15 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { classifyExemption } from "./check-claude-review-exemption.mjs";
 
 export const MARKER = "mergeability-precheck";
+export const RECEIPT_PREFIX = "mergeability-precheck-receipt";
+export const WORKFLOW_PATH = ".github/workflows/mergeability-precheck.yml";
 export const REQUIRED_CHECKS = ["Quality", "マージに必要な証拠"];
-export const EXEMPTION_WORKFLOW = ".github/workflows/claude-review-exemption.yml";
+export const CHECK_WORKFLOWS = Object.freeze({
+  Quality: ".github/workflows/ci.yml",
+  マージに必要な証拠: ".github/workflows/merge-evidence.yml",
+});
 const API = "https://api.github.com";
 
 export function isNonMergeTrial(pull) {
@@ -35,9 +39,59 @@ export function checkState(checkRuns, name) {
   const matches = (checkRuns ?? []).filter((run) => run.name === name);
   if (matches.length === 0) return "missing";
   const newest = [...matches].sort((a, b) => Number(b.id ?? 0) - Number(a.id ?? 0))[0];
-  if (["failure", "cancelled", "timed_out", "action_required"].includes(newest.conclusion)) return "failure";
-  if (["success", "skipped", "neutral"].includes(newest.conclusion)) return "success";
+  if (["failure", "cancelled", "timed_out", "action_required", "skipped", "neutral"].includes(newest.conclusion)) return "failure";
+  if (newest.conclusion === "success") return "success";
   return "pending";
+}
+
+export function checkProvenanceLine({ number, headSha, baseSha }) {
+  return `yoin-check-provenance pr=${number} head=${headSha} base=${baseSha}`;
+}
+
+function checkWorkflowRun({ name, headSha, workflowRun }) {
+  return workflowRun?.event === "pull_request" && workflowRun.path === CHECK_WORKFLOWS[name] && workflowRun.head_sha === headSha;
+}
+
+export function checkRunMatchesPull({ name, number, headSha, baseSha, workflowRun, logText }) {
+  return checkWorkflowRun({ name, headSha, workflowRun }) && String(logText ?? "").includes(checkProvenanceLine({ number, headSha, baseSha }));
+}
+
+export function checkRunBaseMismatch({ name, number, headSha, baseSha, workflowRun, logText }) {
+  const proof = String(logText ?? "").match(new RegExp(`yoin-check-provenance pr=${number} head=${headSha} base=([0-9a-f]{40})`));
+  return checkWorkflowRun({ name, headSha, workflowRun }) && proof?.[1] !== undefined && proof[1] !== baseSha;
+}
+
+async function actionRunForCheck(token, repo, check, headSha, cache) {
+  const suiteId = String(check.check_suite?.id ?? "");
+  if (suiteId === "") return null;
+  if (!cache.has(suiteId)) {
+    const path = `repos/${repo}/actions/runs?check_suite_id=${suiteId}&head_sha=${headSha}&event=pull_request&per_page=10`;
+    const result = await api(token, path).catch(() => null);
+    cache.set(suiteId, (result?.workflow_runs ?? []).find((run) => String(run.check_suite_id) === suiteId) ?? null);
+  }
+  return cache.get(suiteId);
+}
+
+function actionLogText(token, repo, runId) {
+  try {
+    return execFileSync("gh", ["run", "view", String(runId), "--repo", repo, "--log"], { env: { ...process.env, GH_TOKEN: token }, encoding: "utf8", maxBuffer: 32 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
+  } catch { return ""; }
+}
+
+export async function checksForPull(token, repo, checkRuns, number, headSha, baseSha) {
+  const cache = new Map();
+  const states = {};
+  for (const name of REQUIRED_CHECKS) {
+    const newest = [...(checkRuns ?? [])].filter((run) => run.name === name)
+      .sort((a, b) => Number(b.id ?? 0) - Number(a.id ?? 0))[0];
+    const state = newest ? checkState([newest], name) : "missing";
+    const workflowRun = newest && state === "success" ? await actionRunForCheck(token, repo, newest, headSha, cache) : null;
+    const logText = workflowRun ? actionLogText(token, repo, workflowRun.id) : "";
+    const input = { name, number, headSha, baseSha, workflowRun, logText };
+    const verified = state === "success" && checkRunMatchesPull(input);
+    states[name] = state === "success" && !verified ? (checkRunBaseMismatch(input) ? "base-mismatch" : "missing") : state;
+  }
+  return states;
 }
 
 export function evaluateSnapshot({ pull, checks = {}, claude = { ok: false, reason: "missing" }, unresolvedThreads = 0, headMatch = true }) {
@@ -51,20 +105,35 @@ export function evaluateSnapshot({ pull, checks = {}, claude = { ok: false, reas
   return { result: failures.length === 0 ? "pass" : "fail", skipReason: null, failures, checks, claude, unresolvedThreads, headMatch };
 }
 
-export function machineLine(evaluation, headSha, baseSha = "") {
+function provenanceFields(provenance) {
+  const fields = [];
+  if (provenance.prNumber) fields.push(`pr=${provenance.prNumber}`);
+  if (provenance.runId) fields.push(`run=${provenance.runId}`);
+  if (provenance.scriptSha) fields.push(`script_sha=${provenance.scriptSha}`);
+  if (provenance.runId) fields.push(`workflow=${WORKFLOW_PATH}`);
+  return fields.length === 0 ? "" : ` ${fields.join(" ")}`;
+}
+
+export function machineLine(evaluation, headSha, baseSha = "", provenance = {}) {
   const start = `<!-- ${MARKER} sha=${headSha} result=${evaluation.result} source=actions`;
-  if (evaluation.result === "skip") return `${start} reason=${evaluation.skipReason} -->`;
+  const proof = provenanceFields(provenance);
+  if (evaluation.result === "skip") return `${start}${baseSha ? ` base=${baseSha}` : ""}${proof} reason=${evaluation.skipReason} -->`;
   const base = baseSha === "" ? "" : ` base=${baseSha}`;
   const checks = REQUIRED_CHECKS.every((name) => evaluation.checks[name] === "success") ? "pass" : "fail";
   const claude = evaluation.claude.ok ? evaluation.claude.kind : "missing";
-  return `${start}${base} checks=${checks} claude=${claude} threads=${evaluation.unresolvedThreads} head=${evaluation.headMatch ? "match" : "mismatch"} -->`;
+  return `${start}${base}${proof} checks=${checks} claude=${claude} threads=${evaluation.unresolvedThreads} head=${evaluation.headMatch ? "match" : "mismatch"} -->`;
 }
 
-export function commentBody(evaluation, headSha, baseSha = "") {
-  const first = machineLine(evaluation, headSha, baseSha);
+export function receiptLine(evaluation, headSha, baseSha, provenance) {
+  return `${RECEIPT_PREFIX} sha=${headSha} pr=${provenance.prNumber} base=${baseSha} run=${provenance.runId} script_sha=${provenance.scriptSha} result=${evaluation.result}`;
+}
+
+export function commentBody(evaluation, headSha, baseSha = "", provenance = {}) {
+  const first = machineLine(evaluation, headSha, baseSha, provenance);
   if (evaluation.result === "pass") return `${first}\n✅ 機械的なマージ条件は通過。yoin マージ可判定 Botは最終判定だけを行う。\n`;
   if (evaluation.result === "skip") return `${first}\n⏭️ 機械判定の対象外: ${evaluation.skipReason}\n`;
-  return `${first}\n❌ 機械的なマージ条件は未通過: ${evaluation.failures.join(", ")}\n`;
+  const failures = evaluation.failures.map((failure) => failure.endsWith("=base-mismatch") ? `${failure}（base更新後はpush/reopenが必要）` : failure);
+  return `${first}\n❌ 機械的なマージ条件は未通過: ${failures.join(", ")}\n`;
 }
 
 async function api(token, path, { method = "GET", body } = {}) {
@@ -73,7 +142,7 @@ async function api(token, path, { method = "GET", body } = {}) {
     headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "Content-Type": "application/json", "X-GitHub-Api-Version": "2022-11-28" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  if (!response.ok) throw new Error(`GitHub API ${response.status}`);
+  if (!response.ok) throw new Error(`GitHub API ${response.status} ${path}`);
   return response.status === 204 ? null : response.json();
 }
 
@@ -113,52 +182,42 @@ async function unresolvedThreadCount(token, repo, number) {
   return count;
 }
 
+function firstErrorLine(error) {
+  const text = `${error?.stderr ?? ""}\n${error?.stdout ?? ""}\n${error?.message ?? error ?? ""}`;
+  const line = text.split("\n").map((item) => item.trim()).find(Boolean) ?? "unknown";
+  const api = line.match(/^GitHub API (\d{3})/);
+  if (api) return `GitHub API ${api[1]}`;
+  const fixed = /^(GH_TOKENとREPOが必要です|RUN_IDとSCRIPT_SHAが必要です|GitHub GraphQL error|指定したshaは対象PRの現在headではない|事前判定のbaseが現在のbaseではない|事前判定はpassではない|同じshaのClaudeメインコメントが無い|run metadataとrunログの証明が一致しない|guardのrun metadataとrunログの証明が一致しない|免除対象ではない: [a-z0-9-]+|Claudeレビュー(完了|免除)証明の確認に失敗した)/;
+  return fixed.test(line) ? line.slice(0, 160) : "検証失敗";
+}
+
+function runVerifier(script, token, repo, number, headSha) {
+  return execFileSync(process.execPath, [script, repo, String(number), headSha], {
+    env: { ...process.env, GH_TOKEN: token },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+}
+
 function verifyActionsClaude({ token, repo, number, headSha }) {
   const script = fileURLToPath(new URL("./verify-claude-review-receipt.mjs", import.meta.url));
   try {
-    execFileSync(process.execPath, [script, repo, String(number), headSha], {
-      env: { ...process.env, GH_TOKEN: token },
-      stdio: ["ignore", "pipe", "pipe"],
-    });
+    runVerifier(script, token, repo, number, headSha);
     return { ok: true, kind: "actions", reason: "ok" };
-  } catch {
+  } catch (error) {
+    console.error(`Claudeレビュー証明なし: ${firstErrorLine(error)}`);
     return { ok: false, kind: "none", reason: "claude-receipt-missing" };
   }
 }
 
-export function runIdFromCheck(check) {
-  for (const url of [check.html_url, check.details_url]) {
-    const match = String(url ?? "").match(/\/actions\/runs\/(\d+)/);
-    if (match) return match[1];
-  }
-  return null;
-}
-
-async function actionRunMatches({ token, repo, runId, headSha, number, path, event }) {
+function verifyExemption({ token, repo, number, headSha }) {
+  const script = fileURLToPath(new URL("./verify-claude-review-exemption.mjs", import.meta.url));
   try {
-    const run = await api(token, `repos/${repo}/actions/runs/${runId}`);
-    return run.event === event && run.path === path && run.head_sha === headSha && run.conclusion === "success"
-      && (run.pull_requests ?? []).some((pull) => String(pull.number) === String(number));
-  } catch {
-    return false;
+    runVerifier(script, token, repo, number, headSha);
+    return { ok: true, kind: "exemption", reason: "ok" };
+  } catch (error) {
+    console.error(`Claude免除証明なし: ${firstErrorLine(error)}`);
+    return { ok: false, kind: "none", reason: "exemption-receipt-missing" };
   }
-}
-
-async function pullPaths(token, repo, number) {
-  const files = await paginated(token, `repos/${repo}/pulls/${number}/files`);
-  return files.flatMap((file) => [file.filename, file.previous_filename].filter(Boolean));
-}
-
-async function verifyExemption({ token, repo, number, headSha, checkRuns }) {
-  const scope = classifyExemption(await pullPaths(token, repo, number));
-  if (!scope.eligible) return { ok: false, kind: "none", reason: `exemption-${scope.kind}` };
-  for (const check of checkRuns.filter((run) => run.name === "claude-review-exemption" && run.conclusion === "success")) {
-    const runId = runIdFromCheck(check);
-    if (runId && await actionRunMatches({ token, repo, runId, headSha, number, path: EXEMPTION_WORKFLOW, event: "pull_request_target" })) {
-      return { ok: true, kind: "exemption", reason: "ok" };
-    }
-  }
-  return { ok: false, kind: "none", reason: "exemption-guard-missing" };
 }
 
 async function claudeResult(input) {
@@ -178,51 +237,122 @@ async function upsertComment({ token, repo, number, comments, body }) {
   await api(token, `repos/${repo}/issues/${number}/comments`, { method: "POST", body: { body } });
 }
 
-async function evaluateOne(token, repo, number) {
+function proofFor({ baseProvenance, number }) {
+  return { ...baseProvenance, prNumber: String(number) };
+}
+
+async function writeResult({ token, repo, number, comments, evaluation, headSha, baseSha, proof }) {
+  await upsertComment({ token, repo, number, comments, body: commentBody(evaluation, headSha, baseSha, proof) });
+  console.log(receiptLine(evaluation, headSha, baseSha, proof));
+}
+
+async function evaluateOne(token, repo, number, baseProvenance) {
   const pull = await api(token, `repos/${repo}/pulls/${number}`);
+  const headSha = pull.head?.sha ?? "";
+  if (skipReason(pull) && pull.state !== "open") return evaluateSnapshot({ pull });
+  const baseRef = pull.base?.ref ?? "main";
+  const base = await api(token, `repos/${repo}/branches/${encodeURIComponent(baseRef)}`);
+  const baseSha = base.commit?.sha ?? "";
   if (skipReason(pull)) {
     const evaluation = evaluateSnapshot({ pull });
-    if (pull.state === "open") {
-      const comments = await paginated(token, `repos/${repo}/issues/${number}/comments`);
-      await upsertComment({ token, repo, number, comments, body: commentBody(evaluation, pull.head?.sha ?? "") });
-    }
+    const comments = await paginated(token, `repos/${repo}/issues/${number}/comments`);
+    const proof = proofFor({ baseProvenance, number });
+    await writeResult({ token, repo, number, comments, evaluation, headSha, baseSha, proof });
     return evaluation;
   }
 
-  const headSha = pull.head?.sha ?? "";
-  const baseRef = pull.base?.ref ?? "main";
-  const base = await api(token, `repos/${repo}/branches/${encodeURIComponent(baseRef)}`);
   const [comments, checkRuns, unresolvedThreads] = await Promise.all([
     paginated(token, `repos/${repo}/issues/${number}/comments`),
     pullCheckRuns(token, repo, headSha),
     unresolvedThreadCount(token, repo, number),
   ]);
-  const checks = Object.fromEntries(REQUIRED_CHECKS.map((name) => [name, checkState(checkRuns, name)]));
-  const claude = await claudeResult({ token, repo, number, headSha, baseSha: base.commit?.sha ?? "", checkRuns });
+  const checks = await checksForPull(token, repo, checkRuns, number, headSha, baseSha);
+  const claude = await claudeResult({ token, repo, number, headSha });
   const fresh = await api(token, `repos/${repo}/pulls/${number}`);
   const headMatch = fresh.head?.sha === headSha && fresh.state === "open";
   const evaluation = evaluateSnapshot({ pull, checks, claude, unresolvedThreads, headMatch });
-  if (headMatch) await upsertComment({ token, repo, number, comments, body: commentBody(evaluation, headSha, base.commit?.sha ?? "") });
+  if (headMatch) {
+    const proof = proofFor({ baseProvenance, number });
+    await writeResult({ token, repo, number, comments, evaluation, headSha, baseSha, proof });
+  }
   return evaluation;
 }
 
 async function targetNumbers(token, repo) {
-  const given = process.env.PR_NUMBER ?? "";
-  if (given !== "") return given.split(",").map((number) => number.trim()).filter(Boolean);
-  const headSha = process.env.HEAD_SHA ?? "";
-  if (headSha !== "") {
-    const pulls = await api(token, `repos/${repo}/commits/${headSha}/pulls`);
-    return pulls.filter((pull) => pull.state === "open").map((pull) => String(pull.number));
-  }
   return (await paginated(token, `repos/${repo}/pulls?state=open`)).map((pull) => String(pull.number));
+}
+
+export function parseMachineLine(line) {
+  const match = String(line ?? "").trim().match(new RegExp(`^<!-- ${MARKER} (.+) -->$`));
+  if (!match) return null;
+  const fields = {};
+  for (const token of match[1].split(/\s+/)) {
+    const index = token.indexOf("=");
+    if (index < 1) return null;
+    fields[token.slice(0, index)] = token.slice(index + 1);
+  }
+  const hex40 = /^[0-9a-f]{40}$/;
+  if (!hex40.test(fields.sha ?? "") || !/^\d+$/.test(fields.pr ?? "") || !/^\d+$/.test(fields.run ?? "")
+    || !hex40.test(fields.script_sha ?? "")
+    || !hex40.test(fields.base ?? "") || !["pass", "fail", "skip"].includes(fields.result)
+    || fields.source !== "actions" || fields.workflow !== WORKFLOW_PATH) return null;
+  return fields;
+}
+
+export function validPrecheckRun(run, defaultBranch, scriptSha) {
+  return ["workflow_run", "schedule", "workflow_dispatch"].includes(run?.event)
+    && run?.path === WORKFLOW_PATH && run?.head_branch === defaultBranch
+    && run?.head_sha === scriptSha && run?.conclusion === "success";
+}
+
+function ghText(args) {
+  return execFileSync("gh", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+}
+
+async function verifyMain() {
+  const [repo, number, headSha] = process.argv.slice(3);
+  if (!repo || !/^\d+$/.test(number ?? "") || !/^[0-9a-f]{40}$/.test(headSha ?? "")) {
+    throw new Error("使い方: node .claude/scripts/mergeability-precheck.mjs --verify <owner/repo> <PR番号> <完全なhead SHA>");
+  }
+  const pull = JSON.parse(ghText(["api", `repos/${repo}/pulls/${number}`]));
+  if (pull.head?.sha !== headSha) throw new Error("指定したshaは対象PRの現在headではない");
+  const baseRef = pull.base?.ref ?? "main";
+  const currentBase = ghText(["api", `repos/${repo}/branches/${encodeURIComponent(baseRef)}`, "--jq", ".commit.sha"]).trim();
+  const branch = ghText(["api", `repos/${repo}`, "--jq", ".default_branch"]).trim();
+  const lines = ghText([
+    "api", "--paginate", `repos/${repo}/issues/${number}/comments`, "--jq",
+    ".[] | select(.user.login == \"github-actions[bot]\") | .body | split(\"\\n\")[0]",
+  ]).split("\n").reverse();
+  for (const fields of lines.map((line) => parseMachineLine(line)).filter(Boolean)) {
+    if (fields.sha !== headSha || fields.pr !== String(number)) continue;
+    let run;
+    try {
+      run = JSON.parse(ghText(["api", `repos/${repo}/actions/runs/${fields.run}`]));
+    } catch { continue; }
+    if (!validPrecheckRun(run, branch, fields.script_sha)) continue;
+    if (fields.base !== currentBase) throw new Error("事前判定のbaseが現在のbaseではない");
+    if (fields.result !== "pass") throw new Error("事前判定はpassではない");
+    const logs = execFileSync("gh", ["run", "view", fields.run, "--repo", repo, "--log"], {
+      encoding: "utf8", maxBuffer: 32 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"],
+    });
+    const receipt = `${RECEIPT_PREFIX} sha=${fields.sha} pr=${fields.pr} base=${fields.base} run=${fields.run} script_sha=${fields.script_sha} result=${fields.result}`;
+    if (logs.includes(receipt)) {
+      console.log(`mergeability-precheckを確認: run ${fields.run} result=${fields.result}`);
+      return;
+    }
+  }
+  throw new Error("run metadataとrunログの証明が一致しない");
 }
 
 async function main() {
   const token = process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? "";
   const repo = process.env.REPO ?? "";
+  const runId = process.env.RUN_ID ?? process.env.GITHUB_RUN_ID ?? "";
+  const scriptSha = process.env.SCRIPT_SHA ?? "";
   if (token === "" || repo === "") throw new Error("GH_TOKENとREPOが必要です");
+  if (!/^\d+$/.test(runId) || !/^[0-9a-f]{40}$/.test(scriptSha)) throw new Error("RUN_IDとSCRIPT_SHAが必要です");
   for (const number of await targetNumbers(token, repo)) {
-    const evaluation = await evaluateOne(token, repo, number);
+    const evaluation = await evaluateOne(token, repo, number, { runId, scriptSha });
     const line = `${MARKER} pr=${number} result=${evaluation.result}`;
     console.log(line);
     if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- ${line}\n`);
@@ -230,8 +360,9 @@ async function main() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main().catch(() => {
-    console.error("マージ可否の機械判定に失敗した");
+  const action = process.argv[2] === "--verify" ? verifyMain : main;
+  action().catch((error) => {
+    console.error(`マージ可否の機械判定に失敗した: ${firstErrorLine(error)}`);
     process.exitCode = 1;
   });
 }

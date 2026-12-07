@@ -1,22 +1,9 @@
 # PRのマージ可否のうち、機械に決められる条件だけをベースブランチのコードで確かめる。
 # 結果はチェックを増やして止めるのでなく、同じheadの短い機械可読コメントに残す。
-# review threadのresolve/unresolveはworkflowの起きないイベントなので、毎時のscheduleでも最新化する。
+# pull_request_targetはpublicリポジトリの既定policyで止まるため使わず、workflow_runと毎時のscheduleで最新化する。
 name: Mergeability precheck
 
 on:
-  pull_request_target:
-    types:
-      [
-        opened,
-        reopened,
-        edited,
-        ready_for_review,
-        converted_to_draft,
-        synchronize,
-        closed,
-        labeled,
-        unlabeled,
-      ]
   workflow_run:
     workflows:
       ["CI", "Merge evidence", "Claude Review", "Claude review exemption guard"]
@@ -26,15 +13,15 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
+  checks: read
   contents: read
   issues: write
-  pull-requests: read
-  checks: read
-  actions: read
+  pull-requests: write
 
 concurrency:
-  group: mergeability-precheck-${{ github.event.pull_request.number || join(github.event.workflow_run.pull_requests.*.number, '-') || github.event_name }}
-  cancel-in-progress: true
+  group: mergeability-precheck
+  cancel-in-progress: false
 
 jobs:
   precheck:
@@ -46,16 +33,27 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.pull_request.number || join(github.event.workflow_run.pull_requests.*.number, ',') || '' }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha || '' }}
+          RUN_ID: ${{ github.run_id }}
+          SCRIPT_SHA: ${{ github.sha }}
           BASE_REF: ${{ github.event.repository.default_branch || 'main' }}
         run: |
           set -euo pipefail
           work="$(mktemp -d)"
           trap 'rm -rf "$work"' EXIT
           mkdir -p "$work/.claude/scripts"
-          for script in mergeability-precheck.mjs verify-claude-review-receipt.mjs check-claude-review-exemption.mjs; do
-            gh api "repos/${REPO}/contents/.claude/scripts/${script}?ref=${BASE_REF}" \
+          if [ "${GITHUB_REF_NAME}" != "${BASE_REF}" ]; then
+            echo "default branch以外の手動実行では事前判定を出さない" >&2
+            exit 1
+          fi
+          script_sha="${SCRIPT_SHA}"
+          if ! printf '%s' "$script_sha" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "workflowのcommitを解決できなかった" >&2
+            exit 1
+          fi
+          export SCRIPT_SHA
+          echo "mergeability-precheck-scripts sha=${script_sha}"
+          for script in mergeability-precheck.mjs verify-claude-review-receipt.mjs verify-claude-review-exemption.mjs check-claude-review-exemption.mjs; do
+            gh api "repos/${REPO}/contents/.claude/scripts/${script}?ref=${script_sha}" \
               --header "Accept: application/vnd.github.raw" \
               > "$work/.claude/scripts/${script}"
           done
