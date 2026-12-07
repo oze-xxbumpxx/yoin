@@ -7,7 +7,6 @@ import {
   checkState,
   commentBody,
   evaluateSnapshot,
-  inputDigest,
   machineLine,
   receiptLine,
   REQUIRED_CHECKS,
@@ -17,8 +16,7 @@ import {
 const HEAD = "0123456789abcdef0123456789abcdef01234567";
 const BASE = "abcdef0123456789abcdef0123456789abcdef01";
 const SCRIPT = "f".repeat(40);
-const DIGEST = "e".repeat(64);
-const PROOF = { prNumber: "123", runId: "999", scriptSha: SCRIPT, digest: DIGEST };
+const PROOF = { prNumber: "123", runId: "999", scriptSha: SCRIPT };
 const openPull = { state: "open", draft: false, merged_at: null, title: "feat: test", body: "", labels: [] };
 const passingChecks = { Quality: "success", マージに必要な証拠: "success" };
 
@@ -33,11 +31,11 @@ test("通るPRはpassになり、Botが読む短い行とrunログのreceiptを�
   assert.equal(result.result, "pass");
   const line = machineLine(result, HEAD, BASE, PROOF);
   assert.match(line, new RegExp(`^<!-- mergeability-precheck sha=${HEAD} result=pass source=actions `));
-  assert.match(line, /pr=123 run=999 script_sha=f{40} input_sha256=e{64} workflow=\.github\/workflows\/mergeability-precheck\.yml/);
+  assert.match(line, /pr=123 run=999 script_sha=f{40} workflow=\.github\/workflows\/mergeability-precheck\.yml/);
   assert.match(line, /checks=pass claude=actions threads=0 head=match -->$/);
   assert.equal(
     receiptLine(result, HEAD, BASE, PROOF),
-    `mergeability-precheck-receipt sha=${HEAD} pr=123 base=${BASE} run=999 script_sha=${SCRIPT} input_sha256=${DIGEST} result=pass`,
+    `mergeability-precheck-receipt sha=${HEAD} pr=123 base=${BASE} run=999 script_sha=${SCRIPT} result=pass`,
   );
   assert.match(commentBody(result, HEAD, BASE, PROOF), /最終判定だけ/);
 });
@@ -78,36 +76,23 @@ test("必須checkは同名の新しい結果だけを見て、無ければmissin
   assert.equal(checkState([run("Quality", "success", 1), run("Quality", "failure", 2)], "Quality"), "failure");
   assert.equal(checkState([run("Quality", null, 3)], "Quality"), "pending");
   assert.equal(checkState([], "Quality"), "missing");
+  assert.equal(checkState([run("Quality", "skipped", 4)], "Quality"), "failure");
 });
 
-test("必須checkは同じhead・対象PR・期待workflowのrunだけに結び付く", () => {
-  const check = {
-    name: "Quality",
-    html_url: "https://github.com/o/r/actions/runs/999/job/1000",
-    pull_requests: [],
-  };
-  const workflowRun = {
-    event: "pull_request",
-    path: CHECK_WORKFLOWS.Quality,
-    head_sha: HEAD,
-    pull_requests: [{ number: 123 }],
-  };
-  assert.equal(checkRunMatchesPull({ check, name: "Quality", number: 123, headSha: HEAD, workflowRun }), true);
-  assert.equal(checkRunMatchesPull({ check, name: "Quality", number: 124, headSha: HEAD, workflowRun }), false);
-  assert.equal(checkRunMatchesPull({ check, name: "Quality", number: 123, headSha: "f".repeat(40), workflowRun }), false);
-  assert.equal(checkRunMatchesPull({ check, name: "Quality", number: 123, headSha: HEAD, workflowRun: { ...workflowRun, path: CHECK_WORKFLOWS.マージに必要な証拠 } }), false);
-  assert.equal(checkRunMatchesPull({ check: { ...check, pull_requests: [{ number: 124 }] }, name: "Quality", number: 123, headSha: HEAD, workflowRun }), false);
-});
-
-test("入力digestはobject keyの順に寄らない", () => {
-  assert.equal(
-    inputDigest({ b: 1, a: { d: 2, c: [3, 4] } }),
-    inputDigest({ a: { c: [3, 4], d: 2 }, b: 1 }),
-  );
+test("必須checkは対象PRと現在baseのrun logだけに結び付く", () => {
+  const workflowRun = { event: "pull_request", path: CHECK_WORKFLOWS.Quality, head_sha: HEAD };
+  const logText = `yoin-check-provenance pr=123 head=${HEAD} base=${BASE} merge=${"d".repeat(40)}`;
+  const match = (overrides = {}) => checkRunMatchesPull({ name: "Quality", number: 123, headSha: HEAD, baseSha: BASE, workflowRun, logText, ...overrides });
+  assert.equal(match(), true);
+  assert.equal(match({ number: 124 }), false);
+  assert.equal(match({ baseSha: "f".repeat(40) }), false);
+  assert.equal(match({ workflowRun: { ...workflowRun, path: CHECK_WORKFLOWS.マージに必要な証拠 } }), false);
+  assert.equal(match({ logText: "" }), false);
 });
 
 test("workflowは同一commitの信頼したscriptだけを実行し、PRコメントだけ書ける", () => {
   const workflow = readFileSync(new URL("../../.github/workflows/mergeability-precheck.yml", import.meta.url), "utf8");
+  const ci = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8"), evidence = readFileSync(new URL("../../.github/workflows/merge-evidence.yml", import.meta.url), "utf8");
   assert.equal(workflow.includes("pull_request_target:"), false);
   assert.match(workflow, /workflow_run:/);
   assert.match(workflow, /schedule:/);
@@ -122,4 +107,6 @@ test("workflowは同一commitの信頼したscriptだけを実行し、PRコメ�
   assert.match(workflow, /pull-requests: write/);
   assert.match(workflow, /verify-claude-review-exemption\.mjs/);
   assert.match(workflow, /actions: read/);
+  assert.match(ci, /yoin-check-provenance/);
+  assert.match(evidence, /yoin-check-provenance/);
 });

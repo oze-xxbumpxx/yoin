@@ -2,7 +2,6 @@
 // PRのマージ可否のうち、機械に決められる条件だけを確かめ、短い結果をPRに残す。
 
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { appendFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -40,21 +39,19 @@ export function checkState(checkRuns, name) {
   const matches = (checkRuns ?? []).filter((run) => run.name === name);
   if (matches.length === 0) return "missing";
   const newest = [...matches].sort((a, b) => Number(b.id ?? 0) - Number(a.id ?? 0))[0];
-  if (["failure", "cancelled", "timed_out", "action_required"].includes(newest.conclusion)) return "failure";
-  if (["success", "skipped", "neutral"].includes(newest.conclusion)) return "success";
+  if (["failure", "cancelled", "timed_out", "action_required", "skipped", "neutral"].includes(newest.conclusion)) return "failure";
+  if (newest.conclusion === "success") return "success";
   return "pending";
 }
 
-function includesPull(pulls, number) {
-  return (pulls ?? []).some((pull) => String(pull.number ?? pull) === String(number));
+export function checkProvenanceLine({ number, headSha, baseSha }) {
+  return `yoin-check-provenance pr=${number} head=${headSha} base=${baseSha}`;
 }
 
-export function checkRunMatchesPull({ check, name, number, headSha, workflowRun }) {
-  if (!workflowRun || workflowRun.event !== "pull_request") return false;
-  if (workflowRun.path !== CHECK_WORKFLOWS[name] || workflowRun.head_sha !== headSha) return false;
-  const direct = check.pull_requests ?? [];
-  if (direct.length > 0) return includesPull(direct, number);
-  return includesPull(workflowRun.pull_requests, number);
+export function checkRunMatchesPull({ name, number, headSha, baseSha, workflowRun, logText }) {
+  return workflowRun?.event === "pull_request" && workflowRun.path === CHECK_WORKFLOWS[name]
+    && workflowRun.head_sha === headSha
+    && String(logText ?? "").includes(checkProvenanceLine({ number, headSha, baseSha }));
 }
 
 async function actionRunForCheck(token, repo, check, headSha, cache) {
@@ -68,15 +65,25 @@ async function actionRunForCheck(token, repo, check, headSha, cache) {
   return cache.get(suiteId);
 }
 
-export async function checksForPull(token, repo, checkRuns, number, headSha) {
+function actionLogText(token, repo, runId) {
+  try {
+    return execFileSync("gh", ["run", "view", String(runId), "--repo", repo, "--log"], {
+      env: { ...process.env, GH_TOKEN: token }, encoding: "utf8", maxBuffer: 32 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"],
+    });
+  } catch { return ""; }
+}
+
+export async function checksForPull(token, repo, checkRuns, number, headSha, baseSha) {
   const cache = new Map();
   const states = {};
   for (const name of REQUIRED_CHECKS) {
     const newest = [...(checkRuns ?? [])].filter((run) => run.name === name)
       .sort((a, b) => Number(b.id ?? 0) - Number(a.id ?? 0))[0];
-    const workflowRun = newest ? await actionRunForCheck(token, repo, newest, headSha, cache) : null;
-    const verified = newest && checkRunMatchesPull({ check: newest, name, number, headSha, workflowRun });
-    states[name] = verified ? checkState([newest], name) : "missing";
+    const state = newest ? checkState([newest], name) : "missing";
+    const workflowRun = newest && state === "success" ? await actionRunForCheck(token, repo, newest, headSha, cache) : null;
+    const logText = workflowRun ? actionLogText(token, repo, workflowRun.id) : "";
+    const verified = state === "success" && checkRunMatchesPull({ name, number, headSha, baseSha, workflowRun, logText });
+    states[name] = state === "success" && !verified ? "missing" : state;
   }
   return states;
 }
@@ -97,7 +104,6 @@ function provenanceFields(provenance) {
   if (provenance.prNumber) fields.push(`pr=${provenance.prNumber}`);
   if (provenance.runId) fields.push(`run=${provenance.runId}`);
   if (provenance.scriptSha) fields.push(`script_sha=${provenance.scriptSha}`);
-  if (provenance.digest) fields.push(`input_sha256=${provenance.digest}`);
   if (provenance.runId) fields.push(`workflow=${WORKFLOW_PATH}`);
   return fields.length === 0 ? "" : ` ${fields.join(" ")}`;
 }
@@ -113,7 +119,7 @@ export function machineLine(evaluation, headSha, baseSha = "", provenance = {}) 
 }
 
 export function receiptLine(evaluation, headSha, baseSha, provenance) {
-  return `${RECEIPT_PREFIX} sha=${headSha} pr=${provenance.prNumber} base=${baseSha} run=${provenance.runId} script_sha=${provenance.scriptSha} input_sha256=${provenance.digest} result=${evaluation.result}`;
+  return `${RECEIPT_PREFIX} sha=${headSha} pr=${provenance.prNumber} base=${baseSha} run=${provenance.runId} script_sha=${provenance.scriptSha} result=${evaluation.result}`;
 }
 
 export function commentBody(evaluation, headSha, baseSha = "", provenance = {}) {
@@ -121,16 +127,6 @@ export function commentBody(evaluation, headSha, baseSha = "", provenance = {}) 
   if (evaluation.result === "pass") return `${first}\n✅ 機械的なマージ条件は通過。yoin マージ可判定 Botは最終判定だけを行う。\n`;
   if (evaluation.result === "skip") return `${first}\n⏭️ 機械判定の対象外: ${evaluation.skipReason}\n`;
   return `${first}\n❌ 機械的なマージ条件は未通過: ${evaluation.failures.join(", ")}\n`;
-}
-
-export function stableStringify(value) {
-  if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
-  if (Array.isArray(value)) return `[${value.map((item) => stableStringify(item)).join(",")}]`;
-  return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${stableStringify(value[key])}`).join(",")}}`;
-}
-
-export function inputDigest(input) {
-  return createHash("sha256").update(stableStringify(input)).digest("hex");
 }
 
 async function api(token, path, { method = "GET", body } = {}) {
@@ -184,7 +180,7 @@ function firstErrorLine(error) {
   const line = text.split("\n").map((item) => item.trim()).find(Boolean) ?? "unknown";
   const api = line.match(/^GitHub API (\d{3})/);
   if (api) return `GitHub API ${api[1]}`;
-  const fixed = /^(GH_TOKENとREPOが必要です|RUN_IDとSCRIPT_SHAが必要です|GitHub GraphQL error|指定したshaは対象PRの現在headではない|同じshaのClaudeメインコメントが無い|run metadataとrunログの証明が一致しない|guardのrun metadataとrunログの証明が一致しない|免除対象ではない: [a-z0-9-]+|Claudeレビュー(完了|免除)証明の確認に失敗した)/;
+  const fixed = /^(GH_TOKENとREPOが必要です|RUN_IDとSCRIPT_SHAが必要です|GitHub GraphQL error|指定したshaは対象PRの現在headではない|事前判定のbaseが現在のbaseではない|事前判定はpassではない|同じshaのClaudeメインコメントが無い|run metadataとrunログの証明が一致しない|guardのrun metadataとrunログの証明が一致しない|免除対象ではない: [a-z0-9-]+|Claudeレビュー(完了|免除)証明の確認に失敗した)/;
   return fixed.test(line) ? line.slice(0, 160) : "検証失敗";
 }
 
@@ -234,8 +230,8 @@ async function upsertComment({ token, repo, number, comments, body }) {
   await api(token, `repos/${repo}/issues/${number}/comments`, { method: "POST", body: { body } });
 }
 
-function proofFor({ baseProvenance, number, input }) {
-  return { ...baseProvenance, prNumber: String(number), digest: inputDigest(input) };
+function proofFor({ baseProvenance, number }) {
+  return { ...baseProvenance, prNumber: String(number) };
 }
 
 async function writeResult({ token, repo, number, comments, evaluation, headSha, baseSha, proof }) {
@@ -253,7 +249,7 @@ async function evaluateOne(token, repo, number, baseProvenance) {
   if (skipReason(pull)) {
     const evaluation = evaluateSnapshot({ pull });
     const comments = await paginated(token, `repos/${repo}/issues/${number}/comments`);
-    const proof = proofFor({ baseProvenance, number, input: { pull, skip: evaluation.skipReason, baseSha } });
+    const proof = proofFor({ baseProvenance, number });
     await writeResult({ token, repo, number, comments, evaluation, headSha, baseSha, proof });
     return evaluation;
   }
@@ -263,13 +259,13 @@ async function evaluateOne(token, repo, number, baseProvenance) {
     pullCheckRuns(token, repo, headSha),
     unresolvedThreadCount(token, repo, number),
   ]);
-  const checks = await checksForPull(token, repo, checkRuns, number, headSha);
+  const checks = await checksForPull(token, repo, checkRuns, number, headSha, baseSha);
   const claude = await claudeResult({ token, repo, number, headSha });
   const fresh = await api(token, `repos/${repo}/pulls/${number}`);
   const headMatch = fresh.head?.sha === headSha && fresh.state === "open";
   const evaluation = evaluateSnapshot({ pull, checks, claude, unresolvedThreads, headMatch });
   if (headMatch) {
-    const proof = proofFor({ baseProvenance, number, input: { pull, checks, claude, unresolvedThreads, headMatch, baseSha } });
+    const proof = proofFor({ baseProvenance, number });
     await writeResult({ token, repo, number, comments, evaluation, headSha, baseSha, proof });
   }
   return evaluation;
@@ -290,7 +286,7 @@ export function parseMachineLine(line) {
   }
   const hex40 = /^[0-9a-f]{40}$/;
   if (!hex40.test(fields.sha ?? "") || !/^\d+$/.test(fields.pr ?? "") || !/^\d+$/.test(fields.run ?? "")
-    || !hex40.test(fields.script_sha ?? "") || !/^[0-9a-f]{64}$/.test(fields.input_sha256 ?? "")
+    || !hex40.test(fields.script_sha ?? "")
     || !hex40.test(fields.base ?? "") || !["pass", "fail", "skip"].includes(fields.result)
     || fields.source !== "actions" || fields.workflow !== WORKFLOW_PATH) return null;
   return fields;
@@ -311,8 +307,10 @@ async function verifyMain() {
   if (!repo || !/^\d+$/.test(number ?? "") || !/^[0-9a-f]{40}$/.test(headSha ?? "")) {
     throw new Error("使い方: node .claude/scripts/mergeability-precheck.mjs --verify <owner/repo> <PR番号> <完全なhead SHA>");
   }
-  const current = ghText(["api", `repos/${repo}/pulls/${number}`, "--jq", ".head.sha"]).trim();
-  if (current !== headSha) throw new Error("指定したshaは対象PRの現在headではない");
+  const pull = JSON.parse(ghText(["api", `repos/${repo}/pulls/${number}`]));
+  if (pull.head?.sha !== headSha) throw new Error("指定したshaは対象PRの現在headではない");
+  const baseRef = pull.base?.ref ?? "main";
+  const currentBase = ghText(["api", `repos/${repo}/branches/${encodeURIComponent(baseRef)}`, "--jq", ".commit.sha"]).trim();
   const branch = ghText(["api", `repos/${repo}`, "--jq", ".default_branch"]).trim();
   const lines = ghText([
     "api", "--paginate", `repos/${repo}/issues/${number}/comments`, "--jq",
@@ -325,10 +323,12 @@ async function verifyMain() {
       run = JSON.parse(ghText(["api", `repos/${repo}/actions/runs/${fields.run}`]));
     } catch { continue; }
     if (!validPrecheckRun(run, branch, fields.script_sha)) continue;
+    if (fields.base !== currentBase) throw new Error("事前判定のbaseが現在のbaseではない");
+    if (fields.result !== "pass") throw new Error("事前判定はpassではない");
     const logs = execFileSync("gh", ["run", "view", fields.run, "--repo", repo, "--log"], {
       encoding: "utf8", maxBuffer: 32 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"],
     });
-    const receipt = `${RECEIPT_PREFIX} sha=${fields.sha} pr=${fields.pr} base=${fields.base} run=${fields.run} script_sha=${fields.script_sha} input_sha256=${fields.input_sha256} result=${fields.result}`;
+    const receipt = `${RECEIPT_PREFIX} sha=${fields.sha} pr=${fields.pr} base=${fields.base} run=${fields.run} script_sha=${fields.script_sha} result=${fields.result}`;
     if (logs.includes(receipt)) {
       console.log(`mergeability-precheckを確認: run ${fields.run} result=${fields.result}`);
       return;
