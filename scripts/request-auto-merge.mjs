@@ -240,6 +240,10 @@ export function summaryForCurrentBase(summary, baseRefName) {
   return summary;
 }
 
+export function writeMergedOutput(outputPath) {
+  if (outputPath) appendFileSync(outputPath, "merged=true\n");
+}
+
 function claudeReceiptOk(repo, number, sha) {
   try {
     execFileSync(
@@ -367,6 +371,7 @@ async function main() {
   if (summary !== "自動マージする") return;
   try {
     mergeAtHead(repo, number, expectedHead);
+    writeMergedOutput(process.env.GITHUB_OUTPUT);
   } catch (error) {
     if (isExpectedHeadConflict(error)) {
       console.log("headが変わったので、コメントはしない");

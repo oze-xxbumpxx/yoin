@@ -1,6 +1,7 @@
 # 安全を守る試験以外の、試験だけのPRを、変数がtrueのときだけマージする。
 # 文書、ファイルの削除、試験の行を減らす変更は対象外。
 # 変数が無いときはオフ。必須チェックの名前は増やさない。
+# GITHUB_TOKENのmergeではpushのCIが起きないため、成功したときだけrepository_dispatchでmainのCIを起動する。
 name: Auto merge
 
 # workflow_runは既定ブランチのworkflowで動く。PRのheadは実行せず、APIで差分だけを読む。
@@ -29,6 +30,7 @@ jobs:
         with:
           node-version: "24"
       - name: Merge only when the switch is on and the PR is eligible
+        id: merge
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -36,3 +38,9 @@ jobs:
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           AUTO_MERGE_ENABLED: ${{ vars.AUTO_MERGE_ENABLED }}
         run: node scripts/request-auto-merge.mjs
+      - name: Start Quality on main after a successful merge
+        if: steps.merge.outputs.merged == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: gh api "repos/${REPO}/dispatches" -X POST -f event_type=auto-merge-main
