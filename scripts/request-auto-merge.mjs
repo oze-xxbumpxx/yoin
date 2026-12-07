@@ -59,7 +59,7 @@ export function summarizePullFiles(files) {
       lines += Number(file.additions ?? 0) + Number(file.deletions ?? 0);
     }
   }
-  return { paths, lines };
+  return { paths, lines, files };
 }
 
 function pullFiles(repo, number) {
@@ -318,7 +318,7 @@ async function main() {
     console.log("headが変わったので、何もしない");
     return;
   }
-  const { paths, lines } = summarizePullFiles(pullFiles(repo, number));
+  const { paths, lines, files } = summarizePullFiles(pullFiles(repo, number));
   const plan = planAutoMerge({
     author: pull.author?.login ?? "",
     actor: ACTOR,
@@ -327,6 +327,7 @@ async function main() {
     labels: (pull.labels ?? []).map((label) => label.name),
     paths,
     lines,
+    files,
     autoMergeEnabled: process.env.AUTO_MERGE_ENABLED ?? "",
     quality: conclusion(repo, process.env.HEAD_SHA ?? "", "Quality"),
     evidence: conclusion(
