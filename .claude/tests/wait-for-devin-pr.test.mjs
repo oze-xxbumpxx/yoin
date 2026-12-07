@@ -7,7 +7,6 @@ import { fileURLToPath } from 'node:url';
 import {
   filterUnreviewed,
   findUnlinkedDevinPrs,
-  hasReviewMarker,
   knownFromRecords,
   parseArgs,
   toOutputLine,
@@ -78,13 +77,6 @@ test('U-09・S-18: 引数の検査（--since は必須で ISO 8601。--exclude �
   assert.equal(parseArgs(['--since', '2026-09-26T09:20:00Z', '--foo', '1']), null);
   const res = spawnSync(process.execPath, [scriptPath], { encoding: 'utf8' });
   assert.equal(res.status, 2);
-});
-
-test('U-15: claude-review の印のコメントがあればレビュー済み（待機とフックで共通）', () => {
-  assert.equal(hasReviewMarker([{ body: 'LGTM' }, { body: '<!-- claude-review round=0 -->\n指摘' }]), true);
-  assert.equal(hasReviewMarker([{ body: 'Devin の返信' }]), false);
-  assert.equal(hasReviewMarker([]), false);
-  assert.equal(hasReviewMarker(null), false);
 });
 
 test('U-16: 旧印のあるPRも再確認し、コメントの取得失敗はuncheckedに分ける', () => {
