@@ -80,6 +80,21 @@ function pullFiles(repo, number) {
   throw new Error("PRのファイル数がAPIの上限を超えている");
 }
 
+function openPullRequests(repo) {
+  const pulls = [];
+  for (let page = 1; page <= MAX_OPEN_PR_PAGES; page += 1) {
+    const batch = JSON.parse(
+      run([
+        "api",
+        `repos/${repo}/pulls?state=open&per_page=${LIST_LIMIT}&page=${page}`,
+      ]),
+    );
+    pulls.push(...batch);
+    if (batch.length < LIST_LIMIT) return pulls;
+  }
+  throw new Error("openのPR数がAPIの上限を超えている");
+}
+
 function conclusion(repo, sha, name) {
   try {
     const text = run([
@@ -111,6 +126,20 @@ function conclusion(repo, sha, name) {
 
 const HEAD_SHA = /^[0-9a-f]{40}$/;
 const LIST_LIMIT = 100;
+const MAX_OPEN_PR_PAGES = 3;
+
+export function scanTargets(pulls) {
+  const targets = [];
+  for (const pull of pulls ?? []) {
+    const number = Number(pull?.number);
+    const sha = String(pull?.head?.sha ?? "");
+    if (!Number.isInteger(number) || number <= 0) continue;
+    if (!HEAD_SHA.test(sha)) continue;
+    targets.push({ number: String(number), sha });
+  }
+  targets.sort((left, right) => Number(left.number) - Number(right.number));
+  return targets;
+}
 
 export function claudeReviewSucceeded(comments, sha, baseSha) {
   if (!HEAD_SHA.test(sha) || !HEAD_SHA.test(baseSha ?? "")) return false;
@@ -333,26 +362,12 @@ function completeSuccessfulMerge(repo, number) {
   addAutoMergedLabel(repo, number);
 }
 
-async function main() {
-  let planAutoMerge;
-  try {
-    ({ planAutoMerge } = await import("./auto-merge-eligibility.mjs"));
-  } catch {
-    console.log("人がマージする");
-    return;
-  }
-  const repo = process.env.REPO ?? "";
-  const number = prNumber(repo);
-  if (repo === "" || number === "") {
-    console.log("PRが無いので、何もしない");
-    return;
-  }
+async function considerPullRequest(repo, number, expectedHead, planAutoMerge) {
   const pull = view(repo, number);
   if (pull.state === "MERGED" || pull.state === "CLOSED") {
     console.log("すでに閉じている");
     return;
   }
-  const expectedHead = process.env.HEAD_SHA ?? "";
   if (expectedHead === "" || pull.headRefOid !== expectedHead) {
     console.log("headが変わったので、何もしない");
     return;
@@ -369,12 +384,8 @@ async function main() {
     lines,
     files,
     autoMergeEnabled: process.env.AUTO_MERGE_ENABLED ?? "",
-    quality: conclusion(repo, process.env.HEAD_SHA ?? "", "Quality"),
-    evidence: conclusion(
-      repo,
-      process.env.HEAD_SHA ?? "",
-      "マージに必要な証拠",
-    ),
+    quality: conclusion(repo, expectedHead, "Quality"),
+    evidence: conclusion(repo, expectedHead, "マージに必要な証拠"),
     previousFailure: hadFailure(
       repo,
       pull.headRefName ?? "",
@@ -409,6 +420,54 @@ async function main() {
     return;
   }
   completeSuccessfulMerge(repo, number);
+}
+
+async function scanOpenPullRequests(repo, planAutoMerge) {
+  const targets = scanTargets(openPullRequests(repo));
+  if (targets.length === 0) {
+    console.log("openのPRが無いので、何もしない");
+    return;
+  }
+  let failed = 0;
+  for (const target of targets) {
+    try {
+      await considerPullRequest(repo, target.number, target.sha, planAutoMerge);
+    } catch {
+      failed += 1;
+      console.error(`PR #${target.number}の再判定に失敗した`);
+    }
+  }
+  if (failed > 0) throw new Error("再判定に失敗したPRがある");
+}
+
+async function main() {
+  let planAutoMerge;
+  try {
+    ({ planAutoMerge } = await import("./auto-merge-eligibility.mjs"));
+  } catch {
+    console.log("人がマージする");
+    return;
+  }
+  const repo = process.env.REPO ?? "";
+  if (repo === "") {
+    console.log("PRが無いので、何もしない");
+    return;
+  }
+  if ((process.env.SCAN_OPEN_PRS ?? "") === "true") {
+    await scanOpenPullRequests(repo, planAutoMerge);
+    return;
+  }
+  const number = prNumber(repo);
+  if (number === "") {
+    console.log("PRが無いので、何もしない");
+    return;
+  }
+  await considerPullRequest(
+    repo,
+    number,
+    process.env.HEAD_SHA ?? "",
+    planAutoMerge,
+  );
 }
 
 if (
