@@ -2,7 +2,48 @@ export const ALLOWED_AUTHORS = ["oze-xxbumpxx", "devin-ai-integration[bot]"];
 
 const TEST_FILE = /^[^/].*\.(ts|tsx|js|mjs)$/;
 
+const GUARDED_TEST_PREFIXES = [
+  "auto-merge-",
+  "request-auto-merge",
+  "check-claude-review-",
+  "verify-claude-review-",
+  "guard-dangerous",
+  "validate-agent-config",
+  "mergeability-",
+  "claude-not-run",
+  "claude-review-completion",
+  "check-merge-evidence",
+  "check-diff-size",
+  "check-secrets",
+  "repair-stop",
+  "run-quality-gates",
+  "review-new-dependencies",
+  "suggest-pr-watch",
+  "precompact-context",
+  "record-activity",
+  "record-subagent",
+  "delegation-status",
+];
+
+export function isTestPath(filePath) {
+  return (
+    filePath.startsWith("tests/") ||
+    filePath.startsWith("apps/web/tests/") ||
+    filePath.startsWith(".claude/tests/")
+  );
+}
+
+export function isGuardedTestPath(filePath) {
+  if (filePath.startsWith("tests/ci/")) return true;
+  const root = ".claude/tests/";
+  if (!filePath.startsWith(root)) return false;
+  const name = filePath.slice(root.length);
+  if (name.includes("/")) return false;
+  return GUARDED_TEST_PREFIXES.some((prefix) => name.startsWith(prefix));
+}
+
 export function isAllowedPath(filePath) {
+  if (isGuardedTestPath(filePath)) return false;
   if (
     filePath.startsWith("tests/e2e/") ||
     filePath.startsWith("tests/support/")
@@ -25,15 +66,7 @@ export function isAllowedPath(filePath) {
   ) {
     return true;
   }
-  if (
-    filePath.startsWith("docs/decisions/") ||
-    filePath.startsWith("docs/agents/") ||
-    filePath.startsWith("docs/verification/") ||
-    filePath.startsWith("docs/tests/")
-  ) {
-    return false;
-  }
-  return filePath.startsWith("docs/") && filePath.endsWith(".md");
+  return false;
 }
 
 export function judgeEligibility(input) {
@@ -48,6 +81,17 @@ export function judgeEligibility(input) {
   const paths = input.paths ?? [];
   if (paths.length === 0 || paths.some((path) => !isAllowedPath(path)))
     reasons.push("path");
+  const files = input.files ?? [];
+  if (files.some((file) => file?.status === "removed")) reasons.push("removed");
+  if (
+    files.some(
+      (file) =>
+        isTestPath(file?.filename ?? "") &&
+        Number(file?.deletions ?? 0) > Number(file?.additions ?? 0),
+    )
+  ) {
+    reasons.push("shrinking");
+  }
   if (input.lines > 400) reasons.push("lines");
   if (input.autoMergeEnabled !== "true") reasons.push("switch-off");
   if (input.quality !== "success" || input.evidence !== "success")
@@ -64,6 +108,8 @@ const REASON_TEXT = {
   "no-auto-merge": "ラベルno-auto-merge",
   "size-exception": "ラベルsize-exception",
   path: "対象外のファイルがある",
+  removed: "ファイルを消している",
+  shrinking: "試験の削除行が追加行より多い",
   lines: "400行を超える",
   "switch-off": "キルスイッチがオフ",
   checks: "必須の検査がまだ成功していない",

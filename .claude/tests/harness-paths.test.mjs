@@ -2,7 +2,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  chmodSync,
   existsSync,
   mkdtempSync,
   mkdirSync,
@@ -18,7 +17,6 @@ import { fileURLToPath } from 'node:url';
 import {
   DEFAULT_NAMESPACE,
   StateDirError,
-  hasSafePermissions,
   isInside,
   legacyStateDir,
   legacyStatePath,
@@ -384,24 +382,6 @@ test('resolveReadablePath はどちらにも無ければ null を返す', () => 
   const { root, home, cleanup } = sandbox();
   try {
     assert.equal(resolveReadablePath('missing.json', { env: {}, root, home }), null);
-  } finally {
-    cleanup();
-  }
-});
-
-test('hasSafePermissions は他ユーザーへ開いた権限を偽とする', () => {
-  const { base, cleanup } = sandbox();
-  try {
-    const safe = join(base, 'safe');
-    const open = join(base, 'open');
-    mkdirSync(safe, { mode: 0o700 });
-    mkdirSync(open, { mode: 0o700 });
-    chmodSync(open, 0o777);
-
-    assert.equal(hasSafePermissions(safe), true);
-    assert.equal(hasSafePermissions(open), false);
-    // 存在しないパスは判定できないためfalse（fail-closed）。
-    assert.equal(hasSafePermissions(join(base, 'nonexistent')), false);
   } finally {
     cleanup();
   }

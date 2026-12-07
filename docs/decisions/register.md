@@ -6,7 +6,7 @@
 
 番号は出典へのリンクで、論点の記録は`<機能名>/<論点のid>`、ADRは`ADR-0008/3`の形。ADRの選んだ案と推奨と同じかは、ADRの本文と論点の記録にある。
 
-## 大関さんの決定（112件）
+## 大関さんの決定（113件）
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
@@ -62,7 +62,7 @@
 | [codex-review/claude-auto-scope](../discussions/codex-review.md) | 設計判断 | 自動で動くClaudeのレビューに、どこまでさせるか | A）今のworkflowを広げ、`review-devin-pr`の1回のレビュー（`REVIEW.md`・設計書・試験計画との突き合わせ、`must`と`nit`の投稿）までをGitHub Actionsでする。完了の印とマージ判断の取りまとめは、今どおりClaude Codeが確かめてから出す | 同じ | 2026-11-26 |
 | [codex-review/claude-auto-trigger](../discussions/codex-review.md) | 設計判断 | 自動のClaudeのレビューを、いつ動かすか | A）開いたときと、pushのたび（`synchronize`）に動かす。同じPRで前の実行が動いていたら止め、最新の版だけを見る。pushのあとは前回のレビューからの差分を見る | 同じ | 2026-11-26 |
 | [codex-review/actions-multi-review-triage](../discussions/codex-review.md) | 設計判断 | Actionsにも複数レビューの突き合わせを入れるか | A）Actionsにも同じルールを入れる | 同じ | 2026-12-02 |
-| [codex-review/workflow-pr-claude-gate](../discussions/codex-review.md) | 設計判断 | workflowを変えるPRのClaudeレビュー完了印をどう扱うか | B）workflow変更PRはActionsレビュー対象外とし、品質・セキュリティBotの敵対確認と人レビューで判定する（スワイプの2） | 同じ | 2026-12-02 |
+| [codex-review/workflow-pr-claude-gate](../discussions/codex-review.md) | 設計判断 | workflowを変えるPRのClaudeレビュー完了印をどう扱うか | B）Claudeレビュー用workflow変更PRはActionsレビュー対象外とし、品質・セキュリティBotの敵対確認と人レビューで判定する（スワイプの2） | 同じ | 2026-12-02 |
 | [codex-review/claude-security-disclosure](../discussions/codex-review.md) | 設計判断 | ActionsのClaudeが見つけたセキュリティの指摘を、PRにどう書くか | A）中身は書かず、「セキュリティの指摘あり、持ち主の確認待ち」とだけ公開のコメントに書く。中身は、Claude Codeが手元で同じPRを見て、プロジェクトのスレッドで大関さんに渡す | 同じ | 2026-12-02 |
 | [dev-tools/language](../discussions/dev-tools.md) | 設計判断 | LambdaとPWAを、どの言語で書くか | A）LambdaもPWAもTypeScript（Node.js） | 同じ | 2026-11-17 |
 | [dev-tools/db-library](../discussions/dev-tools.md) | 設計判断 | DBを読み書きする道具に、何を使うか | A）Drizzle ORM（スキーマをTypeScriptで書き、drizzle-kitでSQLのマイグレーションを作る） | 同じ | 2026-11-17 |
@@ -120,15 +120,17 @@
 | [verification-loop/multi-review-triage](../discussions/verification-loop.md) | 設計判断 | 複数AIレビューの指摘をどう突き合わせるか | A）2つ以上のレビュアーが同じことを言った指摘は先に直す。1つだけの指摘は、変更していないファイルまで見て確かめてから、直すか、直さない理由を返す。Devinの自動対応にも同じ確認順序を入れる | 同じ | 2026-12-01 |
 | [verification-loop/pstack-adversarial-scope](../discussions/verification-loop.md) | 設計判断 | pstackの敵対的レビューをどこまで採用するか | B）review tier R3相当の高リスクな変更だけ、オーケストレーションくんが既存の専門Botへその変更につき1回の敵対確認を頼む。pstackは入れない | 違う | 2026-12-01 |
 | [verification-loop/adversarial-scope-narrow](../discussions/verification-loop.md) | 設計判断 | 敵対確認を頼む変更を、危険なコードとworkflowに絞る | A）DBの表とmigration、認証と認可、データを消す処理、リマインドの送信時刻と再送、秘密の値、費用と無料プランの上限、`.github/workflows/`を変えるPRだけに頼む。文書だけのハーネスの変更は人が読むことで足りる | 同じ | 2026-12-04 |
-| [verification-pipeline/adopt-plan](../discussions/verification-pipeline.md) | 設計判断 | 検証の次の案を、どの範囲にするか | A）`docs/verification/pipeline.md`の段階で進める。選んだ利用者だけに先に出す配信と、自動の戻しは作らない。自動マージは試験と、決まり以外の文書から始める。新しい検査役は、合否と理由と場所だけを書く。今のClaudeのレビュー文は残す。Codexは自動で見て、`@codex review`は呼ばない | 同じ | 2026-12-05 |
+| [verification-pipeline/auto-merge-tests-only](../discussions/verification-pipeline.md) | 設計判断 | 自動マージの対象を、試験だけにするか | A）自動マージの対象は試験だけにする。`docs/**`はすべて対象外である。先出しの配信と自動の戻しは作らない。新しい検査役は、合否と理由と場所だけを書く。今のClaudeのレビュー文は残す。Codexは自動で見て、`@codex review`は呼ばない。変数`AUTO_MERGE_ENABLED`は作らない | 同じ | 2026-12-07 |
 | [verification-pipeline/count-escapes](../discussions/verification-pipeline.md) | 設計判断 | 見逃しと誤検知を、どう数えるか | A）機械が数える。見逃しの候補は、マージから14日以内の`fix:`、`fix(`、`Revert`、`revert:`で、同じファイルを1つ以上変えたPRである。ラベル`not-escape`が無い限り数える。規則で見えない分は、任意のIssueも数える。誤検知は、同じコミットで`Quality`が失敗したあと再実行で成功したものと、ラベル`false-positive`である。`size-exception`は数えない。広げる月は、見逃し0件、誤検知率20%以下、`Quality`が失敗したPRが5件以上、見本の見逃し0件である。見逃し0件の判定は、測る月が終わってから14日後にする。月の終わりにマージされたPRも、14日を全部数える。広げるかは持ち主が決める。この段階では変数を作らない | 同じ | 2026-12-05 |
+| [verification-pipeline/guard-tests](../discussions/verification-pipeline.md) | 設計判断 | 安全を守る試験と、行を減らす変更を、自動マージするか | A）自動マージ、レビューの判定、hookを守る試験と`tests/ci/`は対象外にする。ファイルの削除と、試験で削除行が追加行より多い変更は、人がマージする | 同じ | 2026-12-07 |
 
-## AIの仮決定（24件）
+## AIの仮決定（25件）
 
 大関さんが異議なしで承認するか、PRのマージで決定に移るまで、決まったこととして扱わない。
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
+| [codex-review/workflow-exemption-scope](../discussions/codex-review.md) | 設計判断 | Claudeレビュー用workflow変更PRの免除範囲をどう機械判定するか | A）`workflow_run`のguardでtrigger時のベースブランチSHAの判定を動かし、免除対象をClaudeレビューのworkflow・guard・`.github/AGENTS.md`・`.claude/`・`.agents/`・`docs/`・`AGENTS.md`・`CLAUDE.md`・`REVIEW.md`だけに限る。成功だけをheadとbaseの両SHAとrun idつきの`claude-review-done`にし、そのrunが対象PRのものであることと、base SHAを含む証明が完了コメントの投稿後にだけrunのログへ出ることを検証する。skippedとfailureを`claude-review-finished`に分け、ファイル一覧がAPI上限の3000件に達したらfail closedにする | （推奨で仮に決めた） | 2026-12-06 |
 | [codex-review/codex-limit](../discussions/codex-review.md) | 設計判断 | 回数の上限に当たったときにどうするか | A）Codexが上限の返事を返したら、大関さんに一言知らせる。L0 / L1のPRはClaude Codeと`reviewer`のレビューで進める。L2 / L3のPRは、上限が戻ってCodexの自動のレビューが付くまで、マージの判断に渡さない。`@codex review`はコメントしない | （推奨で仮に決めた） |  |
 | [first-slice/onboarding-skip](../discussions/first-slice.md) | 画面の体験 | 初回の案内を、飛ばして先に進めるか | A）飛ばせる。通知先が無いあいだは、グループのホームに帯を出し続ける（N-02） | （推奨で仮に決めた） |  |
 | [first-slice/session-length](../discussions/first-slice.md) | アプリの決まり | ログインをどれだけ続けるか | A）365日 | （推奨で仮に決めた） |  |
@@ -154,7 +156,7 @@
 | [first-slice/push-redirect-status-retry](../discussions/first-slice.md) | 設計判断 | Pushサービスの3xx応答をどう扱うか | A）一時失敗として送り直す | （推奨で仮に決めた） |  |
 | [first-slice/push-service-ttl](../discussions/first-slice.md) | 設計判断 | Pushサービスに通知をどのくらい預けるか | A）送信を始めた時刻から`recover_until`までの残り秒数を`TTL`にする | （推奨で仮に決めた） |  |
 
-## 置き換えた決定（61件）
+## 置き換えた決定（62件）
 
 あとの決定で置き換えたもの。いまの実装の根拠にしない。
 
@@ -221,3 +223,4 @@
 | [first-slice/cognito-waf-budget](../discussions/first-slice.md) | 認証メールの追加制限に固定費をかけるか | B）追加の月額を掛けず、招待ごとの登録開始数の上限とSESの送信数のアラームで始める／決定の補足: （WAFを付けない。招待ごとの登録開始数の上限とSESの送信数のアラームで始める） | ADR-0008とfirst-slice-cloudflare |
 | [first-slice/invite-validation-data](../discussions/first-slice.md) | 登録前Lambdaに招待トークンをどう渡すか | 招待トークンを暗号化せず、`ValidationData`で生のトークンを渡す。登録前LambdaがDBのハッシュと照合し、イベントの中身はログに書かない。 | ADR-0008とfirst-slice-cloudflare |
 | [first-slice/who-writes](../discussions/first-slice.md) | 要件定義書から先を、誰が書くか | 要件定義書まではClaudeが書き、設計書・実装計画・試験計画・実装はDevinが書く（2026-11-23に変えた。2026-11-22の答えはB） | 2026-11-24の分担の変更。docs/agents/how-we-work.md |
+| [verification-pipeline/adopt-plan](../discussions/verification-pipeline.md) | 検証の次の案を、どの範囲にするか | A）`docs/verification/pipeline.md`の段階で進める。選んだ利用者だけに先に出す配信と、自動の戻しは作らない。自動マージは試験と、決まり以外の文書から始める。新しい検査役は、合否と理由と場所だけを書く。今のClaudeのレビュー文は残す。Codexは自動で見て、`@codex review`は呼ばない | verification-pipeline/auto-merge-tests-only |

@@ -1,0 +1,209 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import {
+  isExpectedHeadConflict,
+  resolvePrNumber,
+  reviewGate,
+  summarizePullFiles,
+} from "../../scripts/request-auto-merge.mjs";
+
+const SHA = "0123456789abcdef0123456789abcdef01234567";
+const OTHER = "abcdef0123456789abcdef0123456789abcdef01";
+
+function done(sha = SHA) {
+  return {
+    user: { login: "github-actions[bot]" },
+    body: `<!-- claude-review-done sha=${sha} base=${OTHER} source=actions result=success run=12345 -->`,
+  };
+}
+
+function finished(result, reason) {
+  return {
+    user: { login: "github-actions[bot]" },
+    body: `<!-- claude-review-finished sha=${SHA} source=actions result=${result} reason=${reason} run=12345 -->`,
+  };
+}
+
+function codex(sha, status, security = null) {
+  return {
+    user: { login: "chatgpt-codex-connector[bot]" },
+    body: `<!-- codex-review-state:v1 ${JSON.stringify({
+      code_review: { commit_sha: sha, status },
+      security_review: { status: security },
+    })} -->`,
+  };
+}
+
+function ready(overrides = {}) {
+  return {
+    sha: SHA,
+    comments: [done(), codex(SHA, "completed")],
+    checkRuns: [
+      { name: "Quality", status: "completed", conclusion: "success" },
+    ],
+    statuses: [{ context: "Devin Review", state: "success" }],
+    baseSha: OTHER,
+    receiptOk: true,
+    ...overrides,
+  };
+}
+
+test("特権のauto-merge workflowは既定ブランチのコードだけを実行する", () => {
+  const workflow = readFileSync(".github/workflows/auto-merge.yml", "utf8");
+  assert.equal(/^  pull_request:/m.test(workflow), false);
+  assert.match(workflow, /  contents: write/);
+  assert.match(
+    workflow,
+    /ref: \$\{\{ github\.event\.repository\.default_branch \|\| 'main' \}\}/,
+  );
+  assert.equal(
+    workflow.includes(
+      "ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}",
+    ),
+    false,
+  );
+
+  const source = readFileSync("scripts/request-auto-merge.mjs", "utf8");
+  assert.equal(source.includes('["diff"'), false);
+  assert.equal(source.includes("pulls/${number}/files"), true);
+  assert.equal(source.includes("headRefOid"), true);
+  assert.equal(source.includes("sha=${sha}"), true);
+});
+
+test("PRファイルAPIの差分で、renameの新旧パスと行数を作る", () => {
+  const result = summarizePullFiles([
+    {
+      filename: "docs/guide.md",
+      status: "modified",
+      additions: 3,
+      deletions: 2,
+    },
+    {
+      filename: "tests/new.test.ts",
+      status: "renamed",
+      previous_filename: "tests/old.test.ts",
+      additions: 1,
+      deletions: 1,
+    },
+    {
+      filename: "pnpm-lock.yaml",
+      status: "modified",
+      additions: 100,
+      deletions: 100,
+    },
+    {
+      filename: "db/migrations/meta/0001_snapshot.json",
+      status: "modified",
+      additions: 50,
+      deletions: 0,
+    },
+  ]);
+
+  assert.deepEqual(result.paths, [
+    "docs/guide.md",
+    "tests/new.test.ts",
+    "tests/old.test.ts",
+    "pnpm-lock.yaml",
+    "db/migrations/meta/0001_snapshot.json",
+  ]);
+  assert.equal(result.lines, 7);
+});
+
+test("sha不一致の409だけをhead変更とみなす", () => {
+  assert.equal(
+    isExpectedHeadConflict({
+      stderr:
+        "gh: Head branch was modified. Review and try the merge again. (HTTP 409)",
+      message: "Command failed",
+    }),
+    true,
+  );
+  assert.equal(
+    isExpectedHeadConflict({
+      stderr: "gh: Pull Request is not mergeable (HTTP 405)",
+      message: "Command failed",
+    }),
+    false,
+  );
+});
+
+test("Claudeの成功印が無いheadは、自動マージしない", () => {
+  for (const comments of [
+    [],
+    [finished("failure", "step-failed")],
+    [finished("failure", "claude-not-run")],
+    [finished("skipped", "workflow-harness-only")],
+    [done(OTHER)],
+    [{ user: { login: "oze-xxbumpxx" }, body: done().body }],
+  ]) {
+    const gate = reviewGate(
+      ready({ comments: [comments, codex(SHA, "completed")].flat() }),
+    );
+    assert.equal(gate.ok, false);
+    assert.equal(gate.reason, "Claudeの成功印が、このheadと今のbaseに無い");
+  }
+});
+
+test("古いbaseの成功印と、証明の無い成功印は拒否する", () => {
+  const oldBase = reviewGate(ready({ baseSha: SHA }));
+  const noReceipt = reviewGate(ready({ receiptOk: false }));
+  assert.equal(oldBase.ok, false);
+  assert.equal(oldBase.reason, "Claudeの成功印が、このheadと今のbaseに無い");
+  assert.equal(noReceipt.ok, false);
+  assert.equal(noReceipt.reason, "Claudeの完了証明が、今のbaseと一致しない");
+});
+
+test("実行中のcheckかstatusがあると、自動マージしない", () => {
+  const queued = reviewGate(
+    ready({ checkRuns: [{ name: "Quality", status: "queued" }] }),
+  );
+  const pending = reviewGate(
+    ready({ statuses: [{ context: "Devin Review", state: "pending" }] }),
+  );
+  assert.equal(queued.ok, false);
+  assert.equal(queued.reason, "検査かレビューがまだ実行中");
+  assert.equal(pending.ok, false);
+  assert.equal(pending.reason, "検査かレビューがまだ実行中");
+});
+
+test("Devin ReviewかCodexが終わっていなければ、自動マージしない", () => {
+  const noDevin = reviewGate(ready({ statuses: [] }));
+  const codexRunning = reviewGate(
+    ready({ comments: [done(), codex(SHA, "running")] }),
+  );
+  const codexOther = reviewGate(
+    ready({ comments: [done(), codex(OTHER, "completed")] }),
+  );
+  const codexMissing = reviewGate(ready({ comments: [done()] }));
+  const securityRunning = reviewGate(
+    ready({ comments: [done(), codex(SHA, "completed", "running")] }),
+  );
+  for (const gate of [
+    noDevin,
+    codexRunning,
+    codexOther,
+    codexMissing,
+    securityRunning,
+  ]) {
+    assert.equal(gate.ok, false);
+  }
+  assert.equal(noDevin.reason, "Devin Reviewが、このheadで終わっていない");
+  assert.equal(codexRunning.reason, "Codexが、このheadで終わっていない");
+});
+
+test("成功印と、終わった検査と、DevinとCodexがそろえば、レビュー待ちでは止めない", () => {
+  assert.deepEqual(reviewGate(ready()), { ok: true, reason: "" });
+  const failedDevin = reviewGate(
+    ready({ statuses: [{ context: "Devin Review", state: "failure" }] }),
+  );
+  assert.equal(failedDevin.ok, true);
+});
+
+test("PR番号はcommitに1件だけあるときだけ使う", () => {
+  assert.equal(resolvePrNumber("123", [{ number: 123 }]), "123");
+  assert.equal(resolvePrNumber("", [{ number: 123 }]), "123");
+  assert.equal(resolvePrNumber("123", [{ number: 123 }, { number: 124 }]), "");
+  assert.equal(resolvePrNumber("123", [{ number: 124 }]), "");
+  assert.equal(resolvePrNumber("123", []), "");
+});

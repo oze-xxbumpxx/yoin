@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { changedLines } from "./check-diff-size.mjs";
+import { isExcludedPath } from "./check-diff-size.mjs";
 
 const ACTOR = "github-actions[bot]";
 
@@ -9,19 +9,21 @@ function run(args) {
   return execFileSync("gh", args, { encoding: "utf8" });
 }
 
+export function resolvePrNumber(given, pulls) {
+  if (!Array.isArray(pulls) || pulls.length !== 1) return "";
+  const number = Number(pulls[0]?.number);
+  if (!Number.isInteger(number) || number <= 0) return "";
+  const unique = String(number);
+  if (given !== "" && given !== unique) return "";
+  return unique;
+}
+
 function prNumber(repo) {
   const given = process.env.PR_NUMBER ?? "";
-  if (given !== "") return given;
   const sha = process.env.HEAD_SHA ?? "";
   if (sha === "") return "";
-  const text = run([
-    "api",
-    `repos/${repo}/commits/${sha}/pulls`,
-    "--jq",
-    ".[0].number",
-  ]);
-  const number = Number(text.trim());
-  return Number.isInteger(number) && number > 0 ? String(number) : "";
+  const pulls = JSON.parse(run(["api", `repos/${repo}/commits/${sha}/pulls`]));
+  return resolvePrNumber(given, pulls);
 }
 
 function view(repo, number) {
@@ -33,34 +35,46 @@ function view(repo, number) {
       "--repo",
       repo,
       "--json",
-      "author,isDraft,labels,headRefName,state,headRepository",
+      "author,isDraft,labels,headRefName,headRefOid,state,headRepository",
     ]),
   );
 }
 
-function diffAgainst(baseRef) {
-  execFileSync("git", ["fetch", "--depth=1", "--no-tags", "origin", baseRef], {
-    stdio: "ignore",
-  });
-  const numstat = execFileSync(
-    "git",
-    ["diff", "--numstat", "FETCH_HEAD", "HEAD"],
-    { encoding: "utf8" },
-  );
-  const names = execFileSync(
-    "git",
-    ["diff", "--name-status", "FETCH_HEAD", "HEAD"],
-    { encoding: "utf8" },
-  );
+const FILES_PER_PAGE = 100;
+const MAX_FILE_PAGES = 30;
+
+export function summarizePullFiles(files) {
   const paths = [];
-  for (const line of names.split("\n")) {
-    if (line.trim() === "") continue;
-    const parts = line.split("\t");
-    if (parts[0].startsWith("R") || parts[0].startsWith("C"))
-      paths.push(parts[1], parts[2]);
-    else paths.push(parts[1]);
+  let lines = 0;
+  for (const file of files) {
+    if (!file || typeof file.filename !== "string") continue;
+    paths.push(file.filename);
+    if (
+      (file.status === "renamed" || file.status === "copied") &&
+      typeof file.previous_filename === "string"
+    ) {
+      paths.push(file.previous_filename);
+    }
+    if (!isExcludedPath(file.filename)) {
+      lines += Number(file.additions ?? 0) + Number(file.deletions ?? 0);
+    }
   }
-  return { paths, lines: changedLines(numstat) };
+  return { paths, lines, files };
+}
+
+function pullFiles(repo, number) {
+  const files = [];
+  for (let page = 1; page <= MAX_FILE_PAGES; page += 1) {
+    const batch = JSON.parse(
+      run([
+        "api",
+        `repos/${repo}/pulls/${number}/files?per_page=${FILES_PER_PAGE}&page=${page}`,
+      ]),
+    );
+    files.push(...batch);
+    if (batch.length < FILES_PER_PAGE) return files;
+  }
+  throw new Error("PRのファイル数がAPIの上限を超えている");
 }
 
 function conclusion(repo, sha, name) {
@@ -92,6 +106,80 @@ function conclusion(repo, sha, name) {
   }
 }
 
+const HEAD_SHA = /^[0-9a-f]{40}$/;
+const LIST_LIMIT = 100;
+
+export function claudeReviewSucceeded(comments, sha, baseSha) {
+  if (!HEAD_SHA.test(sha) || !HEAD_SHA.test(baseSha ?? "")) return false;
+  const marker = new RegExp(
+    `^<!-- claude-review-done sha=${sha} base=${baseSha} source=actions result=success run=[0-9]+ -->$`,
+  );
+  return (comments ?? []).some((comment) => {
+    if (comment?.user?.login !== "github-actions[bot]") return false;
+    return String(comment.body)
+      .split("\n")
+      .some((line) => marker.test(line.trim()));
+  });
+}
+
+export function checksStillRunning(checkRuns, statuses) {
+  const runs = checkRuns ?? [];
+  if (runs.length >= LIST_LIMIT) return true;
+  if (runs.some((run) => run?.status !== "completed")) return true;
+  return (statuses ?? []).some((row) => row?.state === "pending");
+}
+
+export function devinReviewFinished(statuses) {
+  const rows = (statuses ?? []).filter(
+    (row) => row?.context === "Devin Review",
+  );
+  if (rows.length !== 1) return false;
+  return ["success", "failure", "error"].includes(rows[0].state);
+}
+
+export function codexReviewFinished(comments, sha) {
+  const body =
+    (comments ?? [])
+      .filter(
+        (comment) => comment?.user?.login === "chatgpt-codex-connector[bot]",
+      )
+      .at(-1)?.body ?? "";
+  const match = String(body).match(/<!-- codex-review-state:v1 ([\s\S]*?) -->/);
+  if (!match || !HEAD_SHA.test(sha)) return false;
+  let state;
+  try {
+    state = JSON.parse(match[1]);
+  } catch {
+    return false;
+  }
+  const code = state?.code_review;
+  if (code?.commit_sha !== sha || code?.status !== "completed") return false;
+  const security = state?.security_review?.status;
+  return security !== "running" && security !== "pending";
+}
+
+export function reviewGate(input) {
+  if (input.truncated) {
+    return { ok: false, reason: "レビューの一覧がAPIの上限に達した" };
+  }
+  if (!claudeReviewSucceeded(input.comments, input.sha, input.baseSha)) {
+    return { ok: false, reason: "Claudeの成功印が、このheadと今のbaseに無い" };
+  }
+  if (input.receiptOk !== true) {
+    return { ok: false, reason: "Claudeの完了証明が、今のbaseと一致しない" };
+  }
+  if (checksStillRunning(input.checkRuns, input.statuses)) {
+    return { ok: false, reason: "検査かレビューがまだ実行中" };
+  }
+  if (!devinReviewFinished(input.statuses)) {
+    return { ok: false, reason: "Devin Reviewが、このheadで終わっていない" };
+  }
+  if (!codexReviewFinished(input.comments, input.sha)) {
+    return { ok: false, reason: "Codexが、このheadで終わっていない" };
+  }
+  return { ok: true, reason: "" };
+}
+
 function hadFailure(repo, branch, labels) {
   if ((labels ?? []).some((label) => label.name === "repair-stop")) return true;
   if (branch === "") return true;
@@ -106,6 +194,84 @@ function hadFailure(repo, branch, labels) {
   } catch {
     return true;
   }
+}
+
+export function isExpectedHeadConflict(error) {
+  const text = `${error?.stderr ?? ""}\n${error?.message ?? ""}`;
+  return text.includes("HTTP 409") || text.includes("Head branch was modified");
+}
+
+function mergeAtHead(repo, number, sha) {
+  run([
+    "api",
+    `repos/${repo}/pulls/${number}/merge`,
+    "-X",
+    "PUT",
+    "-f",
+    "merge_method=merge",
+    "-f",
+    `sha=${sha}`,
+  ]);
+}
+
+function currentBaseSha(repo, number) {
+  const ref = run([
+    "api",
+    `repos/${repo}/pulls/${number}`,
+    "--jq",
+    ".base.ref",
+  ]).trim();
+  return run([
+    "api",
+    `repos/${repo}/branches/${encodeURIComponent(ref)}`,
+    "--jq",
+    ".commit.sha",
+  ]).trim();
+}
+
+function claudeReceiptOk(repo, number, sha) {
+  try {
+    execFileSync(
+      process.execPath,
+      [
+        ".claude/scripts/verify-claude-review-receipt.mjs",
+        repo,
+        String(number),
+        sha,
+      ],
+      { stdio: "ignore" },
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function loadReviewGate(repo, number, sha) {
+  const comments = JSON.parse(
+    run([
+      "api",
+      `repos/${repo}/issues/${number}/comments?per_page=${LIST_LIMIT}`,
+    ]),
+  );
+  const checks = JSON.parse(
+    run([
+      "api",
+      `repos/${repo}/commits/${sha}/check-runs?per_page=${LIST_LIMIT}`,
+    ]),
+  );
+  const status = JSON.parse(
+    run(["api", `repos/${repo}/commits/${sha}/status`]),
+  );
+  return {
+    sha,
+    baseSha: currentBaseSha(repo, number),
+    receiptOk: claudeReceiptOk(repo, number, sha),
+    truncated: comments.length >= LIST_LIMIT,
+    comments,
+    checkRuns: checks.check_runs ?? [],
+    statuses: status.statuses ?? [],
+  };
 }
 
 function commentOnce(repo, number) {
@@ -147,7 +313,12 @@ async function main() {
     console.log("すでに閉じている");
     return;
   }
-  const { paths, lines } = diffAgainst(process.env.BASE_REF || "main");
+  const expectedHead = process.env.HEAD_SHA ?? "";
+  if (expectedHead === "" || pull.headRefOid !== expectedHead) {
+    console.log("headが変わったので、何もしない");
+    return;
+  }
+  const { paths, lines, files } = summarizePullFiles(pullFiles(repo, number));
   const plan = planAutoMerge({
     author: pull.author?.login ?? "",
     actor: ACTOR,
@@ -156,6 +327,7 @@ async function main() {
     labels: (pull.labels ?? []).map((label) => label.name),
     paths,
     lines,
+    files,
     autoMergeEnabled: process.env.AUTO_MERGE_ENABLED ?? "",
     quality: conclusion(repo, process.env.HEAD_SHA ?? "", "Quality"),
     evidence: conclusion(
@@ -169,15 +341,22 @@ async function main() {
       pull.labels ?? [],
     ),
   });
-  console.log(plan.summary);
+  let summary = plan.summary;
+  if (plan.action === "merge") {
+    const gate = reviewGate(loadReviewGate(repo, number, expectedHead));
+    if (!gate.ok) summary = `人がマージする。${gate.reason}`;
+  }
+  console.log(summary);
   if (process.env.GITHUB_STEP_SUMMARY)
-    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- ${plan.summary}\n`);
-  if (plan.action !== "merge") return;
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- ${summary}\n`);
+  if (summary !== "自動マージする") return;
   try {
-    execFileSync("gh", ["pr", "merge", number, "--repo", repo, "--merge"], {
-      stdio: "inherit",
-    });
-  } catch {
+    mergeAtHead(repo, number, expectedHead);
+  } catch (error) {
+    if (isExpectedHeadConflict(error)) {
+      console.log("headが変わったので、コメントはしない");
+      return;
+    }
     commentOnce(repo, number);
   }
 }

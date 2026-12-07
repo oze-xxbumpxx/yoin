@@ -1,0 +1,60 @@
+# PRのマージ可否のうち、機械に決められる条件だけをベースブランチのコードで確かめる。
+# 結果はチェックを増やして止めるのでなく、同じheadの短い機械可読コメントに残す。
+# pull_request_targetはpublicリポジトリの既定policyで止まるため使わず、workflow_runと毎時のscheduleで最新化する。
+name: Mergeability precheck
+
+on:
+  workflow_run:
+    workflows:
+      ["CI", "Merge evidence", "Claude Review", "Claude review exemption guard"]
+    types: [completed]
+  schedule:
+    - cron: "7 * * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  checks: read
+  contents: read
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: mergeability-precheck
+  cancel-in-progress: false
+
+jobs:
+  precheck:
+    name: mergeability-precheck
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Run the trusted precheck
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          SCRIPT_SHA: ${{ github.sha }}
+          BASE_REF: ${{ github.event.repository.default_branch || 'main' }}
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          mkdir -p "$work/.claude/scripts"
+          if [ "${GITHUB_REF_NAME}" != "${BASE_REF}" ]; then
+            echo "default branch以外の手動実行では事前判定を出さない" >&2
+            exit 1
+          fi
+          script_sha="${SCRIPT_SHA}"
+          if ! printf '%s' "$script_sha" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "workflowのcommitを解決できなかった" >&2
+            exit 1
+          fi
+          export SCRIPT_SHA
+          echo "mergeability-precheck-scripts sha=${script_sha}"
+          for script in mergeability-precheck.mjs verify-claude-review-receipt.mjs verify-claude-review-exemption.mjs check-claude-review-exemption.mjs; do
+            gh api "repos/${REPO}/contents/.claude/scripts/${script}?ref=${script_sha}" \
+              --header "Accept: application/vnd.github.raw" \
+              > "$work/.claude/scripts/${script}"
+          done
+          node "$work/.claude/scripts/mergeability-precheck.mjs"

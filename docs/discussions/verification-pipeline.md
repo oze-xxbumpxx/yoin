@@ -3,10 +3,11 @@
 - 機能名: verification-pipeline
 - 確認のページ: （まだ無い）
 - 進み具合: docs/discussions/verification-pipeline.progress.json
+- 置き換えた論点: adopt-plan（verification-pipeline/auto-merge-tests-only）
 
 ## 背景
 
-依頼された検証の設計を、yoinの1つの本番に合わせて段階にする。資料は`docs/verification/pipeline.md`。本番のWorkerは1つで、マージは人が行っている。選んだ利用者だけに先に出す配信と、率を見て戻す仕組みは、この規模では作らない。自動マージは、試験と、決まり以外の文書から始める。
+依頼された検証の設計を、yoinの1つの本番に合わせて段階にする。資料は`docs/verification/pipeline.md`。本番のWorkerは1つで、マージは人が行っている。選んだ利用者だけに先に出す配信と、率を見て戻す仕組みは、この規模では作らない。文書を自動マージの対象にする部分は、2026-12-07の`auto-merge-tests-only`で置き換えた。
 
 ## 前提
 
@@ -47,6 +48,31 @@
 - 反映先: docs/verification/pipeline.md
 - 決めた日: 2026-12-05
 
+### 自動マージの対象を、試験だけにするか
+
+<!-- id: auto-merge-tests-only -->
+
+- 工程: 設計
+- 種類: 設計
+- 優先度: 中
+- 状態: 決定
+- 領域: 設計判断
+- なぜ今: 文書を除外リストで一部だけ止めると、`docs/AGENTS.md`や`docs/claude-code/`や`docs/data-model.md`が自動マージに残る。
+- 根拠: 2026-12-07に、持ち主が監査のF3を承認した。2026-12-05の`adopt-plan`のうち、文書を対象にする部分を置き換える。
+- 選択肢:
+  - A) 自動マージの対象は試験だけにする。`docs/**`はすべて対象外である。先出しの配信と自動の戻しは作らない。新しい検査役は、合否と理由と場所だけを書く。今のClaudeのレビュー文は残す。Codexは自動で見て、`@codex review`は呼ばない。変数`AUTO_MERGE_ENABLED`は作らない
+    - 利点: あとからAIが読む文書を、自動では入れない
+    - 欠点: 決まり以外の文書も、人がマージする
+  - B) 2026-12-05のまま、決まり以外の文書は自動マージする
+    - 利点: 文書だけのPRを人が見なくてよい
+    - 欠点: 作業の決まりに近い文書が、除外リストの外に残る
+- 推奨: A（文書は人が見るため）
+- 決定: A
+- 推奨と同じか: 同じ
+- 選ばなかった理由: B（`docs/AGENTS.md`などが自動マージに残る）
+- 反映先: docs/verification/pipeline.md、scripts/auto-merge-eligibility.mjs、docs/agents/improvement.md
+- 決めた日: 2026-12-07
+
 ### 見逃しと誤検知を、どう数えるか
 
 <!-- id: count-escapes -->
@@ -86,3 +112,28 @@
 - なぜ今: 段階3の前に、今のレビュー文をこの資料では変えないと残す。
 - 根拠: `docs/discussions/codex-review.md`の`claude-auto-scope`。`.github/workflows/claude-code-review.yml`は日本語の説明を書く。
 - 反映先: 置き換えは、段階3のあとで別の問いとして出す
+
+### 安全を守る試験と、行を減らす変更を、自動マージするか
+
+<!-- id: guard-tests -->
+
+- 工程: 設計
+- 種類: 設計
+- 優先度: 中
+- 状態: 決定
+- 領域: 設計判断
+- なぜ今: 試験なら何でも自動マージすると、判定やhookを守る試験を弱められる。
+- 根拠: 2026-12-07に、持ち主が監査のF2を承認した。
+- 選択肢:
+  - A) 自動マージ、レビューの判定、hookを守る試験と`tests/ci/`は対象外にする。ファイルの削除と、試験で削除行が追加行より多い変更は、人がマージする
+    - 利点: 安全を守る試験を、自動では弱められない
+    - 欠点: その試験の追加も、人がマージする
+  - B) 試験は今のまますべて自動マージする
+    - 利点: 試験だけのPRは人が見なくてよい
+    - 欠点: 判定の試験を消すPRも通り得る
+- 推奨: A
+- 決定: A
+- 推奨と同じか: 同じ
+- 選ばなかった理由: B（安全を守る試験を自動で変えられる）
+- 反映先: scripts/auto-merge-eligibility.mjs、docs/verification/pipeline.md
+- 決めた日: 2026-12-07
