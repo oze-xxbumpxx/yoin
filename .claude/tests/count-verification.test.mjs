@@ -95,6 +95,28 @@ test("同じコミットの再実行だけを誤検知にし、size-exceptionは
   const labeled = { number: 5, labels: ["false-positive"], shas: [] };
   assert.deepEqual(falsePositivePrs([rerun, sized, labeled]), [3, 5]);
   assert.equal(qualityFailedCount([rerun, sized]), 2);
+  const timedOut = {
+    number: 6,
+    labels: [],
+    shas: [{ runs: [{ conclusion: "timed_out", at: "2026-01-02T00:00:00Z" }] }],
+  };
+  assert.equal(qualityFailedCount([timedOut]), 1);
+  assert.deepEqual(
+    falsePositivePrs([
+      {
+        ...timedOut,
+        shas: [
+          {
+            runs: [
+              { conclusion: "timed_out", at: "2026-01-02T00:00:00Z" },
+              { conclusion: "success", at: "2026-01-02T01:00:00Z" },
+            ],
+          },
+        ],
+      },
+    ]),
+    [6],
+  );
   assert.equal(falsePositiveRate(1, 5), 0.2);
   assert.equal(falsePositiveRate(0, 0), null);
 });
@@ -166,18 +188,20 @@ if (endpoint.startsWith("repos/o/r/pulls?")) {
   ]);
 } else if (endpoint.includes("/pulls/12/files") || endpoint.includes("/pulls/13/files") || endpoint.includes("/pulls/14/files")) {
   process.exit(4);
+} else if (endpoint.includes("/issues/12/timeline")) {
+  out([{ event: "committed", sha: "old" }]);
+} else if (endpoint.includes("/issues/14/timeline")) {
+  out([{ event: "committed", sha: "a" }]);
 } else if (endpoint.includes("actions/workflows/ci.yml/runs")) {
   if (endpoint.includes("branch=") || !endpoint.includes("created=")) process.exit(5);
   out({ total_count: 4, workflow_runs: [
-    { id: 100, head_sha: "old", conclusion: "failure", run_attempt: 1, created_at: "2026-01-18T00:00:00Z", pull_requests: [{ number: 12 }] },
-    { id: 101, head_sha: "a", conclusion: "success", run_attempt: 1, run_started_at: "2026-01-19T01:00:00Z", pull_requests: [{ number: 12 }] },
-    { id: 102, head_sha: "b", conclusion: "success", run_attempt: 2, created_at: "2026-01-20T00:00:00Z", pull_requests: [{ number: 12 }] },
-    { id: 103, head_sha: "c", conclusion: "failure", run_attempt: 1, created_at: "2026-01-24T00:00:00Z", pull_requests: [{ number: 14 }] },
+    { id: 100, head_sha: "old", conclusion: "failure", run_attempt: 1, created_at: "2026-01-18T00:00:00Z", pull_requests: [] },
+    { id: 101, head_sha: "a", conclusion: "success", run_attempt: 1, run_started_at: "2026-01-19T01:00:00Z", pull_requests: [] },
+    { id: 102, head_sha: "b", conclusion: "success", run_attempt: 2, created_at: "2026-01-20T00:00:00Z", pull_requests: [] },
+    { id: 103, head_sha: "c", conclusion: "timed_out", run_attempt: 1, created_at: "2026-01-24T00:00:00Z", pull_requests: [{ number: 99 }] },
   ] });
 } else if (endpoint.includes("/actions/runs/100/jobs")) {
-  out({ total_count: 1, jobs: [
-    { name: "Quality", conclusion: "failure", started_at: "2026-01-18T00:00:00Z" },
-  ] });
+  process.exit(9);
 } else if (endpoint.includes("/actions/runs/101/jobs")) {
   process.exit(7);
 } else if (endpoint.includes("/actions/runs/102/jobs")) {
@@ -187,9 +211,7 @@ if (endpoint.startsWith("repos/o/r/pulls?")) {
     { name: "Quality", conclusion: "success", started_at: "2026-01-19T01:00:00Z" },
   ] });
 } else if (endpoint.includes("/actions/runs/103/jobs")) {
-  out({ total_count: 1, jobs: [
-    { name: "Quality", conclusion: "failure", started_at: "2026-01-24T00:00:00Z" },
-  ] });
+  process.exit(9);
 } else {
   out([]);
 }
@@ -197,7 +219,8 @@ if (endpoint.startsWith("repos/o/r/pulls?")) {
   const fakeGit = `#!/usr/bin/env node
 const args = process.argv.slice(2);
 if (args[0] === "log") console.log("merge12\\0base12 b\\nmerge14\\0base14 c");
-else if (args[0] === "diff" && args.includes("--name-only")) console.log("src/a.ts");
+else if (args[0] === "diff" && args.includes("--name-status") && args.includes("merge12")) console.log("R100\told.ts\tsrc/a.ts");
+else if (args[0] === "diff" && args.includes("--name-status")) console.log("M\tsrc/a.ts");
 else if (args[0] === "rev-list" && args.includes("base12..b")) console.log("b\\na");
 else if (args[0] === "rev-list" && args.includes("base14..c")) console.log("c");
 else process.exit(8);
@@ -215,7 +238,7 @@ else process.exit(8);
       Date.parse("2026-02-14T00:00:00Z"),
     );
     assert.equal(prs.length, 2);
-    assert.deepEqual(prs[0].files, ["src/a.ts"]);
+    assert.deepEqual(prs[0].files, ["old.ts", "src/a.ts"]);
     assert.deepEqual(
       prs[0].shas.map((sha) => [
         sha.sha,
@@ -232,7 +255,7 @@ else process.exit(8);
         sha.sha,
         sha.runs.map((run) => run.conclusion),
       ]),
-      [["c", ["failure"]]],
+      [["c", ["timed_out"]]],
     );
   } finally {
     process.env.PATH = previousPath;
@@ -271,7 +294,15 @@ test("verification-escape Issueの元PRを見逃しに足す", () => {
     12,
   );
   assert.equal(
-    parseEscapePullNumber(body.replace("元: #12 / 修正: #34", "1. #12\n2. #34")),
+    parseEscapePullNumber(
+      body.replace("元: #12 / 修正: #34", "1. #12\n2. #34"),
+    ),
+    12,
+  );
+  assert.equal(
+    parseEscapePullNumber(
+      body.replace("元: #12 / 修正: #34", "1. 元: #12\n2. 修正: #34"),
+    ),
     12,
   );
   assert.equal(

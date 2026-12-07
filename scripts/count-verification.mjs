@@ -65,13 +65,26 @@ export function falsePositivePrs(prs) {
   return numbers;
 }
 
+const UNSUCCESSFUL_CONCLUSIONS = new Set([
+  "action_required",
+  "cancelled",
+  "failure",
+  "stale",
+  "startup_failure",
+  "timed_out",
+]);
+
+function isUnsuccessful(conclusion) {
+  return UNSUCCESSFUL_CONCLUSIONS.has(conclusion);
+}
+
 function failureThenSuccess(runs) {
   const ordered = [...(runs ?? [])].sort((a, b) =>
     String(a.at).localeCompare(String(b.at)),
   );
   let failed = false;
   for (const run of ordered) {
-    if (run.conclusion === "failure") failed = true;
+    if (isUnsuccessful(run.conclusion)) failed = true;
     if (failed && run.conclusion === "success") return true;
   }
   return false;
@@ -80,7 +93,7 @@ function failureThenSuccess(runs) {
 export function qualityFailedCount(prs) {
   const failed = (pr) =>
     (pr.shas ?? []).some((sha) =>
-      (sha.runs ?? []).some((run) => run.conclusion === "failure"),
+      (sha.runs ?? []).some((run) => isUnsuccessful(run.conclusion)),
     );
   return prs.filter(failed).length;
 }
@@ -116,7 +129,7 @@ export function parseEscapePullNumber(text) {
   );
   const target = section?.[1] ?? cleaned;
   const original = target.match(
-    /(?:^|\r?\n)\s*元(?:の?PR)?\s*[:：]?\s*(?:#\s*(\d{1,7})|\/pull\/(\d{1,7})|(\d{1,7}))/,
+    /(?:^|\r?\n)\s*(?:\d{1,7}[.)][ \t]+)?元(?:の?PR)?\s*[:：]?\s*(?:#\s*(\d{1,7})|\/pull\/(\d{1,7})|(\d{1,7}))/,
   );
   if (original) return Number(original[1] ?? original[2] ?? original[3]);
   const unmarked = target.replace(
@@ -263,6 +276,19 @@ function mergeCommitsByHead(cwd, ref, since, until) {
   return merges;
 }
 
+function filesFromNameStatus(lines) {
+  const files = [];
+  for (const line of lines) {
+    const [status, ...paths] = line.split("\t");
+    files.push(
+      ...(status.startsWith("R") || status.startsWith("C")
+        ? paths
+        : paths.slice(0, 1)),
+    );
+  }
+  return [...new Set(files.filter(Boolean))];
+}
+
 function pullDetailsByPull(cwd, ref, pulls, since, until) {
   const merges = mergeCommitsByHead(cwd, ref, since, until);
   const details = new Map();
@@ -276,7 +302,9 @@ function pullDetailsByPull(cwd, ref, pulls, since, until) {
       continue;
     }
     details.set(pull.number, {
-      files: gitLines(["diff", "--name-only", merge.base, merge.mergeSha], cwd),
+      files: filesFromNameStatus(
+        gitLines(["diff", "--name-status", merge.base, merge.mergeSha], cwd),
+      ),
       shas: gitLines(["rev-list", `${merge.base}..${merge.head}`], cwd),
     });
   }
@@ -311,31 +339,17 @@ function workflowRuns(repo, createdAfter, createdBefore) {
   return [...runs.values()];
 }
 
-function workflowRunOwners(run, histories, owners) {
-  const pullRequests = run.pull_requests ?? [];
-  const direct = [
-    ...new Set(
-      pullRequests
-        .map((pull) => pull?.number)
-        .filter((number) => histories.has(number)),
-    ),
-  ];
-  if (direct.length > 0) return direct;
-  if (pullRequests.length > 0) return [];
-  const owner = owners.get(run.head_sha);
-  return owner ? [owner] : [];
-}
-
 function qualityRunsForPulls(repo, pulls, commitShasByNumber) {
   const histories = new Map(pulls.map((pull) => [pull.number, new Map()]));
-  const owners = new Map();
+  const candidates = new Map();
   for (const pull of pulls) {
     for (const sha of commitShasByNumber.get(pull.number) ?? []) {
-      if (!owners.has(sha)) owners.set(sha, pull.number);
-      else if (owners.get(sha) !== pull.number) owners.set(sha, null);
+      const owners = candidates.get(sha) ?? [];
+      owners.push(pull);
+      candidates.set(sha, owners);
     }
   }
-  if (![...owners.values()].some(Boolean)) return new Map();
+  if (candidates.size === 0) return new Map();
 
   const createdAfter =
     Math.min(
@@ -345,12 +359,18 @@ function qualityRunsForPulls(repo, pulls, commitShasByNumber) {
   const createdBefore =
     Math.max(...pulls.map((pull) => Date.parse(pull.mergedAt))) + 60 * 1000;
   for (const run of workflowRuns(repo, createdAfter, createdBefore)) {
-    const runOwners = workflowRunOwners(run, histories, owners);
-    if (runOwners.length === 0) continue;
+    const at = Date.parse(run.created_at ?? run.run_started_at ?? "");
+    const matches = (candidates.get(run.head_sha) ?? []).filter(
+      (pull) =>
+        Date.parse(pull.createdAt ?? pull.mergedAt) - 60 * 1000 <= at &&
+        at <= Date.parse(pull.mergedAt) + 60 * 1000,
+    );
+    if (matches.length !== 1) continue;
+    const owner = matches[0].number;
     const records = [];
-    if (run.conclusion === "success" && run.run_attempt === 1) {
+    if (run.run_attempt === 1) {
       records.push({
-        conclusion: "success",
+        conclusion: run.conclusion ?? null,
         at: run.run_started_at ?? run.created_at ?? null,
       });
     } else {
@@ -365,10 +385,8 @@ function qualityRunsForPulls(repo, pulls, commitShasByNumber) {
         });
       }
     }
-    for (const owner of runOwners) {
-      const bySha = histories.get(owner);
-      for (const record of records) addQualityRun(bySha, run.head_sha, record);
-    }
+    const bySha = histories.get(owner);
+    for (const record of records) addQualityRun(bySha, run.head_sha, record);
   }
   return new Map(
     pulls.map((pull) => [
@@ -378,6 +396,12 @@ function qualityRunsForPulls(repo, pulls, commitShasByNumber) {
       ),
     ]),
   );
+}
+
+function timelineCommitShas(repo, number) {
+  return pagedJsonArray(`repos/${repo}/issues/${number}/timeline`)
+    .filter((event) => event.event === "committed" && event.sha)
+    .map((event) => event.sha);
 }
 
 export function pullsSince(
@@ -422,16 +446,23 @@ export function pullsSince(
   for (const pull of prs) {
     const detail = details.get(pull.number);
     if (detail?.files) continue;
-    detail.files = pagedJsonArray(
-      `repos/${repo}/pulls/${pull.number}/files`,
-    ).map((file) => file.filename);
+    detail.files = [
+      ...new Set(
+        pagedJsonArray(`repos/${repo}/pulls/${pull.number}/files`).flatMap(
+          (file) => [file.filename, file.previous_filename].filter(Boolean),
+        ),
+      ),
+    ];
   }
-  const commits = new Map(
-    qualityPulls.map((pull) => [
-      pull.number,
-      details.get(pull.number)?.shas ?? [],
-    ]),
-  );
+  const commits = new Map();
+  for (const pull of qualityPulls) {
+    commits.set(pull.number, [
+      ...new Set([
+        ...(details.get(pull.number)?.shas ?? []),
+        ...timelineCommitShas(repo, pull.number),
+      ]),
+    ]);
+  }
   const qualityHistories = qualityRunsForPulls(repo, qualityPulls, commits);
   return prs.map(({ createdAt, headSha, mergedTime, ...pr }) => ({
     ...pr,
