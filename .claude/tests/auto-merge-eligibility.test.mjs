@@ -57,6 +57,29 @@ test("skip-claude-reviewとskip-merge-evidenceは人がマージする", () => {
   }
 });
 
+test("size-exceptionは行数にかかわらず人がマージする", () => {
+  const small = planAutoMerge({
+    ...ready,
+    labels: ["size-exception"],
+    lines: 400,
+  });
+  assert.equal(small.action, "human");
+  assert.match(small.summary, /ラベルsize-exception/);
+
+  const largeInput = {
+    ...ready,
+    labels: ["size-exception"],
+    lines: 401,
+  };
+  const large = planAutoMerge(largeInput);
+  assert.equal(judgeEligibility(largeInput).ok, false);
+  assert.equal(large.action, "human");
+  assert.match(large.summary, /ラベルsize-exception/);
+  assert.match(large.summary, /400行を超える/);
+
+  assert.equal(planAutoMerge(ready).action, "merge");
+});
+
 test("書いた人自身の合格、fork、下書き、ラベル、変数なしは、人がマージする", () => {
   assert.equal(
     judgeEligibility({ ...ready, actor: ready.author }).reasons.includes(
