@@ -182,7 +182,11 @@ async function unresolvedThreadCount(token, repo, number) {
 
 function firstErrorLine(error) {
   const text = `${error?.stderr ?? ""}\n${error?.stdout ?? ""}\n${error?.message ?? error ?? ""}`;
-  return (text.split("\n").map((line) => line.trim()).find(Boolean) ?? "unknown").slice(0, 160);
+  const line = text.split("\n").map((item) => item.trim()).find(Boolean) ?? "unknown";
+  const api = line.match(/^GitHub API (\d{3})/);
+  if (api) return `GitHub API ${api[1]}`;
+  const fixed = /^(GH_TOKENとREPOが必要です|RUN_IDとSCRIPT_SHAが必要です|GitHub GraphQL error|指定したshaは対象PRの現在headではない|同じshaのClaudeメインコメントが無い|run metadataとrunログの証明が一致しない|guardのrun metadataとrunログの証明が一致しない|免除対象ではない: [a-z0-9-]+|Claudeレビュー(完了|免除)証明の確認に失敗した)/;
+  return fixed.test(line) ? line.slice(0, 160) : "検証失敗";
 }
 
 function runVerifier(script, token, repo, number, headSha) {
