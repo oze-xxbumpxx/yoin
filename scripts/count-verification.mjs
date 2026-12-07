@@ -67,14 +67,7 @@ export function falsePositivePrs(prs) {
 
 const DIRECT_QUALITY_CONCLUSIONS = new Set(["failure", "success", "timed_out"]);
 
-const UNSUCCESSFUL_CONCLUSIONS = new Set([
-  "action_required",
-  "cancelled",
-  "failure",
-  "stale",
-  "startup_failure",
-  "timed_out",
-]);
+const UNSUCCESSFUL_CONCLUSIONS = new Set(["failure", "timed_out"]);
 
 function isUnsuccessful(conclusion) {
   return UNSUCCESSFUL_CONCLUSIONS.has(conclusion);
@@ -362,11 +355,18 @@ function qualityRunsForPulls(repo, pulls, commitShasByNumber) {
     Math.max(...pulls.map((pull) => Date.parse(pull.mergedAt))) + 60 * 1000;
   for (const run of workflowRuns(repo, createdAfter, createdBefore)) {
     const at = Date.parse(run.created_at ?? run.run_started_at ?? "");
-    const matches = (candidates.get(run.head_sha) ?? []).filter(
+    let matches = (candidates.get(run.head_sha) ?? []).filter(
       (pull) =>
         Date.parse(pull.createdAt ?? pull.mergedAt) <= at &&
         at <= Date.parse(pull.mergedAt),
     );
+    const pullNumbers = new Set(
+      (run.pull_requests ?? []).map((pull) => pull?.number),
+    );
+    if (pullNumbers.size > 0) {
+      if (![...pullNumbers].some((number) => histories.has(number))) continue;
+      matches = matches.filter((pull) => pullNumbers.has(pull.number));
+    }
     if (matches.length !== 1) continue;
     const owner = matches[0].number;
     const records = [];
