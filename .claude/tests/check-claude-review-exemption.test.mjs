@@ -87,7 +87,7 @@ test('免除guardはベースブランチの信頼したコードだけを実行
   assert.equal(workflow.includes('git/ref/heads/${default_branch}'), false);
   assert.match(workflow, /contents\/\.claude\/scripts\/check-claude-review-exemption\.mjs\?ref=\$\{BASE_SHA\}/);
   assert.equal(workflow.includes('uses:'), false);
-  assert.match(workflow, /pull-requests: read/);
+  assert.match(workflow, /pull-requests: write/);
   assert.match(workflow, /issues: write/);
 });
 

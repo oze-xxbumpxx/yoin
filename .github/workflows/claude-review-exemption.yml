@@ -19,7 +19,7 @@ on:
 permissions:
   contents: read
   issues: write
-  pull-requests: read
+  pull-requests: write
 
 concurrency:
   group: claude-review-exemption-${{ github.event_name }}-${{ github.event.workflow_run.id || github.event.inputs.pr_number || github.run_id }}
