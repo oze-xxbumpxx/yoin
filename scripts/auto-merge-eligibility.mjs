@@ -79,7 +79,8 @@ export function judgeEligibility(input) {
   if (labels.includes("no-auto-merge")) reasons.push("no-auto-merge");
   if (labels.includes("size-exception")) reasons.push("size-exception");
   if (labels.includes("skip-claude-review")) reasons.push("skip-claude-review");
-  if (labels.includes("skip-merge-evidence")) reasons.push("skip-merge-evidence");
+  if (labels.includes("skip-merge-evidence"))
+    reasons.push("skip-merge-evidence");
   const paths = input.paths ?? [];
   if (paths.length === 0 || paths.some((path) => !isAllowedPath(path)))
     reasons.push("path");
