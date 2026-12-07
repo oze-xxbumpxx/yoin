@@ -13,14 +13,14 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
+  checks: read
   contents: read
   issues: write
-  pull-requests: read
-  checks: read
-  actions: read
+  pull-requests: write
 
 concurrency:
-  group: mergeability-precheck-${{ join(github.event.workflow_run.pull_requests.*.number, '-') || github.event_name }}
+  group: mergeability-precheck
   cancel-in-progress: true
 
 jobs:
@@ -33,6 +33,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          SCRIPT_SHA: ${{ github.sha }}
           PR_NUMBER: ${{ join(github.event.workflow_run.pull_requests.*.number, ',') || '' }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha || '' }}
           WORKFLOW_RUN_PATH: ${{ github.event.workflow_run.path || '' }}
@@ -42,8 +44,19 @@ jobs:
           work="$(mktemp -d)"
           trap 'rm -rf "$work"' EXIT
           mkdir -p "$work/.claude/scripts"
+          if [ "${GITHUB_REF_NAME}" != "${BASE_REF}" ]; then
+            echo "default branch以外の手動実行では事前判定を出さない" >&2
+            exit 1
+          fi
+          script_sha="${SCRIPT_SHA}"
+          if ! printf '%s' "$script_sha" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "workflowのcommitを解決できなかった" >&2
+            exit 1
+          fi
+          export SCRIPT_SHA
+          echo "mergeability-precheck-scripts sha=${script_sha}"
           for script in mergeability-precheck.mjs verify-claude-review-receipt.mjs verify-claude-review-exemption.mjs check-claude-review-exemption.mjs; do
-            gh api "repos/${REPO}/contents/.claude/scripts/${script}?ref=${BASE_REF}" \
+            gh api "repos/${REPO}/contents/.claude/scripts/${script}?ref=${script_sha}" \
               --header "Accept: application/vnd.github.raw" \
               > "$work/.claude/scripts/${script}"
           done
