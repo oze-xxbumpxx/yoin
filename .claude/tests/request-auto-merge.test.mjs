@@ -4,8 +4,50 @@ import { test } from "node:test";
 import {
   isExpectedHeadConflict,
   resolvePrNumber,
+  reviewGate,
   summarizePullFiles,
 } from "../../scripts/request-auto-merge.mjs";
+
+const SHA = "0123456789abcdef0123456789abcdef01234567";
+const OTHER = "abcdef0123456789abcdef0123456789abcdef01";
+
+function done(sha = SHA) {
+  return {
+    user: { login: "github-actions[bot]" },
+    body: `<!-- claude-review-done sha=${sha} base=${OTHER} source=actions result=success run=12345 -->`,
+  };
+}
+
+function finished(result, reason) {
+  return {
+    user: { login: "github-actions[bot]" },
+    body: `<!-- claude-review-finished sha=${SHA} source=actions result=${result} reason=${reason} run=12345 -->`,
+  };
+}
+
+function codex(sha, status, security = null) {
+  return {
+    user: { login: "chatgpt-codex-connector[bot]" },
+    body: `<!-- codex-review-state:v1 ${JSON.stringify({
+      code_review: { commit_sha: sha, status },
+      security_review: { status: security },
+    })} -->`,
+  };
+}
+
+function ready(overrides = {}) {
+  return {
+    sha: SHA,
+    comments: [done(), codex(SHA, "completed")],
+    checkRuns: [
+      { name: "Quality", status: "completed", conclusion: "success" },
+    ],
+    statuses: [{ context: "Devin Review", state: "success" }],
+    baseSha: OTHER,
+    receiptOk: true,
+    ...overrides,
+  };
+}
 
 test("特権のauto-merge workflowは既定ブランチのコードだけを実行する", () => {
   const workflow = readFileSync(".github/workflows/auto-merge.yml", "utf8");
@@ -84,6 +126,78 @@ test("sha不一致の409だけをhead変更とみなす", () => {
     }),
     false,
   );
+});
+
+test("Claudeの成功印が無いheadは、自動マージしない", () => {
+  for (const comments of [
+    [],
+    [finished("failure", "step-failed")],
+    [finished("failure", "claude-not-run")],
+    [finished("skipped", "workflow-harness-only")],
+    [done(OTHER)],
+    [{ user: { login: "oze-xxbumpxx" }, body: done().body }],
+  ]) {
+    const gate = reviewGate(
+      ready({ comments: [comments, codex(SHA, "completed")].flat() }),
+    );
+    assert.equal(gate.ok, false);
+    assert.equal(gate.reason, "Claudeの成功印が、このheadと今のbaseに無い");
+  }
+});
+
+test("古いbaseの成功印と、証明の無い成功印は拒否する", () => {
+  const oldBase = reviewGate(ready({ baseSha: SHA }));
+  const noReceipt = reviewGate(ready({ receiptOk: false }));
+  assert.equal(oldBase.ok, false);
+  assert.equal(oldBase.reason, "Claudeの成功印が、このheadと今のbaseに無い");
+  assert.equal(noReceipt.ok, false);
+  assert.equal(noReceipt.reason, "Claudeの完了証明が、今のbaseと一致しない");
+});
+
+test("実行中のcheckかstatusがあると、自動マージしない", () => {
+  const queued = reviewGate(
+    ready({ checkRuns: [{ name: "Quality", status: "queued" }] }),
+  );
+  const pending = reviewGate(
+    ready({ statuses: [{ context: "Devin Review", state: "pending" }] }),
+  );
+  assert.equal(queued.ok, false);
+  assert.equal(queued.reason, "検査かレビューがまだ実行中");
+  assert.equal(pending.ok, false);
+  assert.equal(pending.reason, "検査かレビューがまだ実行中");
+});
+
+test("Devin ReviewかCodexが終わっていなければ、自動マージしない", () => {
+  const noDevin = reviewGate(ready({ statuses: [] }));
+  const codexRunning = reviewGate(
+    ready({ comments: [done(), codex(SHA, "running")] }),
+  );
+  const codexOther = reviewGate(
+    ready({ comments: [done(), codex(OTHER, "completed")] }),
+  );
+  const codexMissing = reviewGate(ready({ comments: [done()] }));
+  const securityRunning = reviewGate(
+    ready({ comments: [done(), codex(SHA, "completed", "running")] }),
+  );
+  for (const gate of [
+    noDevin,
+    codexRunning,
+    codexOther,
+    codexMissing,
+    securityRunning,
+  ]) {
+    assert.equal(gate.ok, false);
+  }
+  assert.equal(noDevin.reason, "Devin Reviewが、このheadで終わっていない");
+  assert.equal(codexRunning.reason, "Codexが、このheadで終わっていない");
+});
+
+test("成功印と、終わった検査と、DevinとCodexがそろえば、レビュー待ちでは止めない", () => {
+  assert.deepEqual(reviewGate(ready()), { ok: true, reason: "" });
+  const failedDevin = reviewGate(
+    ready({ statuses: [{ context: "Devin Review", state: "failure" }] }),
+  );
+  assert.equal(failedDevin.ok, true);
 });
 
 test("PR番号はcommitに1件だけあるときだけ使う", () => {
