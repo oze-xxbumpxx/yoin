@@ -102,6 +102,8 @@ export function wideningReady(input) {
   const reasons = [];
   if (!input.canJudgeEscapes)
     reasons.push("見逃し0件は、測る月の14日後に決める");
+  if ((input.forcePushMissingCount ?? 0) > 0)
+    reasons.push("force-push履歴に欠損がある");
   if ((input.escapes ?? []).length > 0) reasons.push("見逃しがある");
   if ((input.waiting ?? []).length > 0)
     reasons.push("14日の窓がまだ開いている");
@@ -182,6 +184,7 @@ export function reportBody(input) {
     `Qualityが失敗したPR: ${input.failedCount}件`,
     `誤検知率: ${rate}`,
     `見本の見逃し: ${input.goldMisses ?? "不明"}件`,
+    `force-push履歴の欠損: ${input.forcePushMissingCount ?? 0}件`,
     decision,
   ].join("\n");
 }
@@ -435,7 +438,7 @@ function qualityRunsForPulls(repo, pulls, commitShasByNumber) {
   );
 }
 
-function forcePushCommitShas(repo, number) {
+function forcePushCommitShas(repo, number, expectedEventCount) {
   const [owner, name] = repo.split("/");
   const query = `query($owner: String!, $name: String!, $number: Int!, $after: String) {
     repository(owner: $owner, name: $name) {
@@ -453,6 +456,8 @@ function forcePushCommitShas(repo, number) {
     }
   }`;
   const shas = [];
+  let missingCount = 0;
+  let eventCount = 0;
   let after = null;
   for (;;) {
     const variables = { owner, name, number };
@@ -462,21 +467,35 @@ function forcePushCommitShas(repo, number) {
     if (!timeline)
       throw new Error(`missing force-push timeline: ${repo}#${number}`);
     for (const node of timeline.nodes ?? []) {
-      shas.push(node.beforeCommit?.oid, node.afterCommit?.oid);
+      eventCount += 1;
+      const pair = [node?.beforeCommit?.oid, node?.afterCommit?.oid];
+      missingCount += pair.filter((sha) => !sha).length;
+      shas.push(...pair);
     }
-    if (!timeline.pageInfo?.hasNextPage)
-      return [...new Set(shas.filter(Boolean))];
+    if (!timeline.pageInfo?.hasNextPage) {
+      missingCount += Math.max(0, expectedEventCount - eventCount) * 2;
+      return { missingCount, shas: [...new Set(shas.filter(Boolean))] };
+    }
     after = timeline.pageInfo.endCursor;
   }
 }
 
 function timelineCommitShas(repo, number) {
-  return [
-    ...pagedJsonArray(`repos/${repo}/issues/${number}/timeline`).flatMap(
-      (event) => (event.event === "committed" ? [event.sha] : []),
-    ),
-    ...forcePushCommitShas(repo, number),
-  ].filter(Boolean);
+  const events = pagedJsonArray(`repos/${repo}/issues/${number}/timeline`);
+  const shas = events.flatMap((event) =>
+    event.event === "committed" ? [event.sha] : [],
+  );
+  if (!events.some((event) => event.event === "head_ref_force_pushed")) {
+    return { missingCount: 0, shas: shas.filter(Boolean) };
+  }
+  const expectedEventCount = events.filter(
+    (event) => event.event === "head_ref_force_pushed",
+  ).length;
+  const forcePushed = forcePushCommitShas(repo, number, expectedEventCount);
+  return {
+    missingCount: forcePushed.missingCount,
+    shas: [...shas, ...forcePushed.shas].filter(Boolean),
+  };
 }
 
 export function pullsSince(
@@ -531,18 +550,19 @@ export function pullsSince(
     ];
   }
   const commits = new Map();
+  const forcePushMissingCounts = new Map();
   for (const pull of qualityPulls) {
+    const timeline = timelineCommitShas(repo, pull.number);
+    forcePushMissingCounts.set(pull.number, timeline.missingCount);
     commits.set(pull.number, [
-      ...new Set([
-        ...(details.get(pull.number)?.shas ?? []),
-        ...timelineCommitShas(repo, pull.number),
-      ]),
+      ...new Set([...(details.get(pull.number)?.shas ?? []), ...timeline.shas]),
     ]);
   }
   const qualityHistories = qualityRunsForPulls(repo, qualityPulls, commits);
   return prs.map(({ createdAt, headSha, headRef, mergedTime, ...pr }) => ({
     ...pr,
     files: details.get(pr.number)?.files ?? [],
+    forcePushMissingCount: forcePushMissingCounts.get(pr.number) ?? 0,
     shas: qualityHistories.get(pr.number) ?? [],
   }));
 }
@@ -574,6 +594,10 @@ function main() {
     execFileSync("node", ["scripts/score-golden.mjs"], { encoding: "utf8" }),
   );
   const rate = falsePositiveRate(fps.length, failedCount);
+  const forcePushMissingCount = subjects.reduce(
+    (total, pr) => total + (pr.forcePushMissingCount ?? 0),
+    0,
+  );
   const verdict = wideningReady({
     canJudgeEscapes: month.canJudgeEscapes,
     escapes: escapes.escapes,
@@ -581,11 +605,12 @@ function main() {
     rate,
     failedCount,
     goldMisses,
+    forcePushMissingCount,
   });
   const path = join(tmpdir(), "verification-report.md");
   writeFileSync(
     path,
-    `${reportBody({ canJudgeEscapes: month.canJudgeEscapes, escapes: escapes.escapes, waiting: escapes.waiting, falsePositives: fps, failedCount, rate, goldMisses, verdict })}\n`,
+    `${reportBody({ canJudgeEscapes: month.canJudgeEscapes, escapes: escapes.escapes, waiting: escapes.waiting, falsePositives: fps, failedCount, rate, goldMisses, verdict, forcePushMissingCount })}\n`,
   );
   const existing = gh([
     "issue",
