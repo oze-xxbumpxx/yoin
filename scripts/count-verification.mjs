@@ -123,19 +123,33 @@ export function parseEscapePullNumber(text) {
     /##[ \t]*対象のPR[ \t]*\r?\n([\s\S]*?)(?=\r?\n##[ \t]|$)/,
   );
   const target = section?.[1] ?? cleaned;
-  for (const line of target.split(/\r?\n/)) {
-    const unmarked = line.trim().replace(/^\d{1,7}[.)][ \t]+/, "");
-    const explicit = unmarked.replace(/^[*_`~]+/, "");
-    if (!/^元(?:の?PR)?\s*[:：]?/.test(explicit)) continue;
-    const value = explicit.replace(/^元(?:の?PR)?\s*[:：]?\s*/, "");
-    const number = [
+  const firstReference = (value) =>
+    [
       value.match(/#\s*(\d{1,7})(?!\d)/),
       value.match(/\/pull\/(\d{1,7})(?!\d)/),
       value.match(/(?:^|\D)(\d{1,7})(?!\d)/),
     ]
       .filter(Boolean)
       .sort((a, b) => a.index - b.index)[0];
+  const lines = target.split(/\r?\n/);
+  for (const [index, line] of lines.entries()) {
+    const unmarked = line.trim().replace(/^\d{1,7}[.)][ \t]+/, "");
+    const explicit = unmarked.replace(/^[*_`~]+/, "");
+    if (!/^元(?:の?PR)?\s*[:：]?/.test(explicit)) continue;
+    const value = explicit.replace(/^元(?:の?PR)?\s*[:：]?\s*/, "");
+    const number = firstReference(value);
     if (number) return Number(number[1]);
+    const continuation = lines
+      .slice(index + 1)
+      .find((next) => next.trim().length > 0);
+    if (
+      continuation &&
+      !/^\d{1,7}[.)][ \t]+/.test(continuation.trim()) &&
+      !/^[*_`~]*修正/.test(continuation.trim())
+    ) {
+      const continued = firstReference(continuation.trim());
+      if (continued) return Number(continued[1]);
+    }
   }
   const unmarked = target.replace(
     /(^|\r?\n)\s*\d{1,7}[.)][ \t]+(?=#|\/pull\/|\d)/g,
