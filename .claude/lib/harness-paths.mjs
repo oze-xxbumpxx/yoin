@@ -13,7 +13,7 @@
 //
 // このモジュールは副作用としてstateDir()呼び出し時のみディレクトリを作成する（mode 0700）。
 
-import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 
@@ -243,13 +243,4 @@ export function resolveReadablePath(name, opts = {}) {
   const legacy = legacyStatePath(name, root);
   if (existsSync(legacy)) return legacy;
   return null;
-}
-
-/** ディレクトリの権限が他ユーザーへ開いていないか（0o077が立っていないか）。 */
-export function hasSafePermissions(dir) {
-  try {
-    return (statSync(dir).mode & 0o077) === 0;
-  } catch {
-    return false;
-  }
 }

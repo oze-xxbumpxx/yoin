@@ -19,9 +19,9 @@
 //   記録の無いIssueに紐づくPRは誰も待っていないので拾う。
 //   ブランチ名の末尾 -Nの規則だけで判定すると、devin/update-skills-1790414398のような
 //   時刻の数字をIssue番号と誤読するため、記録のある番号に限る。
-// - 既知のPRは、委譲の記録（Issueの記録のgh.pr、またはpr-<n>.yml。reviewsが空でもよい）か、
-//   PRのコメントの <!-- claude-reviewの印で判断する。initだけで中断したレビューは、
-//   セッション開始時の表示（delegation-status）が「初回レビュー前」として出す。
+// - 既知のPRは、委譲の記録（Issueの記録のgh.pr、またはpr-<n>.yml。reviewsが空でもよい）で判断する。
+//   旧レビューの印は現在headの両レビューを証明しないため、コメントの印だけでは既知にしない。
+//   initだけで中断したレビューは、セッション開始時の表示（delegation-status）が「初回レビュー前」として出す。
 // - コメントの取得はPRごとに失敗を扱う（1件の失敗で他のPRを捨てない）。
 // - 取得の都度、記録（正 ∪ 写し）を読み直す（待機中にinitされた記録を、別のworktreeのものも含めて反映する）。
 
@@ -34,7 +34,6 @@ const DEFAULT_INTERVAL_SEC = 60;
 const DEFAULT_TIMEOUT_SEC = 8 * 60 * 60;
 const GH_TIMEOUT_MS = 30_000;
 export const DEVIN_BRANCH_PREFIX = 'devin/';
-export const REVIEW_MARKER = '<!-- claude-review';
 
 /**
  * @param {Array<{number:number,headRefName?:string,createdAt?:string,title?:string,body?:string,
@@ -65,9 +64,6 @@ export function knownFromRecords(records) {
   }
   return { delegatedIssues, knownPrs };
 }
-
-/** @param {Array<{body?: string}> | null} comments */
-export const hasReviewMarker = (comments) => (comments ?? []).some((c) => (c.body ?? '').includes(REVIEW_MARKER));
 
 /**
  * 候補からレビューの印があるものを除く。コメントの取得に失敗したPRはuncheckedに分け、他のPRは捨てない。
