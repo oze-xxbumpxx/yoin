@@ -39,7 +39,7 @@ jobs:
           AUTO_MERGE_ENABLED: ${{ vars.AUTO_MERGE_ENABLED }}
         run: node scripts/request-auto-merge.mjs
       - name: Start Quality on main after a successful merge
-        if: steps.merge.outputs.merged == 'true'
+        if: always() && steps.merge.outputs.merged == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}

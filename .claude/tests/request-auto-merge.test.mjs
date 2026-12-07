@@ -4,6 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
+  AUTO_MERGED_COMMENT,
+  AUTO_MERGE_FAILED_COMMENT,
+  hasCommentWithText,
   isExpectedHeadConflict,
   resolvePrNumber,
   reviewGate,
@@ -89,17 +92,25 @@ test("マージ成功のあとだけmain検査の起動印を出す", () => {
 
   const source = readFileSync("scripts/request-auto-merge.mjs", "utf8");
   const merge = source.indexOf("mergeAtHead(repo, number, expectedHead)");
-  const write = source.indexOf("writeMergedOutput(process.env.GITHUB_OUTPUT)");
-  const failure = source.indexOf("} catch (error) {", merge);
+  const complete = source.indexOf("completeSuccessfulMerge(repo, number);", merge);
+  const helper = source.indexOf("function completeSuccessfulMerge");
+  const write = source.indexOf(
+    "writeMergedOutput(process.env.GITHUB_OUTPUT)",
+    helper,
+  );
   assert.notEqual(merge, -1);
+  assert.notEqual(complete, -1);
+  assert.notEqual(helper, -1);
   assert.notEqual(write, -1);
-  assert.notEqual(failure, -1);
-  assert.equal(merge < write, true);
-  assert.equal(write < failure, true);
+  assert.equal(merge < complete, true);
+  assert.equal(helper < write, true);
 
   const autoMerge = readFileSync(".github/workflows/auto-merge.yml", "utf8");
   assert.match(autoMerge, /id: merge/);
-  assert.match(autoMerge, /if: steps\.merge\.outputs\.merged == 'true'/);
+  assert.match(
+    autoMerge,
+    /if: always\(\) && steps\.merge\.outputs\.merged == 'true'/,
+  );
   assert.equal(
     autoMerge.includes(
       'gh api "repos/${REPO}/dispatches" -X POST -f event_type=auto-merge-main',
@@ -113,6 +124,7 @@ test("マージ成功のあとだけmain検査の起動印を出す", () => {
   );
   assert.match(autoMerge, /  actions: read/);
   assert.equal(autoMerge.includes("actions: write"), false);
+  assert.equal(autoMerge.includes("issues: write"), false);
 
   const ci = readFileSync(".github/workflows/ci.yml", "utf8");
   assert.match(ci, /  repository_dispatch:\n    types: \[auto-merge-main\]/);
@@ -120,6 +132,66 @@ test("マージ成功のあとだけmain検査の起動印を出す", () => {
     (match) => match[1],
   );
   assert.deepEqual(jobNames, ["Quality", "repair-note"]);
+});
+
+test("成功のコメントは失敗の文と混ざらず同じ文を増やさない", () => {
+  assert.equal(AUTO_MERGED_COMMENT, "このPRは自動マージした。");
+  assert.notEqual(AUTO_MERGED_COMMENT, AUTO_MERGE_FAILED_COMMENT);
+  assert.equal(AUTO_MERGE_FAILED_COMMENT.includes(AUTO_MERGED_COMMENT), false);
+  assert.equal(AUTO_MERGED_COMMENT.includes("自動マージはしなかった"), false);
+  assert.equal(
+    hasCommentWithText([{ body: AUTO_MERGED_COMMENT }], AUTO_MERGED_COMMENT),
+    true,
+  );
+  assert.equal(
+    hasCommentWithText(
+      [{ body: `前の文\n${AUTO_MERGED_COMMENT}` }],
+      AUTO_MERGED_COMMENT,
+    ),
+    true,
+  );
+  assert.equal(
+    hasCommentWithText(
+      [{ body: AUTO_MERGE_FAILED_COMMENT }],
+      AUTO_MERGED_COMMENT,
+    ),
+    false,
+  );
+  assert.equal(hasCommentWithText([], AUTO_MERGED_COMMENT), false);
+
+  const source = readFileSync("scripts/request-auto-merge.mjs", "utf8");
+  const helperStart = source.indexOf("function completeSuccessfulMerge");
+  const helperEnd = source.indexOf("\nasync function main()", helperStart);
+  assert.notEqual(helperStart, -1);
+  assert.notEqual(helperEnd, -1);
+  const helper = source.slice(helperStart, helperEnd);
+  assert.equal(helper.includes("AUTO_MERGE_FAILED_COMMENT"), false);
+  assert.equal(
+    helper.includes(
+      "commentOnce(repo, number, AUTO_MERGED_COMMENT, AUTO_MERGED_COMMENT);",
+    ),
+    true,
+  );
+  assert.equal(helper.includes("addAutoMergedLabel(repo, number);"), true);
+  assert.equal(source.includes('`body=${body}`'), true);
+  assert.equal(
+    source.includes("repos/${repo}/issues/${number}/labels"),
+    true,
+  );
+  assert.equal(source.includes('"labels[]=auto-merged"'), true);
+
+  const merge = source.indexOf("mergeAtHead(repo, number, expectedHead)");
+  const failureComment = source.indexOf("AUTO_MERGE_FAILED_COMMENT", merge);
+  const failureReturn = source.indexOf("return;", failureComment);
+  const success = source.indexOf(
+    "completeSuccessfulMerge(repo, number);",
+    merge,
+  );
+  assert.notEqual(failureComment, -1);
+  assert.notEqual(failureReturn, -1);
+  assert.notEqual(success, -1);
+  assert.equal(failureComment < failureReturn, true);
+  assert.equal(failureReturn < success, true);
 });
 
 test("マージ直前にbaseがmainでなければ人がマージする", () => {
