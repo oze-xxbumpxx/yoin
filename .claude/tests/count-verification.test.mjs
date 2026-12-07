@@ -211,14 +211,15 @@ if (endpoint.startsWith("repos/o/r/pulls?")) {
 } else if (endpoint.includes("/pulls/12/files") || endpoint.includes("/pulls/13/files") || endpoint.includes("/pulls/14/files")) {
   process.exit(4);
 } else if (endpoint.includes("/issues/12/timeline")) {
-  out([{ event: "committed", sha: "old" }]);
+  out([{ event: "head_ref_force_pushed", commit_id: "old" }]);
 } else if (endpoint.includes("/issues/14/timeline")) {
   out([{ event: "committed", sha: "a" }]);
 } else if (endpoint.includes("actions/workflows/ci.yml/runs")) {
   if (endpoint.includes("branch=") || !endpoint.includes("created=")) process.exit(5);
-  out({ total_count: 8, workflow_runs: [
+  out({ total_count: 9, workflow_runs: [
     { id: 99, head_sha: "c", conclusion: "failure", run_attempt: 1, created_at: "2026-01-20T23:00:00Z", pull_requests: [] },
-    { id: 100, head_sha: "old", conclusion: "failure", run_attempt: 1, created_at: "2026-01-18T00:00:00Z", pull_requests: [] },
+    { id: 100, head_sha: "old", head_branch: "other-branch", conclusion: "failure", run_attempt: 1, created_at: "2026-01-18T00:00:00Z", pull_requests: [] },
+    { id: 107, head_sha: "old", head_branch: "feature/x", conclusion: "failure", run_attempt: 1, created_at: "2026-01-18T01:00:00Z", pull_requests: [] },
     { id: 101, head_sha: "a", conclusion: "success", run_attempt: 1, run_started_at: "2026-01-19T01:00:00Z", pull_requests: [] },
     { id: 102, head_sha: "b", conclusion: "success", run_attempt: 2, created_at: "2026-01-20T00:00:00Z", pull_requests: [] },
     { id: 103, head_sha: "c", conclusion: "timed_out", run_attempt: 1, created_at: "2026-01-24T00:00:00Z", pull_requests: [] },
@@ -289,7 +290,7 @@ else process.exit(8);
         sha.sha,
         sha.runs.map((run) => run.conclusion),
       ]),
-      [["c", ["timed_out", "cancelled"]]],
+      [["c", ["timed_out", "cancelled", "failure"]]],
     );
   } finally {
     process.env.PATH = previousPath;
@@ -340,6 +341,21 @@ test("verification-escape Issueの元PRを見逃しに足す", () => {
     12,
   );
   assert.equal(
+    parseEscapePullNumber(
+      body.replace(
+        "元: #12 / 修正: #34",
+        "1. 元: https://github.com/oze-xxbumpxx/yoin/pull/12\n2. 修正: #34",
+      ),
+    ),
+    12,
+  );
+  assert.equal(
+    parseEscapePullNumber(
+      body.replace("元: #12 / 修正: #34", "1. **元: #12**\n2. **修正: #34**"),
+    ),
+    12,
+  );
+  assert.equal(
     parseEscapePullNumber(body.replace("元: #12 / 修正: #34", "1. 12\n2. 34")),
     12,
   );
@@ -386,6 +402,10 @@ test("workflowはmainの全履歴を取ってから集計する", () => {
     /fetch --unshallow origin "\+main:refs\/remotes\/origin\/main"/,
   );
   assert.match(workflow, /actions: read/);
+  assert.match(
+    workflow,
+    /concurrency:\n  group: verification-report\n  cancel-in-progress: false/,
+  );
   assert.doesNotMatch(workflow, /checks: read/);
 });
 

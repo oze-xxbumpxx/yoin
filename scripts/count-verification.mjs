@@ -123,10 +123,20 @@ export function parseEscapePullNumber(text) {
     /##[ \t]*対象のPR[ \t]*\r?\n([\s\S]*?)(?=\r?\n##[ \t]|$)/,
   );
   const target = section?.[1] ?? cleaned;
-  const original = target.match(
-    /(?:^|\r?\n)\s*(?:\d{1,7}[.)][ \t]+)?元(?:の?PR)?\s*[:：]?\s*(?:#\s*(\d{1,7})|\/pull\/(\d{1,7})|(\d{1,7}))/,
-  );
-  if (original) return Number(original[1] ?? original[2] ?? original[3]);
+  for (const line of target.split(/\r?\n/)) {
+    const unmarked = line.trim().replace(/^\d{1,7}[.)][ \t]+/, "");
+    const explicit = unmarked.replace(/^[*_`~]+/, "");
+    if (!/^元(?:の?PR)?\s*[:：]?/.test(explicit)) continue;
+    const value = explicit.replace(/^元(?:の?PR)?\s*[:：]?\s*/, "");
+    const number = [
+      value.match(/#\s*(\d{1,7})(?!\d)/),
+      value.match(/\/pull\/(\d{1,7})(?!\d)/),
+      value.match(/(?:^|\D)(\d{1,7})(?!\d)/),
+    ]
+      .filter(Boolean)
+      .sort((a, b) => a.index - b.index)[0];
+    if (number) return Number(number[1]);
+  }
   const unmarked = target.replace(
     /(^|\r?\n)\s*\d{1,7}[.)][ \t]+(?=#|\/pull\/|\d)/g,
     "$1",
@@ -355,18 +365,12 @@ function qualityRunsForPulls(repo, pulls, commitShasByNumber) {
     Math.max(...pulls.map((pull) => Date.parse(pull.mergedAt))) + 60 * 1000;
   for (const run of workflowRuns(repo, createdAfter, createdBefore)) {
     const at = Date.parse(run.created_at ?? run.run_started_at ?? "");
-    let matches = (candidates.get(run.head_sha) ?? []).filter(
+    const matches = (candidates.get(run.head_sha) ?? []).filter(
       (pull) =>
         Date.parse(pull.createdAt ?? pull.mergedAt) <= at &&
-        at <= Date.parse(pull.mergedAt),
+        at <= Date.parse(pull.mergedAt) &&
+        (!run.head_branch || !pull.headRef || pull.headRef === run.head_branch),
     );
-    const pullNumbers = new Set(
-      (run.pull_requests ?? []).map((pull) => pull?.number),
-    );
-    if (pullNumbers.size > 0) {
-      if (![...pullNumbers].some((number) => histories.has(number))) continue;
-      matches = matches.filter((pull) => pullNumbers.has(pull.number));
-    }
     if (matches.length !== 1) continue;
     const owner = matches[0].number;
     const records = [];
@@ -404,9 +408,13 @@ function qualityRunsForPulls(repo, pulls, commitShasByNumber) {
 }
 
 function timelineCommitShas(repo, number) {
-  return pagedJsonArray(`repos/${repo}/issues/${number}/timeline`)
-    .filter((event) => event.event === "committed" && event.sha)
-    .map((event) => event.sha);
+  return pagedJsonArray(`repos/${repo}/issues/${number}/timeline`).flatMap(
+    (event) =>
+      [
+        event.event === "committed" ? event.sha : null,
+        event.event === "head_ref_force_pushed" ? event.commit_id : null,
+      ].filter(Boolean),
+  );
 }
 
 export function pullsSince(
@@ -432,6 +440,7 @@ export function pullsSince(
       mergedAt,
       createdAt: pull.created_at,
       headSha: pull.head?.sha,
+      headRef: pull.head?.ref,
       mergedTime,
       title: pull.title,
       labels: (pull.labels ?? []).map((label) => label.name),
@@ -469,7 +478,7 @@ export function pullsSince(
     ]);
   }
   const qualityHistories = qualityRunsForPulls(repo, qualityPulls, commits);
-  return prs.map(({ createdAt, headSha, mergedTime, ...pr }) => ({
+  return prs.map(({ createdAt, headSha, headRef, mergedTime, ...pr }) => ({
     ...pr,
     files: details.get(pr.number)?.files ?? [],
     shas: qualityHistories.get(pr.number) ?? [],
