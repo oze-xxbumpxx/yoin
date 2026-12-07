@@ -35,7 +35,7 @@ function view(repo, number) {
       "--repo",
       repo,
       "--json",
-      "author,isDraft,labels,headRefName,headRefOid,state,headRepository",
+      "author,isDraft,labels,headRefName,headRefOid,state,headRepository,baseRefName",
     ]),
   );
 }
@@ -323,6 +323,7 @@ async function main() {
     author: pull.author?.login ?? "",
     actor: ACTOR,
     headRepo: pull.headRepository?.nameWithOwner ?? "",
+    baseRefName: pull.baseRefName ?? "",
     draft: Boolean(pull.isDraft),
     labels: (pull.labels ?? []).map((label) => label.name),
     paths,
