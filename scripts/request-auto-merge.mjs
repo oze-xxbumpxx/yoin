@@ -1,9 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { appendFileSync, writeFileSync } from "node:fs";
+import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { isExcludedPath } from "./check-diff-size.mjs";
 
 const ACTOR = "github-actions[bot]";
+export const AUTO_MERGED_COMMENT = "このPRは自動マージした。";
+export const AUTO_MERGE_FAILED_COMMENT =
+  "自動マージはしなかった。GitHubがマージを拒否した。人がマージする。";
 
 function run(args) {
   return execFileSync("gh", args, { encoding: "utf8" });
@@ -289,24 +292,45 @@ function loadReviewGate(repo, number, sha) {
   };
 }
 
-function commentOnce(repo, number) {
-  const existing = run([
+export function hasCommentWithText(comments, text) {
+  return (comments ?? []).some((comment) =>
+    String(comment?.body ?? "").includes(text),
+  );
+}
+
+function commentOnce(repo, number, body, duplicateText) {
+  const comments = JSON.parse(
+    run([
+      "api",
+      `repos/${repo}/issues/${number}/comments?per_page=${LIST_LIMIT}`,
+    ]),
+  );
+  if (hasCommentWithText(comments, duplicateText)) return;
+  run([
     "api",
     `repos/${repo}/issues/${number}/comments`,
-    "--jq",
-    '[.[] | select(.body | contains("自動マージはしなかった"))] | length',
+    "-X",
+    "POST",
+    "-f",
+    `body=${body}`,
   ]);
-  if (Number(existing.trim()) > 0) return;
-  const path = "/tmp/auto-merge-note.md";
-  writeFileSync(
-    path,
-    "自動マージはしなかった。GitHubがマージを拒否した。人がマージする。\n",
-  );
-  execFileSync(
-    "gh",
-    ["pr", "comment", number, "--repo", repo, "--body-file", path],
-    { stdio: "inherit" },
-  );
+}
+
+function addAutoMergedLabel(repo, number) {
+  run([
+    "api",
+    `repos/${repo}/issues/${number}/labels`,
+    "-X",
+    "POST",
+    "-f",
+    "labels[]=auto-merged",
+  ]);
+}
+
+function completeSuccessfulMerge(repo, number) {
+  writeMergedOutput(process.env.GITHUB_OUTPUT);
+  commentOnce(repo, number, AUTO_MERGED_COMMENT, AUTO_MERGED_COMMENT);
+  addAutoMergedLabel(repo, number);
 }
 
 async function main() {
@@ -371,14 +395,20 @@ async function main() {
   if (summary !== "自動マージする") return;
   try {
     mergeAtHead(repo, number, expectedHead);
-    writeMergedOutput(process.env.GITHUB_OUTPUT);
   } catch (error) {
     if (isExpectedHeadConflict(error)) {
       console.log("headが変わったので、コメントはしない");
       return;
     }
-    commentOnce(repo, number);
+    commentOnce(
+      repo,
+      number,
+      AUTO_MERGE_FAILED_COMMENT,
+      "自動マージはしなかった",
+    );
+    return;
   }
+  completeSuccessfulMerge(repo, number);
 }
 
 if (
