@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import {
   isExpectedHeadConflict,
@@ -7,6 +9,7 @@ import {
   reviewGate,
   summarizePullFiles,
   summaryForCurrentBase,
+  writeMergedOutput,
 } from "../../scripts/request-auto-merge.mjs";
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
@@ -70,6 +73,53 @@ test("特権のauto-merge workflowは既定ブランチのコードだけを実�
   assert.equal(source.includes("pulls/${number}/files"), true);
   assert.equal(source.includes("headRefOid"), true);
   assert.equal(source.includes("sha=${sha}"), true);
+});
+
+test("マージ成功のあとだけmain検査の起動印を出す", () => {
+  const directory = mkdtempSync(join(tmpdir(), "auto-merge-output-"));
+  try {
+    const output = join(directory, "github-output");
+    writeMergedOutput(output);
+    writeMergedOutput(output);
+    assert.equal(readFileSync(output, "utf8"), "merged=true\nmerged=true\n");
+    assert.doesNotThrow(() => writeMergedOutput(""));
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+
+  const source = readFileSync("scripts/request-auto-merge.mjs", "utf8");
+  const merge = source.indexOf("mergeAtHead(repo, number, expectedHead)");
+  const write = source.indexOf("writeMergedOutput(process.env.GITHUB_OUTPUT)");
+  const failure = source.indexOf("} catch (error) {", merge);
+  assert.notEqual(merge, -1);
+  assert.notEqual(write, -1);
+  assert.notEqual(failure, -1);
+  assert.equal(merge < write, true);
+  assert.equal(write < failure, true);
+
+  const autoMerge = readFileSync(".github/workflows/auto-merge.yml", "utf8");
+  assert.match(autoMerge, /id: merge/);
+  assert.match(autoMerge, /if: steps\.merge\.outputs\.merged == 'true'/);
+  assert.equal(
+    autoMerge.includes(
+      'gh api "repos/${REPO}/dispatches" -X POST -f event_type=auto-merge-main',
+    ),
+    true,
+  );
+  assert.equal(autoMerge.includes("secrets."), false);
+  assert.equal(
+    (autoMerge.match(/GH_TOKEN: \$\{\{ github\.token \}\}/g) ?? []).length,
+    2,
+  );
+  assert.match(autoMerge, /  actions: read/);
+  assert.equal(autoMerge.includes("actions: write"), false);
+
+  const ci = readFileSync(".github/workflows/ci.yml", "utf8");
+  assert.match(ci, /  repository_dispatch:\n    types: \[auto-merge-main\]/);
+  const jobNames = [...ci.matchAll(/^    name: (.+)$/gm)].map(
+    (match) => match[1],
+  );
+  assert.deepEqual(jobNames, ["Quality", "repair-note"]);
 });
 
 test("マージ直前にbaseがmainでなければ人がマージする", () => {

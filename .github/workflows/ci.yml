@@ -4,6 +4,9 @@ on:
   pull_request:
   push:
     branches: [main]
+  # auto-merge.ymlがマージ成功後だけ送る。repository_dispatchは既定ブランチで動く。
+  repository_dispatch:
+    types: [auto-merge-main]
 
 permissions:
   contents: read
