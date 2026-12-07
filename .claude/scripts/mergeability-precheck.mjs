@@ -14,7 +14,6 @@ export const CHECK_WORKFLOWS = Object.freeze({
   Quality: ".github/workflows/ci.yml",
   マージに必要な証拠: ".github/workflows/merge-evidence.yml",
 });
-export const EXEMPTION_GUARD = ".github/workflows/claude-review-exemption.yml";
 const API = "https://api.github.com";
 
 export function isNonMergeTrial(pull) {
@@ -277,14 +276,6 @@ async function evaluateOne(token, repo, number, baseProvenance) {
 }
 
 async function targetNumbers(token, repo) {
-  const given = process.env.PR_NUMBER ?? "";
-  if (given !== "") return given.split(",").map((number) => number.trim()).filter(Boolean);
-  const headSha = process.env.HEAD_SHA ?? "";
-  if (headSha !== "") {
-    const pulls = await api(token, `repos/${repo}/commits/${headSha}/pulls`);
-    const numbers = pulls.filter((pull) => pull.state === "open").map((pull) => String(pull.number));
-    if (numbers.length > 0 || process.env.WORKFLOW_RUN_PATH !== EXEMPTION_GUARD) return numbers;
-  }
   return (await paginated(token, `repos/${repo}/pulls?state=open`)).map((pull) => String(pull.number));
 }
 
