@@ -65,6 +65,8 @@ export function falsePositivePrs(prs) {
   return numbers;
 }
 
+const DIRECT_QUALITY_CONCLUSIONS = new Set(["failure", "success", "timed_out"]);
+
 const UNSUCCESSFUL_CONCLUSIONS = new Set([
   "action_required",
   "cancelled",
@@ -362,15 +364,18 @@ function qualityRunsForPulls(repo, pulls, commitShasByNumber) {
     const at = Date.parse(run.created_at ?? run.run_started_at ?? "");
     const matches = (candidates.get(run.head_sha) ?? []).filter(
       (pull) =>
-        Date.parse(pull.createdAt ?? pull.mergedAt) - 60 * 1000 <= at &&
-        at <= Date.parse(pull.mergedAt) + 60 * 1000,
+        Date.parse(pull.createdAt ?? pull.mergedAt) <= at &&
+        at <= Date.parse(pull.mergedAt),
     );
     if (matches.length !== 1) continue;
     const owner = matches[0].number;
     const records = [];
-    if (run.run_attempt === 1) {
+    if (
+      run.run_attempt === 1 &&
+      DIRECT_QUALITY_CONCLUSIONS.has(run.conclusion)
+    ) {
       records.push({
-        conclusion: run.conclusion ?? null,
+        conclusion: run.conclusion,
         at: run.run_started_at ?? run.created_at ?? null,
       });
     } else {
@@ -378,10 +383,10 @@ function qualityRunsForPulls(repo, pulls, commitShasByNumber) {
         `repos/${repo}/actions/runs/${run.id}/jobs?filter=all`,
         "jobs",
       )) {
-        if (job.name !== "Quality") continue;
+        if (job.name !== "Quality" || !job.started_at) continue;
         records.push({
           conclusion: job.conclusion ?? null,
-          at: job.started_at ?? null,
+          at: job.started_at,
         });
       }
     }

@@ -194,11 +194,14 @@ if (endpoint.startsWith("repos/o/r/pulls?")) {
   out([{ event: "committed", sha: "a" }]);
 } else if (endpoint.includes("actions/workflows/ci.yml/runs")) {
   if (endpoint.includes("branch=") || !endpoint.includes("created=")) process.exit(5);
-  out({ total_count: 4, workflow_runs: [
+  out({ total_count: 7, workflow_runs: [
+    { id: 99, head_sha: "c", conclusion: "failure", run_attempt: 1, created_at: "2026-01-20T23:00:00Z", pull_requests: [] },
     { id: 100, head_sha: "old", conclusion: "failure", run_attempt: 1, created_at: "2026-01-18T00:00:00Z", pull_requests: [] },
     { id: 101, head_sha: "a", conclusion: "success", run_attempt: 1, run_started_at: "2026-01-19T01:00:00Z", pull_requests: [] },
     { id: 102, head_sha: "b", conclusion: "success", run_attempt: 2, created_at: "2026-01-20T00:00:00Z", pull_requests: [] },
     { id: 103, head_sha: "c", conclusion: "timed_out", run_attempt: 1, created_at: "2026-01-24T00:00:00Z", pull_requests: [{ number: 99 }] },
+    { id: 104, head_sha: "c", conclusion: "cancelled", run_attempt: 1, created_at: "2026-01-24T01:00:00Z", pull_requests: [] },
+    { id: 105, head_sha: "c", conclusion: "cancelled", run_attempt: 1, created_at: "2026-01-24T02:00:00Z", pull_requests: [] },
   ] });
 } else if (endpoint.includes("/actions/runs/100/jobs")) {
   process.exit(9);
@@ -212,6 +215,14 @@ if (endpoint.startsWith("repos/o/r/pulls?")) {
   ] });
 } else if (endpoint.includes("/actions/runs/103/jobs")) {
   process.exit(9);
+} else if (endpoint.includes("/actions/runs/104/jobs")) {
+  out({ total_count: 1, jobs: [
+    { name: "Quality", conclusion: "cancelled", started_at: null },
+  ] });
+} else if (endpoint.includes("/actions/runs/105/jobs")) {
+  out({ total_count: 1, jobs: [
+    { name: "Quality", conclusion: "cancelled", started_at: "2026-01-24T02:00:00Z" },
+  ] });
 } else {
   out([]);
 }
@@ -255,7 +266,7 @@ else process.exit(8);
         sha.sha,
         sha.runs.map((run) => run.conclusion),
       ]),
-      [["c", ["timed_out"]]],
+      [["c", ["timed_out", "cancelled"]]],
     );
   } finally {
     process.env.PATH = previousPath;
