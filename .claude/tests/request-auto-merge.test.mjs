@@ -6,6 +6,7 @@ import {
   resolvePrNumber,
   reviewGate,
   summarizePullFiles,
+  summaryForCurrentBase,
 } from "../../scripts/request-auto-merge.mjs";
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
@@ -69,6 +70,30 @@ test("特権のauto-merge workflowは既定ブランチのコードだけを実�
   assert.equal(source.includes("pulls/${number}/files"), true);
   assert.equal(source.includes("headRefOid"), true);
   assert.equal(source.includes("sha=${sha}"), true);
+});
+
+test("マージ直前にbaseがmainでなければ人がマージする", () => {
+  assert.equal(
+    summaryForCurrentBase("自動マージする", "main"),
+    "自動マージする",
+  );
+  for (const baseRefName of ["dev", "", undefined]) {
+    assert.equal(
+      summaryForCurrentBase("自動マージする", baseRefName),
+      "人がマージする。baseがmainではない",
+    );
+  }
+  assert.equal(
+    summaryForCurrentBase("人がマージする。checks", "dev"),
+    "人がマージする。checks",
+  );
+
+  const source = readFileSync("scripts/request-auto-merge.mjs", "utf8");
+  const check = source.indexOf("summary = summaryForCurrentBase(summary");
+  const merge = source.indexOf("mergeAtHead(repo, number, expectedHead)");
+  assert.notEqual(check, -1);
+  assert.notEqual(merge, -1);
+  assert.equal(check < merge, true);
 });
 
 test("PRファイルAPIの差分で、renameの新旧パスと行数を作る", () => {

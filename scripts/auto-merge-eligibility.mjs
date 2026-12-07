@@ -75,6 +75,7 @@ export function judgeEligibility(input) {
   if (!ALLOWED_AUTHORS.includes(input.author)) reasons.push("author");
   if (!input.actor || input.actor === input.author) reasons.push("same-actor");
   if (input.headRepo !== "oze-xxbumpxx/yoin") reasons.push("fork");
+  if (input.baseRefName !== "main") reasons.push("base");
   if (input.draft) reasons.push("draft");
   if (labels.includes("no-auto-merge")) reasons.push("no-auto-merge");
   if (labels.includes("size-exception")) reasons.push("size-exception");
@@ -107,6 +108,7 @@ const REASON_TEXT = {
   author: "作者が許可リストに無い",
   "same-actor": "書いた人と合格にした人が同じ",
   fork: "forkから",
+  base: "baseがmainではない",
   draft: "下書き",
   "no-auto-merge": "ラベルno-auto-merge",
   "size-exception": "ラベルsize-exception",

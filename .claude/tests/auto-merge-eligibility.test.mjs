@@ -11,6 +11,7 @@ const ready = {
   author: "devin-ai-integration[bot]",
   actor: "github-actions[bot]",
   headRepo: "oze-xxbumpxx/yoin",
+  baseRefName: "main",
   draft: false,
   labels: [],
   paths: [".claude/tests/example.test.mjs"],
@@ -24,6 +25,26 @@ const ready = {
 test("許可パスと、別の作業者の合格なら、マージできる", () => {
   assert.equal(judgeEligibility(ready).ok, true);
   assert.equal(planAutoMerge(ready).action, "merge");
+});
+
+test("baseがmainでなければ人がマージする", () => {
+  assert.equal(planAutoMerge(ready).action, "merge");
+  for (const baseRefName of ["dev", "", undefined]) {
+    const input = { ...ready, baseRefName };
+    const plan = planAutoMerge(input);
+    assert.equal(judgeEligibility(input).ok, false, String(baseRefName));
+    assert.equal(plan.action, "human", String(baseRefName));
+    assert.match(plan.summary, /baseがmainではない/);
+  }
+});
+
+test("依頼側はbaseRefNameを判定へ渡す", () => {
+  const source = readFileSync(
+    new URL("../../scripts/request-auto-merge.mjs", import.meta.url),
+    "utf8",
+  );
+  assert.equal(source.includes("baseRefName"), true);
+  assert.match(source, /baseRefName:\s*pull\.baseRefName \?\? ""/);
 });
 
 test("skip-claude-reviewとskip-merge-evidenceは人がマージする", () => {
