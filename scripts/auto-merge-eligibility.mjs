@@ -78,6 +78,8 @@ export function judgeEligibility(input) {
   if (input.draft) reasons.push("draft");
   if (labels.includes("no-auto-merge")) reasons.push("no-auto-merge");
   if (labels.includes("size-exception")) reasons.push("size-exception");
+  if (labels.includes("skip-claude-review")) reasons.push("skip-claude-review");
+  if (labels.includes("skip-merge-evidence")) reasons.push("skip-merge-evidence");
   const paths = input.paths ?? [];
   if (paths.length === 0 || paths.some((path) => !isAllowedPath(path)))
     reasons.push("path");
@@ -107,6 +109,8 @@ const REASON_TEXT = {
   draft: "下書き",
   "no-auto-merge": "ラベルno-auto-merge",
   "size-exception": "ラベルsize-exception",
+  "skip-claude-review": "ラベルskip-claude-review",
+  "skip-merge-evidence": "ラベルskip-merge-evidence",
   path: "対象外のファイルがある",
   removed: "ファイルを消している",
   shrinking: "試験の削除行が追加行より多い",

@@ -195,7 +195,7 @@ DevinはPRを作り直すことがある。見るときはPR番号ではなく�
 
 1. 作者は`oze-xxbumpxx`か`devin-ai-integration[bot]`だけである。ほかのボットで出すなら、そのログイン名を許可リストに足すPRを、人がマージしてからにする。
 2. headのリポジトリは`oze-xxbumpxx/yoin`である。forkからはマージしない。
-3. 下書きではない。ラベル`no-auto-merge`が無い。ラベル`size-exception`も無い。
+3. 下書きではない。ラベル`no-auto-merge`、`size-exception`、`skip-claude-review`、`skip-merge-evidence`が無い。
 4. 変更したパスが、許可リストだけである。削除したパスも同じリストで見る。
 5. 許可する試験は、`tests/**`、`apps/web/tests/**`、`.claude/tests/**`のうち、拡張子が`.ts`、`.tsx`、`.js`、`.mjs`のもの。`tests/e2e/**`、`tests/support/**`、`tests/ci/**`は除く。自動マージ、レビューの判定、hookを守る試験も除く。
 6. 文書は許可しない。`docs/**`は対象外である。
