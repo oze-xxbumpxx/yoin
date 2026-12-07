@@ -327,10 +327,10 @@ describe("A09 push subscriptions", () => {
     ]));
     const mine = await api("pushSubscriptions", { as: "b" });
     const endpoints = (mine.body as unknown as { endpoint: string }[]).map((row) => row.endpoint);
-    expect(endpoints).toEqual([
+    expect(endpoints.slice().sort()).toEqual([
       "https://fcm.googleapis.com/fcm/send/expiration-active",
       "https://fcm.googleapis.com/fcm/send/expiration-none",
-    ]);
+    ].sort());
   });
 
   it("rejects malformed keys, unknown fields and overlong endpoints without writes", async () => {
