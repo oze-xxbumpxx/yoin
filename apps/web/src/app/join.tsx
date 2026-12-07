@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { Button } from "../components/ui/button";
 import { useAccount } from "./account-provider";
+import { pushPermission } from "./push-client";
 import { inviteNextStep, RegistrationError } from "./registration";
 import { ActionProgress, detailClass, fieldClass, labelClass, Notice, RegistrationScreen, registrationMessage, useAction } from "./registration-screen";
 
@@ -124,6 +125,12 @@ export function FirstRun() {
           </li>
         ))}
       </ol>
+      <div className="rounded-md bg-card p-4">
+        <h2 className="font-bold">通知を受け取る</h2>
+        <p className="mt-2 text-[13px] text-muted-foreground">ホーム画面のyoinでログインしたあと、通知を許可してこの端末を登録します。ロック画面に公演名と受付名が出ます。</p>
+        {pushPermission() === "denied" && <p className="mt-3 rounded-lg bg-secondary p-3 text-[13px]">通知が拒否されています。iPhoneの「設定」→「通知」→「yoin」で通知を許可してください。</p>}
+        <Button asChild className="mt-4 w-full"><Link to="../push">通知先を開く</Link></Button>
+      </div>
       <Button asChild className="w-full" variant="outline"><Link to="..">あとで</Link></Button>
     </RegistrationScreen>
   );

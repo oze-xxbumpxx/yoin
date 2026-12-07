@@ -34,6 +34,9 @@ export type TicketApplicationInput = {
   seatOrEntryNumber: string | null;
 };
 export type TicketApplicationPatch = Partial<TicketApplicationInput> & { updatedAt: string };
+export type PushSubscription = {
+  id: string; label: string; createdAt: string; lastFailedAt: string | null; endpoint: string;
+};
 export type Concert = {
   id: string; title: string; date: string; doorsOpenAt: string | null; startsAt: string | null; officialUrl: string | null;
   venue: { id: string; name: string; nearestStation: string | null; memo: string | null };
@@ -123,6 +126,9 @@ export function createRegistrationApi(baseUrl: string, fetcher: typeof fetch = f
   return {
     readAccount, registerPasskey, signIn, signOut,
     groups: () => call<Group[]>("/api/me/groups", "GET"),
+    pushSubscriptions: () => call<PushSubscription[]>("/api/me/push-subscriptions", "GET"),
+    registerPushSubscription: (subscription: unknown) =>
+      call<PushSubscription>("/api/me/push-subscriptions", "POST", subscription),
     group: (id: string) => call<Group>(`/api/groups/${encodeURIComponent(id)}`, "GET"),
     members: (id: string) => call<Member[]>(`/api/groups/${encodeURIComponent(id)}/members`, "GET"),
     artists: (id: string) => call<Artist[]>(`/api/groups/${encodeURIComponent(id)}/artists`, "GET"),

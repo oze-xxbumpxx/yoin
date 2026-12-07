@@ -18,7 +18,7 @@ it("C04 configures one Worker, two D1 bindings, one scheduled job and secret nam
   expect(config.cloudflare).toBe(worker);
   expect(worker).toHaveProperty("name", "yoin");
   expect(worker).not.toHaveProperty("env");
-  expect(worker).not.toHaveProperty("vars");
+  expect(Object.keys(worker.vars)).toEqual(["VAPID_PUBLIC_KEY"]);
   expect(worker.d1_databases).toEqual([
     { binding: "DB", database_name: "yoin", preview_database_id: "DB-yoin", migrations_dir: "db/migrations" },
     {

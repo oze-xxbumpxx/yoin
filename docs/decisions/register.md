@@ -124,7 +124,7 @@
 | [verification-pipeline/count-escapes](../discussions/verification-pipeline.md) | 設計判断 | 見逃しと誤検知を、どう数えるか | A）機械が数える。見逃しの候補は、マージから14日以内の`fix:`、`fix(`、`Revert`、`revert:`で、同じファイルを1つ以上変えたPRである。ラベル`not-escape`が無い限り数える。規則で見えない分は、任意のIssueも数える。誤検知は、同じコミットで`Quality`が失敗したあと再実行で成功したものと、ラベル`false-positive`である。`size-exception`は数えない。広げる月は、見逃し0件、誤検知率20%以下、`Quality`が失敗したPRが5件以上、見本の見逃し0件である。見逃し0件の判定は、測る月が終わってから14日後にする。月の終わりにマージされたPRも、14日を全部数える。広げるかは持ち主が決める。この段階では変数を作らない | 同じ | 2026-12-05 |
 | [verification-pipeline/guard-tests](../discussions/verification-pipeline.md) | 設計判断 | 安全を守る試験と、行を減らす変更を、自動マージするか | A）自動マージ、レビューの判定、hookを守る試験と`tests/ci/`は対象外にする。ファイルの削除と、試験で削除行が追加行より多い変更は、人がマージする | 同じ | 2026-12-07 |
 
-## AIの仮決定（19件）
+## AIの仮決定（25件）
 
 大関さんが異議なしで承認するか、PRのマージで決定に移るまで、決まったこととして扱わない。
 
@@ -149,6 +149,12 @@
 | [first-slice/ticket-application-form-defaults](../discussions/first-slice.md) | 画面の体験 | 新しい申込の入力の初期値をどうするか | A）枚数は1、受取方法はコンビニ発券、状態は申込済みにする | （推奨で仮に決めた） |  |
 | [first-slice/members-screen-entry](../discussions/first-slice.md) | 画面の体験 | メンバーと招待の画面への入口をどこに置くか | A）ホームのヘッダーにある仲間の輪（メンバーの人数）を、メンバーと招待の画面へのリンクにする | （推奨で仮に決めた） |  |
 | [first-slice/ticket-reminder-no-target-text](../discussions/first-slice.md) | 画面の体験 | 通知先が無いときのリマインドの文をどうするか | A）通知先が0台か、送れなかった端末があるときは「前日 20:00 と 3時間前に予約してあります。」に変え、「通知先を登録すると届きます」のリンクを通知先の画面へ出す。正常な通知先があるときだけ「届きます」と言う。通知先の登録をまだ作っていないあいだは、全利用者が0台なので常に案内を出す | （推奨で仮に決めた） |  |
+| [first-slice/push-device-screen-placement](../discussions/first-slice.md) | 画面の体験 | 通知先の画面をどこに置くか | A）グループの画面の中に`/groups/{groupId}/push`を作り、ホームの帯と最初の案内から開く | （推奨で仮に決めた） |  |
+| [first-slice/push-endpoint-hosts](../discussions/first-slice.md) | アプリの決まり | 通知先 endpoint の許可ホストをどこまでにするか | A）`web.push.apple.com`、`fcm.googleapis.com`、`updates.push.services.mozilla.com`、`*.notify.windows.com`だけを許可し、HTTP・認証情報つき・fragmentつきは断る | （推奨で仮に決めた） |  |
+| [first-slice/push-empty-navigate-target](../discussions/first-slice.md) | 画面の体験 | 行き先を持たない通知を押したときどこを開くか | A）nullや不正な行き先ではアプリの`/`を開く | （推奨で仮に決めた） |  |
+| [first-slice/aborted-revocation-retention-start](../discussions/first-slice.md) | 設計判断 | 中止した失効の記録の90日をどこから数えるか | A）中止した記録は、作った時刻から90日で消す | （推奨で仮に決めた） |  |
+| [first-slice/push-redirect-status-retry](../discussions/first-slice.md) | 設計判断 | Pushサービスの3xx応答をどう扱うか | A）一時失敗として送り直す | （推奨で仮に決めた） |  |
+| [first-slice/push-service-ttl](../discussions/first-slice.md) | 設計判断 | Pushサービスに通知をどのくらい預けるか | A）送信を始めた時刻から`recover_until`までの残り秒数を`TTL`にする | （推奨で仮に決めた） |  |
 
 ## 置き換えた決定（62件）
 

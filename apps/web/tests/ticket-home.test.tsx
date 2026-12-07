@@ -6,7 +6,7 @@ import { AccountProvider } from "../src/app/account-provider";
 import { ConcertTicket } from "../src/app/concerts";
 import { shade, ticketTextColor } from "../src/app/concert-utils";
 import { GroupHome } from "../src/app/home";
-import type { Concert, TicketApplication } from "../src/app/registration";
+import type { Concert, PushSubscription, TicketApplication } from "../src/app/registration";
 import { createRegistrationApi, RegistrationError } from "../src/app/registration";
 import { appRoutes } from "../src/app/routes";
 import { createSessionStore } from "../src/app/session";
@@ -61,6 +61,7 @@ function apiFor(userId: string, values: Partial<Api>): Api {
     signIn: vi.fn(async () => null),
     signOut: vi.fn(async () => undefined),
     ticketApplications: vi.fn(async () => []),
+    pushSubscriptions: vi.fn(async () => []),
     ...values,
   } as unknown as Api;
 }
@@ -107,7 +108,7 @@ describe("W04 ticket application screen privacy and seat selection", () => {
     expect(await screen.findByRole("link", { name: "直す" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "入金済みにする" })).toBeTruthy();
     expect(screen.getByText("前日 20:00 と 3時間前に予約してあります。")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "通知先を登録すると届きます" }).getAttribute("href")).toBe("/groups/g/account");
+    expect(screen.getByRole("link", { name: "通知先を登録すると届きます" }).getAttribute("href")).toBe("/groups/g/push");
     expect(screen.getByLabelText("申込の段階").textContent?.match(/✓/gu)).toHaveLength(2);
   });
 
@@ -161,6 +162,37 @@ describe("W04 ticket application screen privacy and seat selection", () => {
     renderWithAccount(`/groups/g/ticket-applications/${ready.id}`, "/groups/:groupId/ticket-applications/:applicationId", <TicketApplicationScreen />, api);
     expect(await screen.findByText("受取できます。")).toBeTruthy();
     expect(screen.getByText("送信なし。")).toBeTruthy();
+  });
+
+  it("says reminders arrive only when a normal device has no failure mark", async () => {
+    const own = application({
+      reminders: [
+        { kind: "payment:eve", sendAt: "2027-01-09T20:00:00.000+09:00", status: "scheduled", sentToAnyDevice: false },
+        { kind: "payment:3h", sendAt: "2027-01-10T18:00:00.000+09:00", status: "scheduled", sentToAnyDevice: false },
+      ],
+    });
+    const normalDevice: PushSubscription = {
+      id: "01936a5c-7c00-7000-8000-000000000301", label: "iPhone Safari",
+      createdAt: "2027-01-01T09:00:00.000+09:00", lastFailedAt: null,
+      endpoint: "https://fcm.googleapis.com/fcm/send/ticket-test",
+    };
+    const api = apiFor("user-b", {
+      ticketApplication: vi.fn(async () => own),
+      concert: vi.fn(async () => concert),
+      pushSubscriptions: vi.fn(async () => [normalDevice]),
+    });
+    const first = renderWithAccount(`/groups/g/ticket-applications/${own.id}`, "/groups/:groupId/ticket-applications/:applicationId", <TicketApplicationScreen />, api);
+    const healthyLink = await screen.findByRole("link", { name: "通知が届きます" });
+    expect(healthyLink.getAttribute("href")).toBe("/groups/g/push");
+    first.unmount();
+
+    const failedApi = apiFor("user-b", {
+      ticketApplication: vi.fn(async () => own),
+      concert: vi.fn(async () => concert),
+      pushSubscriptions: vi.fn(async () => [normalDevice, { ...normalDevice, id: "01936a5c-7c00-7000-8000-000000000302", lastFailedAt: "2027-01-02T10:00:00.000+09:00" }]),
+    });
+    renderWithAccount(`/groups/g/ticket-applications/${own.id}`, "/groups/:groupId/ticket-applications/:applicationId", <TicketApplicationScreen />, failedApi);
+    expect(await screen.findByRole("link", { name: "通知先を登録すると届きます" })).toBeTruthy();
   });
 
   it("H10 lets another member read the application without edit controls or reminder results", async () => {
@@ -307,6 +339,58 @@ describe("W05 home next concerts, next actions and empty states", () => {
     expect(actions.map((action) => action.application.id)).toEqual(["e", "d"]);
     expect(concertDaysRemaining("2027-01-18", Date.parse("2027-01-01T23:30:00+09:00"))).toBe(17);
     expect(concertDaysRemaining("2027-01-18", Date.parse("2027-01-18T00:00:00+09:00"))).toBe(0);
+  });
+});
+
+
+describe("W06 home notification ribbon", () => {
+  function homeApi(pushSubscriptions: PushSubscription[]) {
+    return apiFor("user-b", {
+      group: vi.fn(async () => ({ id: "g", name: "いつもの5人", kind: "shared" as const, status: "active" as const, isOwner: false })),
+      members: vi.fn(async () => []),
+      concerts: vi.fn(async () => []),
+      ticketApplications: vi.fn(async () => []),
+      pushSubscriptions: vi.fn(async () => pushSubscriptions),
+    });
+  }
+  const device = {
+    id: "01936a5c-7c00-7000-8000-000000000301", label: "iPhone Safari",
+    createdAt: "2027-01-01T09:00:00.000+09:00", lastFailedAt: null, endpoint: "https://fcm.googleapis.com/fcm/send/home-test",
+  };
+
+  it("links to notification destinations when there is no device or a failed device", async () => {
+    const empty = renderWithAccount("/groups/g", "/groups/:groupId", <GroupHome />, homeApi([]));
+    const link = await screen.findByRole("link", { name: /通知を受け取れるようにする/u });
+    expect(link.getAttribute("href")).toBe("/groups/g/push");
+    empty.unmount();
+
+    renderWithAccount("/groups/g", "/groups/:groupId", <GroupHome />, homeApi([{ ...device, lastFailedAt: "2027-01-02T10:00:00.000+09:00" }]));
+    expect(await screen.findByRole("link", { name: /通知を受け取れるようにする/u })).toBeTruthy();
+  });
+
+  it("hides the ribbon after one normal device and keeps it when permission is denied", async () => {
+    Object.defineProperty(window, "Notification", { configurable: true, value: { permission: "granted" } });
+    const first = renderWithAccount("/groups/g", "/groups/:groupId", <GroupHome />, homeApi([device]));
+    expect(await screen.findByRole("heading", { name: "いつもの5人" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /通知を受け取れるようにする/u })).toBeNull();
+    first.unmount();
+
+    Object.defineProperty(window, "Notification", { configurable: true, value: { permission: "denied" } });
+    renderWithAccount("/groups/g", "/groups/:groupId", <GroupHome />, homeApi([device]));
+    expect(await screen.findByRole("link", { name: /通知を受け取れるようにする/u })).toBeTruthy();
+    Reflect.deleteProperty(window, "Notification");
+  });
+  it("still renders the group home when notification destinations cannot be read", async () => {
+    const api = apiFor("user-b", {
+      group: vi.fn(async () => ({ id: "g", name: "いつもの5人", kind: "shared" as const, status: "active" as const, isOwner: false })),
+      members: vi.fn(async () => []),
+      concerts: vi.fn(async () => []),
+      ticketApplications: vi.fn(async () => []),
+      pushSubscriptions: vi.fn(async () => { throw new RegistrationError(503, "maintenance"); }),
+    });
+    renderWithAccount("/groups/g", "/groups/:groupId", <GroupHome />, api);
+    expect(await screen.findByRole("heading", { name: "いつもの5人" })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: /通知を受け取れるようにする/u })).toBeTruthy();
   });
 });
 

@@ -18,7 +18,7 @@ afterEach(() => {
 function renderApp(path: string, overrides: Partial<ReturnType<typeof createRegistrationApi>>) {
   const router = createMemoryRouter(appRoutes, { initialEntries: [path] });
   const store = createSessionStore();
-  const api = { ...createRegistrationApi(window.location.origin), readAccount: async () => ({ kind: "anonymous" as const }), ticketApplications: async () => [], ...overrides };
+  const api = { ...createRegistrationApi(window.location.origin), readAccount: async () => ({ kind: "anonymous" as const }), ticketApplications: async () => [], pushSubscriptions: async () => [], ...overrides };
   render(<AccountProvider store={store} api={api}><SessionProvider store={store}><RouterProvider router={router} /></SessionProvider></AccountProvider>);
   return router;
 }
@@ -112,6 +112,14 @@ describe("W02 registration screens", () => {
     expect(oldSession.queryClient.getQueryData(oldKey)).toBeUndefined();
     expect(oldSession.signal.aborted).toBe(true);
     expect(pending.aborted).toBe(true);
+  });
+
+  it("always links account settings to notification destinations", async () => {
+    renderApp("/groups/band/account", {
+      readAccount: async () => ({ kind: "registered", user: { userId: "owner", displayName: "Owner", personalGroupId: "personal", canIssueRecoveryLinks: true } }),
+    });
+    const link = await screen.findByRole("link", { name: "通知先を確かめる" });
+    expect(link.getAttribute("href")).toBe("/groups/band/push");
   });
 
   it("logs out locally without BroadcastChannel", async () => {
@@ -483,6 +491,7 @@ describe("W02 registration screens", () => {
     });
     await screen.findByRole("heading", { name: "ホーム画面に追加する" });
     expect(document.activeElement).toBe(screen.getByRole("heading", { name: "ホーム画面に追加する" }));
+    expect(screen.queryByText(/通知が拒否されています/u)).toBeNull();
     fireEvent.click(screen.getByRole("link", { name: "あとで" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band"));
     expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Band" }));

@@ -45,6 +45,18 @@ describe("W01 PWA", () => {
     }
   });
 
+  it("keeps push subscriptions through sign-out and wires the public VAPID key only at build time", () => {
+    const registration = read("src/app/registration.ts").toString();
+    const signOut = registration.match(/async function signOut\(\) \{([\s\S]*?)\n  \}/u)?.[1] ?? "";
+    expect(signOut).not.toContain("pushManager");
+    expect(signOut).not.toContain("unsubscribe");
+    expect(read("src/service-worker-registration.ts").toString()).toContain('register("/service-worker.js")');
+    expect(read("../../void.config.ts").toString()).toContain('"/service-worker.js": ["Cache-Control: no-cache"]');
+    expect(read("vite.config.ts").toString()).toContain("process.env.VAPID_PUBLIC_KEY");
+    expect(read("../../vite.config.ts").toString()).toContain("process.env.VAPID_PUBLIC_KEY");
+    expect(read("src/app/push-client.ts").toString()).toContain("applicationServerKey");
+  });
+
   it("ships normal and maskable icons at both required sizes", () => {
     const manifest = JSON.parse(read("public/manifest.webmanifest").toString());
     expect(manifest).toMatchObject({ name: "yoin", short_name: "yoin", scope: "/", start_url: "/", display: "standalone" });
