@@ -214,19 +214,30 @@ function mergeAtHead(repo, number, sha) {
   ]);
 }
 
-function currentBaseSha(repo, number) {
-  const ref = run([
+function currentBaseRefName(repo, number) {
+  return run([
     "api",
     `repos/${repo}/pulls/${number}`,
     "--jq",
     ".base.ref",
   ]).trim();
+}
+
+function currentBaseSha(repo, number) {
+  const ref = currentBaseRefName(repo, number);
   return run([
     "api",
     `repos/${repo}/branches/${encodeURIComponent(ref)}`,
     "--jq",
     ".commit.sha",
   ]).trim();
+}
+
+export function summaryForCurrentBase(summary, baseRefName) {
+  if (summary === "自動マージする" && baseRefName !== "main") {
+    return "人がマージする。baseがmainではない";
+  }
+  return summary;
 }
 
 function claudeReceiptOk(repo, number, sha) {
@@ -346,6 +357,9 @@ async function main() {
   if (plan.action === "merge") {
     const gate = reviewGate(loadReviewGate(repo, number, expectedHead));
     if (!gate.ok) summary = `人がマージする。${gate.reason}`;
+  }
+  if (summary === "自動マージする") {
+    summary = summaryForCurrentBase(summary, currentBaseRefName(repo, number));
   }
   console.log(summary);
   if (process.env.GITHUB_STEP_SUMMARY)
