@@ -2,15 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
-  CHECK_WORKFLOWS,
-  checkRunMatchesPull,
-  checkState,
-  commentBody,
-  evaluateSnapshot,
-  machineLine,
-  receiptLine,
-  REQUIRED_CHECKS,
-  skipReason,
+  CHECK_WORKFLOWS, checkRunBaseMismatch, checkRunMatchesPull, checkState, commentBody,
+  evaluateSnapshot, machineLine, receiptLine, REQUIRED_CHECKS, skipReason,
 } from "../scripts/mergeability-precheck.mjs";
 
 const HEAD = "0123456789abcdef0123456789abcdef01234567";
@@ -57,6 +50,7 @@ test("落ちるPRはfailになり、機械的な不足を列挙する", () => {
     "head=mismatch",
   ]);
   assert.match(machineLine(result, HEAD, BASE, PROOF), /threads=2 head=mismatch/);
+  assert.match(commentBody(evaluateSnapshot({ pull: openPull, checks: { Quality: "base-mismatch", マージに必要な証拠: "success" }, claude: { ok: true, kind: "actions" }, unresolvedThreads: 0, headMatch: true }), HEAD, BASE, PROOF), /base更新後はpush\/reopenが必要/);
 });
 
 test("merged closed draftとマージしない試行PRはskip", () => {
@@ -82,12 +76,15 @@ test("必須checkは同名の新しい結果だけを見て、無ければmissin
 test("必須checkは対象PRと現在baseのrun logだけに結び付く", () => {
   const workflowRun = { event: "pull_request", path: CHECK_WORKFLOWS.Quality, head_sha: HEAD };
   const logText = `yoin-check-provenance pr=123 head=${HEAD} base=${BASE} merge=${"d".repeat(40)}`;
-  const match = (overrides = {}) => checkRunMatchesPull({ name: "Quality", number: 123, headSha: HEAD, baseSha: BASE, workflowRun, logText, ...overrides });
+  const input = (overrides = {}) => ({ name: "Quality", number: 123, headSha: HEAD, baseSha: BASE, workflowRun, logText, ...overrides });
+  const match = (overrides = {}) => checkRunMatchesPull(input(overrides));
   assert.equal(match(), true);
   assert.equal(match({ number: 124 }), false);
   assert.equal(match({ baseSha: "f".repeat(40) }), false);
   assert.equal(match({ workflowRun: { ...workflowRun, path: CHECK_WORKFLOWS.マージに必要な証拠 } }), false);
   assert.equal(match({ logText: "" }), false);
+  assert.equal(checkRunBaseMismatch(input({ baseSha: "f".repeat(40) })), true);
+  assert.equal(checkRunBaseMismatch(input()), false);
 });
 
 test("workflowは同一commitの信頼したscriptだけを実行し、PRコメントだけ書ける", () => {

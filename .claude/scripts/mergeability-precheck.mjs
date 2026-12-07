@@ -48,10 +48,17 @@ export function checkProvenanceLine({ number, headSha, baseSha }) {
   return `yoin-check-provenance pr=${number} head=${headSha} base=${baseSha}`;
 }
 
+function checkWorkflowRun({ name, headSha, workflowRun }) {
+  return workflowRun?.event === "pull_request" && workflowRun.path === CHECK_WORKFLOWS[name] && workflowRun.head_sha === headSha;
+}
+
 export function checkRunMatchesPull({ name, number, headSha, baseSha, workflowRun, logText }) {
-  return workflowRun?.event === "pull_request" && workflowRun.path === CHECK_WORKFLOWS[name]
-    && workflowRun.head_sha === headSha
-    && String(logText ?? "").includes(checkProvenanceLine({ number, headSha, baseSha }));
+  return checkWorkflowRun({ name, headSha, workflowRun }) && String(logText ?? "").includes(checkProvenanceLine({ number, headSha, baseSha }));
+}
+
+export function checkRunBaseMismatch({ name, number, headSha, baseSha, workflowRun, logText }) {
+  const proof = String(logText ?? "").match(new RegExp(`yoin-check-provenance pr=${number} head=${headSha} base=([0-9a-f]{40})`));
+  return checkWorkflowRun({ name, headSha, workflowRun }) && proof?.[1] !== undefined && proof[1] !== baseSha;
 }
 
 async function actionRunForCheck(token, repo, check, headSha, cache) {
@@ -67,9 +74,7 @@ async function actionRunForCheck(token, repo, check, headSha, cache) {
 
 function actionLogText(token, repo, runId) {
   try {
-    return execFileSync("gh", ["run", "view", String(runId), "--repo", repo, "--log"], {
-      env: { ...process.env, GH_TOKEN: token }, encoding: "utf8", maxBuffer: 32 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"],
-    });
+    return execFileSync("gh", ["run", "view", String(runId), "--repo", repo, "--log"], { env: { ...process.env, GH_TOKEN: token }, encoding: "utf8", maxBuffer: 32 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
   } catch { return ""; }
 }
 
@@ -82,8 +87,9 @@ export async function checksForPull(token, repo, checkRuns, number, headSha, bas
     const state = newest ? checkState([newest], name) : "missing";
     const workflowRun = newest && state === "success" ? await actionRunForCheck(token, repo, newest, headSha, cache) : null;
     const logText = workflowRun ? actionLogText(token, repo, workflowRun.id) : "";
-    const verified = state === "success" && checkRunMatchesPull({ name, number, headSha, baseSha, workflowRun, logText });
-    states[name] = state === "success" && !verified ? "missing" : state;
+    const input = { name, number, headSha, baseSha, workflowRun, logText };
+    const verified = state === "success" && checkRunMatchesPull(input);
+    states[name] = state === "success" && !verified ? (checkRunBaseMismatch(input) ? "base-mismatch" : "missing") : state;
   }
   return states;
 }
@@ -126,7 +132,8 @@ export function commentBody(evaluation, headSha, baseSha = "", provenance = {}) 
   const first = machineLine(evaluation, headSha, baseSha, provenance);
   if (evaluation.result === "pass") return `${first}\n✅ 機械的なマージ条件は通過。yoin マージ可判定 Botは最終判定だけを行う。\n`;
   if (evaluation.result === "skip") return `${first}\n⏭️ 機械判定の対象外: ${evaluation.skipReason}\n`;
-  return `${first}\n❌ 機械的なマージ条件は未通過: ${evaluation.failures.join(", ")}\n`;
+  const failures = evaluation.failures.map((failure) => failure.endsWith("=base-mismatch") ? `${failure}（base更新後はpush/reopenが必要）` : failure);
+  return `${first}\n❌ 機械的なマージ条件は未通過: ${failures.join(", ")}\n`;
 }
 
 async function api(token, path, { method = "GET", body } = {}) {
