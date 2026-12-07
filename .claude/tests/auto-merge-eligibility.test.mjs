@@ -91,6 +91,74 @@ test("決まりの文書と、アプリのコードと、400行超と、過去�
   assert.equal(judgeEligibility({ ...ready, quality: "failure" }).ok, false);
 });
 
+test("安全を守る試験と、tests/ci は人がマージする", () => {
+  const guarded = [
+    ".claude/tests/auto-merge-eligibility.test.mjs",
+    ".claude/tests/request-auto-merge.test.mjs",
+    ".claude/tests/check-claude-review-exemption.test.mjs",
+    ".claude/tests/verify-claude-review-receipt.test.mjs",
+    ".claude/tests/guard-dangerous.test.mjs",
+    ".claude/tests/validate-agent-config.test.mjs",
+    ".claude/tests/mergeability-precheck.test.mjs",
+    ".claude/tests/claude-not-run.test.mjs",
+    ".claude/tests/claude-review-completion.test.mjs",
+    ".claude/tests/check-merge-evidence.test.mjs",
+    ".claude/tests/check-diff-size.test.mjs",
+    ".claude/tests/check-secrets.test.mjs",
+    ".claude/tests/suggest-pr-watch.test.mjs",
+    ".claude/tests/precompact-context.test.mjs",
+    ".claude/tests/record-activity.test.mjs",
+    ".claude/tests/record-subagent.test.mjs",
+    ".claude/tests/delegation-status.test.mjs",
+    "tests/ci/quality-scripts.test.ts",
+  ];
+  for (const path of guarded) assert.equal(isAllowedPath(path), false, path);
+  assert.equal(isAllowedPath(".claude/tests/example.test.mjs"), true);
+  assert.equal(isAllowedPath("tests/example.test.ts"), true);
+});
+
+test("ファイルの削除と、行を減らす試験は人がマージする", () => {
+  const removed = planAutoMerge({
+    ...ready,
+    files: [
+      {
+        filename: "tests/example.test.ts",
+        status: "removed",
+        additions: 0,
+        deletions: 4,
+      },
+    ],
+  });
+  assert.equal(removed.action, "human");
+  assert.match(removed.summary, /ファイルを消している/);
+  const shrinking = planAutoMerge({
+    ...ready,
+    files: [
+      {
+        filename: "tests/example.test.ts",
+        status: "modified",
+        additions: 1,
+        deletions: 3,
+      },
+    ],
+  });
+  assert.equal(shrinking.action, "human");
+  assert.match(shrinking.summary, /試験の削除行が追加行より多い/);
+  const growing = planAutoMerge({
+    ...ready,
+    paths: ["tests/example.test.ts"],
+    files: [
+      {
+        filename: "tests/example.test.ts",
+        status: "modified",
+        additions: 4,
+        deletions: 1,
+      },
+    ],
+  });
+  assert.equal(growing.action, "merge");
+});
+
 test("判定のファイルは、マージ用のAPIを呼ばない", () => {
   const source = readFileSync(
     new URL("../../scripts/auto-merge-eligibility.mjs", import.meta.url),

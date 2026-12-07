@@ -29,11 +29,13 @@ yoinでは、依頼された検証の設計を4つの段階に分けて足す。
 
 ## 2026-12-07に決めたこと
 
-監査のF3である。持ち主が承認した。2026-12-05の「決まりではない文書」は、この決定で置き換えた。
+監査のF3である。持ち主が承認した。2026-12-05の「決まりではない文書」は、この決定で置き換えた。下の2行は、同じ日の監査のF2である。
 
 | 項目 | 決めた内容 |
 | --- | --- |
 | 自動マージの対象 | 試験だけ。`docs/**`はすべて対象外。変数`AUTO_MERGE_ENABLED`は作らない |
+| 安全を守る試験 | 自動マージ、レビューの判定、hookを守る試験と、`tests/ci/`は対象外。人がマージする |
+| 行を減らす変更 | ファイルを消す変更と、試験で削除行が追加行より多い変更は、人がマージする |
 
 ## 言葉
 
@@ -195,7 +197,7 @@ DevinはPRを作り直すことがある。見るときはPR番号ではなく�
 2. headのリポジトリは`oze-xxbumpxx/yoin`である。forkからはマージしない。
 3. 下書きではない。ラベル`no-auto-merge`が無い。ラベル`size-exception`も無い。
 4. 変更したパスが、許可リストだけである。削除したパスも同じリストで見る。
-5. 許可する試験は、`tests/**`、`apps/web/tests/**`、`.claude/tests/**`のうち、拡張子が`.ts`、`.tsx`、`.js`、`.mjs`のもの。`tests/e2e/**`と`tests/support/**`は除く。
+5. 許可する試験は、`tests/**`、`apps/web/tests/**`、`.claude/tests/**`のうち、拡張子が`.ts`、`.tsx`、`.js`、`.mjs`のもの。`tests/e2e/**`、`tests/support/**`、`tests/ci/**`は除く。自動マージ、レビューの判定、hookを守る試験も除く。
 6. 文書は許可しない。`docs/**`は対象外である。
 7. 上以外のファイルが1つでもあれば、対象外である。`docs/**`、`AGENTS.md`、`CLAUDE.md`、`REVIEW.md`、`.github/**`、`.agents/**`、`.claude/**`（試験以外）、`src/**`、`routes/**`、`apps/web/src/**`、`db/**`、`package.json`、lockfileも対象外である。
 8. 追加と削除の合計が400行以下である。数え方は段階1の検査と同じである。
@@ -206,6 +208,7 @@ DevinはPRを作り直すことがある。見るときはPR番号ではなく�
     - そのshaのcheck runに、`completed`でないもの（`queued`、`in_progress`など）が無い。commit statusに`pending`が無い。コメントかcheck runの一覧が100件に達したら、見えない分があるので拒否する。
     - Devin Reviewは、commit statusのcontextが`Devin Review`のものが1件あり、stateが`success`、`failure`、`error`のどれかである。`pending`や、statusが無いときは拒否する。
     - Codexは、`chatgpt-codex-connector[bot]`のコメントにある`codex-review-state:v1`だけを見る。`code_review.commit_sha`が今のheadで、`status`が`completed`のときだけ終わったとみなす。`security_review.status`が`running`か`pending`なら拒否する。コメントが無い、JSONが読めない、shaが違うときは拒否する。手元の自動レビューは、実行中かをこのトークンで読めないので、Codexの完了にはしない。
+12. ファイルを1つも消していない。試験ファイルで、削除行が追加行より多いものも無い。どちらかがあれば、人がマージする。
 
 CIか`マージに必要な証拠`だけが先に終わっても、上の11が外れていればマージしない。`Claude Review`が成功して終わったときも、同じ判定をもう一度行う。
 
