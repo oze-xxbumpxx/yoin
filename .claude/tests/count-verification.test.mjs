@@ -207,11 +207,12 @@ if (endpoint === "graphql") {
   const field = (key) => process.argv.find((part) => part.startsWith(key + "="))?.slice(key.length + 1);
   const number = field("number");
   if (number === "14") process.exit(10);
+  const nodes = process.env.FORCE_PUSH_MODE === "mismatch" ? [] : number === "12" ? [
+    { beforeCommit: { oid: "before-a" }, afterCommit: { oid: "b" } },
+    { beforeCommit: null, afterCommit: { oid: "after-null-before" } },
+  ] : [];
   out({ data: { repository: { pullRequest: { timelineItems: {
-    nodes: number === "12" ? [
-      { beforeCommit: { oid: "before-a" }, afterCommit: { oid: "b" } },
-      { beforeCommit: null, afterCommit: { oid: "after-null-before" } },
-    ] : [],
+    nodes,
     pageInfo: { hasNextPage: false, endCursor: null },
   } } } } });
 } else if (endpoint.startsWith("repos/o/r/pulls?")) {
@@ -306,7 +307,15 @@ else process.exit(8);
     );
     assert.equal(prs[0].forcePushMissingCount, 1);
     assert.equal(prs[1].forcePushMissingCount, 0);
+    process.env.FORCE_PUSH_MODE = "mismatch";
+    const mismatch = pullsSince(
+      "o/r",
+      Date.parse("2026-01-01T00:00:00Z"),
+      Date.parse("2026-02-14T00:00:00Z"),
+    );
+    assert.equal(mismatch[0].forcePushMissingCount, 2);
   } finally {
+    delete process.env.FORCE_PUSH_MODE;
     process.env.PATH = previousPath;
     rmSync(dir, { recursive: true, force: true });
   }

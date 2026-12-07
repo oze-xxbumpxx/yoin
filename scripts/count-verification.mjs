@@ -438,7 +438,7 @@ function qualityRunsForPulls(repo, pulls, commitShasByNumber) {
   );
 }
 
-function forcePushCommitShas(repo, number) {
+function forcePushCommitShas(repo, number, expectedEventCount) {
   const [owner, name] = repo.split("/");
   const query = `query($owner: String!, $name: String!, $number: Int!, $after: String) {
     repository(owner: $owner, name: $name) {
@@ -457,6 +457,7 @@ function forcePushCommitShas(repo, number) {
   }`;
   const shas = [];
   let missingCount = 0;
+  let eventCount = 0;
   let after = null;
   for (;;) {
     const variables = { owner, name, number };
@@ -466,11 +467,13 @@ function forcePushCommitShas(repo, number) {
     if (!timeline)
       throw new Error(`missing force-push timeline: ${repo}#${number}`);
     for (const node of timeline.nodes ?? []) {
-      const pair = [node.beforeCommit?.oid, node.afterCommit?.oid];
+      eventCount += 1;
+      const pair = [node?.beforeCommit?.oid, node?.afterCommit?.oid];
       missingCount += pair.filter((sha) => !sha).length;
       shas.push(...pair);
     }
     if (!timeline.pageInfo?.hasNextPage) {
+      missingCount += Math.max(0, expectedEventCount - eventCount) * 2;
       return { missingCount, shas: [...new Set(shas.filter(Boolean))] };
     }
     after = timeline.pageInfo.endCursor;
@@ -485,7 +488,10 @@ function timelineCommitShas(repo, number) {
   if (!events.some((event) => event.event === "head_ref_force_pushed")) {
     return { missingCount: 0, shas: shas.filter(Boolean) };
   }
-  const forcePushed = forcePushCommitShas(repo, number);
+  const expectedEventCount = events.filter(
+    (event) => event.event === "head_ref_force_pushed",
+  ).length;
+  const forcePushed = forcePushCommitShas(repo, number, expectedEventCount);
   return {
     missingCount: forcePushed.missingCount,
     shas: [...shas, ...forcePushed.shas].filter(Boolean),
