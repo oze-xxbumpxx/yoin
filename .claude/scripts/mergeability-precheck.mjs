@@ -287,10 +287,8 @@ async function evaluateOne(token, repo, number, baseProvenance, logCache = new M
   const baseSha = base.commit?.sha ?? "";
   if (skipReason(pull)) {
     const evaluation = evaluateSnapshot({ pull });
-    const [comments, fresh] = await Promise.all([
-      paginated(token, `repos/${repo}/issues/${number}/comments`),
-      currentSnapshot(token, repo, number, baseRef, headSha, baseSha),
-    ]);
+    const comments = await paginated(token, `repos/${repo}/issues/${number}/comments`);
+    const fresh = await currentSnapshot(token, repo, number, baseRef, headSha, baseSha);
     if (fresh.current && skipReason(fresh.pull) === evaluation.skipReason) {
       const proof = proofFor({ baseProvenance, number });
       await writeResult({ token, repo, number, comments, evaluation, headSha, baseSha, proof });
