@@ -23,6 +23,7 @@ import {
   parseGoldMisses,
   pullsSince,
   qualityFailedCount,
+  reportBody,
   wideningReady,
 } from "../../scripts/count-verification.mjs";
 
@@ -205,8 +206,12 @@ if (endpoint.includes("check-runs") || endpoint.includes("/commits")) process.ex
 if (endpoint === "graphql") {
   const field = (key) => process.argv.find((part) => part.startsWith(key + "="))?.slice(key.length + 1);
   const number = field("number");
+  if (number === "14") process.exit(10);
   out({ data: { repository: { pullRequest: { timelineItems: {
-    nodes: number === "12" ? [{ beforeCommit: { oid: "before-a" }, afterCommit: { oid: "b" } }] : [],
+    nodes: number === "12" ? [
+      { beforeCommit: { oid: "before-a" }, afterCommit: { oid: "b" } },
+      { beforeCommit: null, afterCommit: { oid: "after-null-before" } },
+    ] : [],
     pageInfo: { hasNextPage: false, endCursor: null },
   } } } } });
 } else if (endpoint.startsWith("repos/o/r/pulls?")) {
@@ -218,7 +223,7 @@ if (endpoint === "graphql") {
 } else if (endpoint.includes("/pulls/12/files") || endpoint.includes("/pulls/13/files") || endpoint.includes("/pulls/14/files")) {
   process.exit(4);
 } else if (endpoint.includes("/issues/12/timeline")) {
-  out([]);
+  out([{ event: "head_ref_force_pushed" }]);
 } else if (endpoint.includes("/issues/14/timeline")) {
   out([{ event: "committed", sha: "a" }]);
 } else if (endpoint.includes("actions/workflows/ci.yml/runs")) {
@@ -299,6 +304,8 @@ else process.exit(8);
       ]),
       [["c", ["timed_out", "cancelled", "failure"]]],
     );
+    assert.equal(prs[0].forcePushMissingCount, 1);
+    assert.equal(prs[1].forcePushMissingCount, 0);
   } finally {
     process.env.PATH = previousPath;
     rmSync(dir, { recursive: true, force: true });
@@ -435,4 +442,28 @@ test("見本の見逃しが0で、ほかの条件もそろえば広げてよい"
     }).ok,
     true,
   );
+  const missing = wideningReady({
+    canJudgeEscapes: true,
+    escapes: [],
+    waiting: [],
+    rate: 0,
+    failedCount: 5,
+    goldMisses: 0,
+    forcePushMissingCount: 1,
+  });
+  assert.equal(missing.ok, false);
+  assert.ok(missing.reasons.includes("force-push履歴に欠損がある"));
+  const body = reportBody({
+    canJudgeEscapes: true,
+    escapes: [],
+    waiting: [],
+    falsePositives: [],
+    failedCount: 5,
+    rate: 0,
+    goldMisses: 0,
+    verdict: missing,
+    forcePushMissingCount: 1,
+  });
+  assert.match(body, /force-push履歴の欠損: 1件/);
+  assert.match(body, /force-push履歴に欠損がある/);
 });
