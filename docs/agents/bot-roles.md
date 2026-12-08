@@ -46,7 +46,7 @@ Issueの devin ラベル ──> 使っていない（付いたIssueは無い）
 | 月曜9:17 | yoin 分析・成長 | アプリが公開済みかを確かめる。公開後は`docs/measurement-plan.md`の定義で直前1週間を集計し、改善案を1つ添える | オーナー。未公開なら何もしない |
 | 月曜9:00 | Code Reaper | 未使用コード、未使用依存、展開し終えたfeature flagを調べ、除去ごとに小さなPRを作る。既に開いているPRと重なるものは飛ばす | 小さなPR。コードだけでは辿れない利用経路はPRで明示する |
 
-Claudeが実行されなかった印は`claude-review-finished`の`reason=claude-not-run`である。本文は「未実施（Claudeが動かなかった）」。成功ではない。マージ可判定は「まだ（Claude未実施のため人が見る）」とし、CodexとDevin Reviewの結果を要約する。「マージ可」にはしない。
+Claudeが実行されなかった印は`claude-review-finished`の`reason=claude-not-run`である。本文は「未実施（Claudeが動かなかった）」。成功ではない。マージ可判定は「まだ（Claude未実施のため人が見る）」とし、CodexとDevin Reviewの結果を要約する。「マージ可」にはしない。このとき、Claude Reviewのジョブ`security`は失敗のまま赤くなる。これは分かっている表示で、差分のセキュリティの問題ではない。
 
 ## Botごとの役割
 
@@ -84,7 +84,7 @@ Claudeが実行されなかった印は`claude-review-finished`の`reason=claude
 
 | Bot | 役割 | きっかけ | 報告先・成果物 |
 | --- | --- | --- | --- |
-| yoin 品質・セキュリティ（`bot-3844ab6bb77045e9acfe85f6850d504c`） | 主要な操作とアクセス制御を、実装担当とは別の立場で検証する。DBの表とmigration、認証と認可、データを消す処理、リマインドの送信時刻と再送、秘密の値、費用と無料プランの上限、`.github/workflows/`を変えるPRでは、オーケストレーションくんの依頼でその変更につき1回の敵対確認を行う。文書だけのハーネスの変更は対象にしない（`docs/agents/review.md`、2026-12-04） | 手動 | オーケストレーションくん。確認できた点と残るリスク |
+| yoin 品質・セキュリティ（`bot-3844ab6bb77045e9acfe85f6850d504c`） | 主要な操作とアクセス制御を、実装担当とは別の立場で検証する。DBの表とmigration、認証と認可、データを消す処理、リマインドの送信時刻と再送、秘密の値、費用と無料プランの上限、`.github/workflows/`を変えるPRでは、頼むのはオーケストレーションくんである。見るのは品質・セキュリティBotで、領域に応じて担当の専門Botを使う（2026-12-01 ユーザーの判断）。その変更につき1回頼む。PRに残す証拠は、確認した完全なhead SHAと、指摘なし・指摘あり・未依頼・結果待ちのどれかである。文書だけのハーネスの変更は対象にしない（`docs/agents/review.md`、2026-12-04） | 手動 | オーケストレーションくん。確認できた点と残るリスク |
 | yoin マージ可判定（`bot-9611d27e657846afb1e48f475830c150`） | yoinのPRがマージできる状態かを、リポジトリの決まり、CI、レビュー対応、docsとの一致から判定する。`.github/workflows/claude-code-review.yml`または`.github/workflows/claude-review-exemption.yml`を変えるPRでは、ActionsのClaudeレビューの完了印を条件にせず、`docs/agents/review.md`の範囲判定を自分で再計算し、そのheadで`Claude review exemption guard`の成功を`.claude/scripts/verify-claude-review-exemption.mjs`で確かめ、現在headに対する品質・セキュリティBotの敵対確認と人レビューを確かめる。guardのコメントは補助で、単独の根拠にしない | PRの自動化。オーケストレーションくんからの依頼 | PRの判定コメント。オーケストレーションくんへの通知。マージとpushはしない |
 | yoin 法務・プライバシー（`bot-7ea716db6ee54079b623b3032c167557`） | 利用規約とプライバシーポリシーを整え、退会や解散時のデータ削除の約束を確認する | 手動 | オーケストレーションくん。規約案、プライバシー案、確認結果 |
 
@@ -108,8 +108,8 @@ Claudeが実行されなかった印は`claude-review-finished`の`reason=claude
 PRでは、Bot以外の仕組みも同じ差分を見る。マージ可判定はこれらの結果を集めて判定するが、各レビューを代替しない。
 
 - Claude Reviewのworkflowは、下書きでないPRの`opened`・`ready_for_review`・`reopened`・`synchronize`で動く。forkと`skip-claude-review`付きのPRは除き、同じheadのレビューが済んでいれば再実行しない。セキュリティ、大きな不具合、承認済み設計との差を見てPRにコメントする。
-- CodexはPRを自動でレビューする。誰も`@codex review`とコメントしない。
-- Devin Reviewは、DevinのPRに緑のチェックを付けることがある。いまはクレジット（使うための残数）が無い。緑のチェックは、レビューが行われたことにはならない。PR #122の自動修正の報告は、過去の記録である。
+- CodexはPRを自動でレビューする。レビューは付くとは限らない（best-effort）。付かないことは、マージを止めない。誰も`@codex review`とコメントしない。
+- Devin Reviewは、最近のPR（#261〜#265）にレビューを付けている。
 - GitHubのcheckの`security`と`Quality`は、マージ可判定が見る根拠の1つである。
 
 ## 重なりと複雑さ
