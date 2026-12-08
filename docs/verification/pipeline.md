@@ -211,6 +211,7 @@ DevinはPRを作り直すことがある。見るときはPR番号ではなく�
     - Devin Reviewは、commit statusのcontextが`Devin Review`のものが1件あり、stateが`success`、`failure`、`error`のどれかである。`pending`や、statusが無いときは拒否する。
     - Codexは、`chatgpt-codex-connector[bot]`のコメントにある`codex-review-state:v1`だけを見る。`code_review.commit_sha`が今のheadで、`status`が`completed`のときだけ終わったとみなす。`security_review.status`が`running`か`pending`なら拒否する。コメントが無い、JSONが読めない、shaが違うときは拒否する。手元の自動レビューは、実行中かをこのトークンで読めないので、Codexの完了にはしない。
 13. ファイルを1つも消していない。試験ファイルで、削除行が追加行より多いものも無い。どちらかがあれば、人がマージする。
+14. ラベル`automerge-ok`がある。リポジトリ変数`AUTO_MERGE_REQUIRE_LABEL`が小文字の`false`のときだけ、この条件を外す。変数が無い、空、`FALSE`、`False`を含むそれ以外では、ラベルは必須である。
 
 headが変わっていたら、コメントもマージAPIも呼ばない。マージAPIがheadの変化で拒否されたときも、コメントは足さない。それ以外でGitHubがマージを拒否したときは、`自動マージはしなかった。GitHubがマージを拒否した。人がマージする。`を1件だけ残す。
 
@@ -230,6 +231,8 @@ CIか`マージに必要な証拠`だけが先に終わっても、上の12が�
 
 - 変数`AUTO_MERGE_ENABLED`を、`true`以外にする。未作成、空、`false`、`TRUE`は、どれも停止である。停止が既定である。
 - ラベル`no-auto-merge`を付ける。変数が`true`でも停止である。
+
+ラベル`automerge-ok`は、上の2つとは逆である。リポジトリ変数`AUTO_MERGE_REQUIRE_LABEL`が小文字の`false`のときだけ、ラベルが無くてもこの条件では止めない。変数が無い、空、`FALSE`、`False`を含むそれ以外では、ラベルは必須である。この資料では、その変数も作らない。
 
 | 順 | PRの題 | 目的 | 触りそうなファイル | 受け入れ条件 | 危険 | 持ち主の設定 |
 | --- | --- | --- | --- | --- | --- | --- |

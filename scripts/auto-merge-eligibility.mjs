@@ -82,6 +82,12 @@ export function judgeEligibility(input) {
   if (labels.includes("skip-claude-review")) reasons.push("skip-claude-review");
   if (labels.includes("skip-merge-evidence"))
     reasons.push("skip-merge-evidence");
+  if (
+    input.autoMergeRequireLabel !== "false" &&
+    !labels.includes("automerge-ok")
+  ) {
+    reasons.push("missing-automerge-ok");
+  }
   const paths = input.paths ?? [];
   if (paths.length === 0 || paths.some((path) => !isAllowedPath(path)))
     reasons.push("path");
@@ -114,6 +120,7 @@ const REASON_TEXT = {
   "size-exception": "ラベルsize-exception",
   "skip-claude-review": "ラベルskip-claude-review",
   "skip-merge-evidence": "ラベルskip-merge-evidence",
+  "missing-automerge-ok": "ラベルautomerge-okが無い",
   path: "対象外のファイルがある",
   removed: "ファイルを消している",
   shrinking: "試験の削除行が追加行より多い",

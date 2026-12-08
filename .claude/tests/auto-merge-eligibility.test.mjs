@@ -13,7 +13,7 @@ const ready = {
   headRepo: "oze-xxbumpxx/yoin",
   baseRefName: "main",
   draft: false,
-  labels: [],
+  labels: ["automerge-ok"],
   paths: [".claude/tests/example.test.mjs"],
   lines: 20,
   autoMergeEnabled: "true",
@@ -49,7 +49,7 @@ test("依頼側はbaseRefNameを判定へ渡す", () => {
 
 test("skip-claude-reviewとskip-merge-evidenceは人がマージする", () => {
   for (const label of ["skip-claude-review", "skip-merge-evidence"]) {
-    const input = { ...ready, labels: [label] };
+    const input = { ...ready, labels: ["automerge-ok", label] };
     assert.equal(judgeEligibility(input).ok, false, label);
     const plan = planAutoMerge(input);
     assert.equal(plan.action, "human", label);
@@ -60,7 +60,7 @@ test("skip-claude-reviewとskip-merge-evidenceは人がマージする", () => {
 test("size-exceptionは行数にかかわらず人がマージする", () => {
   const small = planAutoMerge({
     ...ready,
-    labels: ["size-exception"],
+    labels: ["automerge-ok", "size-exception"],
     lines: 400,
   });
   assert.equal(small.action, "human");
@@ -68,7 +68,7 @@ test("size-exceptionは行数にかかわらず人がマージする", () => {
 
   const largeInput = {
     ...ready,
-    labels: ["size-exception"],
+    labels: ["automerge-ok", "size-exception"],
     lines: 401,
   };
   const large = planAutoMerge(largeInput);
@@ -94,11 +94,12 @@ test("書いた人自身の合格、fork、下書き、ラベル、変数なし�
   );
   assert.equal(judgeEligibility({ ...ready, draft: true }).ok, false);
   assert.equal(
-    judgeEligibility({ ...ready, labels: ["no-auto-merge"] }).ok,
+    judgeEligibility({ ...ready, labels: ["automerge-ok", "no-auto-merge"] }).ok,
     false,
   );
   assert.equal(
-    judgeEligibility({ ...ready, labels: ["size-exception"] }).ok,
+    judgeEligibility({ ...ready, labels: ["automerge-ok", "size-exception"] })
+      .ok,
     false,
   );
   assert.equal(judgeEligibility({ ...ready, autoMergeEnabled: "" }).ok, false);
@@ -214,6 +215,58 @@ test("ファイルの削除と、行を減らす試験は人がマージする",
     ],
   });
   assert.equal(growing.action, "merge");
+});
+
+test("ラベルautomerge-okがある試験だけのPRは自動マージできる", () => {
+  for (const autoMergeRequireLabel of [undefined, "", "false", "FALSE"]) {
+    const input = { ...ready, autoMergeRequireLabel };
+    assert.equal(judgeEligibility(input).ok, true, String(autoMergeRequireLabel));
+    assert.equal(planAutoMerge(input).action, "merge", String(autoMergeRequireLabel));
+  }
+});
+
+test("ラベルautomerge-okが無い試験だけのPRは人がマージする", () => {
+  for (const autoMergeRequireLabel of [undefined, "", "FALSE", "False", "true"]) {
+    const input = { ...ready, labels: [], autoMergeRequireLabel };
+    const plan = planAutoMerge(input);
+    assert.equal(judgeEligibility(input).ok, false, String(autoMergeRequireLabel));
+    assert.equal(plan.action, "human", String(autoMergeRequireLabel));
+    assert.match(plan.summary, /ラベルautomerge-okが無い/, String(autoMergeRequireLabel));
+  }
+});
+
+test("試験ではないPRはラベルautomerge-okがあっても人がマージする", () => {
+  const input = {
+    ...ready,
+    labels: ["automerge-ok"],
+    paths: ["src/app.ts"],
+  };
+  const plan = planAutoMerge(input);
+  assert.equal(judgeEligibility(input).ok, false);
+  assert.equal(plan.action, "human");
+  assert.match(plan.summary, /対象外のファイルがある: src\/app\.ts/);
+  assert.equal(plan.summary.includes("ラベルautomerge-okが無い"), false);
+});
+
+test("変数が小文字のfalseのときだけラベル無しでもマージできる", () => {
+  const input = { ...ready, labels: [], autoMergeRequireLabel: "false" };
+  assert.equal(judgeEligibility(input).ok, true);
+  assert.equal(planAutoMerge(input).action, "merge");
+  const blocked = planAutoMerge({ ...input, paths: ["src/app.ts"] });
+  assert.equal(blocked.action, "human");
+  assert.match(blocked.summary, /対象外のファイルがある/);
+});
+
+test("キルスイッチがオフならラベルがあっても人がマージする", () => {
+  for (const autoMergeEnabled of ["", "TRUE", "False", undefined]) {
+    const input = { ...ready, autoMergeEnabled };
+    assert.equal(judgeEligibility(input).ok, false, String(autoMergeEnabled));
+    assert.match(
+      planAutoMerge(input).summary,
+      /キルスイッチがオフ/,
+      String(autoMergeEnabled),
+    );
+  }
 });
 
 test("判定のファイルは、マージ用のAPIを呼ばない", () => {

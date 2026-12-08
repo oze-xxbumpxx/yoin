@@ -453,6 +453,19 @@ test("成功印と、終わった検査と、DevinとCodexがそろえば、レ�
   assert.equal(failedDevin.ok, true);
 });
 
+test("依頼側はAUTO_MERGE_REQUIRE_LABELを判定へ渡す", () => {
+  const source = readFileSync("scripts/request-auto-merge.mjs", "utf8");
+  assert.match(
+    source,
+    /autoMergeRequireLabel:\s*process\.env\.AUTO_MERGE_REQUIRE_LABEL \?\? ""/,
+  );
+  const workflow = readFileSync(".github/workflows/auto-merge.yml", "utf8");
+  assert.match(
+    workflow,
+    /AUTO_MERGE_REQUIRE_LABEL: \$\{\{ vars\.AUTO_MERGE_REQUIRE_LABEL \}\}/,
+  );
+});
+
 test("PR番号はcommitに1件だけあるときだけ使う", () => {
   assert.equal(resolvePrNumber("123", [{ number: 123 }]), "123");
   assert.equal(resolvePrNumber("", [{ number: 123 }]), "123");

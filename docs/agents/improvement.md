@@ -18,6 +18,8 @@ tomotabiでは改善のサイクルを休眠にしたが、yoinでは回す。�
 
 ファイルの削除、試験の行を減らす変更、400行を超える変更も対象外である。下書きと、ラベル`no-auto-merge`、`size-exception`、`skip-claude-review`、`skip-merge-evidence`、`repair-stop`があるPRも対象外である。
 
+ラベル`automerge-ok`が無いPRも対象外である。リポジトリ変数`AUTO_MERGE_REQUIRE_LABEL`が小文字の`false`のときだけ、この条件を外す。無い、空、`FALSE`、`False`を含むそれ以外では必須のままである。この資料では、その変数も作らない。
+
 最初に変数`AUTO_MERGE_ENABLED`を作って`true`にするのは、その試験だけのPRを動かす残りである。新しい分類を足すことではない。この資料では変数を作らない。許可リストも変えない。
 
 測る月は、数え方の資料と週次の集計が両方`main`に入った日から30日である。週次の集計は`.github/workflows/verification-report.yml`にあり、[#224](https://github.com/oze-xxbumpxx/yoin/pull/224)で`main`に入った。日曜09:00（日本時間）に動き、ラベル`verification-report`のIssueを1件作る。最初のIssueは2026-12-13である。数の定義は`docs/verification/pipeline.md`の段階4に書く。

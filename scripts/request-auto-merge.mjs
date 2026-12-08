@@ -384,6 +384,7 @@ async function considerPullRequest(repo, number, expectedHead, planAutoMerge) {
     lines,
     files,
     autoMergeEnabled: process.env.AUTO_MERGE_ENABLED ?? "",
+    autoMergeRequireLabel: process.env.AUTO_MERGE_REQUIRE_LABEL ?? "",
     quality: conclusion(repo, expectedHead, "Quality"),
     evidence: conclusion(repo, expectedHead, "マージに必要な証拠"),
     previousFailure: hadFailure(

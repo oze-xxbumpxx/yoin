@@ -1,5 +1,6 @@
 # 安全を守る試験以外の、試験だけのPRを、変数が小文字のtrueのときだけマージする。
 # 作者は許可リストだけ。baseはmain。fork、下書き、no-auto-merge、size-exception、skip-claude-review、skip-merge-evidence、repair-stopは対象外。
+# ラベルautomerge-okが無いPRは人がマージする。変数AUTO_MERGE_REQUIRE_LABELが小文字のfalseのときだけ、この条件を外す。
 # 文書、ファイルの削除、試験の行を減らす変更、400行超も対象外。変数が無いときはオフ。必須チェックの名前は増やさない。
 # 成功したらコメントとラベルauto-mergedを残す。GITHUB_TOKENのmergeではpushのCIが起きないため、repository_dispatchでmainのCIを起動する。
 name: Auto merge
@@ -50,6 +51,7 @@ jobs:
           HEAD_SHA: ${{ (github.event_name == 'workflow_run' && github.event.workflow_run.head_sha) || '' }}
           SCAN_OPEN_PRS: ${{ (github.event_name == 'schedule' && 'true') || '' }}
           AUTO_MERGE_ENABLED: ${{ vars.AUTO_MERGE_ENABLED }}
+          AUTO_MERGE_REQUIRE_LABEL: ${{ vars.AUTO_MERGE_REQUIRE_LABEL }}
         run: node scripts/request-auto-merge.mjs
       - name: Start Quality on main after a successful merge
         if: always() && steps.merge.outputs.merged == 'true'
