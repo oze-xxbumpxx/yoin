@@ -30,12 +30,12 @@ export function parseLaunchArgs(argv) {
   return options;
 }
 
-export function buildDevinArgs({ runner, model, promptFile, exportFile = null }) {
+export function buildDevinArgs({ runner, model, promptFile, exportFile = null, interactive = false }) {
   if (!['local', 'cloud'].includes(runner) || !isLaunchModel(model)) throw new Error('runner/modelが不正です');
   // 手元の起動は、中身を知っているこのリポジトリの専用クローンだけで行うので、フォルダの信頼の確認を飛ばす（2026-12-02 大関さんの判断）。
   // Devinの設定全体の確認は変えない。
   const trust = runner === 'local' ? ['--respect-workspace-trust', 'false'] : [];
-  return [...(runner === 'cloud' ? ['--cloud'] : []), ...trust, '--model', model, '--permission-mode', 'dangerous', ...(exportFile === null ? [] : ['--export', exportFile]), '-p', '--prompt-file', promptFile];
+  return [...(runner === 'cloud' ? ['--cloud'] : []), ...trust, '--model', model, '--permission-mode', 'dangerous', ...(exportFile === null ? [] : ['--export', exportFile]), ...(interactive ? [] : ['-p']), '--prompt-file', promptFile];
 }
 
 const SESSION = /^[A-Za-z0-9_-]{1,128}$/;
@@ -182,6 +182,47 @@ async function spawnDevin({ args, clone, logFd }) {
   });
 }
 
+export const CMUX_BIN = '/Applications/cmux.app/Contents/Resources/bin/cmux';
+
+/** シェルの1語として渡せるように、単引用符で囲む。 */
+export function shellQuote(value) {
+  return `'${String(value).replaceAll("'", `'\\''`)}'`;
+}
+
+function runFile(bin, args, options) {
+  return new Promise((resolve) => {
+    execFile(bin, args, options, (error, stdout) => resolve({ ok: error === null, stdout: String(stdout ?? '') }));
+  });
+}
+
+/** 書き出し先のパスは起動ごとに違うので、それを引数に持つdevinのプロセスを探す。 */
+async function findDevinPid(exportFile, { sleep, tries = 10, run = runFile }) {
+  for (let i = 0; i < tries; i += 1) {
+    const { ok, stdout } = await run('/usr/bin/pgrep', ['-f', '--', exportFile], { timeout: 5_000 });
+    const pids = ok ? stdout.split('\n').map((line) => Number(line.trim())).filter((pid) => Number.isSafeInteger(pid) && pid > 0 && pid !== process.pid) : [];
+    if (pids.length === 1) return pids[0];
+    if (pids.length > 1) return null;
+    await sleep(1_000);
+  }
+  return null;
+}
+
+/**
+ * cmuxに新しいワークスペースを作り、その端末で対話の形のDevinを起動する（2026-12-08 大関さんの判断）。
+ * 大関さんが画面で見て、途中で話しかけられるようにするため。cmuxのソケットはパスワードの設定で、
+ * パスワードはcmuxのCLIが自分で読む。断られたらnullを返し、呼び出し側は裏の起動に切り替える。
+ * 断られたように見えても、Devinが起動していれば、二重に起動しないよう起動したものとして返す。
+ */
+export async function spawnDevinInCmux({ args, clone, issue, exportFile, sleep, bin = CMUX_BIN, run = runFile }) {
+  if (!existsSync(bin)) return null;
+  const command = ['devin', ...args].map(shellQuote).join(' ');
+  const { ok, stdout } = await run(bin, ['new-workspace', '--name', `Devin #${issue}`, '--cwd', clone, '--focus', 'false', '--command', command], { timeout: 10_000, env: { ...process.env, CMUX_QUIET: '1' } });
+  const workspace = /\bworkspace:\d+\b/.exec(stdout)?.[0] ?? null;
+  const pid = await findDevinPid(exportFile, { sleep, tries: ok ? 10 : 3, run });
+  if (!ok && pid === null) return null;
+  return { session_id: null, session_url: null, observed_model: 'unknown', pid, surface: 'cmux', workspace };
+}
+
 export async function launchDelegation(options, dependencies = {}) {
   const config = dependencies.config ?? JSON.parse(readFileSync(CONFIG, 'utf8'));
   if (config.cli_launch_verified !== true) return { exitCode: 4, state: 'unknown', reason: '手元の起動の確認待ちです' };
@@ -219,7 +260,15 @@ export async function launchDelegation(options, dependencies = {}) {
       if (existsSync(exportFile)) throw new Error('書き出し先が既にあります');
       log = privateLog(stateDir, options.issue);
       spawned = true;
-      observed = await (dependencies.spawnOnce ?? spawnDevin)({ args: buildDevinArgs({ runner: 'local', model: options.model, promptFile, exportFile }), clone, logFd: log.fd });
+      const sleep = dependencies.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+      // cmuxの画面で起動する。断られたときだけ、委譲を止めないよう裏の起動に切り替える（2026-12-08 大関さんの判断）。
+      let inCmux = null;
+      try {
+        inCmux = await (dependencies.spawnInCmux ?? spawnDevinInCmux)({ args: buildDevinArgs({ runner: 'local', model: options.model, promptFile, exportFile, interactive: true }), clone, issue: options.issue, exportFile, sleep });
+      } catch {
+        inCmux = null;
+      }
+      observed = inCmux ?? { ...(await (dependencies.spawnOnce ?? spawnDevin)({ args: buildDevinArgs({ runner: 'local', model: options.model, promptFile, exportFile }), clone, logFd: log.fd })), surface: 'background', surface_reason: 'cmuxで起動できなかったため、裏で起動した' };
     } catch {
       observed = null;
     } finally {
@@ -229,8 +278,9 @@ export async function launchDelegation(options, dependencies = {}) {
     }
     // 手元のセッションにURLは無い。IDは起動の前後の一覧の差で決める。
     const sessionId = observed === null ? null : await observeLocalSession({ before, clone, exportFile, listSessions, sleep: dependencies.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms))), now: dependencies.now, observeMs: dependencies.observeMs, intervalMs: dependencies.intervalMs });
-    if (sessionId !== null) return { exitCode: 0, state: 'running', issue: options.issue, runner: 'local', requested_model: options.model, session_id: sessionId, pid: observed.pid ?? null };
-    return { exitCode: 4, state: 'launch_unknown', issue: options.issue, reason: '起動結果を確かめてください（devin listとログ）。自動で起動し直しません' };
+    const surface = observed === null ? {} : { surface: observed.surface, ...(observed.workspace ? { workspace: observed.workspace } : {}), ...(observed.surface_reason ? { surface_reason: observed.surface_reason } : {}) };
+    if (sessionId !== null) return { exitCode: 0, state: 'running', issue: options.issue, runner: 'local', requested_model: options.model, session_id: sessionId, pid: observed.pid ?? null, ...surface };
+    return { exitCode: 4, state: 'launch_unknown', issue: options.issue, reason: '起動結果を確かめてください（devin listとログ）。自動で起動し直しません', ...surface };
   } finally {
     lock.finish();
   }

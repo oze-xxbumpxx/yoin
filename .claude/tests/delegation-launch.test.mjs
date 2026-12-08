@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildDevinArgs, launchDelegation, lockNameFor, observeLocalSession, parseLaunchArgs, readExportSessionId, runLaunchCli, sessionIdsIn } from '../scripts/delegation-launch.mjs';
+import { buildDevinArgs, launchDelegation, lockNameFor, observeLocalSession, parseLaunchArgs, readExportSessionId, runLaunchCli, sessionIdsIn, shellQuote, spawnDevinInCmux } from '../scripts/delegation-launch.mjs';
 
 const id = (n) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`;
 const config = JSON.parse(readFileSync(new URL('../config/delegation-review.json', import.meta.url), 'utf8'));
@@ -30,6 +30,8 @@ async function fixture(fn, overrides = {}) {
       sleep: async (ms) => { clock += ms; },
       observeMs: 4,
       intervalMs: 2,
+      // 既定ではcmuxに断られたことにし、これまでの試験は裏の起動を確かめる。
+      spawnInCmux: async () => null,
       spawnOnce: async (input) => {
         spawnCount += 1;
         sessions = [{ id: 'session-1', working_directory: clone, title: 'PRIVATE TITLE' }];
@@ -63,7 +65,7 @@ test('Issue番号・runner・model・prompt fileを明示し、それ以外の�
 test('手元のDevinを1回だけ起動し、セッションのIDを確定して返す。秘密を出さない', async () => {
   await fixture(async ({ dir, dependencies, options, count }) => {
     const result = await launchDelegation(options, dependencies);
-    assert.deepEqual(result, { exitCode: 0, state: 'running', issue: 81, runner: 'local', requested_model: 'swe-2-high', session_id: 'session-1', pid: null });
+    assert.deepEqual(result, { exitCode: 0, state: 'running', issue: 81, runner: 'local', requested_model: 'swe-2-high', session_id: 'session-1', pid: null, surface: 'background', surface_reason: 'cmuxで起動できなかったため、裏で起動した' });
     assert.equal(count(), 1);
     assert.doesNotMatch(JSON.stringify(result), /PRIVATE/);
     assert.equal(statSync(join(dir, 'devin-logs', 'issue-81.log')).mode & 0o777, 0o600);
@@ -282,4 +284,69 @@ test('LS-09: クラウドは起動しない（内部の再送とURLの形を確�
     assert.equal(result.exitCode, 4);
     assert.equal(count(), 0);
   });
+});
+
+test('CM-01: cmuxで起動できたら裏では起動せず、対話の形（-pなし）で渡し、画面の場所を返す', async () => {
+  await fixture(async ({ clone, dependencies, options, count, setSessions }) => {
+    let cmuxInput = null;
+    dependencies.spawnInCmux = async (input) => {
+      cmuxInput = input;
+      setSessions([{ id: 'session-1', working_directory: clone, title: 'PRIVATE TITLE' }]);
+      return { pid: 5151, surface: 'cmux', workspace: 'workspace:7' };
+    };
+    const result = await launchDelegation(options, dependencies);
+    assert.equal(count(), 0);
+    assert.equal(result.state, 'running');
+    assert.deepEqual([result.surface, result.workspace, result.pid], ['cmux', 'workspace:7', 5151]);
+    assert.equal(result.surface_reason, undefined);
+    assert.equal(cmuxInput.args.includes('-p'), false);
+    assert.equal(cmuxInput.issue, 81);
+    assert.equal(cmuxInput.clone, clone);
+    assert.deepEqual(cmuxInput.args.slice(-2), ['--prompt-file', realpathSync(options.promptFile)]);
+  });
+});
+
+test('CM-02: cmuxに断られたら、委譲を止めず裏の起動（-pあり）に切り替え、理由を残す', async () => {
+  for (const refuse of [async () => null, async () => { throw new Error('socket'); }]) {
+    await fixture(async ({ dependencies, options, count }) => {
+      dependencies.spawnInCmux = refuse;
+      const spawnOnce = dependencies.spawnOnce;
+      let backgroundArgs = null;
+      dependencies.spawnOnce = async (input) => { backgroundArgs = input.args; return spawnOnce(input); };
+      const result = await launchDelegation(options, dependencies);
+      assert.equal(count(), 1);
+      assert.equal(result.state, 'running');
+      assert.equal(result.surface, 'background');
+      assert.match(result.surface_reason, /cmux/);
+      assert.equal(backgroundArgs.includes('-p'), true);
+    });
+  }
+});
+
+test('CM-03: cmuxが無ければ何も実行しない。断られても、Devinが動いていれば二重に起動しない', async () => {
+  const calls = [];
+  const none = await spawnDevinInCmux({ args: ['--prompt-file', '/p'], clone: '/c', issue: 1, exportFile: '/e', sleep: async () => {}, bin: '/nonexistent/cmux', run: async (...a) => { calls.push(a); return { ok: true, stdout: '' }; } });
+  assert.equal(none, null);
+  assert.equal(calls.length, 0);
+
+  const dir = mkdtempSync(join(tmpdir(), 'cmux-bin-'));
+  try {
+    const bin = join(dir, 'cmux');
+    writeFileSync(bin, '');
+    const refusedNoDevin = await spawnDevinInCmux({ args: [], clone: '/c', issue: 1, exportFile: '/e', sleep: async () => {}, bin, run: async () => ({ ok: false, stdout: '' }) });
+    assert.equal(refusedNoDevin, null);
+    const refusedButRunning = await spawnDevinInCmux({ args: [], clone: '/c', issue: 1, exportFile: '/e', sleep: async () => {}, bin, run: async (file) => (file === bin ? { ok: false, stdout: '' } : { ok: true, stdout: '6161\n' }) });
+    assert.deepEqual([refusedButRunning.surface, refusedButRunning.pid], ['cmux', 6161]);
+    let command = null;
+    const started = await spawnDevinInCmux({ args: ['--prompt-file', "/tmp/a b'c"], clone: '/c', issue: 270, exportFile: '/e', sleep: async () => {}, bin, run: async (file, args) => {
+      if (file === bin) { command = args; return { ok: true, stdout: 'OK workspace:12\n' }; }
+      return { ok: true, stdout: '7171\n' };
+    } });
+    assert.deepEqual([started.workspace, started.pid], ['workspace:12', 7171]);
+    assert.equal(command[command.indexOf('--name') + 1], 'Devin #270');
+    assert.equal(command[command.indexOf('--command') + 1], `'devin' '--prompt-file' ${shellQuote("/tmp/a b'c")}`);
+    assert.equal(shellQuote("a'b"), `'a'\\''b'`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
