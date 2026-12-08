@@ -454,6 +454,11 @@ async function main() {
     return;
   }
   if ((process.env.SCAN_OPEN_PRS ?? "") === "true") {
+    // jobの比較は大文字小文字を区別しないため、走査前にも厳密に見る。
+    if ((process.env.AUTO_MERGE_ENABLED ?? "") !== "true") {
+      console.log("人がマージする。キルスイッチがオフ");
+      return;
+    }
     await scanOpenPullRequests(repo, planAutoMerge);
     return;
   }

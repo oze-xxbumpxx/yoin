@@ -133,6 +133,30 @@ test("定期再判定はopen PRの今のheadだけを既定ブランチから読
   );
   assert.equal(source.includes("scanOpenPullRequests(repo, planAutoMerge)"), true);
   assert.equal(
+    source.includes('(process.env.AUTO_MERGE_ENABLED ?? "") !== "true"'),
+    true,
+  );
+  assert.equal(
+    source.includes('console.log("人がマージする。キルスイッチがオフ")'),
+    true,
+  );
+  const scanMode = source.indexOf(
+    '(process.env.SCAN_OPEN_PRS ?? "") === "true"',
+  );
+  const switchOff = source.indexOf(
+    '(process.env.AUTO_MERGE_ENABLED ?? "") !== "true"',
+    scanMode,
+  );
+  const scanCall = source.indexOf(
+    "scanOpenPullRequests(repo, planAutoMerge)",
+    scanMode,
+  );
+  assert.notEqual(scanMode, -1);
+  assert.notEqual(switchOff, -1);
+  assert.notEqual(scanCall, -1);
+  assert.equal(scanMode < switchOff, true);
+  assert.equal(switchOff < scanCall, true);
+  assert.equal(
     source.includes(
       "considerPullRequest(repo, target.number, target.sha, planAutoMerge)",
     ),
