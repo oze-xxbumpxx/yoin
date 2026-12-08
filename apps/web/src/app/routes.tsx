@@ -10,6 +10,7 @@ import { GroupHome } from "./home";
 import { PushDevices } from "./push";
 import { NewTicketApplicationScreen, TicketApplicationScreen } from "./ticket";
 import { MembersAndInvites } from "./members-and-invites";
+import { HeldReminders } from "./held-reminders";
 import { Recovery } from "./recovery";
 import { safeLoginReturnPath } from "./return-path";
 import { useSession } from "./session-provider";
@@ -109,6 +110,7 @@ export const appRoutes: RouteObject[] = [{
       children: [
         { index: true, element: <GroupHome /> },
         { path: "members", element: <MembersAndInvites /> },
+        { path: "held-reminders", element: <HeldReminders /> },
         { path: "concerts", element: <ConcertList /> },
         { path: "concerts/:concertId", element: <ConcertDetail /> },
         { path: "ticket-applications/new", element: <NewTicketApplicationScreen /> },

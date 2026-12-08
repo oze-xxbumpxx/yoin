@@ -337,6 +337,6 @@ export function recoveryConfirmation(deps: RecoveryDeps, links: LinkLookup) {
 
   return {
     findRecoverySource, resolveUser, writeRegisteredCredentials, finalizeRecovery, readMemberResult, readOwnerResult,
-    completeRevocation, abortRevocation,
+    completeRevocation, abortRevocation, deleteOldCredentials,
   };
 }

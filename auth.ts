@@ -8,6 +8,7 @@ import {
   GroupError, groupRecovery, primaryDatabase, readRegistrationCookie, registrationAuth, sessionCookieName, verifyRegistrationTicket,
 } from "./src/contexts/group/index.ts";
 import type { GroupDatabase } from "./src/contexts/group/index.ts";
+import { maintenanceClosed } from "./src/maintenance-control.ts";
 
 const registrationOptions = "/passkey/generate-register-options";
 const registrationVerification = "/passkey/verify-registration";
@@ -113,6 +114,7 @@ export default defineAuth(({ defaults, env, request }) => {
   const origin = new URL(request.url);
   let services: {
     mainDb: GroupDatabase;
+    sendLogDb: GroupDatabase;
     db: ReturnType<typeof registrationAuth>;
     recovery: ReturnType<typeof groupRecovery>;
   } | null = null;
@@ -122,6 +124,7 @@ export default defineAuth(({ defaults, env, request }) => {
       const sendLogDb = primaryDatabase(env.SEND_LOG_DB as GroupDatabase);
       services = {
         mainDb,
+        sendLogDb,
         db: registrationAuth(mainDb, sendLogDb),
         recovery: groupRecovery({
           db: mainDb,
@@ -199,7 +202,12 @@ export default defineAuth(({ defaults, env, request }) => {
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
         if (!ctx.path || !enabledPaths.has(ctx.path)) throw new APIError("NOT_FOUND", { code: "not_found" });
-        if (ctx.request && env.MAINTENANCE === "1") throw new APIError("SERVICE_UNAVAILABLE", { code: "maintenance" });
+        if (ctx.request) {
+          const maintenance = typeof env.MAINTENANCE === "string" ? env.MAINTENANCE : undefined;
+          const closed = maintenance === "1" || (env.SEND_LOG_DB !== null && typeof env.SEND_LOG_DB === "object" &&
+            await maintenanceClosed(primaryDatabase(env.SEND_LOG_DB as GroupDatabase), maintenance));
+          if (closed) throw new APIError("SERVICE_UNAVAILABLE", { code: "maintenance" });
+        }
         if (isCrossOriginPost(ctx.request?.method ?? "", ctx.headers?.get("origin") ?? null, origin.origin)) throw forbidden();
         if (ctx.path === registrationOptions || ctx.path === registrationVerification) {
           const { ticketId } = await proof(ctx.headers ?? null);

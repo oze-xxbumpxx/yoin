@@ -1,6 +1,8 @@
 export { notificationPushSubscriptions, notificationReminderDeliveries, notificationReminders } from "./infrastructure/schema.ts";
 export { pushSubscriptionLabel, pushSubscriptionService, allowedPushEndpoint } from "./infrastructure/push-subscriptions.ts";
 export type { PushSubscriptionRow } from "./infrastructure/push-subscriptions.ts";
+export { notificationReconciliation, heldReminderService } from "./infrastructure/reconciliation.ts";
+export type { HeldReminder, HeldReminderDecision, ReminderReconciliationSummary } from "./infrastructure/reconciliation.ts";
 export { notificationSender, reminderClaimTimeout, reminderRetryDelay, sendLogRetention } from "./infrastructure/sender.ts";
 export type { NotificationSendSummary } from "./infrastructure/sender.ts";
 export { encryptPushPayload, prepareVapidCredentials, pushPayload, sendWebPush, base64UrlToBytes, bytesToBase64Url } from "./infrastructure/web-push.ts";

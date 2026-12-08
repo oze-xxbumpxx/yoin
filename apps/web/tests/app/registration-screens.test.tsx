@@ -18,7 +18,7 @@ afterEach(() => {
 function renderApp(path: string, overrides: Partial<ReturnType<typeof createRegistrationApi>>) {
   const router = createMemoryRouter(appRoutes, { initialEntries: [path] });
   const store = createSessionStore();
-  const api = { ...createRegistrationApi(window.location.origin), readAccount: async () => ({ kind: "anonymous" as const }), ticketApplications: async () => [], pushSubscriptions: async () => [], ...overrides };
+  const api = { ...createRegistrationApi(window.location.origin), readAccount: async () => ({ kind: "anonymous" as const }), ticketApplications: async () => [], pushSubscriptions: async () => [], heldReminders: async () => [], ...overrides };
   render(<AccountProvider store={store} api={api}><SessionProvider store={store}><RouterProvider router={router} /></SessionProvider></AccountProvider>);
   return router;
 }
@@ -52,6 +52,8 @@ describe("W02 registration screens", () => {
         case "/api/groups/band":
           return Response.json({ id: "band", name: "Band", isOwner: true, status: "active", kind: "shared" });
         case "/api/groups/band/members":
+          return Response.json([]);
+        case "/api/groups/band/held-reminders":
           return Response.json([]);
         case "/api/groups/band/invite-links":
           return Response.json({ url: "https://yoin.example/join?token=fixture" });
@@ -439,6 +441,8 @@ describe("W02 registration screens", () => {
           return Response.json({ id: "band", name: "Band", isOwner: groupOwner, status: "active", kind: "shared" });
         case "/api/groups/band/members":
           return Response.json(members);
+        case "/api/groups/band/held-reminders":
+          return Response.json([]);
         case "/api/groups/band/members/member/recovery-links":
           requests.count += 1;
           requests.input = await request.json();
@@ -477,6 +481,57 @@ describe("W02 registration screens", () => {
     renderApp("/groups/band/members", { readAccount: readMemberAccount });
     await screen.findByText("Member");
     expect(screen.queryByRole("button", { name: "戻すリンク" })).toBeNull();
+  });
+
+  it("shows the held-reminder entry only to an owner with held reminders and sends one missing device decision", async () => {
+    const ownerAccount = async () => ({
+      kind: "registered" as const,
+      user: { userId: "owner", displayName: "Owner", personalGroupId: "personal", canIssueRecoveryLinks: true },
+    });
+    const held = {
+      id: "reminder-1", applicantDisplayName: "Member", kind: "payment:3h",
+      sendAt: "2027-01-01T09:00:00+09:00", concertTitle: "Spring Live",
+    };
+    let owner = true;
+    const requested: string[] = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(new Request(input, init).url).pathname;
+      requested.push(path);
+      switch (path) {
+        case "/api/groups/band":
+          return Response.json({ id: "band", name: "Band", isOwner: owner, status: "active", kind: "shared" });
+        case "/api/groups/band/members":
+          return Response.json([]);
+        case "/api/groups/band/held-reminders":
+          return Response.json([held]);
+        default:
+          throw new Error(`Unexpected fixture request ${path}`);
+      }
+    });
+    const apiHeldReminders = vi.fn(async () => [held]);
+    const decideHeldReminder = vi.fn(async () => ({ id: held.id, status: "scheduled", recoverUntil: "2027-01-01T10:00:00+09:00" }));
+    renderApp("/groups/band/members", {
+      readAccount: ownerAccount,
+      heldReminders: apiHeldReminders,
+      decideHeldReminder,
+    });
+    const entry = await screen.findByRole("link", { name: "止めたリマインドを決める" });
+    expect(entry.getAttribute("href")).toBe("/groups/band/held-reminders");
+    fireEvent.click(entry);
+    await screen.findByRole("heading", { name: "止めたリマインド" });
+    expect(screen.getByText("Spring Live")).toBeTruthy();
+    expect(screen.getByText(/Member・入金期限/u)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "送る" }));
+    await waitFor(() => expect(decideHeldReminder).toHaveBeenCalledExactlyOnceWith("band", held.id, "send"));
+    await waitFor(() => expect(screen.queryByText("Spring Live")).toBeNull());
+    cleanup();
+
+    owner = false;
+    requested.length = 0;
+    renderApp("/groups/band/members", { readAccount: ownerAccount, heldReminders: apiHeldReminders });
+    await screen.findByRole("heading", { name: "メンバーと招待" });
+    expect(screen.queryByRole("link", { name: "止めたリマインドを決める" })).toBeNull();
+    expect(requested).not.toContain("/api/groups/band/held-reminders");
   });
 
   it("only shows the first-run Safari instructions for a tab and lets a signed-in member skip", async () => {

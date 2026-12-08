@@ -37,6 +37,10 @@ export type TicketApplicationPatch = Partial<TicketApplicationInput> & { updated
 export type PushSubscription = {
   id: string; label: string; createdAt: string; lastFailedAt: string | null; endpoint: string;
 };
+export type HeldReminder = {
+  id: string; applicantDisplayName: string; kind: string; sendAt: string; concertTitle: string;
+};
+export type HeldReminderDecision = { id: string; status: string; recoverUntil: string };
 export type Concert = {
   id: string; title: string; date: string; doorsOpenAt: string | null; startsAt: string | null; officialUrl: string | null;
   venue: { id: string; name: string; nearestStation: string | null; memo: string | null };
@@ -126,6 +130,9 @@ export function createRegistrationApi(baseUrl: string, fetcher: typeof fetch = f
   return {
     readAccount, registerPasskey, signIn, signOut,
     groups: () => call<Group[]>("/api/me/groups", "GET"),
+    heldReminders: (id: string) => call<HeldReminder[]>(`/api/groups/${encodeURIComponent(id)}/held-reminders`, "GET"),
+    decideHeldReminder: (id: string, reminderId: string, decision: "send" | "cancel") =>
+      call<HeldReminderDecision>(`/api/groups/${encodeURIComponent(id)}/held-reminders/${encodeURIComponent(reminderId)}`, "PUT", { decision }),
     pushSubscriptions: () => call<PushSubscription[]>("/api/me/push-subscriptions", "GET"),
     registerPushSubscription: (subscription: unknown) =>
       call<PushSubscription>("/api/me/push-subscriptions", "POST", subscription),

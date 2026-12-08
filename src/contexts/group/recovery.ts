@@ -33,6 +33,7 @@ export function groupRecovery({ db, sendLogDb, secrets, now = Date.now }: Recove
     findRecoverySource: confirmation.findRecoverySource,
     completeRevocation: confirmation.completeRevocation,
     abortRevocation: confirmation.abortRevocation,
+    deleteOldCredentials: confirmation.deleteOldCredentials,
   });
   return {
     issueRecoveryLink: links.issueRecoveryLink,
@@ -49,5 +50,6 @@ export function groupRecovery({ db, sendLogDb, secrets, now = Date.now }: Recove
     cleanupFinishedRevocations: maintenance.cleanupFinishedRevocations,
     resumePendingRevocations: maintenance.resumePendingRevocations,
     mainRecoveryComplete: maintenance.mainRecoveryComplete,
+    reconcileRevocationsAfterRollback: maintenance.reconcileRevocationsAfterRollback,
   };
 }

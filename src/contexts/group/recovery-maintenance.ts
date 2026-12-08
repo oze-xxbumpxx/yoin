@@ -8,11 +8,12 @@ type MaintenanceHooks = {
   findRecoverySource: (recoveryId: string) => Promise<RecoverySource | null>;
   completeRevocation: (recoveryId: string) => Promise<void>;
   abortRevocation: (recoveryId: string, reason: string) => Promise<void>;
+  deleteOldCredentials: (userId: string, authUserId: string, recoveryId: string, passkeyId: string, sessionId: string) => ReturnType<RecoveryDeps["query"]>[];
 };
 
 export function recoveryMaintenance(deps: RecoveryDeps, hooks: MaintenanceHooks) {
   const { db, sendLogDb, now, query, guard, recoveryLinkRetention, sendLogNow } = deps;
-  const { finalizeRecovery, findRecoverySource, completeRevocation, abortRevocation } = hooks;
+  const { finalizeRecovery, findRecoverySource, completeRevocation, abortRevocation, deleteOldCredentials } = hooks;
 
   async function mainRecoveryComplete(recoveryId: string): Promise<boolean> {
     const member = await query(`SELECT 1 FROM groups_recovery_links
@@ -22,13 +23,25 @@ export function recoveryMaintenance(deps: RecoveryDeps, hooks: MaintenanceHooks)
     return owner !== null;
   }
 
+  async function rollbackCutoff() {
+    try {
+      const control = await sendLogDb.prepare(`SELECT paused_at AS pausedAt FROM control
+        WHERE id = 1 AND paused_at IS NOT NULL AND reconciled_at IS NOT NULL`).first<{ pausedAt: number }>();
+      return control?.pausedAt ?? null;
+    } catch {
+      return null;
+    }
+  }
+
   async function resumePendingRevocations(limit = 25): Promise<{ completed: number; aborted: number }> {
-    const rows = await sendLogDb.prepare(`SELECT id, kept_passkey_id AS keptPasskeyId FROM revocations
+    const rows = await sendLogDb.prepare(`SELECT id, kept_passkey_id AS keptPasskeyId, created_at AS createdAt FROM revocations
       WHERE status = 'pending' ORDER BY created_at LIMIT ?`).bind(limit)
-      .all<{ id: string; keptPasskeyId: string }>();
+      .all<{ id: string; keptPasskeyId: string; createdAt: number }>();
+    const cutoff = await rollbackCutoff();
     let completed = 0;
     let aborted = 0;
     for (const row of rows.results) {
+      const rollbackPending = cutoff !== null && row.createdAt <= cutoff;
       try {
         if (await mainRecoveryComplete(row.id)) {
           await completeRevocation(row.id);
@@ -37,6 +50,7 @@ export function recoveryMaintenance(deps: RecoveryDeps, hooks: MaintenanceHooks)
         }
         const source = await findRecoverySource(row.id);
         if (source === null) {
+          if (rollbackPending) continue;
           await abortRevocation(row.id, "main_rejected");
           aborted += 1;
           continue;
@@ -44,7 +58,7 @@ export function recoveryMaintenance(deps: RecoveryDeps, hooks: MaintenanceHooks)
         const passkey = await query("SELECT id, credentialID, userId FROM auth_passkey WHERE id = ?", row.keptPasskeyId)
           .first<{ id: string; credentialID: string; userId: string }>();
         if (passkey === null || passkey.userId !== source.authUserId) {
-          console.error("recovery_maintenance_failed");
+          if (!rollbackPending) console.error("recovery_maintenance_failed");
           continue;
         }
         await finalizeRecovery(row.id, passkey.credentialID);
@@ -54,7 +68,7 @@ export function recoveryMaintenance(deps: RecoveryDeps, hooks: MaintenanceHooks)
           aborted += 1;
           continue;
         }
-        console.error("recovery_maintenance_failed");
+        if (!rollbackPending) console.error("recovery_maintenance_failed");
       }
     }
     return { completed, aborted };
@@ -184,6 +198,178 @@ export function recoveryMaintenance(deps: RecoveryDeps, hooks: MaintenanceHooks)
     return deleted.results.length;
   }
 
+
+  type RevocationRow = {
+    id: string;
+    authUserId: string;
+    keptPasskeyId: string;
+    sessionId: string;
+    recoveryLinkId: string | null;
+    status: "pending" | "completed" | "aborted";
+    createdAt: number;
+    revokedAt: number | null;
+  };
+
+  async function revocationRows() {
+    const { results } = await sendLogDb.prepare(`SELECT id, auth_user_id AS authUserId, kept_passkey_id AS keptPasskeyId,
+        session_id AS sessionId, recovery_link_id AS recoveryLinkId, status, created_at AS createdAt, revoked_at AS revokedAt
+      FROM revocations ORDER BY COALESCE(revoked_at, created_at), id`).all<RevocationRow>();
+    return results;
+  }
+
+  async function attemptEntryExists(row: RevocationRow) {
+    if (row.recoveryLinkId !== null) {
+      return await query(`SELECT 1 FROM groups_recovery_links rl, json_each(rl.recovery_attempts) attempt
+        WHERE rl.id = ? AND attempt.key = ? LIMIT 1`, row.recoveryLinkId, row.id).first() !== null;
+    }
+    return await query(`SELECT 1 FROM groups_setup_state ss, json_each(ss.recovery_attempts) attempt
+      WHERE ss.id = 1 AND attempt.key = ? LIMIT 1`, row.id).first() !== null;
+  }
+
+  async function latestCompletedOwnerRevocationId(authUserId: string) {
+    const latest = await sendLogDb.prepare(`SELECT id FROM revocations
+      WHERE auth_user_id = ? AND recovery_link_id IS NULL AND status = 'completed'
+      ORDER BY COALESCE(revoked_at, created_at) DESC, id DESC LIMIT 1`).bind(authUserId).first<{ id: string }>();
+    return latest?.id ?? null;
+  }
+
+  async function completedCredentialWorkRemaining(row: RevocationRow, appUserId: string) {
+    const passkey = await query(`SELECT 1 FROM auth_passkey
+      WHERE userId = ? AND id <> ?
+      AND NOT EXISTS (
+        SELECT 1 FROM groups_recovery_links rl, json_each(rl.recovery_attempts) attempt
+        WHERE rl.user_id = ? AND attempt.key <> ?
+          AND json_extract(attempt.value, '$.passkey_id') IN (auth_passkey.id, auth_passkey.credentialID)
+      ) AND NOT EXISTS (
+        SELECT 1 FROM groups_setup_state ss, json_each(ss.recovery_attempts) attempt
+        WHERE ss.owner_user_id = ? AND attempt.key <> ?
+          AND json_extract(attempt.value, '$.passkey_id') IN (auth_passkey.id, auth_passkey.credentialID)
+      ) LIMIT 1`, row.authUserId, row.keptPasskeyId, appUserId, row.id, appUserId, row.id).first();
+    if (passkey !== null) return true;
+    const session = await query(`SELECT 1 FROM auth_session
+      WHERE userId = ? AND id <> ?
+      AND NOT EXISTS (
+        SELECT 1 FROM groups_recovery_links rl, json_each(rl.recovery_attempts) attempt
+        WHERE rl.user_id = ? AND attempt.key <> ? AND attempt.key = auth_session.recoveryId
+      ) AND NOT EXISTS (
+        SELECT 1 FROM groups_setup_state ss, json_each(ss.recovery_attempts) attempt
+        WHERE ss.owner_user_id = ? AND attempt.key <> ? AND attempt.key = auth_session.recoveryId
+      ) LIMIT 1`, row.authUserId, row.sessionId, appUserId, row.id, appUserId, row.id).first();
+    return session !== null;
+  }
+
+  async function completedWorkRemaining(row: RevocationRow) {
+    const appUser = await query("SELECT id FROM groups_users WHERE auth_user_id = ?", row.authUserId).first<{ id: string }>();
+    if (appUser === null) return false;
+    if (await attemptEntryExists(row)) return true;
+    if (row.recoveryLinkId !== null) {
+      const link = await query(`SELECT used_at AS usedAt, completed_recovery_id AS completedRecoveryId
+        FROM groups_recovery_links WHERE id = ?`, row.recoveryLinkId)
+        .first<{ usedAt: number | null; completedRecoveryId: string | null }>();
+      if (link !== null && (link.usedAt === null || link.completedRecoveryId !== row.id)) return true;
+    } else {
+      const state = await query("SELECT completed_recovery_id AS completedRecoveryId FROM groups_setup_state WHERE id = 1")
+        .first<{ completedRecoveryId: string | null }>();
+      const latest = await latestCompletedOwnerRevocationId(row.authUserId);
+      if (state !== null && latest !== null && state.completedRecoveryId !== latest) return true;
+    }
+    return await completedCredentialWorkRemaining(row, appUser.id);
+  }
+
+  async function reapplyCompletedRevocation(row: RevocationRow) {
+    const appUser = await query("SELECT id FROM groups_users WHERE auth_user_id = ?", row.authUserId).first<{ id: string }>();
+    if (appUser === null) return;
+    const statements = deleteOldCredentials(appUser.id, row.authUserId, row.id, row.keptPasskeyId, row.sessionId);
+    const path = `$.${row.id}`;
+    if (row.recoveryLinkId !== null) {
+      statements.push(query(`UPDATE groups_recovery_links
+        SET used_at = COALESCE(used_at, ?), completed_recovery_id = ?, recovery_attempts = json_remove(recovery_attempts, ?)
+        WHERE id = ?`, row.revokedAt ?? row.createdAt, row.id, path, row.recoveryLinkId));
+    } else {
+      const latest = await latestCompletedOwnerRevocationId(row.authUserId);
+      statements.push(query(`UPDATE groups_setup_state
+        SET completed_recovery_id = ?, recovery_attempts = json_remove(recovery_attempts, ?)
+        WHERE id = 1`, latest ?? row.id, path));
+    }
+    await db.batch(statements);
+  }
+
+  async function abortedWorkRemaining(row: RevocationRow) {
+    if (await attemptEntryExists(row)) return true;
+    if (await query("SELECT 1 FROM auth_passkey WHERE userId = ? AND id = ? LIMIT 1", row.authUserId, row.keptPasskeyId).first() !== null) return true;
+    return await query("SELECT 1 FROM auth_session WHERE userId = ? AND (id = ? OR recoveryId = ?) LIMIT 1",
+      row.authUserId, row.sessionId, row.id).first() !== null;
+  }
+
+  async function cleanupAbortedRevocation(row: RevocationRow) {
+    const source = await findRecoverySource(row.id);
+    if (source !== null) {
+      await db.batch(cleanupStatements(source));
+      return;
+    }
+    await db.batch([
+      query("DELETE FROM auth_passkey WHERE userId = ? AND id = ?", row.authUserId, row.keptPasskeyId),
+      query("DELETE FROM auth_session WHERE userId = ? AND (id = ? OR recoveryId = ?)", row.authUserId, row.sessionId, row.id),
+    ]);
+  }
+
+  async function reconcileRevocationsAfterRollback(limit: number) {
+    const rows = await revocationRows();
+    let budget = Math.max(0, limit);
+    let processed = 0;
+    let completed = 0;
+    let aborted = 0;
+    let attention = 0;
+    let remaining = 0;
+    for (const row of rows) {
+      if (row.status === "pending") {
+        if (budget <= 0) {
+          remaining += 1;
+          continue;
+        }
+        budget -= 1;
+        processed += 1;
+        if (await mainRecoveryComplete(row.id)) {
+          await completeRevocation(row.id);
+          completed += 1;
+          continue;
+        }
+        const source = await findRecoverySource(row.id);
+        const passkey = await query("SELECT id, userId, credentialID FROM auth_passkey WHERE id = ?", row.keptPasskeyId)
+          .first<{ id: string; userId: string; credentialID: string }>();
+        if (source === null || passkey === null || passkey.userId !== row.authUserId) {
+          attention += 1;
+          continue;
+        }
+        try {
+          await finalizeRecovery(row.id, passkey.credentialID);
+          completed += 1;
+        } catch (error) {
+          if (error instanceof GroupError && error.code === "recovery_unusable") aborted += 1;
+          else attention += 1;
+        }
+        continue;
+      }
+      const work = row.status === "completed" ? await completedWorkRemaining(row) : await abortedWorkRemaining(row);
+      if (!work) continue;
+      if (budget <= 0) {
+        remaining += 1;
+        continue;
+      }
+      if (row.status === "completed") {
+        await reapplyCompletedRevocation(row);
+        completed += 1;
+      } else {
+        await cleanupAbortedRevocation(row);
+        aborted += 1;
+      }
+      processed += 1;
+      budget -= 1;
+    }
+    if (attention > 0) console.error("recovery_reconciliation_attention", { count: attention });
+    return { processed, completed, aborted, attention, remaining };
+  }
+
   async function runMaintenance({ cleanup = true }: { cleanup?: boolean } = {}) {
     const resumed = await resumePendingRevocations();
     const cleaned = await cleanupExpiredAttempts();
@@ -193,6 +379,6 @@ export function recoveryMaintenance(deps: RecoveryDeps, hooks: MaintenanceHooks)
   }
 
   return {
-    mainRecoveryComplete, resumePendingRevocations, cleanupExpiredAttempts, cleanupFinishedRecoveryLinks, cleanupFinishedRevocations, runMaintenance,
+    mainRecoveryComplete, resumePendingRevocations, cleanupExpiredAttempts, cleanupFinishedRecoveryLinks, cleanupFinishedRevocations, runMaintenance, reconcileRevocationsAfterRollback,
   };
 }

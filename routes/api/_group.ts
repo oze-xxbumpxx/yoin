@@ -1,7 +1,7 @@
 import { defineHandler } from "void";
 import { getSession } from "void/auth";
 import { catalogService } from "../../src/contexts/catalog/index.ts";
-import { pushSubscriptionService } from "../../src/contexts/notification/index.ts";
+import { heldReminderService, pushSubscriptionService } from "../../src/contexts/notification/index.ts";
 import { ticketApplicationService } from "../../src/contexts/ticket/index.ts";
 import type { ConcertDraft } from "../../src/contexts/catalog/index.ts";
 import type { TicketApplicationDetail } from "../../src/contexts/ticket/index.ts";
@@ -11,6 +11,7 @@ import {
   primaryDatabase, registrationCookie, ticketLifetime,
 } from "../../src/contexts/group/index.ts";
 import type { GroupDatabase, RegistrationSession } from "../../src/contexts/group/index.ts";
+import { maintenanceClosed } from "../../src/maintenance-control.ts";
 
 export const problems = {
   unauthenticated: [401, "Unauthorized"],
@@ -40,7 +41,7 @@ type Operation = "verifySetup" | "completeSetup" | "readInvite" | "restartInvite
   "deleteConcertDraft" | "confirmConcertDraft" | "concerts" | "concert" |
   "pushSubscriptions" | "registerPushSubscription" |
   "ticketApplications" | "createTicketApplication" | "ticketApplication" | "updateTicketApplication" |
-  "changeTicketApplicationStatus" | "deleteTicketApplication";
+  "changeTicketApplicationStatus" | "deleteTicketApplication" | "heldReminders" | "decideHeldReminder";
 type Environment = {
   DB: GroupDatabase; SEND_LOG_DB: GroupDatabase; BETTER_AUTH_SECRET: string; INVITE_TOKEN_SECRET: string;
   RECOVERY_TOKEN_SECRET: string; SETUP_PASSPHRASE: string; MAINTENANCE: string;
@@ -141,6 +142,7 @@ export async function groupRequest(
     if (isCrossOriginPost(originMethod, originHeader, origin)) return problem("forbidden");
     const db = primaryDatabase(env.DB);
     const sendLogDb = primaryDatabase(env.SEND_LOG_DB);
+    if (await maintenanceClosed(sendLogDb, env.MAINTENANCE)) return problem("maintenance");
     const access = groupAccess(db);
     const auth = registrationAuth(db, sendLogDb);
     const register = groupRegistration({
@@ -154,6 +156,7 @@ export async function groupRequest(
     const catalog = catalogService({ db });
     const ticketApplications = ticketApplicationService({ db });
     const pushSubscriptions = pushSubscriptionService({ db });
+    const heldReminders = heldReminderService({ db });
     const actor = session?.authUserId ?? null;
     if (actor === null && operation !== "verifySetup" && operation !== "readInvite" && operation !== "readRecovery" &&
       operation !== "completeRecovery" && operation !== "readOwnerRecovery") return problem("unauthenticated");
@@ -205,6 +208,32 @@ export async function groupRequest(
         return json((await access.requireGroup(actor, id)).group);
       case "members":
         return json((await access.members(actor, id)).map((row) => ({ ...row, joinedAt: japanTime(row.joinedAt) })));
+      case "heldReminders": {
+        const { group } = await access.requireGroup(actor, id);
+        if (!group.isOwner) throw new GroupError("forbidden");
+        return json((await heldReminders.listHeldReminders(id)).map((reminder) => ({
+          ...reminder,
+          sendAt: japanTime(reminder.sendAt),
+        })));
+      }
+      case "decideHeldReminder": {
+        const { actor: owner, group } = await access.requireGroup(actor, id);
+        if (!group.isOwner) throw new GroupError("forbidden");
+        const input = await body(request);
+        if (input === null || typeof input !== "object" || Array.isArray(input) ||
+          Object.keys(input).some((key) => key !== "decision") ||
+          !("decision" in input) || (input.decision !== "send" && input.decision !== "cancel")) {
+          throw new GroupError("invalid_input");
+        }
+        const result = await heldReminders.decideHeldReminder({
+          groupId: id,
+          reminderId: resourceId,
+          decision: input.decision,
+          ownerUserId: owner.id,
+        });
+        if (result === null) throw new GroupError("not_found");
+        return json({ ...result, recoverUntil: japanTime(result.recoverUntil) });
+      }
       case "pushSubscriptions":
         return json((await pushSubscriptions.listSubscriptions(actor)).map(pushSubscriptionResponse));
       case "registerPushSubscription": {
@@ -268,7 +297,7 @@ export async function groupRequest(
   }
 }
 
-export function groupHandler(operation: Operation, param: "token" | "groupId" | null = null, resourceParam: "userId" | "draftId" | "concertId" | "applicationId" | "subscriptionId" | null = null) {
+export function groupHandler(operation: Operation, param: "token" | "groupId" | null = null, resourceParam: "userId" | "draftId" | "concertId" | "applicationId" | "subscriptionId" | "reminderId" | null = null) {
   return defineHandler((c) => {
     const state = getSession();
     const record = state?.session;
