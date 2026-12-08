@@ -4,11 +4,21 @@
 # GITHUB_TOKENのmergeではpushのCIが起きないため、成功したときだけrepository_dispatchでmainのCIを起動する。
 name: Auto merge
 
-# workflow_runは既定ブランチのworkflowで動く。PRのheadは実行せず、APIで差分だけを読む。
+# workflow_runとscheduleは既定ブランチのworkflowで動く。PRのheadは実行せず、APIで差分だけを読む。
+# scheduleは、CodexやDevin Reviewがあとで終わったPRを15分以内に読み直す。
+# 変数がtrueでないあいだは定期実行を始めない。
 on:
   workflow_run:
     workflows: ["CI", "Merge evidence", "Claude Review"]
     types: [completed]
+  schedule:
+    - cron: "*/10 * * * *"
+
+# 同時に1本だけ動かし、merge APIが重ならないようにする。
+# 待機中の古い実行は新しい実行に代わってよい。定期実行は毎回open PRを読み直す。
+concurrency:
+  group: auto-merge
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -20,7 +30,9 @@ jobs:
   consider:
     name: auto-merge-consider
     runs-on: ubuntu-24.04
-    if: github.event.workflow_run.conclusion == 'success'
+    if: |
+      (github.event_name == 'schedule' && vars.AUTO_MERGE_ENABLED == 'true') ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
     steps:
       - uses: actions/checkout@v6
         with:
@@ -34,8 +46,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number || '' }}
-          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          PR_NUMBER: ${{ (github.event_name == 'workflow_run' && github.event.workflow_run.pull_requests[0].number) || '' }}
+          HEAD_SHA: ${{ (github.event_name == 'workflow_run' && github.event.workflow_run.head_sha) || '' }}
+          SCAN_OPEN_PRS: ${{ (github.event_name == 'schedule' && 'true') || '' }}
           AUTO_MERGE_ENABLED: ${{ vars.AUTO_MERGE_ENABLED }}
         run: node scripts/request-auto-merge.mjs
       - name: Start Quality on main after a successful merge

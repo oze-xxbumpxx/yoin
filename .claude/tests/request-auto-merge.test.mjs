@@ -10,6 +10,7 @@ import {
   isExpectedHeadConflict,
   resolvePrNumber,
   reviewGate,
+  scanTargets,
   summarizePullFiles,
   summaryForCurrentBase,
   writeMergedOutput,
@@ -70,12 +71,114 @@ test("特権のauto-merge workflowは既定ブランチのコードだけを実�
     ),
     false,
   );
+  assert.equal(workflow.includes('    - cron: "*/10 * * * *"'), true);
+  assert.equal(workflow.includes("  group: auto-merge"), true);
+  assert.equal(workflow.includes("  cancel-in-progress: false"), true);
+  assert.equal(
+    workflow.includes(
+      "if: |\n      (github.event_name == 'schedule' && vars.AUTO_MERGE_ENABLED == 'true') ||\n      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')",
+    ),
+    true,
+  );
+  assert.equal(
+    workflow.includes(
+      "PR_NUMBER: ${{ (github.event_name == 'workflow_run' && github.event.workflow_run.pull_requests[0].number) || '' }}",
+    ),
+    true,
+  );
+  assert.equal(
+    workflow.includes(
+      "HEAD_SHA: ${{ (github.event_name == 'workflow_run' && github.event.workflow_run.head_sha) || '' }}",
+    ),
+    true,
+  );
+  assert.equal(
+    workflow.includes(
+      "SCAN_OPEN_PRS: ${{ (github.event_name == 'schedule' && 'true') || '' }}",
+    ),
+    true,
+  );
+  assert.equal((workflow.match(/\bref:/g) ?? []).length, 1);
 
   const source = readFileSync("scripts/request-auto-merge.mjs", "utf8");
   assert.equal(source.includes('["diff"'), false);
   assert.equal(source.includes("pulls/${number}/files"), true);
   assert.equal(source.includes("headRefOid"), true);
   assert.equal(source.includes("sha=${sha}"), true);
+});
+
+test("定期再判定はopen PRの今のheadだけを既定ブランチから読み直す", () => {
+  assert.deepEqual(
+    scanTargets([
+      { number: 20, head: { sha: OTHER } },
+      { number: 3, head: { sha: SHA } },
+      { number: 0, head: { sha: SHA } },
+      { number: -1, head: { sha: SHA } },
+      { number: "bad", head: { sha: SHA } },
+      { number: 4, head: { sha: "not-a-sha" } },
+      { number: 5 },
+    ]),
+    [
+      { number: "3", sha: SHA },
+      { number: "20", sha: OTHER },
+    ],
+  );
+  assert.deepEqual(scanTargets(null), []);
+
+  const source = readFileSync("scripts/request-auto-merge.mjs", "utf8");
+  assert.equal(source.includes("pulls?state=open&per_page="), true);
+  assert.equal(
+    source.includes('(process.env.SCAN_OPEN_PRS ?? "") === "true"'),
+    true,
+  );
+  assert.equal(source.includes("scanOpenPullRequests(repo, planAutoMerge)"), true);
+  assert.equal(
+    source.includes('(process.env.AUTO_MERGE_ENABLED ?? "") !== "true"'),
+    true,
+  );
+  assert.equal(
+    source.includes('console.log("人がマージする。キルスイッチがオフ")'),
+    true,
+  );
+  const scanMode = source.indexOf(
+    '(process.env.SCAN_OPEN_PRS ?? "") === "true"',
+  );
+  const switchOff = source.indexOf(
+    '(process.env.AUTO_MERGE_ENABLED ?? "") !== "true"',
+    scanMode,
+  );
+  const scanCall = source.indexOf(
+    "scanOpenPullRequests(repo, planAutoMerge)",
+    scanMode,
+  );
+  assert.notEqual(scanMode, -1);
+  assert.notEqual(switchOff, -1);
+  assert.notEqual(scanCall, -1);
+  assert.equal(scanMode < switchOff, true);
+  assert.equal(switchOff < scanCall, true);
+  assert.equal(
+    source.includes(
+      "considerPullRequest(repo, target.number, target.sha, planAutoMerge)",
+    ),
+    true,
+  );
+  assert.equal(
+    source.includes('quality: conclusion(repo, expectedHead, "Quality")'),
+    true,
+  );
+  assert.equal(
+    source.includes('evidence: conclusion(repo, expectedHead, "マージに必要な証拠")'),
+    true,
+  );
+
+  const check = source.indexOf("pull.headRefOid !== expectedHead");
+  const headReturn = source.indexOf("return;", check);
+  const merge = source.indexOf("mergeAtHead(repo, number, expectedHead)", check);
+  assert.notEqual(check, -1);
+  assert.notEqual(headReturn, -1);
+  assert.notEqual(merge, -1);
+  assert.equal(check < headReturn, true);
+  assert.equal(headReturn < merge, true);
 });
 
 test("マージ成功のあとだけmain検査の起動印を出す", () => {
@@ -161,7 +264,10 @@ test("成功のコメントは失敗の文と混ざらず同じ文を増やさ�
 
   const source = readFileSync("scripts/request-auto-merge.mjs", "utf8");
   const helperStart = source.indexOf("function completeSuccessfulMerge");
-  const helperEnd = source.indexOf("\nasync function main()", helperStart);
+  const helperEnd = source.indexOf(
+    "\nasync function considerPullRequest",
+    helperStart,
+  );
   assert.notEqual(helperStart, -1);
   assert.notEqual(helperEnd, -1);
   const helper = source.slice(helperStart, helperEnd);
