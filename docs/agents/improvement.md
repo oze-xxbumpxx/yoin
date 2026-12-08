@@ -14,7 +14,11 @@ tomotabiでは改善のサイクルを休眠にしたが、yoinでは回す。�
 
 ## 自動マージの範囲
 
-範囲を広げるのは、測る月の条件を満たしたあとだけである。いま許可しているのは試験だけである。文書は対象外である。最初に変数`AUTO_MERGE_ENABLED`を作って`true`にするのは、その試験だけのPRを動かす残りである。新しい分類を足すことではない。この資料では変数を作らない。許可リストも変えない。
+範囲を広げるのは、測る月の条件を満たしたあとだけである。いま自動マージの対象にしている分類は、作者が許可リストにあり、baseが`main`で、同じリポジトリから出た試験だけのPRである。文書と安全を守る試験は対象外である。
+
+ファイルの削除、試験の行を減らす変更、400行を超える変更も対象外である。下書きと、ラベル`no-auto-merge`、`size-exception`、`skip-claude-review`、`skip-merge-evidence`、`repair-stop`があるPRも対象外である。
+
+最初に変数`AUTO_MERGE_ENABLED`を作って`true`にするのは、その試験だけのPRを動かす残りである。新しい分類を足すことではない。この資料では変数を作らない。許可リストも変えない。
 
 測る月は、数え方の資料と週次の集計が両方`main`に入った日から30日である。週次の集計は`.github/workflows/verification-report.yml`にあり、[#224](https://github.com/oze-xxbumpxx/yoin/pull/224)で`main`に入った。日曜09:00（日本時間）に動き、ラベル`verification-report`のIssueを1件作る。最初のIssueは2026-12-13である。数の定義は`docs/verification/pipeline.md`の段階4に書く。
 
