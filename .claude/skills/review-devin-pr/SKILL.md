@@ -40,11 +40,12 @@ description: >
 2. `node .claude/scripts/delegation.mjs open-task docs/implementation-plans/<機能名>.md <機能名>:<タスク名> --title <題> --model <SWE-2.1の名前>`でIssueと委譲の記録を作る（名前は`devin models list`に出るもの。effortの付け方もその出力に合わせる）。本文の先頭に印（タスク名と本文のdigest）が入り、同じ印の開いたIssueがあれば作らずにその番号を返す。digestが違えば止まるので、計画を変えたら古いIssueを閉じてから作り直す。
 3. 専用クローンに前のプロセスや変更が残っていないか先に確認する。残っていたら捨てずにユーザーへ渡す。非公開prompt fileを0600で作る。SWE-2.1のeffortは難しさで選び、依頼時にユーザーへ伝える。
 4. `node .claude/scripts/delegation-launch.mjs <Issue番号> --runner local --model <SWE-2.1の名前> --prompt-file <非公開ファイル> --clone <専用クローン>`で起動する。runner/modelは省かない。手元の起動はDevinのフォルダの信頼の確認を飛ばす（`--respect-workspace-trust false`）ので、新しい専用クローンでも人が`devin`を開いて信頼しなくてよい。クラウドは起動の確かめが済むまで使えない（`cloud_launch_verified:false`）。
-5. promptにはリポジトリ内での作業、`docs/agents/command-scope.md`（作業クローンの外への書き込み、`.git`のフックと設定の変更、AWS・Neon・Cognito・SSM・本番・結合検証への通信を、確認なしにしないこと。`--permission-mode dangerous`はこの範囲を広げない）、force push・ブランチ削除・履歴改変・mainへのpushの禁止、PR後の監視を含める。生ログは状態の置き場の`devin-logs/issue-<n>.log`（0600）に残る。
-6. 起動の結果は1行のJSONで出る。`running`ならセッションのIDが確定している。`launch_unknown`やエラーでは、自動で起動し直さず、`devin list`とログで確かめてからユーザーに渡す。
+   手元の起動は、cmuxに「Devin #<Issue番号>」のワークスペースを作り、その端末で対話の形のDevinを起動する（2026-12-08 大関さんの判断）。大関さんがその画面で進み具合を見て、途中で話しかけられる。画面を閉じるとDevinも止まる。cmuxに断られたときは、委譲を止めず、これまでどおり裏で起動し（`-p`）、結果の`surface_reason`に理由を残す。cmuxのソケットはパスワードの設定で、パスワードはcmuxのCLIが自分で読む。
+5. promptにはリポジトリ内での作業、`docs/agents/command-scope.md`（作業クローンの外への書き込み、`.git`のフックと設定の変更、AWS・Neon・Cognito・SSM・本番・結合検証への通信を、確認なしにしないこと。`--permission-mode dangerous`はこの範囲を広げない）、force push・ブランチ削除・履歴改変・mainへのpushの禁止、PR後の監視を含める。裏で起動したときの生ログは状態の置き場の`devin-logs/issue-<n>.log`（0600）に残る。cmuxで起動したときは画面に出るので、このログは空になる。
+6. 起動の結果は1行のJSONで出る。`running`ならセッションのIDが確定している。`surface`は起動した場所（`cmux`か`background`）で、`cmux`なら`workspace`に画面の番号が入る。`background`のときは、ユーザーに画面が無いことを伝える。`launch_unknown`やエラーでは、自動で起動し直さず、`devin list`とログで確かめてからユーザーに渡す。
 7. `wait-for-pr.mjs <Issue>`と、セッション1本の`wait-for-devin-pr.mjs --since <UTC時刻>`でPRを待つ。複数の対応候補から番号の小さいPRを選ばない。
 
-手元の起動は、専用クローンのロックを取り、起動の前の一覧を読んでから起動する。起動のあとは60秒いっぱい`devin list --format json`を読み、最後まで新しいIDがちょうど1つのときだけ、そのIDで確定する。書き出し（`--export`、状態の置き場の`devin-logs/export-<id>.json`）が出ていれば、そのIDと照合する。専用クローンでは人がDevinを開かない（別のセッションと取り違えないため）。起動したら、ロックにDevinのプロセス番号を書いて残し、そのプロセスが終わるまで次の起動を止める（終わっていれば次の起動が取り直す）。プロセス番号の無いロック（起動の結果が分からないもの）は自動で消さないので、動いているDevinが無いことを確かめてから人が消す。
+手元の起動は、専用クローンのロックを取り、起動の前の一覧を読んでから起動する。起動のあとは60秒いっぱい`devin list --format json`を読み、最後まで新しいIDがちょうど1つのときだけ、そのIDで確定する。書き出し（`--export`、状態の置き場の`devin-logs/export-<id>.json`）が出ていれば、そのIDと照合する。専用クローンでは人が新しいDevinを開かない（別のセッションと取り違えないため）。cmuxの画面のDevinに話しかけるのはよい。起動したら、ロックにDevinのプロセス番号を書いて残し、そのプロセスが終わるまで次の起動を止める（終わっていれば次の起動が取り直す）。プロセス番号の無いロック（起動の結果が分からないもの）は自動で消さないので、動いているDevinが無いことを確かめてから人が消す。
 
 ロックはクローンごとに1つ。既定のクローン（`~/devin-work/<リポジトリ名>`）は`devin-clone.lock`、ほかのクローンは`devin-clone-<実パスの要約値16桁>.lock`。並行で動かすときは、`~/devin-clones/<リポジトリ名>-2`のようにクローンを足し（見張り画面のタブにはASCIIのパスしか渡せないため、日本語を含まない場所に置く）、タスクごとに`--clone`で別のクローンを渡す。一覧の読み比べはクローンの作業フォルダで絞るので、別のクローンなら続けて起動してもIDを取り違えない。並行に渡すのは、触るファイルが重ならないタスクだけにする。足したクローンの見張り画面は`devin-watch <n> --clone <クローン>`で開く。
 
