@@ -22,5 +22,5 @@ export default defineConfig({
     ],
   },
   define: { __YOIN_VAPID_PUBLIC_KEY__: JSON.stringify(process.env.VAPID_PUBLIC_KEY ?? "") },
-  plugins: [voidPlugin(), voidReact(), tailwindcss(), productionInputs(), serviceWorkerOutput(fileURLToPath(new URL("./apps/web/src/service-worker.ts", import.meta.url)))],
+  plugins: [voidPlugin({ persistTo: process.env.YOIN_VOID_PERSIST_TO }), voidReact(), tailwindcss(), productionInputs(), serviceWorkerOutput(fileURLToPath(new URL("./apps/web/src/service-worker.ts", import.meta.url)))],
 });

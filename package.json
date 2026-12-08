@@ -14,7 +14,8 @@
     "build:web": "pnpm --filter @yoin/web exec vite build",
     "build:void": "vite build",
     "dev:void": "node scripts/local-void.ts dev",
-    "db:migrate:local": "node scripts/local-void.ts migrate"
+    "db:migrate:local": "node scripts/local-void.ts migrate",
+    "test:integration": "node scripts/test-integration.ts"
   },
   "devDependencies": {
     "@better-auth/passkey": "1.7.28",
