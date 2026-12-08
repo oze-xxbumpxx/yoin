@@ -21,7 +21,7 @@ yoinでは、依頼された検証の設計を4つの段階に分けて足す。
 | 依存の全体 | 必須にしないジョブでauditする。Secret scanningとPush protectionは、持ち主が設定画面で有効にする任意の手順 |
 | 修復 | 上限は3回。同じ失敗が2回続いたら止める。差分が400行を超えたら止める。最初の差分の2倍を超えたら止める |
 | 失敗の返し方 | JSONで返す。Actionsから別のAIは呼ばない |
-| 自動マージの最初 | （2026-12-07の`auto-merge-tests-only`で置き換えた）試験だけ、または決まりではない文書だけのPR。キルスイッチは`AUTO_MERGE_ENABLED`（既定は停止）とラベル`no-auto-merge`。変数は有効にする日まで作らない |
+| 自動マージの最初 | 試験だけのPR。2026-12-07の`auto-merge-tests-only`で、決まりではない文書も対象外にした。キルスイッチは`AUTO_MERGE_ENABLED`（既定は停止）とラベル`no-auto-merge`。変数は有効にする日まで作らない |
 | 範囲を広げる | 段階4の月の条件を満たしたあと、持ち主が決める。この段階では変数を作らない |
 | 必須チェックの名前 | 増やさない。`Quality`に足すか、必須にしないジョブにする |
 
@@ -87,7 +87,7 @@ yoinでは、依頼された検証の設計を4つの段階に分けて足す。
 
 隔離は、`main`から切ったブランチ1つと、GitHub Actionsの別マシンで足りる。変更のたびにworktreeを必須にはしない。手元で2つの作業が重なるときだけ、今どおりworktreeを使う。
 
-## 機械で落ちるのはlint、型、単体試験で、行数と自動マージはまだ無い
+## 機械で落ちるのはlint、型、単体試験などで、自動マージは変数を作るまで止まっている
 
 状態は、ある、途中、無い、の3つ。途中は、ファイルか決定はあるが、依頼どおりの機械の検査にはなっていない。
 
@@ -121,7 +121,7 @@ yoinでは、依頼された検証の設計を4つの段階に分けて足す。
 | 4.修復 | 直す回数の上限 | ある | 同じ検査は3回で人に渡す（`verification-loop/escalate-after-three`、`docs/agents/review.md`）。5回にはしない |
 | 4.修復 | 同じ直しが続いたら、上限の前に止める | 無い | |
 | 4.修復 | 差分が最初の上限を超えたら人に渡す | 無い | 行数の上限自体がまだ無い |
-| 5.危険度 | 低リスクだけ自動マージ | 無い | マージは人（`docs/agents/roles.md`、`.github/CODEOWNERS`） |
+| 5.危険度 | 低リスクだけ自動マージ | 途中 | 試験だけの判定とworkflowはある。変数`AUTO_MERGE_ENABLED`は作らず、マージは人（`docs/agents/roles.md`、`.github/CODEOWNERS`） |
 | 5.危険度 | 高リスクは人の承認 | ある | `docs/agents/review.md`の「人がじっくり見る変更」。認証、削除、DB、個人の情報、CIとインフラ、秘密の値。課金の処理は、資料上「いまは無い」 |
 | 5.危険度 | 過去の結果で、自動で通す範囲を広げる | 途中 | 同じ型が3回で改善候補にする（`docs/agents/improvement.md`）。危険度の点数は無い |
 | 6.測定 | 見逃し率と、誤って落とす率 | 無い | |
@@ -194,45 +194,57 @@ DevinはPRを作り直すことがある。見るときはPR番号ではなく�
 自動マージしてよいのは、次のすべてが真のときだけである。1つでも外れたら、人に残す。判定の関数は、マージを呼ばない試験で先に固定する。
 
 1. 作者は`oze-xxbumpxx`か`devin-ai-integration[bot]`だけである。ほかのボットで出すなら、そのログイン名を許可リストに足すPRを、人がマージしてからにする。
-2. headのリポジトリは`oze-xxbumpxx/yoin`である。forkからはマージしない。
-3. baseは`main`である。下書きではない。ラベル`no-auto-merge`、`size-exception`、`skip-claude-review`、`skip-merge-evidence`が無い。
-4. 変更したパスが、許可リストだけである。削除したパスも同じリストで見る。
-5. 許可する試験は、`tests/**`、`apps/web/tests/**`、`.claude/tests/**`のうち、拡張子が`.ts`、`.tsx`、`.js`、`.mjs`のもの。`tests/e2e/**`、`tests/support/**`、`tests/ci/**`は除く。自動マージ、レビューの判定、hookを守る試験も除く。
-6. 文書は許可しない。`docs/**`は対象外である。
-7. 上以外のファイルが1つでもあれば、対象外である。`docs/**`、`AGENTS.md`、`CLAUDE.md`、`REVIEW.md`、`.github/**`、`.agents/**`、`.claude/**`（試験以外）、`src/**`、`routes/**`、`apps/web/src/**`、`db/**`、`package.json`、lockfileも対象外である。
-8. 追加と削除の合計が400行以下である。数え方は段階1の検査と同じである。
-9. このPRの`Quality`と`マージに必要な証拠`が、今のheadで成功している。過去の実行に失敗が1件でもあれば、対象外である。修復が一度でも走ったPRは、人がマージする。
-10. リポジトリ変数`AUTO_MERGE_ENABLED`が、文字列`true`である。
-11. 今のheadのレビューが終わっている。`scripts/request-auto-merge.mjs`が、マージの直前に見る。1つでも外れたら、人に残す。
+2. 実行者は`github-actions[bot]`で、作者と同じではない。
+3. headのリポジトリは`oze-xxbumpxx/yoin`である。forkからはマージしない。
+4. baseは`main`である。マージの直前にもbaseを読み直し、`main`でなければ人に残す。下書きではない。ラベル`no-auto-merge`、`size-exception`、`skip-claude-review`、`skip-merge-evidence`が無い。
+5. 変更したパスが、許可リストだけである。名前を変えたり複写したりしたファイルでは、前のパスも同じリストで見る。
+6. 許可する試験は、`tests/**`、`apps/web/tests/**`、`.claude/tests/**`のうち、拡張子が`.ts`、`.tsx`、`.js`、`.mjs`のもの。`tests/e2e/**`、`tests/support/**`、`tests/ci/**`は除く。
+   自動マージ、レビューの判定、hookを守る試験も除く。具体的には、`scripts/auto-merge-eligibility.mjs`の`GUARDED_TEST_PREFIXES`にある名前で始まる`.claude/tests/`の直下のファイルである。
+7. 文書は許可しない。`docs/**`は対象外である。
+8. 上以外のファイルが1つでもあれば、対象外である。`docs/**`、`AGENTS.md`、`CLAUDE.md`、`REVIEW.md`、`.github/**`、`.agents/**`、`.claude/**`（試験以外）、`src/**`、`routes/**`、`apps/web/src/**`、`db/**`、`package.json`、lockfileも対象外である。
+9. 追加と削除の合計が400行以下である。数え方は段階1の検査と同じである。
+10. このPRの`Quality`と`マージに必要な証拠`が、今のheadで成功している。この判定では`skipped`と`neutral`も成功に含める。ブランチの最近20件の`pull_request`workflowに`failure`がなく、ラベル`repair-stop`も無い。
+11. リポジトリ変数`AUTO_MERGE_ENABLED`が、小文字の`true`である。`TRUE`や`True`は停止である。
+12. 今のheadのレビューが終わっている。`scripts/request-auto-merge.mjs`が、マージの直前に見る。1つでも外れたら、人に残す。
     - Claudeの成功印は、`github-actions[bot]`のコメントにある`claude-review-done`で、`sha`が今のhead、`base`が今のbaseの先頭、`result=success`の行だけである。同じheadでもbaseが進んでいたら拒否する。印だけでは通さず、`.claude/scripts/verify-claude-review-receipt.mjs`が、今のbaseとrunのログの証明まで一致したときだけ通す。`claude-review-finished`は成功にしない。`failure`、`skipped`、`reason=claude-not-run`は拒否する。自動マージ用の免除は無い。`workflow-harness-only`のskippedも拒否する。
     - そのshaのcheck runに、`completed`でないもの（`queued`、`in_progress`など）が無い。commit statusに`pending`が無い。コメントかcheck runの一覧が100件に達したら、見えない分があるので拒否する。
     - Devin Reviewは、commit statusのcontextが`Devin Review`のものが1件あり、stateが`success`、`failure`、`error`のどれかである。`pending`や、statusが無いときは拒否する。
     - Codexは、`chatgpt-codex-connector[bot]`のコメントにある`codex-review-state:v1`だけを見る。`code_review.commit_sha`が今のheadで、`status`が`completed`のときだけ終わったとみなす。`security_review.status`が`running`か`pending`なら拒否する。コメントが無い、JSONが読めない、shaが違うときは拒否する。手元の自動レビューは、実行中かをこのトークンで読めないので、Codexの完了にはしない。
-12. ファイルを1つも消していない。試験ファイルで、削除行が追加行より多いものも無い。どちらかがあれば、人がマージする。
+13. ファイルを1つも消していない。試験ファイルで、削除行が追加行より多いものも無い。どちらかがあれば、人がマージする。
 
-CIか`マージに必要な証拠`だけが先に終わっても、上の11が外れていればマージしない。`Claude Review`が成功して終わったときも、同じ判定をもう一度行う。
+headが変わっていたら、コメントもマージAPIも呼ばない。マージAPIがheadの変化で拒否されたときも、コメントは足さない。それ以外でGitHubがマージを拒否したときは、`自動マージはしなかった。GitHubがマージを拒否した。人がマージする。`を1件だけ残す。
+
+マージに成功したら、`このPRは自動マージした。`を1件だけ残し、ラベル`auto-merged`を付ける。同じworkflowが`merged=true`を見て、`repository_dispatch`の`auto-merge-main`で`main`のCIを起動する。`GITHUB_TOKEN`のmergeではpushのCIが起きないためである。
+
+自動マージの判定は、`CI`、`Merge evidence`、`Claude Review`のworkflowが成功して終わったときに走る。CodexかDevin Reviewがそれよりあとに終わることがある。
+
+外部レビューを追うため、`AUTO_MERGE_ENABLED`が小文字の`true`のときは、10分ごとの定期実行でもopen PRを読み直す。定期実行は各PRの一覧時点のheadを保持し、読み直したheadと違えば何もしない。
+
+実行するコードは既定ブランチだけである。`workflow_run`と`schedule`は既定ブランチのworkflowで動き、checkoutも既定ブランチだけである。PRのheadのスクリプトは実行しない。同時に動かすのは1本だけである。
+
+CIか`マージに必要な証拠`だけが先に終わっても、上の12が外れていればマージしない。`Claude Review`が成功して終わったときも、同じ判定をもう一度行う。CodexとDevin Reviewは、10分ごとの読み直しで追う。
 
 文書は自動マージしない。作業の決まりを読む文書も、それ以外の文書も、対象外である。
 
 キルスイッチは2つある。両方とも、コードの修正は要らない。
 
-- 変数`AUTO_MERGE_ENABLED`を、`true`以外にする。未作成、空、`false`は、どれも停止である。停止が既定である。
+- 変数`AUTO_MERGE_ENABLED`を、`true`以外にする。未作成、空、`false`、`TRUE`は、どれも停止である。停止が既定である。
 - ラベル`no-auto-merge`を付ける。変数が`true`でも停止である。
 
 | 順 | PRの題 | 目的 | 触りそうなファイル | 受け入れ条件 | 危険 | 持ち主の設定 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | `ci: 試験と文書だけのPRを、自動マージできるか判定する` | 上の条件を関数にする。まだマージしない | `scripts/auto-merge-eligibility.mjs`、その試験 | 許可パスだけ、作者が許可リスト、行数400以下、過去の失敗0、変数が`true`、の見本は真。fork、下書き、`no-auto-merge`、`size-exception`、`docs/agents/`、`src/`、変数が無い、の見本は偽。関数はマージ用のAPIを呼ばない | 中。条件の間違いが、あとでマージの範囲になる。人が見る | 不要 |
-| 2 | `ci: キルスイッチがonのときだけ自動マージを頼む` | 判定が真のときだけ、GitHubにマージを頼む | `.github/workflows/ci.yml`か、専用のworkflow | 変数が`true`でない実行は、マージのAPIを呼ばない試験か、workflowの条件で分かる。対象外のPRは成功のまま「人がマージする」と要約する。新しい必須チェックの名前は増やさない。秘密のトークンは足さない。GitHubが拒否したら、理由をPRに1件書いて、人に残す | 高。`main`に入る条件が変わる。人が見る | 下の一覧。設定の前は、変数を作らない |
+| 1 | `ci: 試験だけのPRを、自動マージできるか判定する` | 上の条件を関数にする。まだマージしない | `scripts/auto-merge-eligibility.mjs`、その試験 | 許可パスだけ、作者が許可リスト、行数400以下、ブランチの最近20件の失敗0、変数が小文字の`true`、の見本は真。fork、下書き、`no-auto-merge`、`size-exception`、`docs/agents/`、`src/`、変数が無い、の見本は偽。関数はマージ用のAPIを呼ばない | 中。条件の間違いが、あとでマージの範囲になる。人が見る | 不要 |
+| 2 | `ci: キルスイッチがonのときだけ自動マージを頼む` | 判定が真のときだけ、GitHubにマージを頼む | `.github/workflows/ci.yml`か、専用のworkflow | 変数が小文字の`true`でない実行は、マージのAPIを呼ばない試験か、workflowの条件で分かる。対象外のPRは成功のまま「人がマージする」と要約する。新しい必須チェックの名前は増やさない。秘密のトークンは足さない。GitHubが拒否したら、断られたことをPRに1件書いて、人に残す | 高。`main`に入る条件が変わる。人が見る | 下の一覧。設定の前は、変数を作らない |
 
 持ち主が、段階3の2本目をマージしたあとに画面で見ること。
 
 1. この実行では、rulesetの一覧は0件、ブランチ保護のAPIは403だった。設定画面で、必須の承認が1件以上あるかを見る。必須の承認があると、workflowの`GITHUB_TOKEN`では承認を満たせず、自動マージは動かない。そのときは変数を`true`にしない。判定だけが残る。
-2. SettingsのPull Requestsで、Allow auto-mergeをオンにする。オンにするのは、上の承認の確認のあとである。
+2. SettingsのPull Requestsで、Allow merge commitsをオンにする。この実装はGitHubのauto-merge機能ではなくマージAPIを直接呼ぶため、Allow auto-mergeは要らない。
 3. 変数`AUTO_MERGE_ENABLED`は、動かすと決めた日まで作らない。作るときは値を`true`にする。止めるときは`false`に戻すか、変数を消す。
 4. 個人のアクセストークンや、マージ専用の秘密は作らない。
 5. 配置のworkflowを足すPRでは、許可リストのパスだけのマージでは`void deploy`を呼ばない。`CLOUDFLARE_API_TOKEN`以外の秘密は足さない。
 
-マージの仕方（squashかmergeか）は、実装するPRの前に、直近の`main`のマージと同じにする。この資料では決めない。
+自動マージのAPIは`merge_method=merge`を使う。人がマージするときの仕方は、この資料では決めない。
 
 ## 段階4は、数を見てから範囲を広げる
 
@@ -328,6 +340,6 @@ OpenAPIは作らない。契約試験を足すときは、Zodの決定に合わ�
 
 これは案である。持ち主がレビューで直す。
 
-いま変数`AUTO_MERGE_ENABLED`は無い。`.github/workflows/auto-merge.yml`は、その変数が文字列`true`のときだけ動く。この文書では変数を作らず、workflowも変えない。
+いま変数`AUTO_MERGE_ENABLED`は無い。`.github/workflows/auto-merge.yml`はCIなどの完了で判定を記録するが、マージのAPIを呼ぶのは、その変数が小文字の`true`のときだけである。この文書では変数を作らず、workflowも変えない。
 
 案では、週次の報告で見逃し0件と見本の見逃し0件が4週続いたあと、持ち主が試験だけのPRに限って試す。変数を`true`にするのは、持ち主が手で行う。見逃しが1件出たら、すぐ戻す。戻し方は`docs/agents/improvement.md`の「自動マージの範囲」に書いた順である。広げる月の条件も、その節に書く。4週は、その月の条件とは別の、最初に変数を作る前の試しである。
