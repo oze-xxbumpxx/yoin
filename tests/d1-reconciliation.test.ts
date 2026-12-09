@@ -443,6 +443,31 @@ describe("D01 and D02 reminder reconciliation", () => {
     expect(pending).toMatchObject({ processed: 1, aborted: 1, remaining: 0 });
     expect(queryCount.count - emptyQueries).toBe(15);
     expect(queryCount.count - emptyQueries).toBeLessThanOrEqual(revocationReconciliationQueryCosts.pending);
+
+    const pendingSuccessId = "recovery-pending-success-cost";
+    sqlite.prepare("UPDATE groups_setup_state SET recovery_attempts = ? WHERE id = 1")
+      .run(JSON.stringify({
+        [pendingSuccessId]: {
+          ticket_issued_at: now - minute,
+          passkey_id: "passkey-pending-success-cost",
+          session_id: "session-pending-success-cost",
+          previous_completed_recovery_id: completedId,
+        },
+      }));
+    sqlite.prepare(`INSERT INTO auth_passkey (id, userId, publicKey, credentialID, counter, deviceType, backedUp)
+      VALUES ('passkey-pending-success-cost', ?, 'public', 'cred-pending-success-cost', 0, 'singleDevice', 0)`).run(authUserId);
+    sqlite.prepare(`INSERT INTO auth_session (id, userId, token, expiresAt, createdAt, updatedAt, recoveryId)
+      VALUES ('session-pending-success-cost', ?, 'token-pending-success-cost', ?, ?, ?, ?)`)
+      .run(authUserId, now + hour, now, now, pendingSuccessId);
+    sendSqlite.prepare(`INSERT INTO revocations
+      (id, auth_user_id, kept_passkey_id, session_id, recovery_link_id, status, created_at, revoked_at)
+      VALUES (?, ?, 'passkey-pending-success-cost', 'session-pending-success-cost', NULL, 'pending', 0, NULL)`)
+      .run(pendingSuccessId, authUserId);
+    resetQueryCount();
+    const pendingSuccess = await reconcileRevocations();
+    expect(pendingSuccess).toMatchObject({ processed: 1, completed: 1, remaining: 0 });
+    expect(queryCount.count - emptyQueries).toBe(14);
+    expect(queryCount.count - emptyQueries).toBeLessThanOrEqual(revocationReconciliationQueryCosts.pending);
   });
 
   it("marks checked completed revocations and keeps every rerun within the query budget", async () => {
