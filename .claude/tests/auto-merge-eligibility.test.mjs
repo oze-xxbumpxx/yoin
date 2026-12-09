@@ -278,11 +278,18 @@ test("判定のファイルは、マージ用のAPIを呼ばない", () => {
   assert.equal(source.includes("child_process"), false);
 });
 
-test("今のworkflowはvoid deployを呼ばない", () => {
+test("配置のworkflowだけがgateの内側でvoid deployを呼ぶ", () => {
   const names = readdirSync(".github/workflows");
-  assert.equal(names.includes("deploy.yml"), false);
+  assert.equal(names.includes("deploy.yml"), true);
   for (const name of names) {
     const text = readFileSync(`.github/workflows/${name}`, "utf8");
-    assert.equal(text.includes("void deploy"), false, name);
+    if (name !== "deploy.yml") {
+      assert.equal(text.includes("void deploy"), false, name);
+    }
   }
+  const deploy = readFileSync(".github/workflows/deploy.yml", "utf8");
+  assert.match(deploy, /workflow_run:/);
+  assert.match(deploy, /DEPLOY_PRODUCTION/);
+  assert.match(deploy, /needs: \[gate, credentials\]/);
+  assert.match(deploy, /run: pnpm exec void deploy/);
 });

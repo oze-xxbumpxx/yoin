@@ -1,0 +1,170 @@
+# mainのCIが成功したあと、明示スイッチがあるときだけ本番に配置する。
+# DEPLOY_PRODUCTIONはリポジトリ変数。値が小文字のtrueのときだけ配置する。
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    name: deploy-gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      deploy: ${{ steps.diff.outputs.deploy }}
+      sha: ${{ steps.trigger.outputs.sha }}
+    steps:
+      - name: Decide whether the completed CI run can deploy
+        id: trigger
+        env:
+          RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          RUN_EVENT: ${{ github.event.workflow_run.event }}
+          RUN_HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          RUN_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          DEPLOY_PRODUCTION: ${{ vars.DEPLOY_PRODUCTION }}
+        run: |
+          set -euo pipefail
+          candidate=false
+          reason=""
+          if [ "$RUN_CONCLUSION" != "success" ]; then
+            reason="CIが成功していないため配置しない"
+          elif [ "$RUN_EVENT" != "push" ] && [ "$RUN_EVENT" != "repository_dispatch" ]; then
+            reason="mainへのpushまたはrepository_dispatchのCIではないため配置しない"
+          elif [ "$RUN_HEAD_BRANCH" != "main" ]; then
+            reason="mainのCIではないため配置しない"
+          elif ! printf '%s' "$RUN_HEAD_SHA" | grep -Eq '^[0-9a-f]{40}$'; then
+            reason="CIのcommitを解決できないため配置しない"
+          elif [ "$DEPLOY_PRODUCTION" != "true" ]; then
+            reason="リポジトリ変数DEPLOY_PRODUCTIONがtrueではないため配置しない"
+          else
+            candidate=true
+          fi
+          echo "candidate=$candidate" >> "$GITHUB_OUTPUT"
+          echo "sha=$RUN_HEAD_SHA" >> "$GITHUB_OUTPUT"
+          if [ "$candidate" != true ]; then
+            echo "- $reason" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/checkout@v6
+        if: steps.trigger.outputs.candidate == 'true'
+        with:
+          persist-credentials: false
+          ref: ${{ steps.trigger.outputs.sha }}
+          fetch-depth: 0
+
+      - name: Check whether the merged change is test-only
+        id: diff
+        if: steps.trigger.outputs.candidate == 'true'
+        env:
+          RUN_HEAD_SHA: ${{ steps.trigger.outputs.sha }}
+        run: |
+          node --input-type=module <<'EOF'
+          import { execFileSync } from "node:child_process";
+          import { appendFileSync } from "node:fs";
+
+          const output = process.env.GITHUB_OUTPUT;
+          const summary = process.env.GITHUB_STEP_SUMMARY;
+          const sha = process.env.RUN_HEAD_SHA;
+          if (!output || !summary) throw new Error("GitHub output paths are missing");
+
+          const testFile = /\.(ts|tsx|js|mjs)$/;
+          function isTestOnlyPath(path) {
+            const roots = ["tests/", "apps/web/tests/", ".claude/tests/"];
+            return testFile.test(path) && roots.some((root) => path.startsWith(root));
+          }
+
+          function git(args) {
+            return execFileSync("git", args, { encoding: "utf8" }).trim();
+          }
+
+          function changedPaths(commit) {
+            const parents = git(["rev-list", "--parents", "-n", "1", commit]).split(/\s+/).slice(1);
+            if (parents.length === 0) return [];
+            const diff = git(["diff", "--name-status", "-M", parents[0], commit]);
+            return diff.split("\n").filter(Boolean).flatMap((row) => {
+              const [status, ...paths] = row.split("\t");
+              if (status.startsWith("R") || status.startsWith("C")) return paths.slice(0, 2);
+              return paths.slice(0, 1);
+            });
+          }
+
+          function finish(deploy, reason) {
+            appendFileSync(output, `deploy=${deploy}\n`);
+            appendFileSync(summary, `- ${reason}\n`);
+          }
+
+          if (!/^[0-9a-f]{40}$/.test(sha ?? "")) {
+            finish(false, "CIのcommitを解決できないため配置しない");
+          } else {
+            const paths = changedPaths(sha);
+            if (paths.length === 0) {
+              finish(false, "差分が無いため配置しない");
+            } else if (paths.every(isTestOnlyPath)) {
+              finish(false, "試験だけのマージのため配置しない");
+            } else {
+              finish(true, "試験以外の変更を含むため配置に進む");
+            }
+          }
+          EOF
+
+  credentials:
+    name: deploy-credentials
+    needs: gate
+    if: needs.gate.outputs.deploy == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      VAPID_PUBLIC_KEY: ${{ vars.VAPID_PUBLIC_KEY }}
+    steps:
+      - name: Check deployment credentials without printing them
+        id: check
+        run: |
+          set -euo pipefail
+          ready=true
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+            echo "- CLOUDFLARE_API_TOKENが無いため配置を飛ばす" >> "$GITHUB_STEP_SUMMARY"
+            ready=false
+          fi
+          if [ -z "${VAPID_PUBLIC_KEY:-}" ]; then
+            echo "- 公開変数VAPID_PUBLIC_KEYが無いため配置を飛ばす" >> "$GITHUB_STEP_SUMMARY"
+            ready=false
+          fi
+          echo "ready=$ready" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    name: void-deploy
+    needs: [gate, credentials]
+    if: needs.gate.outputs.deploy == 'true' && needs.credentials.outputs.ready == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          ref: ${{ needs.gate.outputs.sha }}
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Deploy to production with Void
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          VAPID_PUBLIC_KEY: ${{ vars.VAPID_PUBLIC_KEY }}
+          CF_SEND_TELEMETRY: "false"
+          WRANGLER_SEND_METRICS: "false"
+          WRANGLER_SEND_ERROR_REPORTS: "false"
+        run: pnpm exec void deploy
