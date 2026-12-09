@@ -28,7 +28,12 @@ export function violations(changes) {
   for (const change of changes ?? []) {
     if (change.change_type !== "added") continue;
     const name = `${change.name ?? "unknown"}@${change.version ?? ""}`;
-    if (!licenseAllowed(change.license))
+    // 依存関係グラフは、GitHub Actions（ecosystem=actions）のライセンスを返さない（2026-12-09、PR #281で確かめた）。
+    // 値が無いactionsだけライセンスを見ず、脆弱性は見る。ライセンスが付いていれば、ほかと同じに見る。
+    const actionsWithoutLicense =
+      change.ecosystem === "actions" &&
+      String(change.license ?? "").trim() === "";
+    if (!actionsWithoutLicense && !licenseAllowed(change.license))
       problems.push(`${name}: license ${change.license || "unknown"}`);
     for (const vuln of change.vulnerabilities ?? []) {
       const severity = String(vuln.severity ?? "").toLowerCase();
