@@ -181,22 +181,40 @@ export function recoveryMaintenance(deps: RecoveryDeps, hooks: MaintenanceHooks)
 
   async function cleanupFinishedRecoveryLinks(limit = 50): Promise<number> {
     const cutoff = now() - recoveryLinkRetention;
-    const candidates = await query(`SELECT id FROM groups_recovery_links
-      WHERE NOT EXISTS (SELECT 1 FROM json_each(groups_recovery_links.recovery_attempts))
-        AND (used_at <= ? OR revoked_at <= ? OR expires_at <= ?)
-      ORDER BY created_at, id LIMIT ?`, cutoff, cutoff, cutoff, limit * 2).all<{ id: string }>();
-    if (candidates.results.length === 0) return 0;
-    const candidateIds = candidates.results.map((row) => row.id);
-    const candidateHolders = candidateIds.map(() => "?").join(", ");
-    let pending: { results: { id: string }[] };
-    try {
-      pending = await sendLogDb.prepare(`SELECT recovery_link_id AS id FROM revocations
-        WHERE status = 'pending' AND recovery_link_id IN (${candidateHolders})`).bind(...candidateIds).all<{ id: string }>();
-    } catch {
-      return 0;
+    const batchSize = limit * 2;
+    const targetIds: string[] = [];
+    let lastCreatedAt: number | null = null;
+    let lastId: string | null = null;
+    while (targetIds.length < limit) {
+      const position: string = lastCreatedAt === null || lastId === null ? "" :
+        "AND (created_at > ? OR (created_at = ? AND id > ?))";
+      const positionValues: (string | number)[] = lastCreatedAt === null || lastId === null ? [] : [lastCreatedAt, lastCreatedAt, lastId];
+      const candidates: { results: { id: string; createdAt: number }[] } = await query(`SELECT id, created_at AS createdAt FROM groups_recovery_links
+        WHERE NOT EXISTS (SELECT 1 FROM json_each(groups_recovery_links.recovery_attempts))
+          AND (used_at <= ? OR revoked_at <= ? OR expires_at <= ?)
+          ${position}
+        ORDER BY created_at, id LIMIT ?`, cutoff, cutoff, cutoff, ...positionValues, batchSize)
+        .all<{ id: string; createdAt: number }>();
+      if (candidates.results.length === 0) break;
+      const candidateIds = candidates.results.map((row) => row.id);
+      const candidateHolders = candidateIds.map(() => "?").join(", ");
+      let pending: { results: { id: string }[] };
+      try {
+        pending = await sendLogDb.prepare(`SELECT recovery_link_id AS id FROM revocations
+          WHERE status = 'pending' AND recovery_link_id IN (${candidateHolders})`).bind(...candidateIds).all<{ id: string }>();
+      } catch {
+        return 0;
+      }
+      const pendingIds = new Set(pending.results.map((row) => row.id));
+      for (const id of candidateIds) {
+        if (!pendingIds.has(id)) targetIds.push(id);
+        if (targetIds.length === limit) break;
+      }
+      const last = candidates.results[candidates.results.length - 1];
+      lastCreatedAt = last.createdAt;
+      lastId = last.id;
+      if (candidates.results.length < batchSize) break;
     }
-    const pendingIds = new Set(pending.results.map((row) => row.id));
-    const targetIds = candidateIds.filter((id) => !pendingIds.has(id)).slice(0, limit);
     if (targetIds.length === 0) return 0;
     const targetHolders = targetIds.map(() => "?").join(", ");
     const deleted = await query(`DELETE FROM groups_recovery_links

@@ -588,6 +588,34 @@ describe("A06 recovery tickets and cleanup", () => {
     expect(await recovery.cleanupFinishedRecoveryLinks(2)).toBe(0);
   });
 
+  it("deletes expired links behind a prefix of pending revocations", async () => {
+    const ownerData = await createOwner();
+    const member = createMember(ownerData.groupId);
+    const base = now - recoveryLinkRetention - 100;
+    const insertLink = (id: string, createdAt: number) => {
+      sqlite.prepare(`INSERT INTO groups_recovery_links
+        (id, user_id, group_id, created_by, token_hash, expires_at, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)`)
+        .run(id, member.userId, ownerData.groupId, ownerData.userId, `blocked-token-${id}`, now - recoveryLinkRetention, createdAt);
+    };
+    const pendingIds = ["pending-link-0", "pending-link-1", "pending-link-2", "pending-link-3"];
+    const deletableIds = ["deletable-link-0", "deletable-link-1"];
+    pendingIds.forEach((id, index) => {
+      insertLink(id, base + index);
+      sendSqlite.prepare(`INSERT INTO revocations (id, auth_user_id, kept_passkey_id, session_id, recovery_link_id, status, created_at)
+        VALUES (?, ?, ?, ?, ?, 'pending', ?)`)
+        .run(`pending-revocation-${index}`, `${member.authUserId}-${index}`, `kept-passkey-${index}`, `kept-session-${index}`, id, now);
+    });
+    deletableIds.forEach((id, index) => insertLink(id, base + 10 + index));
+    const remainingIds = () => sqlite.prepare("SELECT id FROM groups_recovery_links ORDER BY created_at, id").all()
+      .map((row) => row.id);
+
+    expect(await recovery.cleanupFinishedRecoveryLinks(2)).toBe(2);
+    expect(remainingIds()).toEqual(pendingIds);
+    expect(await recovery.cleanupFinishedRecoveryLinks(2)).toBe(0);
+    expect(remainingIds()).toEqual(pendingIds);
+  });
+
   it("starts a new round instead of reissuing a ticket whose first issue time reached eleven minutes", async () => {
     const fixture = await memberRecovery();
     const link = latestLink();
