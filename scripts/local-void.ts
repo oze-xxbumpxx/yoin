@@ -8,8 +8,8 @@ import { worker } from "../void.config.ts";
 const root = resolve(import.meta.dirname, "..");
 const nodeModules = join(root, "node_modules");
 
-function localEnv(): NodeJS.ProcessEnv {
-  const cache = join(nodeModules, ".cache", "void");
+export function localVoidEnv(): NodeJS.ProcessEnv {
+  const cache = join(nodeModules, ".cache", "void-tmp");
   mkdirSync(cache, { recursive: true });
   return {
     TMPDIR: cache,
@@ -22,9 +22,15 @@ function localEnv(): NodeJS.ProcessEnv {
   };
 }
 
+function d1PersistRoot(project: string): string {
+  if (project === root && process.env.YOIN_VOID_PERSIST_TO !== undefined)
+    return process.env.YOIN_VOID_PERSIST_TO;
+  return join(project, ".void");
+}
+
 function localD1(project: string, command: string[]): string {
   const config = join(project, ".yoin-wrangler-local.json");
-  const env = localEnv();
+  const env = localVoidEnv();
   writeFileSync(config, JSON.stringify(worker));
   return execFileSync(
     process.execPath,
@@ -38,7 +44,7 @@ function localD1(project: string, command: string[]): string {
       devNull,
       "--local",
       "--persist-to",
-      join(project, ".void"),
+      d1PersistRoot(project),
     ],
     {
       cwd: project,
@@ -50,7 +56,7 @@ function localD1(project: string, command: string[]): string {
 }
 
 export function migrateLocalDatabases(project = root): string[] {
-  const env = localEnv();
+  const env = localVoidEnv();
   // The main binding shares Void dev's migration history; Void only migrates that binding.
   const main = execFileSync(
     process.execPath,
@@ -94,7 +100,7 @@ if (
         ],
         {
           cwd: root,
-          env: { ...process.env, ...localEnv(), VOID_REMOTE: "0" },
+          env: { ...process.env, ...localVoidEnv(), VOID_REMOTE: "0" },
           stdio: "inherit",
         },
       );
