@@ -108,3 +108,121 @@ describe("C06 ticket and reminder migration", () => {
     sqlite.close();
   });
 });
+
+
+describe("C06 send-log migration", () => {
+  const sendMigrationDirectory = join(migrationDirectory, "send-log");
+  const sendFiles = readdirSync(sendMigrationDirectory).filter((file) => file.endsWith(".sql")).sort();
+
+  function sendDatabase(through?: string | null) {
+    const sqlite = new DatabaseSync(":memory:");
+    sqlite.exec("PRAGMA foreign_keys = ON");
+    if (through === null) return sqlite;
+    for (const file of sendFiles) {
+      if (through !== undefined && file > through) break;
+      sqlite.exec(readFileSync(join(sendMigrationDirectory, file), "utf8"));
+    }
+    return sqlite;
+  }
+
+  it("applies the send-log migrations to empty and incremental local databases, but not twice", () => {
+    const empty = sendDatabase();
+    for (const [index, file] of sendFiles.entries()) {
+      const incremental = sendDatabase(index === 0 ? null : sendFiles[index - 1]);
+      expect(() => incremental.exec(readFileSync(join(sendMigrationDirectory, file), "utf8"))).not.toThrow();
+      for (const later of sendFiles.slice(index + 1)) incremental.exec(readFileSync(join(sendMigrationDirectory, later), "utf8"));
+      expect(schemaRows(incremental)).toEqual(schemaRows(empty));
+      expect(() => incremental.exec(readFileSync(join(sendMigrationDirectory, file), "utf8"))).toThrow();
+      incremental.close();
+    }
+    empty.close();
+  });
+
+  it("creates the control, send-log and revocation constraints required for rollback reconciliation", () => {
+    const sqlite = sendDatabase();
+    const controlSql = String(sqlite.prepare("SELECT sql FROM sqlite_master WHERE name = 'control'").get()?.sql);
+    expect(controlSql).toContain("control_singleton");
+    expect(controlSql).toContain("paused_at");
+    expect(controlSql).toContain("reconciled_at");
+    const sendLogSql = String(sqlite.prepare("SELECT sql FROM sqlite_master WHERE name = 'send_log'").get()?.sql);
+    expect(sendLogSql).toContain("send_at");
+    expect(sendLogSql).toContain("send_log_attempt_no");
+    expect(sendLogSql).toContain("BETWEEN 1 AND 4");
+    const revocationSql = String(sqlite.prepare("SELECT sql FROM sqlite_master WHERE name = 'revocations'").get()?.sql);
+    expect(revocationSql).toContain("revocations_status_check");
+    expect(revocationSql).toContain("'pending', 'completed', 'aborted'");
+    expect(revocationSql).toContain("reconciled_pause_at");
+    const indexes = sqlite.prepare(`SELECT name, sql FROM sqlite_master WHERE type = 'index'
+      AND tbl_name = 'revocations'`).all();
+    expect(indexes.map((row) => row.name)).toContain("revocations_one_pending_per_user");
+    expect(String(indexes.find((row) => row.name === "revocations_one_pending_per_user")?.sql)).toContain("WHERE `status` = 'pending'");
+    sqlite.close();
+  });
+});
+
+describe("C07 main database table inventory", () => {
+  it("contains exactly the sixteen business tables and verifies write_guards separately", () => {
+    const sqlite = database();
+    const tables = sqlite.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
+      ORDER BY name`).all().map((row) => String(row.name));
+    expect(tables).toEqual([
+      "auth_account",
+      "auth_passkey",
+      "auth_session",
+      "auth_user",
+      "auth_verification",
+      "catalog_artists",
+      "catalog_concert_artists",
+      "catalog_concerts",
+      "catalog_drafts",
+      "catalog_tours",
+      "catalog_venues",
+      "groups_groups",
+      "groups_invite_links",
+      "groups_members",
+      "groups_recovery_links",
+      "groups_setup_state",
+      "groups_users",
+      "notification_push_subscriptions",
+      "notification_reminder_deliveries",
+      "notification_reminders",
+      "ticket_ticket_applications",
+      "write_guards",
+    ]);
+    const businessTables = tables.filter((name) =>
+      !name.startsWith("auth_") && name !== "write_guards");
+    expect(businessTables).toEqual([
+      "catalog_artists",
+      "catalog_concert_artists",
+      "catalog_concerts",
+      "catalog_drafts",
+      "catalog_tours",
+      "catalog_venues",
+      "groups_groups",
+      "groups_invite_links",
+      "groups_members",
+      "groups_recovery_links",
+      "groups_setup_state",
+      "groups_users",
+      "notification_push_subscriptions",
+      "notification_reminder_deliveries",
+      "notification_reminders",
+      "ticket_ticket_applications",
+    ]);
+    expect(businessTables).toHaveLength(16);
+
+    const sendLogSqlite = new DatabaseSync(":memory:");
+    for (const file of readdirSync(join(migrationDirectory, "send-log")).filter((name) => name.endsWith(".sql")).sort()) {
+      sendLogSqlite.exec(readFileSync(join(migrationDirectory, "send-log", file), "utf8"));
+    }
+    const sendLogTables = sendLogSqlite.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
+      ORDER BY name`).all().map((row) => String(row.name));
+    expect(sendLogTables).toEqual(["control", "revocations", "send_log"]);
+    sendLogSqlite.close();
+
+    const guardSql = String(sqlite.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'write_guards'").get()?.sql);
+    expect(guardSql).toContain("write_guard");
+    expect(guardSql).toContain("CHECK(\"write_guards\".\"ok\" = 1)");
+    sqlite.close();
+  });
+});

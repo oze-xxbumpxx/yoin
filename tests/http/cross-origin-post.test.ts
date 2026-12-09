@@ -15,12 +15,26 @@ const database: GroupDatabase = {
   },
 };
 
+const sendLogDatabase: GroupDatabase = {
+  prepare(sql: string) {
+    if (!sql.includes("FROM control")) throw new Error("database should stay unused");
+    return {
+      bind() { return this; },
+      async first() { return null; },
+      async all() { return { results: [] }; },
+    };
+  },
+  async batch() {
+    return [];
+  },
+};
+
 function call(method: string, originHeader: string | null, maintenance = "0") {
   const headers = new Headers();
   if (originHeader !== null) headers.set("Origin", originHeader);
   return groupRequest("me", new Request(`${site}/api/me`, { method, headers }), {
     DB: database,
-    SEND_LOG_DB: database,
+    SEND_LOG_DB: sendLogDatabase,
     BETTER_AUTH_SECRET: "fixture-auth",
     INVITE_TOKEN_SECRET: "fixture-invite",
     RECOVERY_TOKEN_SECRET: "fixture-recovery",

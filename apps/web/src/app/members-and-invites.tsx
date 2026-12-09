@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useParams } from "react-router";
+import { Link, useParams } from "react-router";
 import { Button } from "../components/ui/button";
 import { useAccount } from "./account-provider";
 import { createRegistrationApi, RegistrationError } from "./registration";
@@ -19,13 +19,15 @@ export function MembersAndInvites() {
     groupId: string;
     group: Awaited<ReturnType<NonNullable<typeof api>["group"]>>;
     members: Awaited<ReturnType<NonNullable<typeof api>["members"]>>;
+    heldCount: number;
   }>();
   const [loadError, setLoadError] = useState<string | null>(null);
   useEffect(() => {
     if (!api) return;
     let active = true;
-    void Promise.all([api.group(groupId), api.members(groupId)]).then(([group, members]) => {
-      if (active) { setLoadError(null); setScreen({ groupId, group, members }); }
+    void Promise.all([api.group(groupId), api.members(groupId)]).then(async ([group, members]) => {
+      const held = group.isOwner ? await api.heldReminders(groupId).catch(() => []) : [];
+      if (active) { setLoadError(null); setScreen({ groupId, group, members, heldCount: held.length }); }
     }).catch((error: unknown) => {
       if (active) setLoadError(registrationMessage(error));
     });
@@ -64,6 +66,13 @@ export function MembersAndInvites() {
             </li>)}
           </ul>
         </section>
+        {current.group.isOwner && current.heldCount > 0 && (
+          <section className="rounded-md bg-accent-soft p-4">
+            <h2 className="text-xl font-bold">止めたリマインド</h2>
+            <p className={detailClass}>届いたか確かめられないリマインドが {current.heldCount} 件あります。</p>
+            <Button asChild className="mt-3 w-full"><Link to={`/groups/${groupId}/held-reminders`}>止めたリマインドを決める</Link></Button>
+          </section>
+        )}
         {api && current.group.kind === "shared" && current.group.status === "active" && current.group.isOwner && (
           <section className="space-y-3">
             <h2 className="text-xl font-bold">招待リンクを発行</h2>

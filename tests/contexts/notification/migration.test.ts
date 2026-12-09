@@ -160,6 +160,7 @@ describe("C06 push subscription, delivery and send-log migrations", () => {
     const incremental = sendLogDatabase(sendLogFiles[index - 1]);
     const sql = readFileSync(join(sendLogDirectory, sendLogMigration), "utf8");
     expect(() => incremental.exec(sql)).not.toThrow();
+    for (const file of sendLogFiles.slice(index + 1)) incremental.exec(readFileSync(join(sendLogDirectory, file), "utf8"));
     expect(schemaRows(incremental)).toEqual(schemaRows(empty));
     expect(() => incremental.exec(sql)).toThrow();
     empty.close();

@@ -1,6 +1,7 @@
 import { defineScheduled } from "void";
 import { deleteAbandonedAuthUsers, groupRecovery, primaryDatabase } from "../src/contexts/group/index.ts";
 import { notificationSender } from "../src/contexts/notification/index.ts";
+import { d1Reconciliation } from "../src/d1-reconciliation.ts";
 import type { GroupDatabase } from "../src/contexts/group/index.ts";
 
 export const cron = "* * * * *";
@@ -19,23 +20,37 @@ export default defineScheduled(async (_controller, env) => {
     }
   }
 
-  await step("recovery_maintenance_failed", () => groupRecovery({
-    db,
-    sendLogDb,
-    secrets: {
-      auth: env.BETTER_AUTH_SECRET as string,
-      recovery: env.RECOVERY_TOKEN_SECRET as string,
-    },
-  }).runMaintenance({ cleanup }));
-  await step("notification_send_failed", () => notificationSender({
-    db,
-    sendLogDb,
-    vapid: {
-      privateKey: env.VAPID_PRIVATE_KEY as string,
-      publicKey: env.VAPID_PUBLIC_KEY as string,
-      subject: env.VAPID_SUBJECT as string,
-    },
-  }).sendDueReminders({ cleanup }));
-  if (cleanup) await step("registration_cleanup_failed", () => deleteAbandonedAuthUsers(db, () => Date.now()));
+  let open = false;
+  await step("d1_reconciliation_failed", async () => {
+    const result = await d1Reconciliation({
+      db,
+      sendLogDb,
+      secrets: {
+        auth: env.BETTER_AUTH_SECRET as string,
+        recovery: env.RECOVERY_TOKEN_SECRET as string,
+      },
+    }).advance(typeof env.MAINTENANCE === "string" ? env.MAINTENANCE : undefined);
+    open = result.state === "inactive";
+  });
+  if (open) {
+    await step("recovery_maintenance_failed", () => groupRecovery({
+      db,
+      sendLogDb,
+      secrets: {
+        auth: env.BETTER_AUTH_SECRET as string,
+        recovery: env.RECOVERY_TOKEN_SECRET as string,
+      },
+    }).runMaintenance({ cleanup }));
+    await step("notification_send_failed", () => notificationSender({
+      db,
+      sendLogDb,
+      vapid: {
+        privateKey: env.VAPID_PRIVATE_KEY as string,
+        publicKey: env.VAPID_PUBLIC_KEY as string,
+        subject: env.VAPID_SUBJECT as string,
+      },
+    }).sendDueReminders({ cleanup }));
+    if (cleanup) await step("registration_cleanup_failed", () => deleteAbandonedAuthUsers(db, () => Date.now()));
+  }
   if (failures.length > 0) throw new Error("first_slice_cron_failed");
 });

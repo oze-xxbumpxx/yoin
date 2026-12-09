@@ -139,6 +139,24 @@ describe("auth entry hooks", () => {
     expect(codeOf(result.body)).not.toBe("maintenance");
   });
 
+  it("rejects while control is paused and unreconciled, then opens after reconciliation", async () => {
+    sqlite = openMigrated(migrations);
+    sendSqlite = openMigrated(join(migrations, "send-log"));
+    const db = database(sqlite);
+    const sendDb = database(sendSqlite);
+    sendSqlite.prepare("INSERT INTO control (id, paused_at, reconciled_at) VALUES (1, 1000, NULL)").run();
+    const closed = await authResponse(requestFor("/api/auth/get-session"), "0", { db, sendDb });
+    expect(closed.status).toBe(503);
+    expect(codeOf(closed.body)).toBe("maintenance");
+    sendSqlite.prepare("UPDATE control SET reconciled_at = 2000 WHERE id = 1").run();
+    const open = await authResponse(requestFor("/api/auth/get-session"), "0", { db, sendDb });
+    expect(open.status).toBe(200);
+    sqlite.close();
+    sendSqlite.close();
+    sqlite = null;
+    sendSqlite = null;
+  });
+
   it("rejects a POST from a different origin with forbidden", async () => {
     const result = await authResponse(requestFor("/api/auth/sign-out", {
       method: "POST", origin: otherOrigin, body: "{}",

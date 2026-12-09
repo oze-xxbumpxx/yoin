@@ -13,7 +13,11 @@ import {
 import { createServer } from "node:net";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { localVoidEnv, migrateLocalDatabases } from "./local-void.ts";
+import {
+  localVoidEnv,
+  migrateLocalDatabases,
+  migrateSendLogDatabase,
+} from "./local-void.ts";
 
 const root = resolve(import.meta.dirname, "..");
 const viteBin = join(root, "node_modules", "vite", "bin", "vite.js");
@@ -178,6 +182,10 @@ async function runIntegration(persistRoot: string) {
 
   const port = await unusedPort();
   const origin = `http://127.0.0.1:${port}`;
+  process.stdout.write(
+    "Applying send-log local D1 migrations before server startup\n",
+  );
+  process.stdout.write(migrateSendLogDatabase(root));
   const vite = spawn(
     process.execPath,
     [viteBin, "--host", "127.0.0.1", "--strictPort", "--port", String(port)],
