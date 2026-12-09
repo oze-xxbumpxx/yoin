@@ -7,7 +7,7 @@ type ReconciliationQueryBudget = {
   remaining: () => number;
 };
 
-const revocationQueryCosts = {
+export const revocationReconciliationQueryCosts = {
   pending: 18,
   completed: 11,
   aborted: 8,
@@ -350,7 +350,7 @@ export function recoveryMaintenance(deps: RecoveryDeps, hooks: MaintenanceHooks)
     let attention = 0;
     let remaining = 0;
     for (const row of rows) {
-      if (queryBudget !== undefined && queryBudget.remaining() < revocationQueryCosts[row.status]) {
+      if (queryBudget !== undefined && queryBudget.remaining() < revocationReconciliationQueryCosts[row.status]) {
         remaining += 1;
         continue;
       }

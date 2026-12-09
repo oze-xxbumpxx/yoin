@@ -5,8 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import runFirstSlice from "../crons/first-slice.ts";
 import { groupRequest } from "../routes/api/_group.ts";
 import { d1Reconciliation } from "../src/d1-reconciliation.ts";
-import { newUuid7 } from "../src/contexts/group/index.ts";
+import { groupRecovery, newUuid7, revocationReconciliationQueryCosts } from "../src/contexts/group/index.ts";
 import { notificationSender } from "../src/contexts/notification/index.ts";
+import { D1QueryBudget, meteredDatabase } from "../src/d1-query-budget.ts";
 import type { GroupDatabase, GroupStatement, RegistrationSession } from "../src/contexts/group/index.ts";
 
 const migrations = "db/migrations";
@@ -375,6 +376,73 @@ describe("D01 and D02 reminder reconciliation", () => {
     expect(queryCount.count).toBeLessThanOrEqual(40);
     expect(reminderStatus(reminder.id).status).toBe("held");
     expect(errors).toEqual([["recovery_reconciliation_attention", { count: 1 }]]);
+  });
+
+  it("measures the worst revocation paths inside their query cost estimates", async () => {
+    async function reconcileRevocations() {
+      const queryBudget = new D1QueryBudget(100);
+      return await groupRecovery({
+        db: meteredDatabase(db, queryBudget),
+        sendLogDb: meteredDatabase(sendDb, queryBudget),
+        secrets: { auth: "fixture-auth", recovery: "fixture-recovery" },
+        now: () => now,
+      }).reconcileRevocationsAfterRollback({ pausedAt: 0, queryBudget });
+    }
+
+    resetQueryCount();
+    await reconcileRevocations();
+    const emptyQueries = queryCount.count;
+    const recoveryId = "recovery-aborted-cost";
+    sendSqlite.prepare(`INSERT INTO revocations
+      (id, auth_user_id, kept_passkey_id, session_id, recovery_link_id, status, created_at, revoked_at)
+      VALUES (?, ?, 'passkey-aborted-cost', 'session-aborted-cost', NULL, 'aborted', 0, 1)`)
+      .run(recoveryId, authUserId);
+    sqlite.prepare(`INSERT INTO auth_session (id, userId, token, expiresAt, createdAt, updatedAt, recoveryId)
+      VALUES ('session-aborted-cost', ?, 'token-aborted-cost', ?, ?, ?, ?)`)
+      .run(authUserId, now + hour, now, now, recoveryId);
+
+    resetQueryCount();
+    const result = await reconcileRevocations();
+    expect(result).toMatchObject({ processed: 1, aborted: 1, remaining: 0 });
+    expect(queryCount.count - emptyQueries).toBe(7);
+    expect(queryCount.count - emptyQueries).toBeLessThanOrEqual(revocationReconciliationQueryCosts.aborted);
+
+    const completedId = "recovery-completed-cost";
+    sqlite.prepare("INSERT INTO groups_setup_state (id, owner_user_id, recovery_attempts, completed_recovery_id) VALUES (1, ?, '{}', ?)")
+      .run(userId, completedId);
+    sendSqlite.prepare(`INSERT INTO revocations
+      (id, auth_user_id, kept_passkey_id, session_id, recovery_link_id, status, created_at, revoked_at)
+      VALUES (?, ?, 'passkey-completed-cost', 'session-completed-cost', NULL, 'completed', 0, 1)`)
+      .run(completedId, authUserId);
+    resetQueryCount();
+    const completed = await reconcileRevocations();
+    expect(completed).toMatchObject({ processed: 1, completed: 1, remaining: 0 });
+    expect(queryCount.count - emptyQueries).toBe(10);
+    expect(queryCount.count - emptyQueries).toBeLessThanOrEqual(revocationReconciliationQueryCosts.completed);
+
+    const pendingId = "recovery-pending-cost";
+    sqlite.prepare("UPDATE groups_setup_state SET recovery_attempts = ? WHERE id = 1")
+      .run(JSON.stringify({
+        [pendingId]: {
+          ticket_issued_at: now - minute,
+          passkey_id: "passkey-pending-cost",
+          session_id: "session-pending-cost",
+        },
+      }));
+    sqlite.prepare(`INSERT INTO auth_passkey (id, userId, publicKey, credentialID, counter, deviceType, backedUp)
+      VALUES ('passkey-pending-cost', ?, 'public', 'cred-pending-cost', 0, 'singleDevice', 0)`).run(authUserId);
+    sqlite.prepare(`INSERT INTO auth_session (id, userId, token, expiresAt, createdAt, updatedAt, recoveryId)
+      VALUES ('session-pending-cost', ?, 'token-pending-cost', ?, ?, ?, ?)`)
+      .run(authUserId, now + hour, now, now, pendingId);
+    sendSqlite.prepare(`INSERT INTO revocations
+      (id, auth_user_id, kept_passkey_id, session_id, recovery_link_id, status, created_at, revoked_at)
+      VALUES (?, ?, 'passkey-pending-cost', 'session-pending-cost', NULL, 'pending', 0, NULL)`)
+      .run(pendingId, authUserId);
+    resetQueryCount();
+    const pending = await reconcileRevocations();
+    expect(pending).toMatchObject({ processed: 1, aborted: 1, remaining: 0 });
+    expect(queryCount.count - emptyQueries).toBe(15);
+    expect(queryCount.count - emptyQueries).toBeLessThanOrEqual(revocationReconciliationQueryCosts.pending);
   });
 
   it("marks checked completed revocations and keeps every rerun within the query budget", async () => {
