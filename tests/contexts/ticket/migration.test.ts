@@ -151,6 +151,7 @@ describe("C06 send-log migration", () => {
     const revocationSql = String(sqlite.prepare("SELECT sql FROM sqlite_master WHERE name = 'revocations'").get()?.sql);
     expect(revocationSql).toContain("revocations_status_check");
     expect(revocationSql).toContain("'pending', 'completed', 'aborted'");
+    expect(revocationSql).toContain("reconciled_pause_at");
     const indexes = sqlite.prepare(`SELECT name, sql FROM sqlite_master WHERE type = 'index'
       AND tbl_name = 'revocations'`).all();
     expect(indexes.map((row) => row.name)).toContain("revocations_one_pending_per_user");

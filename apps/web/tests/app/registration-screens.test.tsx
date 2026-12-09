@@ -534,6 +534,32 @@ describe("W02 registration screens", () => {
     expect(requested).not.toContain("/api/groups/band/held-reminders");
   });
 
+  it("keeps the members screen usable when reading held reminders fails", async () => {
+    const ownerAccount = async () => ({
+      kind: "registered" as const,
+      user: { userId: "owner", displayName: "Owner", personalGroupId: "personal", canIssueRecoveryLinks: true },
+    });
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(new Request(input, init).url).pathname;
+      switch (path) {
+        case "/api/groups/band":
+          return Response.json({ id: "band", name: "Band", isOwner: true, status: "active", kind: "shared" });
+        case "/api/groups/band/members":
+          return Response.json([]);
+        case "/api/groups/band/held-reminders":
+          return Response.json({ code: "internal" }, { status: 500 });
+        default:
+          throw new Error(`Unexpected fixture request ${path}`);
+      }
+    });
+
+    renderApp("/groups/band/members", { readAccount: ownerAccount });
+    await screen.findByRole("heading", { name: "メンバーと招待" });
+    expect(screen.getByRole("heading", { name: "招待リンクを発行" })).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("link", { name: "止めたリマインドを決める" })).toBeNull();
+  });
+
   it("only shows the first-run Safari instructions for a tab and lets a signed-in member skip", async () => {
     expect(isIphoneSafariTab("iPhone Mobile Safari/604.1", false)).toBe(true);
     expect(isIphoneSafariTab("iPhone Mobile Safari/604.1", true)).toBe(false);

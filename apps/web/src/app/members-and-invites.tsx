@@ -26,7 +26,7 @@ export function MembersAndInvites() {
     if (!api) return;
     let active = true;
     void Promise.all([api.group(groupId), api.members(groupId)]).then(async ([group, members]) => {
-      const held = group.isOwner ? await api.heldReminders(groupId) : [];
+      const held = group.isOwner ? await api.heldReminders(groupId).catch(() => []) : [];
       if (active) { setLoadError(null); setScreen({ groupId, group, members, heldCount: held.length }); }
     }).catch((error: unknown) => {
       if (active) setLoadError(registrationMessage(error));

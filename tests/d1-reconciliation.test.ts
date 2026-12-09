@@ -20,15 +20,20 @@ let db: GroupDatabase;
 let sendDb: GroupDatabase;
 let now: number;
 let idClock: number;
+let queryCount: { count: number };
 
-function database(source: DatabaseSync): GroupDatabase {
+function database(source: DatabaseSync, counter: { count: number }): GroupDatabase {
   class Statement implements GroupStatement {
     constructor(readonly sql: string, readonly values: (string | number | null)[] = []) {}
     bind(...values: (string | number | null)[]): Statement { return new Statement(this.sql, values); }
     async first<T>(): Promise<T | null> {
+      counter.count += 1;
       return (source.prepare(this.sql).get(...this.values) as T | undefined) ?? null;
     }
-    async all<T>(): Promise<{ results: T[] }> { return this.execute<T>(); }
+    async all<T>(): Promise<{ results: T[] }> {
+      counter.count += 1;
+      return this.execute<T>();
+    }
     execute<T>(): { results: T[] } {
       return { results: source.prepare(this.sql).all(...this.values) as T[] };
     }
@@ -36,6 +41,7 @@ function database(source: DatabaseSync): GroupDatabase {
   return {
     prepare: (sql) => new Statement(sql),
     async batch<T>(statements: GroupStatement[]) {
+      counter.count += 1;
       source.exec("BEGIN");
       try {
         const results = statements.map((stmt) => (stmt as Statement).execute<T>());
@@ -120,6 +126,10 @@ function control() {
     .get() as { pausedAt: number | null; reconciledAt: number | null } | undefined;
 }
 
+function resetQueryCount() {
+  queryCount.count = 0;
+}
+
 function reconcile() {
   return d1Reconciliation({
     db,
@@ -146,10 +156,11 @@ async function apiMe(maintenance: string) {
 beforeEach(() => {
   sqlite = new DatabaseSync(":memory:");
   applyMigrations(sqlite, migrations);
-  db = database(sqlite);
+  queryCount = { count: 0 };
+  db = database(sqlite, queryCount);
   sendSqlite = new DatabaseSync(":memory:");
   applyMigrations(sendSqlite, join(migrations, "send-log"));
-  sendDb = database(sendSqlite);
+  sendDb = database(sendSqlite, queryCount);
   now = start + hour;
   idClock = 0;
   vi.spyOn(Date, "now").mockReturnValue(now);
@@ -163,7 +174,7 @@ afterEach(() => {
 });
 
 describe("D01 and D02 reminder reconciliation", () => {
-  it("processes twenty reminders per cron, marks all logged reminders sent and uncertain reminders held", async () => {
+  it("stays within the query budget while marking logged reminders sent and uncertain reminders held", async () => {
     const pausedAt = now - 10 * minute;
     sendSqlite.prepare("INSERT INTO control (id, paused_at, reconciled_at) VALUES (1, ?, NULL)").run(pausedAt);
     const reminders = Array.from({ length: 20 }, () => insertReminder({ sendAt: pausedAt - minute }));
@@ -175,12 +186,14 @@ describe("D01 and D02 reminder reconciliation", () => {
     sqlite.prepare("UPDATE notification_reminders SET retry_at = ?, claimed_at = ?, status = 'sending', attempts = 1 WHERE id = ?")
       .run(pausedAt - 30_000, pausedAt - 40_000, reminders[2].id);
 
+    resetQueryCount();
     const first = await reconcile().advance("0");
     expect(first).toMatchObject({
       state: "reconciling",
       recovery: { processed: 0, remaining: 0 },
-      reminders: { processed: 20, sent: 1, held: 19, remaining: 1 },
+      reminders: { processed: 11, sent: 1, held: 10, remaining: 10 },
     });
+    expect(queryCount.count).toBeLessThanOrEqual(40);
     expect(reminderStatus(reminders[0].id)).toMatchObject({ status: "sent", sentAt: reminders[0].sendAt });
     expect(reminderStatus(reminders[1].id).status).toBe("held");
     expect(reminderStatus(reminders[2].id)).toMatchObject({ status: "held", retryAt: null, claimedAt: null });
@@ -192,12 +205,15 @@ describe("D01 and D02 reminder reconciliation", () => {
     expect(sqlite.prepare(`SELECT count(*) AS count FROM notification_reminder_deliveries
       WHERE reminder_id = ? AND status = 'sent'`).get(retimed.id)?.count).toBe(0);
 
+    resetQueryCount();
     const second = await reconcile().advance("0");
-    expect(second).toMatchObject({ state: "reconciled", reminders: { processed: 1, held: 1, remaining: 0 } });
+    expect(second).toMatchObject({ state: "reconciled", reminders: { processed: 10, held: 10, remaining: 0 } });
+    expect(queryCount.count).toBeLessThanOrEqual(40);
     expect(reminderStatus(retimed.id).status).toBe("held");
     expect(control()).toMatchObject({ pausedAt, reconciledAt: now });
     expect(reminderStatus(future.id).status).toBe("scheduled");
     const logCount = Number(sendSqlite.prepare("SELECT count(*) AS count FROM send_log").get()?.count);
+    resetQueryCount();
     await reconcile().advance("0");
     expect(Number(sendSqlite.prepare("SELECT count(*) AS count FROM send_log").get()?.count)).toBe(logCount);
   });
@@ -205,20 +221,24 @@ describe("D01 and D02 reminder reconciliation", () => {
   it("requires reconciliation again on a second stop", async () => {
     const firstPause = now - 30 * minute;
     sendSqlite.prepare("INSERT INTO control (id, paused_at, reconciled_at) VALUES (1, ?, NULL)").run(firstPause);
+    resetQueryCount();
     expect((await reconcile().advance("0")).state).toBe("reconciled");
     expect(control()).toMatchObject({ pausedAt: firstPause, reconciledAt: now });
 
     const secondPause = now + minute;
     now = secondPause;
+    resetQueryCount();
     const stopped = await reconcile().advance("1");
     expect(stopped.state).toBe("maintenance");
     expect(control()).toMatchObject({ pausedAt: secondPause, reconciledAt: null });
     now = secondPause + minute;
+    resetQueryCount();
     await reconcile().advance("1");
     expect(control()).toMatchObject({ pausedAt: secondPause, reconciledAt: null });
 
     insertReminder({ sendAt: secondPause - minute });
     now = secondPause + 2 * minute;
+    resetQueryCount();
     const result = await reconcile().advance("0");
     expect(result).toMatchObject({ state: "reconciled", reminders: { processed: 1, held: 1 } });
     expect(control()).toMatchObject({ pausedAt: secondPause, reconciledAt: now });
@@ -259,16 +279,42 @@ describe("D01 and D02 reminder reconciliation", () => {
     expect(reminderStatus(due.id).status).toBe("scheduled");
   });
 
+  it("does not run normal sending in the cron that finishes reconciliation", async () => {
+    const pausedAt = now - 2 * minute;
+    const dueAfterPause = insertReminder({ sendAt: now - minute });
+    sendSqlite.prepare("INSERT INTO control (id, paused_at, reconciled_at) VALUES (1, ?, NULL)").run(pausedAt);
+    const env = {
+      DB: db,
+      SEND_LOG_DB: sendDb,
+      BETTER_AUTH_SECRET: "fixture-auth",
+      RECOVERY_TOKEN_SECRET: "fixture-recovery",
+      VAPID_PRIVATE_KEY: "broken-vapid-fixture",
+      VAPID_PUBLIC_KEY: "",
+      VAPID_SUBJECT: "mailto:fixture@example.invalid",
+      MAINTENANCE: "0",
+    };
+
+    await runFirstSlice(
+      {} as Parameters<typeof runFirstSlice>[0],
+      env as unknown as Parameters<typeof runFirstSlice>[1],
+      {} as Parameters<typeof runFirstSlice>[2],
+    );
+    expect(control()?.pausedAt).toBe(pausedAt);
+    expect(control()?.reconciledAt).not.toBeNull();
+    expect(reminderStatus(dueAfterPause.id).status).toBe("scheduled");
+  });
+
   it("treats a reminder due exactly at the pause time as reconciliation work", async () => {
     const pausedAt = now - minute;
     sendSqlite.prepare("INSERT INTO control (id, paused_at, reconciled_at) VALUES (1, ?, NULL)").run(pausedAt);
     const exact = insertReminder({ sendAt: pausedAt });
+    resetQueryCount();
     const result = await reconcile().advance("0");
     expect(result).toMatchObject({ state: "reconciled", reminders: { processed: 1, held: 1, remaining: 0 } });
     expect(reminderStatus(exact.id).status).toBe("held");
   });
 
-  it("finishes revocation work before reminder work within the twenty-item cron budget", async () => {
+  it("finishes revocation work before reminder work within the cron query budget", async () => {
     const pausedAt = now - minute;
     sendSqlite.prepare("INSERT INTO control (id, paused_at, reconciled_at) VALUES (1, ?, NULL)").run(pausedAt);
     sqlite.prepare("INSERT INTO groups_setup_state (id, owner_user_id, recovery_attempts, completed_recovery_id) VALUES (1, ?, '{}', NULL)")
@@ -287,21 +333,76 @@ describe("D01 and D02 reminder reconciliation", () => {
       sendLogDb: sendDb,
       secrets: { auth: "fixture-auth", recovery: "fixture-recovery" },
       now: () => now,
-      batchLimit: 1,
+      queryLimit: 15,
     });
 
+    resetQueryCount();
     const first = await limited.advance("0");
     expect(first).toMatchObject({
       state: "reconciling",
       recovery: { processed: 1, completed: 1, remaining: 0 },
       reminders: { processed: 0, remaining: 1 },
     });
+    expect(queryCount.count).toBeLessThanOrEqual(15);
     expect(reminderStatus(reminder.id).status).toBe("scheduled");
     expect(sqlite.prepare("SELECT 1 FROM auth_passkey WHERE id = 'passkey-old'").get()).toBeUndefined();
 
+    resetQueryCount();
     const second = await limited.advance("0");
     expect(second).toMatchObject({ state: "reconciled", reminders: { processed: 1, held: 1, remaining: 0 } });
+    expect(queryCount.count).toBeLessThanOrEqual(15);
     expect(reminderStatus(reminder.id).status).toBe("held");
+  });
+
+  it("does not let an attention-only revocation block reminder reconciliation", async () => {
+    const pausedAt = now - minute;
+    sendSqlite.prepare("INSERT INTO control (id, paused_at, reconciled_at) VALUES (1, ?, NULL)").run(pausedAt);
+    sendSqlite.prepare(`INSERT INTO revocations
+      (id, auth_user_id, kept_passkey_id, session_id, recovery_link_id, status, created_at, revoked_at)
+      VALUES ('recovery-attention', ?, 'passkey-missing', 'session-missing', 'link-missing', 'pending', ?, NULL)`)
+      .run(authUserId, pausedAt - 2 * minute);
+    const reminder = insertReminder({ sendAt: pausedAt });
+    const errors: unknown[][] = [];
+    vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => { errors.push(args); });
+
+    resetQueryCount();
+    const result = await reconcile().advance("0");
+    expect(result).toMatchObject({
+      state: "reconciled",
+      recovery: { processed: 0, attention: 1, remaining: 0 },
+      reminders: { processed: 1, held: 1, remaining: 0 },
+    });
+    expect(queryCount.count).toBeLessThanOrEqual(40);
+    expect(reminderStatus(reminder.id).status).toBe("held");
+    expect(errors).toEqual([["recovery_reconciliation_attention", { count: 1 }]]);
+  });
+
+  it("marks checked completed revocations and keeps every rerun within the query budget", async () => {
+    const pausedAt = now - minute;
+    sendSqlite.prepare("INSERT INTO control (id, paused_at, reconciled_at) VALUES (1, ?, NULL)").run(pausedAt);
+    sqlite.prepare("INSERT INTO groups_setup_state (id, owner_user_id, recovery_attempts, completed_recovery_id) VALUES (1, ?, '{}', NULL)")
+      .run(userId);
+    for (const index of Array.from({ length: 9 }, (_, i) => i)) {
+      sendSqlite.prepare(`INSERT INTO revocations
+        (id, auth_user_id, kept_passkey_id, session_id, recovery_link_id, status, created_at, revoked_at)
+        VALUES (?, ?, ?, ?, NULL, 'completed', ?, ?)`)
+        .run(`recovery-completed-${index}`, authUserId, `passkey-new-${index}`, `session-new-${index}`,
+          pausedAt - (20 - index) * minute, pausedAt - (10 - index) * minute);
+    }
+
+    let result = await reconcile().advance("0");
+    let runs = 1;
+    expect(queryCount.count).toBeLessThanOrEqual(40);
+    while (result.state === "reconciling" && runs < 8) {
+      resetQueryCount();
+      result = await reconcile().advance("0");
+      runs += 1;
+      expect(queryCount.count).toBeLessThanOrEqual(40);
+    }
+    expect(result).toMatchObject({ state: "reconciled", recovery: { remaining: 0 }, reminders: { remaining: 0 } });
+    const marks = sendSqlite.prepare("SELECT reconciled_pause_at AS mark FROM revocations").all() as { mark: number | null }[];
+    expect(marks).toHaveLength(9);
+    expect(marks.every((row) => row.mark === pausedAt)).toBe(true);
   });
 
 });

@@ -22,6 +22,14 @@ type SendLogRow = {
 
 type SubscriptionRow = { id: string };
 
+type ReconciliationQueryBudget = {
+  remaining: () => number;
+  hold: (count: number) => boolean;
+  release: (count: number) => void;
+};
+
+const reminderReconciliationQueryCost = 3;
+
 export function notificationReconciliation({ db, sendLogDb, now = Date.now }: {
   db: GroupDatabase;
   sendLogDb: GroupDatabase;
@@ -59,16 +67,24 @@ export function notificationReconciliation({ db, sendLogDb, now = Date.now }: {
     return status;
   }
 
-  async function reconcileReminderBatch(pausedAt: number, limit: number): Promise<ReminderReconciliationSummary> {
-    if (limit <= 0) {
-      const count = await db.prepare(`SELECT count(*) AS count FROM notification_reminders
-        WHERE status IN ('scheduled', 'sending') AND send_at <= ?`).bind(pausedAt).first<{ count: number }>();
-      return { processed: 0, sent: 0, held: 0, remaining: Number(count?.count ?? 0) };
+  async function reconcileReminderBatch(pausedAt: number, queryBudget?: ReconciliationQueryBudget): Promise<ReminderReconciliationSummary> {
+    const heldCountQuery = queryBudget?.hold(1) ?? false;
+    if (queryBudget !== undefined && !heldCountQuery) return { processed: 0, sent: 0, held: 0, remaining: 1 };
+    let candidates: CandidateRow[] = [];
+    try {
+      const available = queryBudget?.remaining() ?? Number.POSITIVE_INFINITY;
+      const capacity = Math.max(0, Math.floor((available - 1) / reminderReconciliationQueryCost));
+      if (queryBudget === undefined || capacity > 0) {
+        const limit = queryBudget === undefined ? -1 : capacity;
+        const rows = await db.prepare(`SELECT id, user_id AS userId, send_at AS sendAt, attempts
+          FROM notification_reminders
+          WHERE status IN ('scheduled', 'sending') AND send_at <= ?
+          ORDER BY send_at, id LIMIT ?`).bind(pausedAt, limit).all<CandidateRow>();
+        candidates = rows.results;
+      }
+    } finally {
+      if (heldCountQuery) queryBudget?.release(1);
     }
-    const { results: candidates } = await db.prepare(`SELECT id, user_id AS userId, send_at AS sendAt, attempts
-      FROM notification_reminders
-      WHERE status IN ('scheduled', 'sending') AND send_at <= ?
-      ORDER BY send_at, id LIMIT ?`).bind(pausedAt, limit).all<CandidateRow>();
     let sent = 0;
     let held = 0;
     for (const candidate of candidates) {

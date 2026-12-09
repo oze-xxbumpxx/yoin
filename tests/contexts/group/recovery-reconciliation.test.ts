@@ -163,7 +163,7 @@ describe("D03 revocation reconciliation after a main D1 rollback", () => {
     const linkId = insertLink({ [recoveryId]: attemptObject(now - 15 * 60_000, "passkey-complete", "session-complete") });
     insertRevocation(recoveryId, { passkey: "passkey-complete", session: "session-complete" });
 
-    const result = await makeRecovery().reconcileRevocationsAfterRollback(20);
+    const result = await makeRecovery().reconcileRevocationsAfterRollback();
     expect(result).toMatchObject({ processed: 1, completed: 1, remaining: 0 });
     expect(passkeyIds("auth-member")).toEqual(["passkey-complete"]);
     expect(sessionIds("auth-member")).toEqual(["session-complete"]);
@@ -184,7 +184,7 @@ describe("D03 revocation reconciliation after a main D1 rollback", () => {
       authUserId: "auth-owner", passkey: "passkey-owner-new", session: "session-owner-new", link: null,
     });
 
-    const result = await makeRecovery().reconcileRevocationsAfterRollback(20);
+    const result = await makeRecovery().reconcileRevocationsAfterRollback();
     expect(result).toMatchObject({ processed: 1, completed: 1, remaining: 0 });
     expect(passkeyIds("auth-owner")).toEqual(["passkey-owner-new"]);
     expect(sessionIds("auth-owner")).toEqual(["session-owner-new"]);
@@ -202,7 +202,7 @@ describe("D03 revocation reconciliation after a main D1 rollback", () => {
     const linkId = insertLink({ [recoveryId]: attemptObject(now - 5 * 60_000, "passkey-pending", "session-pending") });
     insertRevocation(recoveryId, { passkey: "passkey-pending", session: "session-pending", status: "pending", revokedAt: null });
 
-    const result = await makeRecovery().reconcileRevocationsAfterRollback(20);
+    const result = await makeRecovery().reconcileRevocationsAfterRollback();
     expect(result).toMatchObject({ completed: 1, attention: 0 });
     expect(sendSqlite.prepare("SELECT status FROM revocations WHERE id = ?").get(recoveryId)?.status).toBe("completed");
     expect(passkeyIds("auth-member")).toEqual(["passkey-pending"]);
@@ -226,7 +226,7 @@ describe("D03 revocation reconciliation after a main D1 rollback", () => {
     });
     insertRevocation(abortedId, { passkey: "passkey-aborted", session: "session-aborted", status: "aborted" });
 
-    const result = await makeRecovery().reconcileRevocationsAfterRollback(20);
+    const result = await makeRecovery().reconcileRevocationsAfterRollback();
     expect(result).toMatchObject({ processed: 1, aborted: 1, remaining: 0 });
     expect(passkeyIds("auth-member")).toEqual(["passkey-old-member", "passkey-other"]);
     expect(sessionIds("auth-member")).toEqual(["session-old-member", "session-other"]);
@@ -252,18 +252,25 @@ describe("D03 revocation reconciliation after a main D1 rollback", () => {
     const errors: unknown[][] = [];
     const errorLog = vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => { errors.push(args); });
 
-    const result = await makeRecovery().reconcileRevocationsAfterRollback(20);
-    expect(result).toMatchObject({ attention: 1 });
-    expect(sendSqlite.prepare("SELECT status FROM revocations WHERE id = ?").get(recoveryId)?.status).toBe("pending");
+    const result = await makeRecovery().reconcileRevocationsAfterRollback();
+    expect(result).toMatchObject({ processed: 0, attention: 1 });
+    expect(sendSqlite.prepare("SELECT status, reconciled_pause_at AS reconciledPauseAt FROM revocations WHERE id = ?").get(recoveryId))
+      .toMatchObject({ status: "pending", reconciledPauseAt: 0 });
     expect(errors).toEqual([["recovery_reconciliation_attention", { count: 1 }]]);
     expect(await registrationAuth(db, sendDb).signInBlock("cred-old-member")).toBe("recovery_pending");
 
-    sendSqlite.prepare("INSERT INTO control (id, paused_at, reconciled_at) VALUES (1, ?, ?)").run(now - 5 * 60_000, now);
     errorLog.mockClear();
     errors.length = 0;
+    const skipped = await makeRecovery().reconcileRevocationsAfterRollback();
+    expect(skipped).toMatchObject({ processed: 0, attention: 0, remaining: 0 });
+    expect(errors).toEqual([]);
+
+    sendSqlite.prepare("INSERT INTO control (id, paused_at, reconciled_at) VALUES (1, ?, ?)").run(now - 5 * 60_000, now);
     await makeRecovery().runMaintenance({ cleanup: false });
     expect(sendSqlite.prepare("SELECT status FROM revocations WHERE id = ?").get(recoveryId)?.status).toBe("pending");
     expect(errors).toEqual([]);
+    await makeRecovery().runMaintenance({ cleanup: true });
+    expect(errors).toEqual([["recovery_reconciliation_attention", { count: 1 }]]);
     expect(await registrationAuth(db, sendDb).signInBlock("cred-old-member")).toBe("recovery_pending");
   });
 
@@ -277,7 +284,7 @@ describe("D03 revocation reconciliation after a main D1 rollback", () => {
       authUserId: "auth-owner", passkey: "passkey-owner-missing", session: "session-owner-missing", link: null,
     });
 
-    await makeRecovery().reconcileRevocationsAfterRollback(20);
+    await makeRecovery().reconcileRevocationsAfterRollback();
     const cleared = sqlite.prepare("SELECT recovery_attempts AS attempts, completed_recovery_id AS completed FROM groups_setup_state WHERE id = 1")
       .get() as { attempts: string; completed: string };
     expect(JSON.parse(cleared.attempts)).toEqual({});
@@ -310,7 +317,7 @@ describe("D03 revocation reconciliation after a main D1 rollback", () => {
     insertLink({ [recoveryId]: attemptObject(now - 15 * 60_000, "passkey-missing", "session-missing") });
     insertRevocation(recoveryId, { passkey: "passkey-missing", session: "session-missing" });
 
-    const result = await makeRecovery().reconcileRevocationsAfterRollback(20);
+    const result = await makeRecovery().reconcileRevocationsAfterRollback();
     expect(result).toMatchObject({ processed: 1, completed: 1 });
     expect(passkeyIds("auth-member")).toEqual([]);
     expect(sessionIds("auth-member")).toEqual([]);
@@ -335,7 +342,7 @@ describe("D03 revocation reconciliation after a main D1 rollback", () => {
     const recoveryId = "recovery-member-needs-new-key";
     insertLink({ [recoveryId]: attemptObject(now - 15 * 60_000, "passkey-missing", "session-missing") });
     insertRevocation(recoveryId, { passkey: "passkey-missing", session: "session-missing" });
-    await makeRecovery().reconcileRevocationsAfterRollback(20);
+    await makeRecovery().reconcileRevocationsAfterRollback();
     expect(passkeyIds("auth-member")).toEqual([]);
 
     const recovery = makeRecovery();
@@ -359,7 +366,7 @@ describe("D03 revocation reconciliation after a main D1 rollback", () => {
     insertRevocation(recoveryId, {
       authUserId: "auth-owner", passkey: "passkey-missing", session: "session-missing", link: null,
     });
-    await makeRecovery().reconcileRevocationsAfterRollback(20);
+    await makeRecovery().reconcileRevocationsAfterRollback();
     expect(passkeyIds("auth-owner")).toEqual([]);
 
     const registration = groupRegistration({

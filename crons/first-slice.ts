@@ -30,7 +30,7 @@ export default defineScheduled(async (_controller, env) => {
         recovery: env.RECOVERY_TOKEN_SECRET as string,
       },
     }).advance(typeof env.MAINTENANCE === "string" ? env.MAINTENANCE : undefined);
-    open = result.state === "inactive" || result.state === "reconciled";
+    open = result.state === "inactive";
   });
   if (open) {
     await step("recovery_maintenance_failed", () => groupRecovery({
