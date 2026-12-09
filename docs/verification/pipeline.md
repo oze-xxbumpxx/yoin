@@ -10,7 +10,7 @@ yoinでは、依頼された検証の設計を4つの段階に分けて足す。
 
 | 項目 | 決めた内容 |
 | --- | --- |
-| 行数 | 追加と削除の合計400行。lockfileと`db/migrations/meta/`は数に入れない。例外はラベル`size-exception` |
+| 行数 | 追加と削除の合計400行。試験、文書、LICENSEとNOTICE、lockfile、生成物、fixture、snapshot、`db/migrations/meta/`は数に入れない。例外はラベル`size-exception` |
 | Issueの雛形 | 「背景」「対象ファイル」「触らない場所」「受け入れ条件」を足す。今ある節は残す |
 | 隔離 | worktreeは必須にしない。ブランチと、別マシンのCIで足りる |
 | 誰が書くか | Devinが書く。ClaudeとCodexが見る。Codexは自動で見る。`@codex review`は誰も呼ばない |
@@ -128,7 +128,7 @@ yoinでは、依頼された検証の設計を4つの段階に分けて足す。
 | 6.測定 | 不安定な試験の率。先に直す | 途中 | 再実行で通すことは禁止。原因が不明なら消してよい（`verification-loop/flaky-tests`）。率を数えるジョブは無い |
 | 6.測定 | 良い変更と悪い変更の見本 | 無い | `docs/claude-code/improvements/evaluations/`はひな形だけ。`.claude/evals/cases/`は休眠（`.claude/AGENTS.md`） |
 
-行数の上限は400行である（2026-12-05の決定）。追加と削除の合計である。lockfileと`db/migrations/meta/`は数に入れない。ラベル`size-exception`があるPRは、この検査では落とさない。1つの目的であることは、機械には見分けられない。機械は行数だけを見る。目的が混ざることは、Issueの「触らない場所」と、レビューで見る。
+行数の上限は400行である（2026-12-05の決定）。追加と削除の合計である。試験、文書、LICENSEとNOTICE、lockfile、生成物、fixture、snapshot、`db/migrations/meta/`は数に入れない。ラベル`size-exception`があるPRは、この検査では落とさない。1つの目的であることは、機械には見分けられない。機械は行数だけを見る。目的が混ざることは、Issueの「触らない場所」と、レビューで見る。
 
 ## 段階1は、取り込みと静的・動的の穴である
 
@@ -202,7 +202,7 @@ DevinはPRを作り直すことがある。見るときはPR番号ではなく�
    自動マージ、レビューの判定、hookを守る試験も除く。具体的には、`scripts/auto-merge-eligibility.mjs`の`GUARDED_TEST_PREFIXES`にある名前で始まる`.claude/tests/`の直下のファイルである。
 7. 文書は許可しない。`docs/**`は対象外である。
 8. 上以外のファイルが1つでもあれば、対象外である。`docs/**`、`AGENTS.md`、`CLAUDE.md`、`REVIEW.md`、`.github/**`、`.agents/**`、`.claude/**`（試験以外）、`src/**`、`routes/**`、`apps/web/src/**`、`db/**`、`package.json`、lockfileも対象外である。
-9. 追加と削除の合計が400行以下である。数え方は段階1の検査と同じである。
+9. 追加と削除の合計が400行以下である。lockfileと`db/migrations/meta/`以外は、試験の行も含めて数える。
 10. このPRの`Quality`と`マージに必要な証拠`が、今のheadで成功している。この判定では`skipped`と`neutral`も成功に含める。ブランチの最近20件の`pull_request`workflowに`failure`がなく、ラベル`repair-stop`も無い。
 11. リポジトリ変数`AUTO_MERGE_ENABLED`が、小文字の`true`である。`TRUE`や`True`は停止である。
 12. 今のheadのレビューが終わっている。`scripts/request-auto-merge.mjs`が、マージの直前に見る。1つでも外れたら、人に残す。
