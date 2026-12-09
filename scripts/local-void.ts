@@ -55,6 +55,10 @@ function localD1(project: string, command: string[]): string {
   );
 }
 
+export function migrateSendLogDatabase(project = root): string {
+  return localD1(project, ["migrations", "apply", "SEND_LOG_DB", "--force"]);
+}
+
 export function migrateLocalDatabases(project = root): string[] {
   const env = localVoidEnv();
   // The main binding shares Void dev's migration history; Void only migrates that binding.
@@ -68,10 +72,7 @@ export function migrateLocalDatabases(project = root): string[] {
       timeout: 30_000,
     },
   );
-  return [
-    main,
-    localD1(project, ["migrations", "apply", "SEND_LOG_DB", "--force"]),
-  ];
+  return [main, migrateSendLogDatabase(project)];
 }
 
 export function queryLocalDatabase(
