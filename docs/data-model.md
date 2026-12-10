@@ -689,7 +689,7 @@ APIがコピーのあと止まって`items/`の下に残った画像は、どの
 | 参戦記録 | 過去の公演の参戦は写しを作って`concert_id`と`group_id`をnullにし、companionsを消してその数を`hidden_companion_count`に足す。これからの公演の参戦は消す | 本人のattendancesを消す（記録、同行者、写しも消える）。ほかの人のcompanionsで本人を指す行は消して、人数に足す |
 | チケット | ticket_applicationsを消し（distributionsも消える）、同じ`batch()`で通知の予約を取り消す | 本人が申込者の申込を消し、予約を取り消す。ほかの人の申込で本人に分配した行は、渡し先を空に戻す |
 | グッズ | 画像のキーをobject_deletionsに書いてから、merch_items、merch_lists、draftsを消す。そのあとR2の画像を消す（上の「画像の確定と、解散・退会・外す」） | 本人のmerch_requestsとdraftsを消す（下書きの画像はobject_deletionsへ）。本人が購入担当のbuyersの行を消す |
-| 公演カタログ | グループの行をすべて消す | 本人のdraftsとconcert_change_noticesを消す。setlistsの`updated_by`をnullにする |
+| 公演カタログ | グループの行をすべて消す。concert_change_noticesは`group_id`で先に消す（groupsを消す前） | 本人のdraftsとconcert_change_noticesを消す。setlistsの`updated_by`をnullにする |
 | 通知 | （チケットからの取り消しで済む） | 本人のreminders、reminder_deliveries、push_subscriptionsを消す |
 
 ## 通知
