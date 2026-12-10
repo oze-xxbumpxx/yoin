@@ -1,0 +1,17 @@
+{
+  "feature": "next-feature",
+  "title": "最初の1本の次に作る機能を選ぶ",
+  "level": "L1",
+  "page": "https://claude.ai/artifact/3eUs5SgrkJzaXZfYEGPhJH",
+  "round": 1,
+  "stages": {
+    "requirements": { "state": "active" },
+    "design": { "state": "pending" },
+    "plan": { "state": "pending" },
+    "implement": { "state": "pending" },
+    "review": { "state": "pending" },
+    "merge": { "state": "pending" },
+    "reflect": { "state": "pending" }
+  },
+  "updated_at": "2026-12-10T22:30:00.000Z"
+}
