@@ -341,7 +341,7 @@ yoinに登録した人。Better Authの言葉はこのテーブルの`auth_user_
 | `user_id` | uuid | PK・groups.users.id（RESTRICT）。退会・抜ける・外すで本人の行を消す |
 | `group_id` | uuid | groups.groups.id（RESTRICT） |
 | `changed` | int | 変わった項目の和。日付1、時刻2、会場4。2回直されたら和を取る |
-| `changed_at` | timestamptz | 最後に印を足した時刻 |
+| `changed_at` | timestamptz | 最後に印を足した時刻。印の版として使い、足し直すたびに必ず増やす。消すときは画面が見た版以前の行だけを消す |
 
 ### 参戦記録（スキーマ`attendance`）
 

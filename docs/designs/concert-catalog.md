@@ -116,9 +116,9 @@ API設計の全体の決まり（作成を2回送ったとき、エラーの形�
 | 公演の下書きを確定する | `POST /groups/{g}/concert-drafts/{draftId}/confirm` | 本文は`{ tourId, concertIds }`。`concertIds`は下書きの公演と同じ数と順。`tourId`は新しいツアーのときに使うUUIDv7で、登録済みのツアーや、ツアーの無い下書きでは無視する。どれか1件でも足りなければ`invalid_input`で、`errors`の`path`は`concerts.2.venue`の形にする |
 | 公演を直す | `PATCH /groups/{g}/concerts/{concertId}` | 画面は変えた欄だけを送る（論点「2人が同時に公演を直したとき」の決定A）。日付、開場・開演時刻、会場が前の値から変わったら、印を足す（下の「変更あり」）。出演者を送るときは並び全体を置き換え、外したアーティストが付いていた曲目のアーティストを空にする（E-10） |
 | 公演を消す（新しい） | `DELETE /groups/{g}/concerts/{concertId}` | メンバーなら誰でも。申込などが残っていれば409 `in_use`。無い・別のグループ・消した後は404 `not_found`。成功は204 |
-| 公演を見る | `GET /groups/{g}/concerts/{concertId}` | 今の中身に、`setlistCount`（曲目の数）、`blockers`（消せない理由。`ticketApplications`、`setlistItems`の数）、`changed`（自分の印の項目。無ければ`null`）を足す |
+| 公演を見る | `GET /groups/{g}/concerts/{concertId}` | 今の中身に、`setlistCount`（曲目の数）、`blockers`（消せない理由。`ticketApplications`、`setlistItems`の数）、`changed`（自分の印の項目。無ければ`null`）と`changedAt`（その印を最後に足した時刻）を足す |
 | 公演一覧 | `GET /groups/{g}/concerts` | 公演ごとに`changed`を足す |
-| 自分の印を消す（新しい） | `DELETE /groups/{g}/concerts/{concertId}/change-notice` | 自分の行だけを消す。行が無くても204（開いた画面が2回呼んでも同じ） |
+| 自分の印を消す（新しい） | `DELETE /groups/{g}/concerts/{concertId}/change-notice?seenAt=<changedAt>` | 自分の行のうち、`changed_at`が`seenAt`以下のものだけを消す。画面が見たあとに別の人が直して足された印は残る。行が無くても204（開いた画面が2回呼んでも同じ） |
 | ツアー一覧・ツアーを直す | `GET /groups/{g}/tours`、`PATCH /groups/{g}/tours/{tourId}` | API設計のとおり |
 | 会場・アーティストを作る・直す・消す | API設計のとおり | アーティストの名前を直すときは`name_key`も直し、グループの中で重なれば`already_exists` |
 | セトリを見る・保存する | `GET`・`PUT /groups/{g}/concerts/{concertId}/setlist` | API設計のとおり。応答に`updatedBy`（表示名）と`updatedAt`を足す。曲目は0〜100件 |
@@ -139,7 +139,7 @@ API設計の全体の決まり（作成を2回送ったとき、エラーの形�
 | `user_id` | text | PK・`groups_users.id`（RESTRICT）。文脈をまたぐので、消す順はコードが決める |
 | `group_id` | text | `groups_groups.id`（RESTRICT）。抜ける・外すで、そのグループの分だけ消すため |
 | `changed` | integer | 変わった項目の和。日付1、時刻2、会場4。2回直されたら和を取る（OR） |
-| `changed_at` | integer | 最後に印を足した時刻（UTCのミリ秒） |
+| `changed_at` | integer | 最後に印を足した時刻（UTCのミリ秒）。印の版として使う。足し直すときは`max(changed_at + 1, 今の時刻)`にして、必ず増やす |
 
 公演を直す`batch()`で、直した本人を除く、そのグループのメンバーの行を`INSERT ... SELECT ... ON CONFLICT(concert_id, user_id) DO UPDATE SET changed = changed | excluded.changed`で足す。メンバーは、groupの公開関数が返す選び方の文で、その文を流す時点で`active`の人だけを選ぶ。`batch()`の前に一覧を読まないので、読んだあとに抜けた人の行が足される隙間は無い。あとから参加した人には行が無く、要件のF-23を満たす。
 
@@ -182,7 +182,7 @@ erDiagram
 | 画面 | 作り |
 |---|---|
 | 公演の下書き（S-08） | 上にツアー（無し・新しく入れる・登録済みから選ぶ）。下に公演の行。「公演を足す」は前の行の会場と出演者を写した行を足す。行は日付の順に出す。確定の`invalid_input`は、`path`の行番号で該当の行の欄に出す |
-| 公演（S-07） | `changed`があれば、券の上に「変更あり　会場が変わりました」を出し、画面を開いたら自分の印を消すAPIを1回呼ぶ。セトリの曲数と、編集とセトリへの入口 |
+| 公演（S-07） | `changed`があれば、券の上に「変更あり　会場が変わりました」を出し、画面を開いたら、受け取った`changedAt`を付けて自分の印を消すAPIを1回呼ぶ。セトリの曲数と、編集とセトリへの入口 |
 | 公演の編集（S-09） | 公演、ツアー、会場、アーティストの欄。会場とアーティストは`inUse`が偽のものにだけ消すボタン。下に「この公演を消す」。`blockers`があれば、ボタンの代わりに「申込が2件あるので消せません」を出す |
 | セトリ（S-10） | 曲目の行（曲名、メモ、出演者から選ぶアーティスト）、並べ替え、「まとめて貼る」の欄。保存しないまま離れるときは確かめる（F-33） |
 | ホーム（S-05）、公演一覧（S-06） | 券に「変更あり」の小さな札 |
@@ -212,7 +212,7 @@ erDiagram
 
 ### 公演を直す
 
-前の値を読み、送られた欄だけを変えた行を作る。日付、時刻（開場か開演）、会場のどれかが前と違えば、印の項目を決める（B-07）。1つの`batch()`に、確かめの文（所属、公演がこのグループにある）、公演の`UPDATE`、出演者を送ったときは並びの置き換えと曲目のアーティストを空にする文、印の`INSERT ... ON CONFLICT`を並べる。
+前の値を読み、送られた欄のうち日付、時刻（開場か開演）、会場が前と違うものから、印の項目を決める（B-07）。公演の`UPDATE`は、送られた欄だけを`SET`に入れる。読んだ行と合わせた行全体は書き戻さない。2人が別の欄を同時に直しても、両方の変更が残る（論点「2人が同時に公演を直したとき」）。1つの`batch()`に、確かめの文（所属、公演がこのグループにある）、公演の`UPDATE`、出演者を送ったときは並びの置き換えと曲目のアーティストを空にする文、印の`INSERT ... ON CONFLICT`を並べる。
 
 ### セトリを保存する
 
