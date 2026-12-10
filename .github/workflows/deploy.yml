@@ -126,6 +126,8 @@ jobs:
       ready: ${{ steps.check.outputs.ready }}
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      SEND_LOG_D1_ID: ${{ vars.SEND_LOG_D1_ID }}
       VAPID_PUBLIC_KEY: ${{ vars.VAPID_PUBLIC_KEY }}
     steps:
       - name: Check deployment credentials without printing them
@@ -135,6 +137,14 @@ jobs:
           ready=true
           if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
             echo "- CLOUDFLARE_API_TOKENが無いため配置を飛ばす" >> "$GITHUB_STEP_SUMMARY"
+            ready=false
+          fi
+          if [ -z "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then
+            echo "- リポジトリ変数CLOUDFLARE_ACCOUNT_IDが無いため配置を飛ばす" >> "$GITHUB_STEP_SUMMARY"
+            ready=false
+          fi
+          if [ -z "${SEND_LOG_D1_ID:-}" ]; then
+            echo "- リポジトリ変数SEND_LOG_D1_IDが無いため配置を飛ばす" >> "$GITHUB_STEP_SUMMARY"
             ready=false
           fi
           if [ -z "${VAPID_PUBLIC_KEY:-}" ]; then
@@ -160,9 +170,54 @@ jobs:
           node-version: "24"
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Apply send-log D1 migrations
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          SEND_LOG_D1_ID: ${{ vars.SEND_LOG_D1_ID }}
+          CF_SEND_TELEMETRY: "false"
+          WRANGLER_SEND_METRICS: "false"
+          WRANGLER_SEND_ERROR_REPORTS: "false"
+        run: |
+          set -euo pipefail
+          config="$RUNNER_TEMP/yoin-send-log-wrangler.json"
+          SEND_LOG_WRANGLER_CONFIG="$config" node --input-type=module <<'EOF'
+          import { writeFileSync } from "node:fs";
+
+          const configPath = process.env.SEND_LOG_WRANGLER_CONFIG;
+          const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
+          const databaseId = process.env.SEND_LOG_D1_ID;
+          if (!configPath || !accountId || !databaseId) {
+            throw new Error("send-log D1 migration configuration is incomplete");
+          }
+          writeFileSync(
+            configPath,
+            `${JSON.stringify(
+              {
+                name: "yoin",
+                compatibility_date: "2026-02-24",
+                account_id: accountId,
+                d1_databases: [
+                  {
+                    binding: "SEND_LOG_DB",
+                    database_name: "yoin-send-log",
+                    database_id: databaseId,
+                    migrations_dir: `${process.cwd()}/db/migrations/send-log`,
+                  },
+                ],
+              },
+              null,
+              2,
+            )}\n`,
+            { mode: 0o600 },
+          );
+          EOF
+          pnpm exec wrangler d1 migrations apply yoin-send-log --remote --force --config "$config"
       - name: Deploy to production with Void
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          SEND_LOG_D1_ID: ${{ vars.SEND_LOG_D1_ID }}
           VAPID_PUBLIC_KEY: ${{ vars.VAPID_PUBLIC_KEY }}
           CF_SEND_TELEMETRY: "false"
           WRANGLER_SEND_METRICS: "false"
