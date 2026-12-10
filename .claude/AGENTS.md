@@ -10,6 +10,7 @@
 **現行（今すぐ使う）**
 
 - 作業分担、変更レベル分類、日次ログ、危険操作ガード、実在する品質コマンド、ハーネス試験（日常は`bash .claude/scripts/run-quality-gates.sh`。全件は`node --test .claude/tests/*.test.mjs`）。
+- 日本語ガード（`.claude/hooks/japanese-guard.py`）。応答の本文が英語に偏ったら、1回だけ日本語への書き直しを求める。
 - 機能の進め方は`develop-feature`スキル。畳んだあとに正しいスキルへ届くかの確認一覧は`.claude/evals/folded-loop-checklist.md`。
 - 改善のサイクル（`docs/agents/improvement.md`）。tomotabiと違い、休眠にしない。
 

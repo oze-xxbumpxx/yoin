@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const ci = readFileSync(resolve(".github/workflows/ci.yml"), "utf8");
 const deploy = readFileSync(resolve(".github/workflows/deploy.yml"), "utf8");
@@ -15,8 +15,8 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(fixture, { force: true, recursive: true }));
 
-function extractBetween(source: string, start: string, end: string): string {
-  const first = source.indexOf(start);
+function extractBetween(source: string, start: string, end: string, searchFrom = 0): string {
+  const first = source.indexOf(start, searchFrom);
   const last = source.indexOf(end, first + start.length);
   expect(first).toBeGreaterThanOrEqual(0);
   expect(last).toBeGreaterThan(first);
@@ -33,13 +33,21 @@ function outputValue(output: string, name: string): string | null {
   return output.match(new RegExp(`^${name}=(.*)$`, "mu"))?.[1] ?? null;
 }
 
-function runExtracted(prefix: string, start: string, end: string | null, extension: string, command: string[], env: Record<string, string>) {
+function runExtracted(
+  prefix: string,
+  start: string,
+  end: string | null,
+  extension: string,
+  command: string[],
+  env: Record<string, string>,
+  searchFrom = 0,
+) {
   sequence += 1;
   const base = `${prefix}-${sequence}`;
   const scriptPath = join(fixture, `${base}.${extension}`);
   const outputPath = join(fixture, `${base}.out`);
   const summaryPath = join(fixture, `${base}.summary`);
-  writeFileSync(scriptPath, end === null ? extractScriptAfterRun(deploy, start) : extractBetween(deploy, start, end));
+  writeFileSync(scriptPath, end === null ? extractScriptAfterRun(deploy, start) : extractBetween(deploy, start, end, searchFrom));
   writeFileSync(outputPath, "");
   writeFileSync(summaryPath, "");
   const result = spawnSync(command[0], [...command.slice(1), scriptPath], {
@@ -53,7 +61,11 @@ function runExtracted(prefix: string, start: string, end: string | null, extensi
       ...env,
     },
   });
-  return { result, output: readFileSync(outputPath, "utf8"), summary: readFileSync(summaryPath, "utf8") };
+  return {
+    result,
+    output: readFileSync(outputPath, "utf8"),
+    summary: readFileSync(summaryPath, "utf8"),
+  };
 }
 
 function runTrigger(env: Record<string, string>) {
@@ -76,6 +88,44 @@ function triggerEnv(overrides: Record<string, string> = {}) {
     DEPLOY_PRODUCTION: "true",
     ...overrides,
   };
+}
+
+function runCredentials(env: Record<string, string>) {
+  return runExtracted(
+    "credentials",
+    "        run: |\n",
+    "\n\n  deploy:",
+    "sh",
+    ["bash"],
+    env,
+    deploy.indexOf("  credentials:"),
+  );
+}
+
+function credentialsEnv(overrides: Record<string, string> = {}) {
+  return {
+    CLOUDFLARE_API_TOKEN: "test-only-token",
+    CLOUDFLARE_ACCOUNT_ID: "test-only-account-id",
+    SEND_LOG_D1_ID: "test-only-send-log-d1-id",
+    VAPID_PUBLIC_KEY: "test-only-vapid-public-key",
+    ...overrides,
+  };
+}
+
+function extractedRunScript(stepName: string): string {
+  const stepStart = deploy.indexOf(`      - name: ${stepName}`);
+  expect(stepStart).toBeGreaterThanOrEqual(0);
+  const nextStep = deploy.indexOf("\n      - name:", stepStart + 1);
+  const block = deploy.slice(stepStart, nextStep === -1 ? deploy.length : nextStep);
+  const marker = "        run: |\n";
+  const scriptStart = block.indexOf(marker);
+  expect(scriptStart).toBeGreaterThanOrEqual(0);
+  return block
+    .slice(scriptStart + marker.length)
+    .split("\n")
+    .map((line) => (line.startsWith("          ") ? line.slice(10) : line))
+    .join("\n")
+    .trimEnd();
 }
 
 function git(args: string[]): string {
@@ -106,6 +156,39 @@ function initRepository() {
   git(["init", "-q", "-b", "main", fixture]);
   commitFixture("src/app.ts", "export const version = 1;\n", "initial");
 }
+
+function runDiffGate(sha: string) {
+  return runExtracted(
+    "diff",
+    "node --input-type=module <<'EOF'\n",
+    "\n          EOF",
+    "mjs",
+    [process.execPath],
+    { RUN_HEAD_SHA: sha },
+  );
+}
+
+it("C05 keeps pull request checks local and wires the required test layers", () => {
+  expect(ci).toContain("permissions:\n  contents: read");
+  expect(ci).toContain("bash .claude/scripts/run-quality-gates.sh");
+  expect(ci).toContain("run: pnpm test:integration");
+  expect(ci).toContain("pnpm exec playwright test --list");
+  expect(ci).toContain("pnpm exec playwright test");
+  expect(ci).not.toMatch(/\$\{\{\s*secrets\./u);
+  expect(ci).not.toContain("CLOUDFLARE_API_TOKEN");
+  expect(ci).not.toContain("void deploy");
+
+  const packageJson: unknown = JSON.parse(readFileSync(resolve("package.json"), "utf8"));
+  expect(packageJson).toMatchObject({
+    scripts: {
+      test: "vitest run",
+      "test:integration": "node scripts/test-integration.ts",
+    },
+  });
+  const vitest = readFileSync(resolve("vitest.config.ts"), "utf8");
+  expect(vitest).toContain("**/tests/**/*.{test,spec}");
+  expect(readFileSync(resolve("tests/contexts/notification/reminders.test.ts"), "utf8")).toContain('from "fast-check"');
+});
 
 function runDeployScript(env: Record<string, string>) {
   return runExtracted("deploy", "        run: |\n          set -euo pipefail\n          current", null, "sh", ["bash"], env);
@@ -143,39 +226,6 @@ function runFreshness(current: string, comparison: string) {
   });
   return { outcome, callsPath };
 }
-
-function runDiffGate(sha: string) {
-  return runExtracted(
-    "diff",
-    "node --input-type=module <<'EOF'\n",
-    "\n          EOF",
-    "mjs",
-    [process.execPath],
-    { RUN_HEAD_SHA: sha },
-  );
-}
-
-it("C05 keeps pull request checks local and wires the required test layers", () => {
-  expect(ci).toContain("permissions:\n  contents: read");
-  expect(ci).toContain("bash .claude/scripts/run-quality-gates.sh");
-  expect(ci).toContain("run: pnpm test:integration");
-  expect(ci).toContain("pnpm exec playwright test --list");
-  expect(ci).toContain("pnpm exec playwright test");
-  expect(ci).not.toMatch(/\$\{\{\s*secrets\./u);
-  expect(ci).not.toContain("CLOUDFLARE_API_TOKEN");
-  expect(ci).not.toContain("void deploy");
-
-  const packageJson: unknown = JSON.parse(readFileSync(resolve("package.json"), "utf8"));
-  expect(packageJson).toMatchObject({
-    scripts: {
-      test: "vitest run",
-      "test:integration": "node scripts/test-integration.ts",
-    },
-  });
-  const vitest = readFileSync(resolve("vitest.config.ts"), "utf8");
-  expect(vitest).toContain("**/tests/**/*.{test,spec}");
-  expect(readFileSync(resolve("tests/contexts/notification/reminders.test.ts"), "utf8")).toContain('from "fast-check"');
-});
 
 describe("C05 deployment gate", () => {
   it.each([
@@ -266,15 +316,103 @@ describe("C05 deployment freshness", () => {
   });
 });
 
-it("C05 skips deployment without credentials and uses only the approved secret", () => {
-  expect(deploy).toContain('if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then');
-  expect(deploy).toContain("CLOUDFLARE_API_TOKENが無いため配置を飛ばす");
-  expect(deploy).toContain("VAPID_PUBLIC_KEYが無いため配置を飛ばす");
-  expect(deploy).toContain("ready=false");
+describe("C05 deployment credentials", () => {
+  it.each([
+    ["CLOUDFLARE_API_TOKEN", "CLOUDFLARE_API_TOKENが無いため配置を飛ばす"],
+    ["CLOUDFLARE_ACCOUNT_ID", "リポジトリ変数CLOUDFLARE_ACCOUNT_IDが無いため配置を飛ばす"],
+    ["SEND_LOG_D1_ID", "リポジトリ変数SEND_LOG_D1_IDが無いため配置を飛ばす"],
+    ["VAPID_PUBLIC_KEY", "公開変数VAPID_PUBLIC_KEYが無いため配置を飛ばす"],
+  ])("skips deployment without %s", (name, message) => {
+    const outcome = runCredentials(credentialsEnv({ [name]: "" }));
+    expect(outcome.result.status).toBe(0);
+    expect(outputValue(outcome.output, "ready")).toBe("false");
+    expect(outcome.summary).toContain(message);
+  });
 
-  const secretNames = Array.from(deploy.matchAll(/secrets\.([A-Z0-9_]+)/gu), (match) => match[1]);
-  expect(Array.from(new Set(secretNames))).toEqual(["CLOUDFLARE_API_TOKEN"]);
-  expect(deploy).toContain("VAPID_PUBLIC_KEY: ${{ vars.VAPID_PUBLIC_KEY }}");
+  it("marks credentials ready when every required value is present without printing values", () => {
+    const outcome = runCredentials(credentialsEnv());
+    expect(outcome.result.status).toBe(0);
+    expect(outputValue(outcome.output, "ready")).toBe("true");
+    expect(outcome.summary).toBe("");
+  });
+
+  it("uses repository variables for the account and send-log database ids and only the approved secret", () => {
+    const secretNames = Array.from(deploy.matchAll(/secrets\.([A-Z0-9_]+)/gu), (match) => match[1]);
+    expect(Array.from(new Set(secretNames))).toEqual(["CLOUDFLARE_API_TOKEN"]);
+    expect(deploy).toContain("CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}");
+    expect(deploy).toContain("SEND_LOG_D1_ID: ${{ vars.SEND_LOG_D1_ID }}");
+    expect(deploy).toContain("VAPID_PUBLIC_KEY: ${{ vars.VAPID_PUBLIC_KEY }}");
+  });
+});
+
+it("C05 validates the embedded send-log migration configuration script", () => {
+  const shell = extractedRunScript("Apply send-log D1 migrations");
+  sequence += 1;
+  const shellPath = join(fixture, `migration-${sequence}.sh`);
+  writeFileSync(shellPath, shell);
+  const syntax = spawnSync("bash", ["-n", shellPath], { encoding: "utf8" });
+  expect(syntax.status).toBe(0);
+  expect(syntax.stderr).toBe("");
+
+  const nodeSource = shell.split("<<'EOF'\n")[1]?.split("\nEOF\n", 1)[0];
+  expect(nodeSource).toBeDefined();
+  const nodePath = join(fixture, `migration-${sequence}.mjs`);
+  writeFileSync(nodePath, nodeSource ?? "");
+  const configPath = join(fixture, "send-log-wrangler.json");
+  const result = spawnSync(process.execPath, [nodePath], {
+    cwd: fixture,
+    encoding: "utf8",
+    env: {
+      PATH: process.env.PATH ?? "/usr/bin:/bin",
+      SEND_LOG_WRANGLER_CONFIG: configPath,
+      CLOUDFLARE_ACCOUNT_ID: "test-only-account-id",
+      SEND_LOG_D1_ID: "test-only-send-log-d1-id",
+    },
+  });
+  expect(result.status).toBe(0);
+  expect(result.stderr).toBe("");
+
+  const generated: unknown = JSON.parse(readFileSync(configPath, "utf8"));
+  expect(generated).toMatchObject({
+    name: "yoin",
+    compatibility_date: "2026-02-24",
+    account_id: "test-only-account-id",
+    d1_databases: [
+      {
+        binding: "SEND_LOG_DB",
+        database_name: "yoin-send-log",
+        database_id: "test-only-send-log-d1-id",
+        migrations_dir: `${fixture}/db/migrations/send-log`,
+      },
+    ],
+  });
+  expect(statSync(configPath).mode & 0o777).toBe(0o600);
+});
+
+it("C05 applies send-log migrations immediately before Void deployment", () => {
+  const migrationStep = deploy.indexOf("      - name: Apply send-log D1 migrations");
+  const deployStep = deploy.indexOf("      - name: Deploy to production with Void");
+  expect(migrationStep).toBeGreaterThanOrEqual(0);
+  expect(deployStep).toBeGreaterThan(migrationStep);
+
+  const migrationBlock = deploy.slice(migrationStep, deployStep);
+  expect(migrationBlock).toContain("db/migrations/send-log");
+  expect(migrationBlock).toContain("pnpm exec wrangler d1 migrations apply yoin-send-log --remote --force");
+  expect(migrationBlock).toContain('WRANGLER_SEND_METRICS: "false"');
+  expect(migrationBlock).toContain("CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}");
+  expect(migrationBlock).toContain("CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}");
+  expect(migrationBlock).toContain("SEND_LOG_D1_ID: ${{ vars.SEND_LOG_D1_ID }}");
+  expect(migrationBlock).not.toContain("VAPID_PUBLIC_KEY");
+  expect(Array.from(migrationBlock.matchAll(/secrets\.([A-Z0-9_]+)/gu), (match) => match[1])).toEqual(["CLOUDFLARE_API_TOKEN"]);
+
+  const deployBlock = deploy.slice(deployStep);
+  expect(deployBlock).toContain("CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}");
+  expect(deployBlock).toContain("SEND_LOG_D1_ID: ${{ vars.SEND_LOG_D1_ID }}");
+  expect(deployBlock).toContain("pnpm exec void deploy");
+
+  expect(deploy.match(/d1 migrations apply/gu)).toHaveLength(1);
+  expect(deploy).not.toContain("d1 execute");
+  expect(deploy).not.toContain("staging");
 });
 
 it("C05 deploys only after the gate and credentials succeed", () => {
@@ -290,8 +428,38 @@ it("C05 deploys only after the gate and credentials succeed", () => {
   expect(deploy).toContain('if [ "$status" != "ahead" ] || [ "$non_test" != "0" ] || [ "$file_count" -ge 300 ]; then');
   expect(deploy).toContain("mainに配置対象の新しいcommitがあるため配置を飛ばす");
   expect(deploy).toContain("pnpm exec void deploy");
-  expect(deploy).not.toContain("d1 execute");
-  expect(deploy).not.toContain("migrations apply");
-  expect(deploy).not.toContain("--remote");
-  expect(deploy).not.toContain("staging");
+});
+
+describe("SEND_LOG_DB deployment binding", () => {
+  async function sendLogEntry(value: string | undefined) {
+    const original = process.env.SEND_LOG_D1_ID;
+    if (value === undefined) delete process.env.SEND_LOG_D1_ID;
+    else process.env.SEND_LOG_D1_ID = value;
+    vi.resetModules();
+    try {
+      const config = await import("../../void.config");
+      type D1Entry = { binding: string; database_id?: string };
+      return (config.worker.d1_databases as D1Entry[]).find((entry) => entry.binding === "SEND_LOG_DB");
+    } finally {
+      if (original === undefined) delete process.env.SEND_LOG_D1_ID;
+      else process.env.SEND_LOG_D1_ID = original;
+      vi.resetModules();
+    }
+  }
+
+  it("omits database_id when SEND_LOG_D1_ID is absent", async () => {
+    const entry = await sendLogEntry(undefined);
+    expect(entry).toMatchObject({
+      binding: "SEND_LOG_DB",
+      database_name: "yoin-send-log",
+      preview_database_id: "SEND_LOG_DB-yoin",
+      migrations_dir: "db/migrations/send-log",
+    });
+    expect(entry?.database_id).toBeUndefined();
+  });
+
+  it("adds database_id only when SEND_LOG_D1_ID is present", async () => {
+    const entry = await sendLogEntry("test-only-send-log-d1-id");
+    expect(entry?.database_id).toBe("test-only-send-log-d1-id");
+  });
 });

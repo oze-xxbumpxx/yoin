@@ -40,8 +40,10 @@
 | `permissions.deny`（settings） | `.env`や秘密鍵の読み書き                                |
 | `validate-agent-config`        | エージェント定義とスキルのfrontmatter                   |
 | `record-subagent`              | 検証役が動いたことの記録                                |
+| `japanese-guard`               | 応答が英語に偏ったら、1回だけ日本語へ書き直させる       |
 
 `guard-dangerous`はClaude Codeのフックであり、Devinには効かない。コマンドの範囲は`docs/agents/command-scope.md`で、Claude Code、Devin、Codexが従う。
+`japanese-guard`もClaude Codeのフックであり、Devinには効かない。出典は https://github.com/minorun365/claude-code-japanese-guard のcommit `4434ef4b65f87959a3d0fb0dd8ed584bcfe3cc1c`（Apache-2.0）。止めるときは環境変数`JAPANESE_GUARD_DISABLE=1`。
 
 ## 消したもの
 
