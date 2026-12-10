@@ -6,7 +6,7 @@
 
 番号は出典へのリンクで、論点の記録は`<機能名>/<論点のid>`、ADRは`ADR-0008/3`の形。ADRの選んだ案と推奨と同じかは、ADRの本文と論点の記録にある。
 
-## 大関さんの決定（123件）
+## 大関さんの決定（125件）
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
@@ -72,6 +72,8 @@
 | [concert-catalog/cc-history](../discussions/concert-catalog.md) | アプリの決まり | 公演やセトリを、誰がいつ直したかを残すか | A）残さない。セトリだけ、最後に保存した人を画面に出す | 同じ | 2026-12-11 |
 | [concert-catalog/cc-notice-detail](../discussions/concert-catalog.md) | アプリの決まり | 「変更あり」の印を、どの変更で、誰に出すか | A）日付、開場・開演時刻、会場を直したときだけ印を付ける。直した本人を除く、そのときのメンバーに出し、その人が公演の画面を開いたら消える。何が変わったか（日付、時刻、会場）も出す | 同じ | 2026-12-11 |
 | [concert-catalog/cc-own-group](../discussions/concert-catalog.md) | 設計判断 | 自分用グループに過去の公演を入れることを、今回に含めるか | A）今回は仲間と使うグループに過去の公演を入れるところまで。自分用グループへの登録は、グループの切り替えと一緒にグループの管理の回で作る | 同じ | 2026-12-11 |
+| [concert-catalog/cc-notice-store](../discussions/concert-catalog.md) | 設計判断 | 「変更あり」の印を、どの形でDBに持つか | A）まだ見ていない人ごとに1行持つ。直したときに、本人を除くそのときのメンバーの行を足し、開いたら自分の行を消す | 同じ | 2026-12-11 |
+| [concert-catalog/cc-delete-guard](../discussions/concert-catalog.md) | 設計判断 | 公演を消すとき、申込などが残っていないことを、どう確かめるか | A）DBの外部キー（RESTRICT）に任せる。消して断られたら`in_use`にする。セトリの曲目だけは、公演に従って消える作りなので、公演の文脈の確かめの文で見る | 同じ | 2026-12-11 |
 | [dev-tools/language](../discussions/dev-tools.md) | 設計判断 | LambdaとPWAを、どの言語で書くか | A）LambdaもPWAもTypeScript（Node.js） | 同じ | 2026-11-17 |
 | [dev-tools/db-library](../discussions/dev-tools.md) | 設計判断 | DBを読み書きする道具に、何を使うか | A）Drizzle ORM（スキーマをTypeScriptで書き、drizzle-kitでSQLのマイグレーションを作る） | 同じ | 2026-11-17 |
 | [dev-tools/migration-order](../discussions/dev-tools.md) | 設計判断 | 古い時刻のマイグレーションが飛ばされるのを、どう防ぐか | B）PRのマージの前に`main`の上でマイグレーションを作り直し、PRのCIとデプロイの手順2で時刻の並びを確かめる | 同じ | 2026-11-21 |
