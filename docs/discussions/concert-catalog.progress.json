@@ -1,0 +1,31 @@
+{
+  "feature": "concert-catalog",
+  "title": "公演カタログとセトリ",
+  "level": "L3",
+  "page": "https://claude.ai/artifact/H5AJpeeoiQHYEnZv3RDN96",
+  "round": 1,
+  "stages": {
+    "requirements": {
+      "state": "waiting"
+    },
+    "design": {
+      "state": "pending"
+    },
+    "plan": {
+      "state": "pending"
+    },
+    "implement": {
+      "state": "pending"
+    },
+    "review": {
+      "state": "pending"
+    },
+    "merge": {
+      "state": "pending"
+    },
+    "reflect": {
+      "state": "pending"
+    }
+  },
+  "updated_at": "2026-12-10T22:29:48.534Z"
+}
