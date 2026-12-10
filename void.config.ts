@@ -15,6 +15,9 @@ export const worker = {
     {
       binding: "SEND_LOG_DB",
       database_name: "yoin-send-log",
+      ...(process.env.SEND_LOG_D1_ID
+        ? { database_id: process.env.SEND_LOG_D1_ID }
+        : {}),
       preview_database_id: "SEND_LOG_DB-yoin",
       migrations_dir: "db/migrations/send-log",
     },
