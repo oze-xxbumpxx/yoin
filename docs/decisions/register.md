@@ -6,7 +6,7 @@
 
 番号は出典へのリンクで、論点の記録は`<機能名>/<論点のid>`、ADRは`ADR-0008/3`の形。ADRの選んだ案と推奨と同じかは、ADRの本文と論点の記録にある。
 
-## 大関さんの決定（125件）
+## 大関さんの決定（127件）
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
@@ -74,6 +74,8 @@
 | [concert-catalog/cc-own-group](../discussions/concert-catalog.md) | 設計判断 | 自分用グループに過去の公演を入れることを、今回に含めるか | A）今回は仲間と使うグループに過去の公演を入れるところまで。自分用グループへの登録は、グループの切り替えと一緒にグループの管理の回で作る | 同じ | 2026-12-11 |
 | [concert-catalog/cc-notice-store](../discussions/concert-catalog.md) | 設計判断 | 「変更あり」の印を、どの形でDBに持つか | A）まだ見ていない人ごとに1行持つ。直したときに、本人を除くそのときのメンバーの行を足し、開いたら自分の行を消す | 同じ | 2026-12-11 |
 | [concert-catalog/cc-delete-guard](../discussions/concert-catalog.md) | 設計判断 | 公演を消すとき、申込などが残っていないことを、どう確かめるか | A）DBの外部キー（RESTRICT）に任せる。消して断られたら`in_use`にする。セトリの曲目だけは、公演に従って消える作りなので、公演の文脈の確かめの文で見る | 同じ | 2026-12-11 |
+| [concert-catalog/cc-edit-conflict](../discussions/concert-catalog.md) | 設計判断 | 2人が同時に公演を直したとき、どうするか | A）画面は変えた欄だけを送り、あとの保存が勝つ | 同じ | 2026-12-11 |
+| [concert-catalog/cc-limits](../discussions/concert-catalog.md) | 設計判断 | 下書きの公演の数と、セトリの曲数の上限の値 | A）下書きの公演は50件まで、セトリは100曲まで。曲目は1曲1文で1回の`batch()`に入れる | 同じ | 2026-12-11 |
 | [dev-tools/language](../discussions/dev-tools.md) | 設計判断 | LambdaとPWAを、どの言語で書くか | A）LambdaもPWAもTypeScript（Node.js） | 同じ | 2026-11-17 |
 | [dev-tools/db-library](../discussions/dev-tools.md) | 設計判断 | DBを読み書きする道具に、何を使うか | A）Drizzle ORM（スキーマをTypeScriptで書き、drizzle-kitでSQLのマイグレーションを作る） | 同じ | 2026-11-17 |
 | [dev-tools/migration-order](../discussions/dev-tools.md) | 設計判断 | 古い時刻のマイグレーションが飛ばされるのを、どう防ぐか | B）PRのマージの前に`main`の上でマイグレーションを作り直し、PRのCIとデプロイの手順2で時刻の並びを確かめる | 同じ | 2026-11-21 |
@@ -136,7 +138,7 @@
 | [verification-pipeline/count-escapes](../discussions/verification-pipeline.md) | 設計判断 | 見逃しと誤検知を、どう数えるか | A）機械が数える。見逃しの候補は、マージから14日以内の`fix:`、`fix(`、`Revert`、`revert:`で、同じファイルを1つ以上変えたPRである。ラベル`not-escape`が無い限り数える。規則で見えない分は、任意のIssueも数える。誤検知は、同じコミットで`Quality`が失敗したあと再実行で成功したものと、ラベル`false-positive`である。`size-exception`は数えない。広げる月は、見逃し0件、誤検知率20%以下、`Quality`が失敗したPRが5件以上、見本の見逃し0件である。見逃し0件の判定は、測る月が終わってから14日後にする。月の終わりにマージされたPRも、14日を全部数える。広げるかは持ち主が決める。この段階では変数を作らない | 同じ | 2026-12-05 |
 | [verification-pipeline/guard-tests](../discussions/verification-pipeline.md) | 設計判断 | 安全を守る試験と、行を減らす変更を、自動マージするか | A）自動マージ、レビューの判定、hookを守る試験と`tests/ci/`は対象外にする。ファイルの削除と、試験で削除行が追加行より多い変更は、人がマージする | 同じ | 2026-12-07 |
 
-## AIの仮決定（27件）
+## AIの仮決定（25件）
 
 大関さんが異議なしで承認するか、PRのマージで決定に移るまで、決まったこととして扱わない。
 
@@ -144,8 +146,6 @@
 | --- | --- | --- | --- | --- | --- |
 | [codex-review/workflow-exemption-scope](../discussions/codex-review.md) | 設計判断 | Claudeレビュー用workflow変更PRの免除範囲をどう機械判定するか | A）`workflow_run`のguardでtrigger時のベースブランチSHAの判定を動かし、免除対象をClaudeレビューのworkflow・guard・`.github/AGENTS.md`・`.claude/`・`.agents/`・`docs/`・`AGENTS.md`・`CLAUDE.md`・`REVIEW.md`だけに限る。成功だけをheadとbaseの両SHAとrun idつきの`claude-review-done`にし、そのrunが対象PRのものであることと、base SHAを含む証明が完了コメントの投稿後にだけrunのログへ出ることを検証する。skippedとfailureを`claude-review-finished`に分け、ファイル一覧がAPI上限の3000件に達したらfail closedにする | （推奨で仮に決めた） | 2026-12-06 |
 | [codex-review/codex-limit](../discussions/codex-review.md) | 設計判断 | 回数の上限に当たったときにどうするか | A）Codexが上限の返事を返したら、大関さんに一言知らせる。L0 / L1のPRはClaude Codeと`reviewer`のレビューで進める。L2 / L3のPRは、上限が戻ってCodexの自動のレビューが付くまで、マージの判断に渡さない。`@codex review`はコメントしない | （推奨で仮に決めた） |  |
-| [concert-catalog/cc-edit-conflict](../discussions/concert-catalog.md) | 設計判断 | 2人が同時に公演を直したとき、どうするか | A）画面は変えた欄だけを送り、あとの保存が勝つ | （推奨で仮に決めた） |  |
-| [concert-catalog/cc-limits](../discussions/concert-catalog.md) | 設計判断 | 下書きの公演の数と、セトリの曲数の上限の値 | A）下書きの公演は50件まで、セトリは100曲まで。曲目は1曲1文で1回の`batch()`に入れる | （推奨で仮に決めた） |  |
 | [first-slice/onboarding-skip](../discussions/first-slice.md) | 画面の体験 | 初回の案内を、飛ばして先に進めるか | A）飛ばせる。通知先が無いあいだは、グループのホームに帯を出し続ける（N-02） | （推奨で仮に決めた） |  |
 | [first-slice/session-length](../discussions/first-slice.md) | アプリの決まり | ログインをどれだけ続けるか | A）365日 | （推奨で仮に決めた） |  |
 | [first-slice/ui-tone](../discussions/first-slice.md) | 画面の体験 | 画面の文言を、です・ます調にするか | A）案内や結果の文はです・ます調、ボタンは短い動詞（「保存」「参加する」） | （推奨で仮に決めた） |  |
