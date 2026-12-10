@@ -243,14 +243,16 @@ APIの名前は、下の「APIの一覧」の表の1列目と同じ。
 | 会場を直す・消す | `PATCH`・`DELETE /groups/{g}/venues/{venueId}` | 使っていれば消せない（`in_use`） |
 | ツアー一覧 | `GET /groups/{g}/tours` |  |
 | ツアーを直す | `PATCH /groups/{g}/tours/{tourId}` | ツアーは下書きの確定で作る |
-| 公演一覧 | `GET /groups/{g}/concerts?when=upcoming\|past&year=` | 確定した公演だけ。日付の順（`past`は新しい順）。今日の公演は`upcoming`に入れる。日付は日本時間で比べる。公演ごとに、題名かツアー名、日付、会場名、開場・開演時刻、出演順のアーティスト名と色 |
-| 公演を見る | `GET /groups/{g}/concerts/{concertId}` | 公演、ツアー（グッズ販売時間を含む）、会場、出演順のアーティスト（色を含む） |
-| 公演を直す | `PATCH /groups/{g}/concerts/{concertId}` | 日付・会場・時刻・URL・題名・アーティストの並び。アーティストを送るときは並び全体を置き換える |
+| 公演一覧 | `GET /groups/{g}/concerts?when=upcoming\|past&year=` | 確定した公演だけ。日付の順（`past`は新しい順）。今日の公演は`upcoming`に入れる。日付は日本時間で比べる。公演ごとに、題名かツアー名、日付、会場名、開場・開演時刻、出演順のアーティスト名と色、自分の「変更あり」の項目（`changed`） |
+| 公演を見る | `GET /groups/{g}/concerts/{concertId}` | 公演、ツアー（グッズ販売時間を含む）、会場、出演順のアーティスト（色を含む）。曲目の数（`setlistCount`）、消せない理由（`blockers`。申込の数`ticketApplications`と曲目の数`setlistItems`）、自分の「変更あり」の項目（`changed`。無ければ`null`）とその時刻（`changedAt`）も返す（`docs/designs/concert-catalog.md`） |
+| 公演を直す | `PATCH /groups/{g}/concerts/{concertId}` | 日付・会場・時刻・URL・題名・アーティストの並び。画面は変えた欄だけを送る。アーティストを送るときは並び全体を置き換え、外したアーティストが付いていた曲目のアーティストを空にする。日付、開場・開演時刻、会場が変わったら、直した本人を除くメンバーに「変更あり」の印を足す |
+| 公演を消す | `DELETE /groups/{g}/concerts/{concertId}` | メンバーなら誰でも。申込か曲目が残っていれば`in_use`（応答に`blockers`）。出演者の並び、空のセトリ、印は一緒に消える。無い公演は`not_found`。成功は204 |
+| 自分の「変更あり」を消す | `DELETE /groups/{g}/concerts/{concertId}/change-notice?seenAt=<changedAt>` | 自分の行のうち、公演を見たときの`changedAt`以前に足された印だけを消す。行が無くても204 |
 | 公演の下書き一覧 | `GET /groups/{g}/concert-drafts` | 自分が作った下書きだけ |
-| 公演の下書きを作る・直す・消す | `POST /groups/{g}/concert-drafts`、`PATCH`・`DELETE /groups/{g}/concert-drafts/{draftId}` | 中身は、ツアー（任意）と公演の配列。ツアー・会場・アーティストは、登録済みのIDか新しい名前のどちらか。登録済みのツアーを指せば、確定でそのツアーに公演を足す（本文の`tourId`はそのツアーのID）。決まっていなくてもよい。直す・消すのは作った人だけ。他人の下書きのIDは、無いIDと同じ`not_found`にする。名前は200字、メモは1000字、URLは2048字まで、出演者は20人まで（超えたら`invalid_input`）。字数は設計書の「入力の境界」のとおりコードポイントで数える（2026-12-04） |
-| 公演の下書きを確定する | `POST /groups/{g}/concert-drafts/{draftId}/confirm` | 本文は`{ tourId, concertIds }`（画面が作るUUIDv7。`concertIds`は下書きの公演と同じ順）。1つの`batch()`で、新しい会場・アーティスト・ツアー・公演を作り、下書きを消す。新しいアーティストの色は、名前から決めて保存する。新しい名前のアーティストが正規化して既存と同じなら、既存のほうを使う。会場が決まっていない公演や、ツアーも題名もない公演があれば`invalid_input`。下書きがもう無くても、`concertIds`の公演がすべてこのグループにあれば、確定済みとして同じ応答を返す。表に下書きとの対応を持たないので、別の下書きから作った公演と区別しないことは受け入れる（画面は自分が作ったIDしか送らない） |
-| セトリを見る | `GET /groups/{g}/concerts/{concertId}/setlist` | 曲目の配列と`version`。まだ無ければ空の配列と`version: 0` |
-| セトリを保存する | `PUT /groups/{g}/concerts/{concertId}/setlist` | 本文は`{ version, items }`。曲目は全体を置き換える。`version`が今の版と違えば`stale_version`で、応答に今の版の曲目を入れる。保存できたら`version`を1増やす。送り直しに備えて、今の版が送った版の次で、最後に保存した人が自分で、曲目も同じなら、200で今の版を返す。曲目のアーティストは、その公演のアーティストだけ |
+| 公演の下書きを作る・直す・消す | `POST /groups/{g}/concert-drafts`、`PATCH`・`DELETE /groups/{g}/concert-drafts/{draftId}` | 中身は、ツアー（任意）と公演の配列（`{ tour, concerts }`。公演は1〜50件）。公演の欄がいちばん上にある単発の形は、公演1件として読む。ツアー・会場・アーティストは、登録済みのIDか新しい名前のどちらか。登録済みのツアーを指せば、確定でそのツアーに公演を足す（本文の`tourId`はそのツアーのID）。決まっていなくてもよい。直す・消すのは作った人だけ。他人の下書きのIDは、無いIDと同じ`not_found`にする。名前は200字、メモは1000字、URLは2048字まで、出演者は20人まで（超えたら`invalid_input`）。字数は設計書の「入力の境界」のとおりコードポイントで数える（2026-12-04） |
+| 公演の下書きを確定する | `POST /groups/{g}/concert-drafts/{draftId}/confirm` | 本文は`{ tourId, concertIds }`（画面が作るUUIDv7。`concertIds`は下書きの公演と同じ順）。1つの`batch()`で、新しい会場・アーティスト・ツアー・公演を作り、下書きを消す。新しいアーティストの色は、名前から決めて保存する。新しい名前のアーティストが正規化して既存と同じなら、既存のほうを使う。会場が決まっていない公演や、ツアーも題名もない公演があれば`invalid_input`（`errors`の`path`は`concerts.<行>.<欄>`）。下書きがもう無くても、`concertIds`の公演がすべてこのグループにあれば、確定済みとして同じ応答を返す。表に下書きとの対応を持たないので、別の下書きから作った公演と区別しないことは受け入れる（画面は自分が作ったIDしか送らない） |
+| セトリを見る | `GET /groups/{g}/concerts/{concertId}/setlist` | 曲目の配列と`version`、最後に保存した人の表示名（`updatedBy`）と時刻（`updatedAt`）。まだ無ければ空の配列と`version: 0` |
+| セトリを保存する | `PUT /groups/{g}/concerts/{concertId}/setlist` | 本文は`{ version, items }`。曲目は全体を置き換える。`version`が今の版と違えば`stale_version`で、応答に今の版の曲目を入れる。保存できたら`version`を1増やす。送り直しに備えて、今の版が送った版の次で、最後に保存した人が自分で、曲目も同じなら、200で今の版を返す。曲目は0〜100件。曲目のアーティストは、その公演のアーティストだけ |
 
 ### 参戦記録（`attendance`）
 
@@ -373,4 +375,4 @@ VAPIDの公開鍵は、画面のビルドのときに埋め込み、APIでは出
 - 画像の大きさの上限の値と、HEICを画面で変換するか（グッズの画面の設計）
 - DBを過去に戻せる期間は、無料プランの7日（ADR-0008）。流量の制限は置かず、無料プランの1日の上限で止まる
 - 表示名を変えるAPI。ストーリーに無いので作らない
-- 公演とツアーの削除。ストーリーに無いので作らない。要るとわかったら足す
+- ツアーの削除。ストーリーに無いので作らない。要るとわかったら足す。公演の削除は、公演カタログとセトリの要件（`docs/requirements/concert-catalog.md`）で足した

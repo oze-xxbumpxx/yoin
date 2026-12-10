@@ -34,8 +34,8 @@
 
 | 動き | 外部キー |
 |---|---|
-| CASCADE（親に従って消える） | members・invite_links → groups、setlists・concert_artists → concerts、setlist_items → setlists、attendance_records・concert_snapshots → attendances、companions → attendance_records、distributions → ticket_applications、buyers・merch_requests → merch_listsとmerch_items、reminder_deliveries → remindersとpush_subscriptions |
-| RESTRICT（使われていれば消せない） | concerts.venue_id、concerts.tour_id、concert_artists.artist_id、groups.owner_user_id、members.user_id（退会ではmembersを消してからusersを消す） |
+| CASCADE（親に従って消える） | members・invite_links → groups、setlists・concert_artists・concert_change_notices → concerts、setlist_items → setlists、attendance_records・concert_snapshots → attendances、companions → attendance_records、distributions → ticket_applications、buyers・merch_requests → merch_listsとmerch_items、reminder_deliveries → remindersとpush_subscriptions |
+| RESTRICT（使われていれば消せない） | concerts.venue_id、concerts.tour_id、concert_artists.artist_id、groups.owner_user_id、members.user_id（退会ではmembersを消してからusersを消す）、concert_change_notices.user_id・group_id、ticket_applications.concert_id（申込が残る公演は消せない） |
 | SET NULL | setlist_items.artist_id |
 
 - 同じスキーマの中で別の行を指すときは、`(group_id, venue_id)`のように所属を含む複合外部キーにする。参照される側に`(group_id, id)`の一意制約を付ける。別グループの会場や品目は結べない。
@@ -330,6 +330,18 @@ yoinに登録した人。Better Authの言葉はこのテーブルの`auth_user_
 | `source` | text | `manual` / `autofill`（MVP2） |
 | `payload` | jsonb | ツアー名、公演の日付と会場名、アーティスト名など。会場やアーティストがまだ決まっていなくてもよい |
 | `created_at` | timestamptz |  |
+
+#### `catalog.concert_change_notices`「変更あり」の印
+
+公演の日付・時刻・会場が直されたことを、まだ見ていない人ごとに1行で持つ（公演カタログとセトリの設計書、2026-12-11）。本人が公演を開くと消す。
+
+| 列 | 型 | 説明 |
+|---|---|---|
+| `concert_id` | uuid | PK・concerts.id（CASCADE） |
+| `user_id` | uuid | PK・groups.users.id（RESTRICT）。退会・抜ける・外すで本人の行を消す |
+| `group_id` | uuid | groups.groups.id（RESTRICT） |
+| `changed` | int | 変わった項目の和。日付1、時刻2、会場4。2回直されたら和を取る |
+| `changed_at` | timestamptz | 最後に印を足した時刻。印の版として使い、足し直すたびに必ず増やす。消すときは画面が見た版以前の行だけを消す |
 
 ### 参戦記録（スキーマ`attendance`）
 
@@ -666,6 +678,7 @@ APIがコピーのあと止まって`items/`の下に残った画像は、どの
 - グッズ：その人の頼まれ物と下書きを消す（下書きの画像はobject_deletionsへ）。購入担当の行を消し、担当なしに戻す。
 - ほかのメンバーの参戦記録でその人が同行者になっていたら、名前を人数に置き換える。
 - その人あてで、そのグループのオーナーが出した戻すリンクは、始めの`batch()`で`revoked_at`に時刻を入れる。
+- 公演カタログ：その人の、そのグループの「変更あり」の印（concert_change_notices）を消す。
 - 最後にmembersの行を消す。そのあと招待リンクから入り直すことはできる。
 
 ### 各文脈で起きること
@@ -676,7 +689,7 @@ APIがコピーのあと止まって`items/`の下に残った画像は、どの
 | 参戦記録 | 過去の公演の参戦は写しを作って`concert_id`と`group_id`をnullにし、companionsを消してその数を`hidden_companion_count`に足す。これからの公演の参戦は消す | 本人のattendancesを消す（記録、同行者、写しも消える）。ほかの人のcompanionsで本人を指す行は消して、人数に足す |
 | チケット | ticket_applicationsを消し（distributionsも消える）、同じ`batch()`で通知の予約を取り消す | 本人が申込者の申込を消し、予約を取り消す。ほかの人の申込で本人に分配した行は、渡し先を空に戻す |
 | グッズ | 画像のキーをobject_deletionsに書いてから、merch_items、merch_lists、draftsを消す。そのあとR2の画像を消す（上の「画像の確定と、解散・退会・外す」） | 本人のmerch_requestsとdraftsを消す（下書きの画像はobject_deletionsへ）。本人が購入担当のbuyersの行を消す |
-| 公演カタログ | グループの行をすべて消す | 本人のdraftsを消す。setlistsの`updated_by`をnullにする |
+| 公演カタログ | グループの行をすべて消す。concert_change_noticesは`group_id`で先に消す（groupsを消す前） | 本人のdraftsとconcert_change_noticesを消す。setlistsの`updated_by`をnullにする |
 | 通知 | （チケットからの取り消しで済む） | 本人のreminders、reminder_deliveries、push_subscriptionsを消す |
 
 ## 通知

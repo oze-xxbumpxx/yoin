@@ -3,13 +3,20 @@
   "title": "公演カタログとセトリ",
   "level": "L3",
   "page": "https://claude.ai/artifact/H5AJpeeoiQHYEnZv3RDN96",
-  "round": 1,
+  "round": 2,
   "stages": {
     "requirements": {
-      "state": "active"
+      "state": "done",
+      "docs": [
+        "docs/requirements/concert-catalog.md"
+      ],
+      "approved": {
+        "pr": 291,
+        "at": "2026-12-11"
+      }
     },
     "design": {
-      "state": "pending"
+      "state": "active"
     },
     "plan": {
       "state": "pending"
@@ -27,5 +34,5 @@
       "state": "pending"
     }
   },
-  "updated_at": "2026-12-10T22:56:14.056Z"
+  "updated_at": "2026-12-10T23:19:47.472Z"
 }
