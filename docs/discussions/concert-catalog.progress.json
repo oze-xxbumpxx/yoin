@@ -3,13 +3,13 @@
   "title": "公演カタログとセトリ",
   "level": "L3",
   "page": "https://claude.ai/artifact/H5AJpeeoiQHYEnZv3RDN96",
-  "round": 1,
+  "round": 2,
   "stages": {
     "requirements": {
       "state": "active"
     },
     "design": {
-      "state": "pending"
+      "state": "waiting"
     },
     "plan": {
       "state": "pending"
@@ -27,5 +27,5 @@
       "state": "pending"
     }
   },
-  "updated_at": "2026-12-10T22:56:14.056Z"
+  "updated_at": "2026-12-10T23:08:38.276Z"
 }

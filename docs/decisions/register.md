@@ -129,7 +129,7 @@
 | [verification-pipeline/count-escapes](../discussions/verification-pipeline.md) | 設計判断 | 見逃しと誤検知を、どう数えるか | A）機械が数える。見逃しの候補は、マージから14日以内の`fix:`、`fix(`、`Revert`、`revert:`で、同じファイルを1つ以上変えたPRである。ラベル`not-escape`が無い限り数える。規則で見えない分は、任意のIssueも数える。誤検知は、同じコミットで`Quality`が失敗したあと再実行で成功したものと、ラベル`false-positive`である。`size-exception`は数えない。広げる月は、見逃し0件、誤検知率20%以下、`Quality`が失敗したPRが5件以上、見本の見逃し0件である。見逃し0件の判定は、測る月が終わってから14日後にする。月の終わりにマージされたPRも、14日を全部数える。広げるかは持ち主が決める。この段階では変数を作らない | 同じ | 2026-12-05 |
 | [verification-pipeline/guard-tests](../discussions/verification-pipeline.md) | 設計判断 | 安全を守る試験と、行を減らす変更を、自動マージするか | A）自動マージ、レビューの判定、hookを守る試験と`tests/ci/`は対象外にする。ファイルの削除と、試験で削除行が追加行より多い変更は、人がマージする | 同じ | 2026-12-07 |
 
-## AIの仮決定（30件）
+## AIの仮決定（32件）
 
 大関さんが異議なしで承認するか、PRのマージで決定に移るまで、決まったこととして扱わない。
 
@@ -142,6 +142,8 @@
 | [concert-catalog/cc-history](../discussions/concert-catalog.md) | アプリの決まり | 公演やセトリを、誰がいつ直したかを残すか | A）残さない。セトリだけ、最後に保存した人を画面に出す | （推奨で仮に決めた） |  |
 | [concert-catalog/cc-notice-detail](../discussions/concert-catalog.md) | アプリの決まり | 「変更あり」の印を、どの変更で、誰に出すか | A）日付、開場・開演時刻、会場を直したときだけ印を付ける。直した本人を除く、そのときのメンバーに出し、その人が公演の画面を開いたら消える。何が変わったか（日付、時刻、会場）も出す | （推奨で仮に決めた） |  |
 | [concert-catalog/cc-own-group](../discussions/concert-catalog.md) | 設計判断 | 自分用グループに過去の公演を入れることを、今回に含めるか | A）今回は仲間と使うグループに過去の公演を入れるところまで。自分用グループへの登録は、グループの切り替えと一緒にグループの管理の回で作る | （推奨で仮に決めた） |  |
+| [concert-catalog/cc-edit-conflict](../discussions/concert-catalog.md) | 設計判断 | 2人が同時に公演を直したとき、どうするか | A）画面は変えた欄だけを送り、あとの保存が勝つ | （推奨で仮に決めた） |  |
+| [concert-catalog/cc-limits](../discussions/concert-catalog.md) | 設計判断 | 下書きの公演の数と、セトリの曲数の上限の値 | A）下書きの公演は50件まで、セトリは100曲まで。曲目は1曲1文で1回の`batch()`に入れる | （推奨で仮に決めた） |  |
 | [first-slice/onboarding-skip](../discussions/first-slice.md) | 画面の体験 | 初回の案内を、飛ばして先に進めるか | A）飛ばせる。通知先が無いあいだは、グループのホームに帯を出し続ける（N-02） | （推奨で仮に決めた） |  |
 | [first-slice/session-length](../discussions/first-slice.md) | アプリの決まり | ログインをどれだけ続けるか | A）365日 | （推奨で仮に決めた） |  |
 | [first-slice/ui-tone](../discussions/first-slice.md) | 画面の体験 | 画面の文言を、です・ます調にするか | A）案内や結果の文はです・ます調、ボタンは短い動詞（「保存」「参加する」） | （推奨で仮に決めた） |  |
