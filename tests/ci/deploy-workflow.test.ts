@@ -294,6 +294,7 @@ describe("C05 deployment freshness", () => {
 
   it.each([
     ["a newer commit changes production or inspection files", { status: "ahead", files: [{ filename: "src/app.ts" }] }],
+    ["a newer commit renames a production file into tests", { status: "ahead", files: [{ filename: "tests/unit/example.test.ts", previous_filename: "src/app.ts" }] }],
     ["the target is not an ancestor of current main", { status: "diverged", files: [] }],
     ["the compare file list can be truncated", { status: "ahead", files: Array.from({ length: 300 }, (_, index) => ({ filename: `tests/unit/example-${index}.test.ts` })) }],
   ])("skips when %s", (_name, comparison) => {
