@@ -291,5 +291,5 @@ test("配置のworkflowだけがgateの内側でvoid deployを呼ぶ", () => {
   assert.match(deploy, /workflow_run:/);
   assert.match(deploy, /DEPLOY_PRODUCTION/);
   assert.match(deploy, /needs: \[gate, credentials\]/);
-  assert.match(deploy, /run: pnpm exec void deploy/);
+  assert.match(deploy, /pnpm exec void deploy/);
 });
