@@ -27,14 +27,7 @@ function outputValue(output: string, name: string): string | null {
   return output.match(new RegExp(`^${name}=(.*)$`, "mu"))?.[1] ?? null;
 }
 
-function runExtracted(
-  prefix: string,
-  start: string,
-  end: string,
-  extension: string,
-  command: string[],
-  env: Record<string, string>,
-) {
+function runExtracted(prefix: string, start: string, end: string, extension: string, command: string[], env: Record<string, string>) {
   sequence += 1;
   const base = `${prefix}-${sequence}`;
   const scriptPath = join(fixture, `${base}.${extension}`);
@@ -54,11 +47,7 @@ function runExtracted(
       ...env,
     },
   });
-  return {
-    result,
-    output: readFileSync(outputPath, "utf8"),
-    summary: readFileSync(summaryPath, "utf8"),
-  };
+  return { result, output: readFileSync(outputPath, "utf8"), summary: readFileSync(summaryPath, "utf8") };
 }
 
 function runTrigger(env: Record<string, string>) {
@@ -207,7 +196,11 @@ it("C05 deploys only after the gate and credentials succeed", () => {
   expect(deploy).toContain("needs: [gate, credentials]");
   expect(deploy).toContain("if: needs.gate.outputs.deploy == 'true' && needs.credentials.outputs.ready == 'true'");
   expect(deploy).toContain("ref: ${{ needs.gate.outputs.sha }}");
-  expect(deploy).toContain("run: pnpm exec void deploy");
+  expect(deploy).toContain("GH_TOKEN: ${{ github.token }}");
+  expect(deploy).toContain('current="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"');
+  expect(deploy).toContain('if [ "$current" != "$TARGET_SHA" ]; then');
+  expect(deploy).toContain("mainに新しいcommitがあるため配置を飛ばす");
+  expect(deploy).toContain("pnpm exec void deploy");
   expect(deploy).not.toContain("d1 execute");
   expect(deploy).not.toContain("migrations apply");
   expect(deploy).not.toContain("--remote");
