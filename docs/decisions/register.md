@@ -6,7 +6,7 @@
 
 番号は出典へのリンクで、論点の記録は`<機能名>/<論点のid>`、ADRは`ADR-0008/3`の形。ADRの選んだ案と推奨と同じかは、ADRの本文と論点の記録にある。
 
-## 大関さんの決定（113件）
+## 大関さんの決定（118件）
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
@@ -64,6 +64,9 @@
 | [codex-review/actions-multi-review-triage](../discussions/codex-review.md) | 設計判断 | Actionsにも複数レビューの突き合わせを入れるか | A）Actionsにも同じルールを入れる | 同じ | 2026-12-02 |
 | [codex-review/workflow-pr-claude-gate](../discussions/codex-review.md) | 設計判断 | workflowを変えるPRのClaudeレビュー完了印をどう扱うか | B）Claudeレビュー用workflow変更PRはActionsレビュー対象外とし、品質・セキュリティBotの敵対確認と人レビューで判定する（スワイプの2） | 同じ | 2026-12-02 |
 | [codex-review/claude-security-disclosure](../discussions/codex-review.md) | 設計判断 | ActionsのClaudeが見つけたセキュリティの指摘を、PRにどう書くか | A）中身は書かず、「セキュリティの指摘あり、持ち主の確認待ち」とだけ公開のコメントに書く。中身は、Claude Codeが手元で同じPRを見て、プロジェクトのスレッドで大関さんに渡す | 同じ | 2026-12-02 |
+| [concert-catalog/cc-delete](../discussions/concert-catalog.md) | アプリの決まり | 間違えて確定した公演や、中止になった公演を消せるようにするか | B）申込、参戦、セトリ、グッズが1つも無い公演だけ、メンバーが消せる | 同じ | 2026-12-11 |
+| [concert-catalog/cc-setlist-input](../discussions/concert-catalog.md) | 画面の体験 | セトリの曲目を、どう入れるか | B）1曲ずつの欄に加えて、改行で区切った文をまとめて貼ると曲目に分ける | 同じ | 2026-12-11 |
+| [concert-catalog/cc-edit-notice](../discussions/concert-catalog.md) | アプリの決まり | ほかのメンバーが公演の日時や会場を直したことを、どう知らせるか | B）公演の画面とホームの券に「変更あり」の印を出す。開いた人から消える | 違う | 2026-12-11 |
 | [dev-tools/language](../discussions/dev-tools.md) | 設計判断 | LambdaとPWAを、どの言語で書くか | A）LambdaもPWAもTypeScript（Node.js） | 同じ | 2026-11-17 |
 | [dev-tools/db-library](../discussions/dev-tools.md) | 設計判断 | DBを読み書きする道具に、何を使うか | A）Drizzle ORM（スキーマをTypeScriptで書き、drizzle-kitでSQLのマイグレーションを作る） | 同じ | 2026-11-17 |
 | [dev-tools/migration-order](../discussions/dev-tools.md) | 設計判断 | 古い時刻のマイグレーションが飛ばされるのを、どう防ぐか | B）PRのマージの前に`main`の上でマイグレーションを作り直し、PRのCIとデプロイの手順2で時刻の並びを確かめる | 同じ | 2026-11-21 |
@@ -105,6 +108,8 @@
 | [human-decisions/hd-review](../discussions/human-decisions.md) | 設計判断 | レビューで、決めたことと差分をどう突き合わせるか | A）PRの雛形に「関わる決定」（台帳の番号）と「新しく決めたこと」の欄を足す。`REVIEW.md`に、台帳の決定と食い違う差分は`must`、「新しく決めたこと」が空でないPRは「必ず見る」に入れる、の2行を足す | 同じ | 2026-11-30 |
 | [human-decisions/hd-tacit](../discussions/human-decisions.md) | 暗黙知 | 大関さんの好みをリポジトリに書くか | A）問いはボードの形、色を使う、短い段落、返事は日本語、の4つを`ask-questions`と`.claude/rules/writing-style.md`に書く。PR #132のマージのあとに、別のPRで足す | 同じ | 2026-12-01 |
 | [human-decisions/hd-redraw](../discussions/human-decisions.md) | 設計判断 | 人が決める範囲を、いつ引き直すか | A）日曜レトロ（`sprint-review`）で、台帳の「推奨と同じか」とスワイプの差し戻しを領域ごとに数える。推奨どおりが続く領域は確認をスワイプに下げ、外れが多い領域はボードに上げる案を出す | 同じ | 2026-12-01 |
+| [next-feature/nf-next](../discussions/next-feature.md) | 設計判断 | 次に要件と設計を書く機能は、どれか | B）公演カタログとセトリ（ツアー、会場とアーティスト、公演を直す、過去の公演、セトリ） | 同じ | 2026-12-11 |
+| [next-feature/nf-scope](../discussions/next-feature.md) | 設計判断 | 公演カタログとセトリを選んだとき、1本の要件にどこまで入れるか | A）公演カタログとセトリをまとめて1本（C-01〜C-09） | 同じ | 2026-12-11 |
 | [swipe-review/sr-what](../discussions/swipe-review.md) | 設計判断 | 何をスワイプで見るか | C）答えが要る問いはボード、推奨で仮に決めた問いと書き上げた項目はスワイプにする | 同じ | 2026-11-30 |
 | [swipe-review/sr-where](../discussions/swipe-review.md) | 設計判断 | どこで開いて、結果をどう返すか | B）claude.aiの非公開のページにswipe-reviewの画面を載せ、結果をページに保存する。Claudeはボードと同じ道で結果を読む | 同じ | 2026-11-30 |
 | [swipe-review/sr-reasons](../discussions/swipe-review.md) | 画面の体験 | 差し戻しの理由をどう選ぶか | A）バッチごとに理由の一覧を渡せるようにする。要件と設計では「別の案にする」「抜けがある」「ほかと食い違う」「読みにくい」「その他」を使う | 同じ | 2026-11-30 |
@@ -124,7 +129,7 @@
 | [verification-pipeline/count-escapes](../discussions/verification-pipeline.md) | 設計判断 | 見逃しと誤検知を、どう数えるか | A）機械が数える。見逃しの候補は、マージから14日以内の`fix:`、`fix(`、`Revert`、`revert:`で、同じファイルを1つ以上変えたPRである。ラベル`not-escape`が無い限り数える。規則で見えない分は、任意のIssueも数える。誤検知は、同じコミットで`Quality`が失敗したあと再実行で成功したものと、ラベル`false-positive`である。`size-exception`は数えない。広げる月は、見逃し0件、誤検知率20%以下、`Quality`が失敗したPRが5件以上、見本の見逃し0件である。見逃し0件の判定は、測る月が終わってから14日後にする。月の終わりにマージされたPRも、14日を全部数える。広げるかは持ち主が決める。この段階では変数を作らない | 同じ | 2026-12-05 |
 | [verification-pipeline/guard-tests](../discussions/verification-pipeline.md) | 設計判断 | 安全を守る試験と、行を減らす変更を、自動マージするか | A）自動マージ、レビューの判定、hookを守る試験と`tests/ci/`は対象外にする。ファイルの削除と、試験で削除行が追加行より多い変更は、人がマージする | 同じ | 2026-12-07 |
 
-## AIの仮決定（25件）
+## AIの仮決定（30件）
 
 大関さんが異議なしで承認するか、PRのマージで決定に移るまで、決まったこととして扱わない。
 
@@ -132,6 +137,11 @@
 | --- | --- | --- | --- | --- | --- |
 | [codex-review/workflow-exemption-scope](../discussions/codex-review.md) | 設計判断 | Claudeレビュー用workflow変更PRの免除範囲をどう機械判定するか | A）`workflow_run`のguardでtrigger時のベースブランチSHAの判定を動かし、免除対象をClaudeレビューのworkflow・guard・`.github/AGENTS.md`・`.claude/`・`.agents/`・`docs/`・`AGENTS.md`・`CLAUDE.md`・`REVIEW.md`だけに限る。成功だけをheadとbaseの両SHAとrun idつきの`claude-review-done`にし、そのrunが対象PRのものであることと、base SHAを含む証明が完了コメントの投稿後にだけrunのログへ出ることを検証する。skippedとfailureを`claude-review-finished`に分け、ファイル一覧がAPI上限の3000件に達したらfail closedにする | （推奨で仮に決めた） | 2026-12-06 |
 | [codex-review/codex-limit](../discussions/codex-review.md) | 設計判断 | 回数の上限に当たったときにどうするか | A）Codexが上限の返事を返したら、大関さんに一言知らせる。L0 / L1のPRはClaude Codeと`reviewer`のレビューで進める。L2 / L3のPRは、上限が戻ってCodexの自動のレビューが付くまで、マージの判断に渡さない。`@codex review`はコメントしない | （推奨で仮に決めた） |  |
+| [concert-catalog/cc-tour-input](../discussions/concert-catalog.md) | 画面の体験 | ツアーの公演を、どの形でまとめて入れるか | A）ツアーの情報の下に、公演を1行ずつ足す。行ごとに日付、会場、時刻 | （推奨で仮に決めた） |  |
+| [concert-catalog/cc-setlist-when](../discussions/concert-catalog.md) | アプリの決まり | セトリを、公演の前にも入れられるようにするか | A）いつでも入れられる | （推奨で仮に決めた） |  |
+| [concert-catalog/cc-history](../discussions/concert-catalog.md) | アプリの決まり | 公演やセトリを、誰がいつ直したかを残すか | A）残さない。セトリだけ、最後に保存した人を画面に出す | （推奨で仮に決めた） |  |
+| [concert-catalog/cc-notice-detail](../discussions/concert-catalog.md) | アプリの決まり | 「変更あり」の印を、どの変更で、誰に出すか | A）日付、開場・開演時刻、会場を直したときだけ印を付ける。直した本人を除く、そのときのメンバーに出し、その人が公演の画面を開いたら消える。何が変わったか（日付、時刻、会場）も出す | （推奨で仮に決めた） |  |
+| [concert-catalog/cc-own-group](../discussions/concert-catalog.md) | 設計判断 | 自分用グループに過去の公演を入れることを、今回に含めるか | A）今回は仲間と使うグループに過去の公演を入れるところまで。自分用グループへの登録は、グループの切り替えと一緒にグループの管理の回で作る | （推奨で仮に決めた） |  |
 | [first-slice/onboarding-skip](../discussions/first-slice.md) | 画面の体験 | 初回の案内を、飛ばして先に進めるか | A）飛ばせる。通知先が無いあいだは、グループのホームに帯を出し続ける（N-02） | （推奨で仮に決めた） |  |
 | [first-slice/session-length](../discussions/first-slice.md) | アプリの決まり | ログインをどれだけ続けるか | A）365日 | （推奨で仮に決めた） |  |
 | [first-slice/ui-tone](../discussions/first-slice.md) | 画面の体験 | 画面の文言を、です・ます調にするか | A）案内や結果の文はです・ます調、ボタンは短い動詞（「保存」「参加する」） | （推奨で仮に決めた） |  |
