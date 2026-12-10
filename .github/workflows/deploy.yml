@@ -170,7 +170,28 @@ jobs:
           node-version: "24"
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Check whether the target is still deployable
+        id: freshness
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SHA: ${{ needs.gate.outputs.sha }}
+        run: |
+          set -euo pipefail
+          deployable=true
+          current="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
+          if [ "$current" != "$TARGET_SHA" ]; then
+            comparison="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${TARGET_SHA}...${current}")"
+            status="$(printf '%s' "$comparison" | jq -r '.status')"
+            non_test="$(printf '%s' "$comparison" | jq '[.files[]? | ((.filename, .previous_filename?) | strings) | select(test("^(tests/|apps/web/tests/|\\.claude/tests/).*\\.(ts|tsx|js|mjs)$") | not)] | length')"
+            file_count="$(printf '%s' "$comparison" | jq '.files | length')"
+            if [ "$status" != "ahead" ] || [ "$non_test" != "0" ] || [ "$file_count" -ge 300 ]; then
+              echo "- mainに配置対象の新しいcommitがあるため配置を飛ばす" >> "$GITHUB_STEP_SUMMARY"
+              deployable=false
+            fi
+          fi
+          echo "deployable=$deployable" >> "$GITHUB_OUTPUT"
       - name: Apply send-log D1 migrations
+        if: steps.freshness.outputs.deployable == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
@@ -214,6 +235,7 @@ jobs:
           EOF
           pnpm exec wrangler d1 migrations apply yoin-send-log --remote --force --config "$config"
       - name: Deploy to production with Void
+        if: steps.freshness.outputs.deployable == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}

@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -151,6 +151,49 @@ function initRepository() {
   commitFixture("src/app.ts", "export const version = 1;\n", "initial");
 }
 
+
+function installGhFake() {
+  const gh = join(fixture, "gh");
+  writeFileSync(gh, [
+    "#!/bin/bash",
+    'if [ "$1" = "api" ] && [[ "$2" == repos/*/commits/main ]]; then',
+    "  printf '%s\n' \"$FAKE_CURRENT\"",
+    'elif [ "$1" = "api" ] && [[ "$2" == repos/*/compare/* ]]; then',
+    "  printf '%s' \"$FAKE_COMPARISON\"",
+    "else",
+    '  echo "unexpected gh call" >&2',
+    "  exit 1",
+    "fi",
+  ].join("\n"));
+  chmodSync(gh, 0o755);
+}
+
+function runFreshnessScript(env: Record<string, string>) {
+  installGhFake();
+  sequence += 1;
+  const base = `freshness-${sequence}`;
+  const scriptPath = join(fixture, `${base}.sh`);
+  const outputPath = join(fixture, `${base}.out`);
+  const summaryPath = join(fixture, `${base}.summary`);
+  writeFileSync(scriptPath, extractedRunScript("Check whether the target is still deployable"));
+  writeFileSync(outputPath, "");
+  writeFileSync(summaryPath, "");
+  const result = spawnSync("bash", [scriptPath], {
+    cwd: fixture,
+    encoding: "utf8",
+    env: {
+      PATH: `${fixture}:${process.env.PATH ?? "/usr/bin:/bin"}`,
+      HOME: fixture,
+      GITHUB_OUTPUT: outputPath,
+      GITHUB_STEP_SUMMARY: summaryPath,
+      GITHUB_REPOSITORY: "oze-xxbumpxx/yoin",
+      TARGET_SHA: validSha,
+      ...env,
+    },
+  });
+  return { result, output: readFileSync(outputPath, "utf8"), summary: readFileSync(summaryPath, "utf8") };
+}
+
 function runDiffGate(sha: string) {
   return runExtracted(
     "diff",
@@ -225,6 +268,53 @@ describe("C05 deployment gate", () => {
     expect(outcome.result.stderr).toBe("");
     expect(outputValue(outcome.output, "deploy")).toBe("true");
     expect(outcome.summary).toContain("配置に進む");
+  });
+});
+
+
+describe("C05 deployment freshness", () => {
+  it("deploys when the target is current main", () => {
+    const outcome = runFreshnessScript({ FAKE_CURRENT: validSha, FAKE_COMPARISON: "" });
+    expect(outcome.result.status).toBe(0);
+    expect(outcome.result.stderr).toBe("");
+    expect(outputValue(outcome.output, "deployable")).toBe("true");
+    expect(outcome.summary).toBe("");
+  });
+
+  it("deploys when newer commits are test-only", () => {
+    const comparison = JSON.stringify({
+      status: "ahead",
+      files: [{ filename: "tests/unit/example.test.ts" }, { filename: ".claude/tests/auto-merge-eligibility.test.mjs" }],
+    });
+    const outcome = runFreshnessScript({ FAKE_CURRENT: "f".repeat(40), FAKE_COMPARISON: comparison });
+    expect(outcome.result.status).toBe(0);
+    expect(outcome.result.stderr).toBe("");
+    expect(outputValue(outcome.output, "deployable")).toBe("true");
+  });
+
+  it.each([
+    ["a newer commit changes production or inspection files", { status: "ahead", files: [{ filename: "src/app.ts" }] }],
+    ["a newer commit renames a production file into tests", { status: "ahead", files: [{ filename: "tests/unit/example.test.ts", previous_filename: "src/app.ts" }] }],
+    ["the target is not an ancestor of current main", { status: "diverged", files: [] }],
+    ["the compare file list can be truncated", { status: "ahead", files: Array.from({ length: 300 }, (_, index) => ({ filename: `tests/unit/example-${index}.test.ts` })) }],
+  ])("skips when %s", (_name, comparison) => {
+    const outcome = runFreshnessScript({ FAKE_CURRENT: "f".repeat(40), FAKE_COMPARISON: JSON.stringify(comparison) });
+    expect(outcome.result.status).toBe(0);
+    expect(outcome.result.stderr).toBe("");
+    expect(outputValue(outcome.output, "deployable")).toBe("false");
+    expect(outcome.summary).toContain("mainに配置対象の新しいcommitがあるため配置を飛ばす");
+  });
+
+  it("prevents both production mutations when the freshness check rejects the target", () => {
+    const freshnessStep = deploy.indexOf("      - name: Check whether the target is still deployable");
+    const migrationStep = deploy.indexOf("      - name: Apply send-log D1 migrations");
+    const deployStep = deploy.indexOf("      - name: Deploy to production with Void");
+    expect(freshnessStep).toBeGreaterThanOrEqual(0);
+    expect(migrationStep).toBeGreaterThan(freshnessStep);
+    expect(deployStep).toBeGreaterThan(migrationStep);
+    const guard = "if: steps.freshness.outputs.deployable == 'true'";
+    expect(deploy.slice(migrationStep, deployStep)).toContain(guard);
+    expect(deploy.slice(deployStep)).toContain(guard);
   });
 });
 
