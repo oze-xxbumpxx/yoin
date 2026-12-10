@@ -244,4 +244,4 @@ jobs:
           CF_SEND_TELEMETRY: "false"
           WRANGLER_SEND_METRICS: "false"
           WRANGLER_SEND_ERROR_REPORTS: "false"
-        run: pnpm exec void deploy
+        run: pnpm exec void deploy --platform cloudflare

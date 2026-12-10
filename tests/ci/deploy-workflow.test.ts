@@ -410,7 +410,7 @@ it("C05 applies send-log migrations immediately before Void deployment", () => {
   const deployBlock = deploy.slice(deployStep);
   expect(deployBlock).toContain("CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}");
   expect(deployBlock).toContain("SEND_LOG_D1_ID: ${{ vars.SEND_LOG_D1_ID }}");
-  expect(deployBlock).toContain("run: pnpm exec void deploy");
+  expect(deployBlock).toContain("run: pnpm exec void deploy --platform cloudflare");
 
   expect(deploy.match(/d1 migrations apply/gu)).toHaveLength(1);
   expect(deploy).not.toContain("d1 execute");
@@ -424,7 +424,7 @@ it("C05 deploys only after the gate and credentials succeed", () => {
   expect(deploy).toContain("needs: [gate, credentials]");
   expect(deploy).toContain("if: needs.gate.outputs.deploy == 'true' && needs.credentials.outputs.ready == 'true'");
   expect(deploy).toContain("ref: ${{ needs.gate.outputs.sha }}");
-  expect(deploy).toContain("run: pnpm exec void deploy");
+  expect(deploy).toContain("run: pnpm exec void deploy --platform cloudflare");
 });
 
 describe("SEND_LOG_DB deployment binding", () => {
