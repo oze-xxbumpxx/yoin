@@ -173,7 +173,12 @@ jobs:
           set -euo pipefail
           current="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
           if [ "$current" != "$TARGET_SHA" ]; then
-            echo "- mainに新しいcommitがあるため配置を飛ばす" >> "$GITHUB_STEP_SUMMARY"
-            exit 0
+            comparison="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${TARGET_SHA}...${current}")"
+            status="$(printf '%s' "$comparison" | jq -r '.status')"
+            non_test="$(printf '%s' "$comparison" | jq '[.files[]?.filename | select(test("^(tests/|apps/web/tests/|\\.claude/tests/).*\\.(ts|tsx|js|mjs)$") | not)] | length')"
+            if [ "$status" != "ahead" ] || [ "$non_test" != "0" ]; then
+              echo "- mainに配置対象の新しいcommitがあるため配置を飛ばす" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
           fi
           pnpm exec void deploy

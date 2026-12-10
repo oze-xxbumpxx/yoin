@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -23,17 +23,23 @@ function extractBetween(source: string, start: string, end: string): string {
   return source.slice(first + start.length, last);
 }
 
+function extractScriptAfterRun(source: string, start: string): string {
+  const first = source.indexOf(start);
+  expect(first).toBeGreaterThanOrEqual(0);
+  return source.slice(first + "        run: |\n".length);
+}
+
 function outputValue(output: string, name: string): string | null {
   return output.match(new RegExp(`^${name}=(.*)$`, "mu"))?.[1] ?? null;
 }
 
-function runExtracted(prefix: string, start: string, end: string, extension: string, command: string[], env: Record<string, string>) {
+function runExtracted(prefix: string, start: string, end: string | null, extension: string, command: string[], env: Record<string, string>) {
   sequence += 1;
   const base = `${prefix}-${sequence}`;
   const scriptPath = join(fixture, `${base}.${extension}`);
   const outputPath = join(fixture, `${base}.out`);
   const summaryPath = join(fixture, `${base}.summary`);
-  writeFileSync(scriptPath, extractBetween(deploy, start, end));
+  writeFileSync(scriptPath, end === null ? extractScriptAfterRun(deploy, start) : extractBetween(deploy, start, end));
   writeFileSync(outputPath, "");
   writeFileSync(summaryPath, "");
   const result = spawnSync(command[0], [...command.slice(1), scriptPath], {
@@ -99,6 +105,43 @@ function mergeFixture(branch: string, path: string, contents: string): string {
 function initRepository() {
   git(["init", "-q", "-b", "main", fixture]);
   commitFixture("src/app.ts", "export const version = 1;\n", "initial");
+}
+
+function runDeployScript(env: Record<string, string>) {
+  return runExtracted("deploy", "        run: |\n          set -euo pipefail\n          current", null, "sh", ["bash"], env);
+}
+
+function installDeployFakes() {
+  const gh = join(fixture, "gh");
+  writeFileSync(gh, [
+    "#!/bin/bash",
+    'if [ "$1" = "api" ] && [[ "$2" == repos/*/commits/main ]]; then',
+    "  printf '%s\\n' \"$FAKE_CURRENT\"",
+    'elif [ "$1" = "api" ] && [[ "$2" == repos/*/compare/* ]]; then',
+    "  printf '%s' \"$FAKE_COMPARISON\"",
+    "else",
+    '  echo "unexpected gh call" >&2',
+    "  exit 1",
+    "fi",
+  ].join("\n"));
+  chmodSync(gh, 0o755);
+  const pnpm = join(fixture, "pnpm");
+  writeFileSync(pnpm, ["#!/bin/bash", "printf '%s\\n' \"$*\" > \"$PNPM_CALLS\""].join("\n"));
+  chmodSync(pnpm, 0o755);
+}
+
+function runFreshness(current: string, comparison: string) {
+  installDeployFakes();
+  const callsPath = join(fixture, "pnpm-calls");
+  const outcome = runDeployScript({
+    PATH: `${fixture}:${process.env.PATH ?? "/usr/bin:/bin"}`,
+    GITHUB_REPOSITORY: "oze-xxbumpxx/yoin",
+    TARGET_SHA: validSha,
+    FAKE_CURRENT: current,
+    FAKE_COMPARISON: comparison,
+    PNPM_CALLS: callsPath,
+  });
+  return { outcome, callsPath };
 }
 
 function runDiffGate(sha: string) {
@@ -178,6 +221,42 @@ describe("C05 deployment gate", () => {
   });
 });
 
+describe("C05 deployment freshness", () => {
+  it("deploys when the target is current main", () => {
+    const { outcome, callsPath } = runFreshness(validSha, "");
+    expect(outcome.result.status).toBe(0);
+    expect(outcome.result.stderr).toBe("");
+    expect(readFileSync(callsPath, "utf8")).toBe("exec void deploy\n");
+  });
+
+  it("deploys when newer commits are test-only", () => {
+    const comparison = JSON.stringify({
+      status: "ahead",
+      files: [{ filename: "tests/unit/example.test.ts" }, { filename: ".claude/tests/auto-merge-eligibility.test.mjs" }],
+    });
+    const { outcome, callsPath } = runFreshness("f".repeat(40), comparison);
+    expect(outcome.result.status).toBe(0);
+    expect(outcome.result.stderr).toBe("");
+    expect(readFileSync(callsPath, "utf8")).toBe("exec void deploy\n");
+  });
+
+  it("skips when a newer commit changes production or inspection files", () => {
+    const comparison = JSON.stringify({ status: "ahead", files: [{ filename: "src/app.ts" }] });
+    const { outcome, callsPath } = runFreshness("f".repeat(40), comparison);
+    expect(outcome.result.status).toBe(0);
+    expect(existsSync(callsPath)).toBe(false);
+    expect(outcome.summary).toContain("mainに配置対象の新しいcommitがあるため配置を飛ばす");
+  });
+
+  it("skips when the target is not an ancestor of current main", () => {
+    const comparison = JSON.stringify({ status: "diverged", files: [] });
+    const { outcome, callsPath } = runFreshness("f".repeat(40), comparison);
+    expect(outcome.result.status).toBe(0);
+    expect(existsSync(callsPath)).toBe(false);
+    expect(outcome.summary).toContain("mainに配置対象の新しいcommitがあるため配置を飛ばす");
+  });
+});
+
 it("C05 skips deployment without credentials and uses only the approved secret", () => {
   expect(deploy).toContain('if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then');
   expect(deploy).toContain("CLOUDFLARE_API_TOKENが無いため配置を飛ばす");
@@ -198,8 +277,9 @@ it("C05 deploys only after the gate and credentials succeed", () => {
   expect(deploy).toContain("ref: ${{ needs.gate.outputs.sha }}");
   expect(deploy).toContain("GH_TOKEN: ${{ github.token }}");
   expect(deploy).toContain('current="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"');
-  expect(deploy).toContain('if [ "$current" != "$TARGET_SHA" ]; then');
-  expect(deploy).toContain("mainに新しいcommitがあるため配置を飛ばす");
+  expect(deploy).toContain("/compare/${TARGET_SHA}...${current}");
+  expect(deploy).toContain('if [ "$status" != "ahead" ] || [ "$non_test" != "0" ]; then');
+  expect(deploy).toContain("mainに配置対象の新しいcommitがあるため配置を飛ばす");
   expect(deploy).toContain("pnpm exec void deploy");
   expect(deploy).not.toContain("d1 execute");
   expect(deploy).not.toContain("migrations apply");
