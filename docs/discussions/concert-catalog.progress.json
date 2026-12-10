@@ -6,7 +6,14 @@
   "round": 2,
   "stages": {
     "requirements": {
-      "state": "active"
+      "state": "done",
+      "docs": [
+        "docs/requirements/concert-catalog.md"
+      ],
+      "approved": {
+        "pr": 291,
+        "at": "2026-12-11"
+      }
     },
     "design": {
       "state": "waiting"
@@ -27,5 +34,5 @@
       "state": "pending"
     }
   },
-  "updated_at": "2026-12-10T23:08:38.276Z"
+  "updated_at": "2026-12-10T23:09:28.289Z"
 }
