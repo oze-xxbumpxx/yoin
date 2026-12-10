@@ -176,7 +176,8 @@ jobs:
             comparison="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${TARGET_SHA}...${current}")"
             status="$(printf '%s' "$comparison" | jq -r '.status')"
             non_test="$(printf '%s' "$comparison" | jq '[.files[]?.filename | select(test("^(tests/|apps/web/tests/|\\.claude/tests/).*\\.(ts|tsx|js|mjs)$") | not)] | length')"
-            if [ "$status" != "ahead" ] || [ "$non_test" != "0" ]; then
+            file_count="$(printf '%s' "$comparison" | jq '.files | length')"
+            if [ "$status" != "ahead" ] || [ "$non_test" != "0" ] || [ "$file_count" -ge 300 ]; then
               echo "- mainに配置対象の新しいcommitがあるため配置を飛ばす" >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi

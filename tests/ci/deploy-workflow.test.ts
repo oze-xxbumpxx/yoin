@@ -255,6 +255,15 @@ describe("C05 deployment freshness", () => {
     expect(existsSync(callsPath)).toBe(false);
     expect(outcome.summary).toContain("mainに配置対象の新しいcommitがあるため配置を飛ばす");
   });
+
+  it("skips when the compare file list can be truncated", () => {
+    const files = Array.from({ length: 300 }, (_, index) => ({ filename: `tests/unit/example-${index}.test.ts` }));
+    const comparison = JSON.stringify({ status: "ahead", files });
+    const { outcome, callsPath } = runFreshness("f".repeat(40), comparison);
+    expect(outcome.result.status).toBe(0);
+    expect(existsSync(callsPath)).toBe(false);
+    expect(outcome.summary).toContain("mainに配置対象の新しいcommitがあるため配置を飛ばす");
+  });
 });
 
 it("C05 skips deployment without credentials and uses only the approved secret", () => {
@@ -278,7 +287,7 @@ it("C05 deploys only after the gate and credentials succeed", () => {
   expect(deploy).toContain("GH_TOKEN: ${{ github.token }}");
   expect(deploy).toContain('current="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"');
   expect(deploy).toContain("/compare/${TARGET_SHA}...${current}");
-  expect(deploy).toContain('if [ "$status" != "ahead" ] || [ "$non_test" != "0" ]; then');
+  expect(deploy).toContain('if [ "$status" != "ahead" ] || [ "$non_test" != "0" ] || [ "$file_count" -ge 300 ]; then');
   expect(deploy).toContain("mainに配置対象の新しいcommitがあるため配置を飛ばす");
   expect(deploy).toContain("pnpm exec void deploy");
   expect(deploy).not.toContain("d1 execute");
