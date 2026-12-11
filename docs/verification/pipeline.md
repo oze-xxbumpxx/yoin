@@ -110,7 +110,8 @@ yoinでは、依頼された検証の設計を4つの段階に分けて足す。
 | 3.層 | 単体試験 | ある | `pnpm test`（Vitest）。`tests/`と`apps/web/tests/`。`.claude/tests/`はハーネス試験としてQualityが流す |
 | 3.層 | 性質で確かめる試験 | 途中 | 決定は`verification-loop/property-tests`とADR-0004。`fast-check`は`package.json`にも試験にも無い |
 | 3.層 | APIの形の契約試験 | 途中 | 決定`api-design/contract-source`はZodだけで、OpenAPIは作らない。入力検査は`src/contexts/`の手書き。形を突き合わせる試験は無い |
-| 3.層 | 結合試験 | 途中 | CIは`test:integration`が`package.json`にあれば流す。scriptは無い。手元のD1は`tests/ci/void-d1-setup.test.ts`がVitestで動く。`playwright.config.ts`は無く、E2Eは未接続 |
+| 3.層 | 結合試験 | ある | `pnpm test:integration`（`scripts/test-integration.ts`、`tests/integration/d1.test.ts`）。`ci.yml`のQualityが、`package.json`にscriptがあるとき流す。手元のD1 |
+| 3.層 | E2E | ある | `playwright.config.ts`と`tests/e2e/first-slice/two-user.spec.ts`。`ci.yml`のQualityが設定ファイルがあるとき、`pnpm exec playwright test`を流す |
 | 3.層 | 変異試験 | 無い | マージを止める条件にはしない。段階4で、任意の測り方にする |
 | 3.層 | 意味の検査が、OKかNGか、理由、場所だけ | 途中 | Claudeのプロンプトは表と`must`と`nit`を強制し、説明の文章も書く。その形だけの検査役は無い |
 | 3.層 | レビューAIに自由な文章を書かせない | 無い | 新しく足す検査役には書かせない。今のClaudeとCodexの文章は残す |
@@ -269,6 +270,8 @@ CIか`マージに必要な証拠`だけが先に終わっても、上の12が�
 候補は、そのまま見逃しに数える。あとのPRにラベル`not-escape`が付いたときだけ、その候補は数えない。ラベルが無いときは数える。
 
 規則では見えない見逃しは、人が任意でIssueを1件書ける。雛形は`.github/ISSUE_TEMPLATE/verification-escape.md`である。そのIssueも見逃しに数える。同じ元のPRは1件にする。
+
+見逃しのあとの既定は、同じ抜けを落とすlint、試験、または不変条件の検査を足すことである。機械にできないときだけ、`REVIEW.md`の「差分で当てる確認項目」に1行足す（2026-12-11 ユーザーの判断）。
 
 ### 誤検知
 

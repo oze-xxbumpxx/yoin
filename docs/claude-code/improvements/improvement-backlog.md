@@ -27,7 +27,7 @@ accepted / rejected以外の行が、セッション開始時とスプリント�
 | 送られた答えの写しを読まずに、ユーザーに答えを催促する | 1 | candidates/design-step6-region-and-cost.md（事象4） | 2026-11-22 |
 | Devinの見回りが切れたあとに直しの依頼を書き、だれも気づかずに止まる。#172では9時間止まった | 1 | candidates/first-slice-tickets-and-reminders.md（事象1） | 2026-12-05 |
 | 指摘を次の回へ回す推奨で、起きたときの損失を理由に書かず、差分を読んだ大関さんが今回直すと決め直す | 1 | candidates/first-slice-tickets-and-reminders.md（事象4） | 2026-12-05 |
-| 敵対確認の決まりがあるのに、だれも頼まないままマージの判断に進む | 1 | candidates/first-slice-tickets-and-reminders.md（事象5） | 2026-12-05 |
+| 敵対確認をマージ条件にしていたが、頼まれないまま判断が進んだ。2026-12-11に条件をやめ、実行の記録と、見逃しを検査へ変える方へ移した | 1 | candidates/first-slice-tickets-and-reminders.md（事象5）、Issue #267 | 2026-12-11 |
 | 2つの保存先にまたがる処理で、片方だけできて止まったときの続け方を書かない | 2 | candidates/first-slice-requirements.md（事象1、2か所） | 2026-11-24 |
 | 初めて使う人の流れと、データが0件の画面を要件に書かない | 2 | candidates/first-slice-requirements.md（事象2、2か所） | 2026-11-24 |
 | 置き換える文字列が1回だけ出るかを確かめずに一括で置き換え、別の箇所を書き換える | 1 | candidates/first-slice-requirements.md（事象3） | 2026-11-24 |

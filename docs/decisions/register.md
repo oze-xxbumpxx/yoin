@@ -6,7 +6,7 @@
 
 番号は出典へのリンクで、論点の記録は`<機能名>/<論点のid>`、ADRは`ADR-0008/3`の形。ADRの選んだ案と推奨と同じかは、ADRの本文と論点の記録にある。
 
-## 大関さんの決定（127件）
+## 大関さんの決定（125件）
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
@@ -62,7 +62,6 @@
 | [codex-review/claude-auto-scope](../discussions/codex-review.md) | 設計判断 | 自動で動くClaudeのレビューに、どこまでさせるか | A）今のworkflowを広げ、`review-devin-pr`の1回のレビュー（`REVIEW.md`・設計書・試験計画との突き合わせ、`must`と`nit`の投稿）までをGitHub Actionsでする。完了の印とマージ判断の取りまとめは、今どおりClaude Codeが確かめてから出す | 同じ | 2026-11-26 |
 | [codex-review/claude-auto-trigger](../discussions/codex-review.md) | 設計判断 | 自動のClaudeのレビューを、いつ動かすか | A）開いたときと、pushのたび（`synchronize`）に動かす。同じPRで前の実行が動いていたら止め、最新の版だけを見る。pushのあとは前回のレビューからの差分を見る | 同じ | 2026-11-26 |
 | [codex-review/actions-multi-review-triage](../discussions/codex-review.md) | 設計判断 | Actionsにも複数レビューの突き合わせを入れるか | A）Actionsにも同じルールを入れる | 同じ | 2026-12-02 |
-| [codex-review/workflow-pr-claude-gate](../discussions/codex-review.md) | 設計判断 | workflowを変えるPRのClaudeレビュー完了印をどう扱うか | B）Claudeレビュー用workflow変更PRはActionsレビュー対象外とし、品質・セキュリティBotの敵対確認と人レビューで判定する（スワイプの2） | 同じ | 2026-12-02 |
 | [codex-review/claude-security-disclosure](../discussions/codex-review.md) | 設計判断 | ActionsのClaudeが見つけたセキュリティの指摘を、PRにどう書くか | A）中身は書かず、「セキュリティの指摘あり、持ち主の確認待ち」とだけ公開のコメントに書く。中身は、Claude Codeが手元で同じPRを見て、プロジェクトのスレッドで大関さんに渡す | 同じ | 2026-12-02 |
 | [concert-catalog/cc-delete](../discussions/concert-catalog.md) | アプリの決まり | 間違えて確定した公演や、中止になった公演を消せるようにするか | B）申込、参戦、セトリ、グッズが1つも無い公演だけ、メンバーが消せる | 同じ | 2026-12-11 |
 | [concert-catalog/cc-setlist-input](../discussions/concert-catalog.md) | 画面の体験 | セトリの曲目を、どう入れるか | B）1曲ずつの欄に加えて、改行で区切った文をまとめて貼ると曲目に分ける | 同じ | 2026-12-11 |
@@ -132,8 +131,7 @@
 | [verification-loop/checks-out-of-reach](../discussions/verification-loop.md) | 設計判断 | 変更が、自分を判定する検査を書き換えられないようにするか | A）REVIEW.md・CIのワークフロー・試験計画の観点を変えるときは、アプリの変更と別のPRにする。アプリのPRがこれらを変えていたら、`review-devin-pr`で`must`にする。DevinのPRで既存の試験のassertを弱めたら「必ず見る」に入れる | 同じ | 2026-11-18 |
 | [verification-loop/fix-dod-commands](../discussions/verification-loop.md) | 設計判断 | 完了条件の文書に残っている、yoinに無い品質コマンドを直すか | 直す。`docs/claude-code/definition-of-done.md`の「実在する品質コマンド」の表は配布元の`npm run lint`などのままで、AGENTS.mdの「品質コマンド: まだ無い」と食い違っている。表をunknownにそろえ、ADR-0004の承認後に実際のコマンドへ書き換える |  | 2026-11-17 |
 | [verification-loop/multi-review-triage](../discussions/verification-loop.md) | 設計判断 | 複数AIレビューの指摘をどう突き合わせるか | A）2つ以上のレビュアーが同じことを言った指摘は先に直す。1つだけの指摘は、変更していないファイルまで見て確かめてから、直すか、直さない理由を返す。Devinの自動対応にも同じ確認順序を入れる | 同じ | 2026-12-01 |
-| [verification-loop/pstack-adversarial-scope](../discussions/verification-loop.md) | 設計判断 | pstackの敵対的レビューをどこまで採用するか | B）review tier R3相当の高リスクな変更だけ、オーケストレーションくんが既存の専門Botへその変更につき1回の敵対確認を頼む。pstackは入れない | 違う | 2026-12-01 |
-| [verification-loop/adversarial-scope-narrow](../discussions/verification-loop.md) | 設計判断 | 敵対確認を頼む変更を、危険なコードとworkflowに絞る | A）DBの表とmigration、認証と認可、データを消す処理、リマインドの送信時刻と再送、秘密の値、費用と無料プランの上限、`.github/workflows/`を変えるPRだけに頼む。文書だけのハーネスの変更は人が読むことで足りる | 同じ | 2026-12-04 |
+| [verification-loop/empirical-not-adversarial](../discussions/verification-loop.md) | 設計判断 | 敵対確認をやめ、実行の記録と再発防止の検査にするか | A）敵対確認が無いことはマージを止めない。Issue #267は、条件をやめて閉じる。実装担当は、実行したコマンドと結果をPRの「マージに必要な証拠」に書く。画面や流れを変えたときは画面の記録かE2Eか結合試験、migrationを変えたときは手元のD1の記録を書く。文書だけは短くてよい。試験が保証することと、保証しないことを書く。記録が無いPRはマージ可判定が「まだ」とする。Claudeレビュー用workflowを変えるPRは、完了印を条件にせず、人の差分確認と実行の記録で判定する。見逃しのあとは、同じ抜けを落とすlint、試験、または不変条件の検査を足す。機械にできないときだけREVIEW.mdに1行足す。pstackの`interrogate`は入れない | 同じ | 2026-12-11 |
 | [verification-pipeline/auto-merge-tests-only](../discussions/verification-pipeline.md) | 設計判断 | 自動マージの対象を、試験だけにするか | A）自動マージの対象は試験だけにする。`docs/**`はすべて対象外である。先出しの配信と自動の戻しは作らない。新しい検査役は、合否と理由と場所だけを書く。今のClaudeのレビュー文は残す。Codexは自動で見て、`@codex review`は呼ばない。変数`AUTO_MERGE_ENABLED`は作らない | 同じ | 2026-12-07 |
 | [verification-pipeline/count-escapes](../discussions/verification-pipeline.md) | 設計判断 | 見逃しと誤検知を、どう数えるか | A）機械が数える。見逃しの候補は、マージから14日以内の`fix:`、`fix(`、`Revert`、`revert:`で、同じファイルを1つ以上変えたPRである。ラベル`not-escape`が無い限り数える。規則で見えない分は、任意のIssueも数える。誤検知は、同じコミットで`Quality`が失敗したあと再実行で成功したものと、ラベル`false-positive`である。`size-exception`は数えない。広げる月は、見逃し0件、誤検知率20%以下、`Quality`が失敗したPRが5件以上、見本の見逃し0件である。見逃し0件の判定は、測る月が終わってから14日後にする。月の終わりにマージされたPRも、14日を全部数える。広げるかは持ち主が決める。この段階では変数を作らない | 同じ | 2026-12-05 |
 | [verification-pipeline/guard-tests](../discussions/verification-pipeline.md) | 設計判断 | 安全を守る試験と、行を減らす変更を、自動マージするか | A）自動マージ、レビューの判定、hookを守る試験と`tests/ci/`は対象外にする。ファイルの削除と、試験で削除行が追加行より多い変更は、人がマージする | 同じ | 2026-12-07 |
@@ -170,7 +168,7 @@
 | [first-slice/push-redirect-status-retry](../discussions/first-slice.md) | 設計判断 | Pushサービスの3xx応答をどう扱うか | A）一時失敗として送り直す | （推奨で仮に決めた） |  |
 | [first-slice/push-service-ttl](../discussions/first-slice.md) | 設計判断 | Pushサービスに通知をどのくらい預けるか | A）送信を始めた時刻から`recover_until`までの残り秒数を`TTL`にする | （推奨で仮に決めた） |  |
 
-## 置き換えた決定（62件）
+## 置き換えた決定（65件）
 
 あとの決定で置き換えたもの。いまの実装の根拠にしない。
 
@@ -210,6 +208,7 @@
 | [aws-emulator/emulator-scope](../discussions/aws-emulator.md) | エミュレータで、何を確かめるか | A）AWSにつなぐ部品の結合試験だけに使う。Schedulerの予約の作成・世代の切り替え・取り消し、SQSの失敗キュー、S3の署名付きURL、SSMの読み取り、SchedulerからLambdaが起動されること。CIではPostgresのコンテナと並べて動かす | ADR-0008 |
 | [aws-emulator/emulator-rollout](../discussions/aws-emulator.md) | 決めたことを、どこに書くか | A）ClaudeがADR-0004への追記と、AGENTS.mdの「コマンドの範囲」への1行（エミュレータは利用状況の送信を止めて起動する。LocalStackなら認証の通信を足す）をPRにする。試験計画と実装計画の直しは、ClaudeがIssueにしてDevinに渡す。CIのタスクより先に入れる | ADR-0008 |
 | [codex-review/codex-rereview-trigger](../discussions/codex-review.md) | 直したあとの見直しを、誰がいつ頼むか | A）`review-devin-pr`で、Devinの直しを確かめるround 1以降の最初に、Claude Codeが`@codex review`をコメントする。Claude Codeが自分で出したPRは今どおり | この記録のcodex-auto-review |
+| [codex-review/workflow-pr-claude-gate](../discussions/codex-review.md) | workflowを変えるPRのClaudeレビュー完了印をどう扱うか | B）Claudeレビュー用workflow変更PRはActionsレビュー対象外とし、品質・セキュリティBotの敵対確認と人レビューで判定する（スワイプの2） | verification-loop/empirical-not-adversarial |
 | [cost-and-region/region](../discussions/cost-and-region.md) | AWSとNeonを、どのリージョンに置くか | A）AWSもシンガポール（ap-southeast-1）に置く | ADR-0008 |
 | [cost-and-region/backup-retention](../discussions/cost-and-region.md) | DBを過去の時点に戻せる期間を、どれだけにするか | A）Neonの無料プランのまま、6時間 | ADR-0008 |
 | [cost-and-region/aws-plan](../discussions/cost-and-region.md) | AWSアカウントを、無料プランと有料プランのどちらで作るか | A）最初から有料プランで作り、AWS Budgetsで月5ドルを超えそうなときにメールで知らせる | ADR-0008 |
@@ -237,4 +236,6 @@
 | [first-slice/cognito-waf-budget](../discussions/first-slice.md) | 認証メールの追加制限に固定費をかけるか | B）追加の月額を掛けず、招待ごとの登録開始数の上限とSESの送信数のアラームで始める／決定の補足: （WAFを付けない。招待ごとの登録開始数の上限とSESの送信数のアラームで始める） | ADR-0008とfirst-slice-cloudflare |
 | [first-slice/invite-validation-data](../discussions/first-slice.md) | 登録前Lambdaに招待トークンをどう渡すか | 招待トークンを暗号化せず、`ValidationData`で生のトークンを渡す。登録前LambdaがDBのハッシュと照合し、イベントの中身はログに書かない。 | ADR-0008とfirst-slice-cloudflare |
 | [first-slice/who-writes](../discussions/first-slice.md) | 要件定義書から先を、誰が書くか | 要件定義書まではClaudeが書き、設計書・実装計画・試験計画・実装はDevinが書く（2026-11-23に変えた。2026-11-22の答えはB） | 2026-11-24の分担の変更。docs/agents/how-we-work.md |
+| [verification-loop/pstack-adversarial-scope](../discussions/verification-loop.md) | pstackの敵対的レビューをどこまで採用するか | B）review tier R3相当の高リスクな変更だけ、オーケストレーションくんが既存の専門Botへその変更につき1回の敵対確認を頼む。pstackは入れない | verification-loop/empirical-not-adversarial |
+| [verification-loop/adversarial-scope-narrow](../discussions/verification-loop.md) | 敵対確認を頼む変更を、危険なコードとworkflowに絞る | A）DBの表とmigration、認証と認可、データを消す処理、リマインドの送信時刻と再送、秘密の値、費用と無料プランの上限、`.github/workflows/`を変えるPRだけに頼む。文書だけのハーネスの変更は人が読むことで足りる | verification-loop/empirical-not-adversarial |
 | [verification-pipeline/adopt-plan](../discussions/verification-pipeline.md) | 検証の次の案を、どの範囲にするか | A）`docs/verification/pipeline.md`の段階で進める。選んだ利用者だけに先に出す配信と、自動の戻しは作らない。自動マージは試験と、決まり以外の文書から始める。新しい検査役は、合否と理由と場所だけを書く。今のClaudeのレビュー文は残す。Codexは自動で見て、`@codex review`は呼ばない | verification-pipeline/auto-merge-tests-only |

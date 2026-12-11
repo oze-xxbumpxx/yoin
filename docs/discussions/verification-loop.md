@@ -3,6 +3,7 @@
 - 機能名: verification-loop
 - 確認のページ: https://claude.ai/artifact/J9s3bZRLym3pRCN8AnZE1L
 - 進み具合: docs/discussions/verification-loop.progress.json
+- 置き換えた論点: pstack-adversarial-scope、adversarial-scope-narrow（verification-loop/empirical-not-adversarial）
 
 ## 背景
 
@@ -324,3 +325,32 @@ Claude Codeチームの記事「How the Claude Code team thinks about verificati
 - 選ばなかった理由: B（頼み忘れが続いていて、続けられない）、C（Claudeレビューが飛ぶPRを見る仕組みが無くなる）
 - 反映先: docs/agents/review.md、docs/agents/bot-roles.md
 - 決めた日: 2026-12-04
+
+### 敵対確認をやめ、実行の記録と再発防止の検査にするか
+
+<!-- id: empirical-not-adversarial -->
+
+- 工程: 設計
+- 種類: 設計
+- 優先度: 高
+- 状態: 決定
+- なぜ今: Issue #267と、その後にworkflowを変えたPRで、敵対確認が頼まれないままマージ判断が進んでいた。
+- 根拠: 大関さんが、Lauren Tanの投稿（https://x.com/poteto/status/2117437607940681849）を理由に、敵対的なAIレビューをやめ、変更を動かした記録と、見逃しを検査に変える方を選んだ。
+- 選択肢:
+  - A) 敵対確認が無いことはマージを止めない。Issue #267は、条件をやめて閉じる。実装担当は、実行したコマンドと結果をPRの「マージに必要な証拠」に書く。画面や流れを変えたときは画面の記録かE2Eか結合試験、migrationを変えたときは手元のD1の記録を書く。文書だけは短くてよい。試験が保証することと、保証しないことを書く。記録が無いPRはマージ可判定が「まだ」とする。Claudeレビュー用workflowを変えるPRは、完了印を条件にせず、人の差分確認と実行の記録で判定する。見逃しのあとは、同じ抜けを落とすlint、試験、または不変条件の検査を足す。機械にできないときだけREVIEW.mdに1行足す。pstackの`interrogate`は入れない
+    - 利点: 頼まれない確認を、マージの条件に残さない。同じ抜けは、次の差分で落ちる
+    - 欠点: 反例を探す専用の確認は、マージの前に走らない
+  - B) 敵対確認をマージ条件として残し、マージ可判定が品質・セキュリティBotへ直接頼む
+    - 利点: 高リスクの差分を、実装担当と別のBotが見る
+    - 欠点: Issue #267のとおり、きっかけが無いと頼まれないまま残る
+  - C) 見逃しのあとは、今までどおりREVIEW.mdの確認項目を1行足すだけにする
+    - 利点: 今の表の育て方を変えない
+    - 欠点: 確認項目だけでは、同じ抜けが次の差分で落ちない
+- 推奨: A（実行の記録と、落ちる検査に寄せる）
+- 決定: A
+- 推奨と同じか: 同じ
+- 理由: 大関さんがこの変更で選んだ
+- 選ばなかった理由: B（敵対確認は頼まれないまま残り、Issue #267が繰り返す）、C（確認項目だけでは、同じ抜けが次の差分で落ちない）
+- 反映先: docs/agents/review.md、docs/agents/bot-roles.md、docs/agents/roles.md、REVIEW.md、docs/verification/pipeline.md、.github/pull_request_template.md、.github/ISSUE_TEMPLATE/devin-task.md、.github/ISSUE_TEMPLATE/verification-escape.md、.github/AGENTS.md、.claude/skills/review-devin-pr/SKILL.md、.agents/skills/devin-workflow/SKILL.md、.claude/scripts/check-claude-review-exemption.mjs
+- 決めた日: 2026-12-11
+- 前の決定: pstack-adversarial-scope、adversarial-scope-narrow、codex-review/workflow-pr-claude-gateの、敵対確認が無いとマージしない部分

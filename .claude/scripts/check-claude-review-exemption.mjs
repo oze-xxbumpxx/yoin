@@ -111,7 +111,7 @@ function commentBody(result, headSha, digest, baseSha, runId, source) {
   if (result.eligible) {
     return {
       firstLine,
-      body: `${firstLine}\n⏭️ Claudeレビュー完了印の免除対象（sha: ${short}）。変更はworkflowと検査・ハーネス文書だけです。このコメントは手がかりで、マージ判断ではコメントだけを根拠にしません。現在の差分を再計算し、このguardのworkflow_run実行が現在headで成功していること、現在headでの品質・セキュリティBotの敵対確認、人レビューを確かめます。\n`,
+      body: `${firstLine}\n⏭️ Claudeレビュー完了印の免除対象（sha: ${short}）。変更はworkflowと検査・ハーネス文書だけです。このコメントは手がかりで、マージ判断ではコメントだけを根拠にしません。現在の差分を再計算し、このguardのworkflow_run実行が現在headで成功していること、人レビュー、PRの「マージに必要な証拠」の実行の記録を確かめます。敵対確認が無いことは、マージを止めません。\n`,
     };
   }
   const detail = result.kind === 'file-list-truncated'
