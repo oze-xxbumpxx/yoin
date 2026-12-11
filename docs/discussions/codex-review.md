@@ -3,7 +3,7 @@
 - 機能名: codex-review
 - 確認のページ: https://claude.ai/artifact/F2JZQyonCYX5iccRTQNs77
 - 進み具合: docs/discussions/codex-review.progress.json
-- 置き換えた論点: codex-rereview-trigger（この記録のcodex-auto-review）
+- 置き換えた論点: codex-rereview-trigger（この記録のcodex-auto-review）；workflow-pr-claude-gate（verification-loop/empirical-not-adversarial）
 
 ## 背景
 
