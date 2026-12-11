@@ -1,6 +1,6 @@
 # 設計書: 公演カタログとセトリ
 
-- ステータス: draft
+- ステータス: approved（PR #293、2026-12-11）
 - レベル: L3
 - 関連: [要件定義書](../requirements/concert-catalog.md)、[論点の記録](../discussions/concert-catalog.md)、[API設計](../api.md#公演カタログcatalog)、[データモデル](../data-model.md#公演カタログスキーマcatalog)、[最初の1本の設計書](first-slice.md)、ADR-0003、ADR-0008
 
@@ -274,5 +274,4 @@ erDiagram
 
 ## 未決事項
 
-- 仮決定2つ（2人が同時に公演を直したときは変えた欄だけ送る、上限は50公演と100曲）。設計書のPRのマージまでに異議が無ければ決定に移す。
 - `concerts.ts`の分け方の細部は、実装計画で決める。

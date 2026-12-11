@@ -16,7 +16,11 @@
       }
     },
     "design": {
-      "state": "active"
+      "state": "done",
+      "approved": {
+        "pr": 293,
+        "at": "2026-12-11"
+      }
     },
     "plan": {
       "state": "pending"
@@ -34,5 +38,5 @@
       "state": "pending"
     }
   },
-  "updated_at": "2026-12-10T23:19:47.472Z"
+  "updated_at": "2026-12-10T23:41:41.142Z"
 }
