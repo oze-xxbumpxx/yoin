@@ -190,7 +190,7 @@ CC01で次の形に分ける。CC01がすべてのモジュールファイルと
 - 主に触るファイル: `src/contexts/catalog/venues-artists.ts`、`src/contexts/catalog/tours.ts`、`tests/contexts/catalog/masters.test.ts`
 - effort: medium
 
-会場とアーティストを作るAPIのドメイン処理を足す。会場の作成のキーは`id`、`name`、`nearestStation`、`memo`。アーティストの作成のキーは`id`と`name`。PATCHのキーは作成の`id`以外と同じで、ツアーのPATCHのキーは`name`、`merchSalesInfo`、`officialUrl`とする。作成の`id`はUUIDv7だけを受け取り、1回目は201、同じグループに同じ中身の再送は200、別の中身なら`id_conflict`にする。比べる中身は、空白を削り空文字を`null`にそろえたあとの保存形とする。書き込みはAPI設計どおり`INSERT ... ON CONFLICT DO NOTHING`にし、書けなかったら読み直して中身を比べる。アーティストの色は名前から決める。IDの再送と競合を先に判定し、別IDで正規化名が同じなら`already_exists`で`existingId`を返す。
+会場とアーティストを作るAPIのドメイン処理を足す。会場の作成のキーは`id`、`name`、`nearestStation`、`memo`。アーティストの作成のキーは`id`と`name`。PATCHのキーは作成の`id`以外と同じで、ツアーのPATCHのキーは`name`、`merchSalesInfo`、`officialUrl`とする。作成の`id`はUUIDv7だけを受け取り、1回目は201、同じグループに同じ中身の再送は200とする。同じIDが別グループにあれば中身が同じでも`id_conflict`とし、同じグループで別の中身でも`id_conflict`にする。比べる中身は、空白を削り空文字を`null`にそろえたあとの保存形とする。書き込みはAPI設計どおり`INSERT ... ON CONFLICT DO NOTHING`にし、書けなかったら読み直して中身を比べる。アーティストの色は名前から決める。IDの再送と競合を先に判定し、別IDで正規化名が同じなら`already_exists`で`existingId`を返す。
 
 PATCHは送られた欄だけを`SET`に入れる。欄が無いときは残す。`null`で消せるのは、会場の最寄り駅とメモ、ツアーのグッズ販売時間と公式URLだけとする。会場・アーティスト・ツアーの名前とアーティストの色は必須なので、`null`は`invalid_input`にする。書き込みの`batch()`には、所属と対象の行が同じグループにあることの確かめを入れる。会場は名前、最寄り駅、メモを直せる。アーティストは名前と12色の色を直せる。名前を直すときは`name_key`も直し、自分自身を除いてグループ内で重なれば`already_exists`で`existingId`を返す。確かめのあとの競合で一意制約に断られたときも、既存の行を読み直して`already_exists`と`existingId`にする。ツアーは名前、グッズ販売時間、公式URLを直せる。一覧は同じグループだけを返す。作成とPATCHは保存後の行を返し、DELETEは204を返す。
 
