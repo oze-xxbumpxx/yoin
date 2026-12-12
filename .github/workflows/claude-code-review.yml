@@ -142,7 +142,7 @@ jobs:
             gh api "repos/$REPO/compare/$prev...$HEAD_SHA" -H "Accept: application/vnd.github.diff" > .review-input/since.diff || rm -f .review-input/since.diff
           fi
           printf 'round=%s\nprevious_sha=%s\nmust_requests_so_far=%s\n' "$round" "$prev" "$asked" > .review-input/state.txt
-      - uses: anthropics/claude-code-action@v1
+      - uses: anthropics/claude-code-action@a052a3efa871868d76f33efdaf97d0a367b6798dc # v1
         id: claude
         if: success() && steps.reviewed.outputs.skip != 'true'
         with:
