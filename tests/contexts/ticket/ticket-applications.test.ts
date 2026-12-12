@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { groupRequest } from "../../../routes/api/_group.ts";
-import { canTransitionTicketStatus, ticketStatuses } from "../../../src/contexts/ticket/index.ts";
+import { canTransitionTicketStatus, countTicketApplicationsByConcert, ticketStatuses } from "../../../src/contexts/ticket/index.ts";
 import type { TicketStatus } from "../../../src/contexts/ticket/index.ts";
 import { newUuid7 } from "../../../src/contexts/group/index.ts";
 import type { GroupDatabase, GroupStatement, RegistrationSession } from "../../../src/contexts/group/index.ts";
@@ -367,6 +367,110 @@ describe("A08 ticket application API authorization, validation and idempotency",
     const { response } = await create({ status: "won", resultAnnouncedAt: null, paymentDeadline: deadline, pickupStartsAt: deadline });
     expect(response.status).toBe(201);
     expect(response.body).toMatchObject({ displayStatus: "expired", pickupAvailable: true });
+  });
+});
+
+describe("CC07 ticket application counts and concert deletion races", () => {
+  it("counts rows only for the requested group and concert as a number", async () => {
+    expect(await countTicketApplicationsByConcert(db, groupId, concertId)).toBe(0);
+
+    const sameGroupOtherConcertId = id();
+    const sameGroupOtherVenueId = id();
+    sqlite.prepare("INSERT INTO catalog_venues (id, group_id, name) VALUES (?, ?, 'Hall')")
+      .run(sameGroupOtherVenueId, groupId);
+    sqlite.prepare(`INSERT INTO catalog_concerts (id, group_id, tour_id, venue_id, title, date, doors_open_at, starts_at, official_url)
+      VALUES (?, ?, NULL, ?, 'Another Spring Live', '2027-01-19', '17:30', '18:30', NULL)`)
+      .run(sameGroupOtherConcertId, groupId, sameGroupOtherVenueId);
+    const insertApplication = (applicationId: string, group: string, concert: string, applicant: string) => {
+      sqlite.prepare(`INSERT INTO ticket_ticket_applications
+        (id, group_id, concert_id, applicant_user_id, sale_name, quantity, pickup_method, status,
+          result_announced_at, payment_deadline, pickup_starts_at, seat_or_entry_number, created_at, updated_at)
+        VALUES (?, ?, ?, ?, NULL, 1, 'convenience', 'applied', NULL, NULL, NULL, NULL, ?, ?)`)
+        .run(applicationId, group, concert, applicant, now, now);
+    };
+    insertApplication(id(), groupId, concertId, users.b.user);
+    insertApplication(id(), groupId, sameGroupOtherConcertId, users.b.user);
+    insertApplication(id(), otherGroupId, otherConcertId, users.c.user);
+
+    const result = await countTicketApplicationsByConcert(db, groupId, concertId);
+    expect(result).toBe(1);
+    expect(typeof result).toBe("number");
+    expect(await countTicketApplicationsByConcert(db, groupId, sameGroupOtherConcertId)).toBe(1);
+    expect(await countTicketApplicationsByConcert(db, otherGroupId, otherConcertId)).toBe(1);
+    expect(await countTicketApplicationsByConcert(db, groupId, otherConcertId)).toBe(0);
+    expect(await countTicketApplicationsByConcert(db, otherGroupId, concertId)).toBe(0);
+  });
+
+  it("never returns 500 or leaves applications and reminders when concert deletion races creation", async () => {
+    await fc.assert(fc.asyncProperty(
+      fc.constantFrom("a", "b"),
+      fc.constantFrom("applied", "won"),
+      fc.integer({ min: 1, max: 99 }),
+      fc.boolean(),
+      async (applicant, status, quantity, hasResultDeadline) => {
+        const raceConcertId = id();
+        const raceVenueId = id();
+        sqlite.prepare("INSERT INTO catalog_venues (id, group_id, name) VALUES (?, ?, 'Hall')")
+          .run(raceVenueId, groupId);
+        sqlite.prepare(`INSERT INTO catalog_concerts (id, group_id, tour_id, venue_id, title, date, doors_open_at, starts_at, official_url)
+          VALUES (?, ?, NULL, ?, 'Race Live', '2027-01-20', '17:30', '18:30', NULL)`)
+          .run(raceConcertId, groupId, raceVenueId);
+        const input = inputFor({
+          concertId: raceConcertId,
+          status,
+          quantity,
+          resultAnnouncedAt: hasResultDeadline ? "2027-01-05T12:00:00+09:00" : null,
+        });
+        const originalBatch = db.batch.bind(db);
+        let intercepted = false;
+        let batchSql: string[] = [];
+        db.batch = async <T,>(statements: GroupStatement[]) => {
+          batchSql = statements.map((statement) => (statement as { sql?: string }).sql ?? "");
+          if (!intercepted) {
+            intercepted = true;
+            sqlite.prepare("DELETE FROM catalog_concerts WHERE id = ?").run(raceConcertId);
+          }
+          return originalBatch<T>(statements);
+        };
+        let response: Awaited<ReturnType<typeof api>>;
+        try {
+          response = await api("createTicketApplication", { as: applicant, input });
+        } finally {
+          db.batch = originalBatch;
+        }
+
+        expect(response.status).toBe(404);
+        expect(response.status).not.toBe(500);
+        expect(response.body).toMatchObject({ code: "not_found" });
+        expect(JSON.stringify(response.body)).not.toContain("CHECK constraint");
+        expect(JSON.stringify(response.body)).not.toContain("FOREIGN KEY");
+        expect(batchSql.some((sql) => sql.includes("INSERT INTO write_guards") && sql.includes("FROM catalog_concerts") &&
+          sql.includes("group_id"))).toBe(true);
+        expect(count("ticket_ticket_applications", `id = '${input.id}'`)).toBe(0);
+        expect(count("notification_reminders", `dedupe_key LIKE 'ticket:${input.id}:%'`)).toBe(0);
+      },
+    ), { numRuns: 20 });
+  });
+
+  it("maps a foreign-key rejection after concert deletion to not_found without the database message", async () => {
+    const input = inputFor();
+    const originalBatch = db.batch.bind(db);
+    db.batch = async <T,>(_statements: GroupStatement[]): Promise<{ results: T[] }[]> => {
+      sqlite.prepare("DELETE FROM catalog_concerts WHERE id = ?").run(concertId);
+      throw new Error("FOREIGN KEY constraint failed");
+    };
+    let response: Awaited<ReturnType<typeof api>>;
+    try {
+      response = await api("createTicketApplication", { as: "b", input });
+    } finally {
+      db.batch = originalBatch;
+    }
+
+    expect(response.status).toBe(404);
+    expect(response.body).toMatchObject({ code: "not_found" });
+    expect(JSON.stringify(response.body)).not.toContain("FOREIGN KEY");
+    expect(count("ticket_ticket_applications", `id = '${input.id}'`)).toBe(0);
+    expect(count("notification_reminders", `dedupe_key LIKE 'ticket:${input.id}:%'`)).toBe(0);
   });
 });
 

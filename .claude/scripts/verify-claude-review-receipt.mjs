@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // ActionsのClaudeレビュー完了印が、同じworkflow runのログにある証明と一致するかを確かめる。
 // コメントは手がかりで、証明はGitHubがrunに結び付けた完了投稿stepのログだけにする。
+// GitHubがstepごとのログファイルを返さず、ジョブ全体のログだけを返すときは、
+// jobs APIのstepの時刻から完了投稿stepだけの時間帯を出し、その中の行だけを証明として読む。
 
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -23,12 +25,29 @@ export function receiptLine(headSha, prNumber, baseSha, runId) {
   return `${RECEIPT_PREFIX} sha=${headSha} pr=${prNumber} base=${baseSha} run=${runId} result=success`;
 }
 
-export function validRun(run, headSha, prNumber) {
-  return run?.event === 'pull_request'
-    && run?.path === WORKFLOW_PATH
-    && run?.head_sha === headSha
-    && run?.conclusion === 'success'
-    && (run?.pull_requests ?? []).some((pr) => String(pr.number) === String(prNumber));
+export const COMPLETION_STEP_NAME = 'Post that the Claude review finished';
+// jobs APIのstepの時刻は秒で切り捨てられる。前のstepの終わりは、記録より最大1秒あとになる。
+const STEP_TIME_SLACK_MS = 1000;
+
+// pullの`head`は、同じリポジトリのブランチから出たPRのときだけ代わりの照合に使う。
+// run metadataの`pull_requests`は、同じリポジトリのPRでも空のことがある（2026-12-12の#300など）。
+export function validRun(run, headSha, prNumber, pull = null) {
+  if (run?.event !== 'pull_request'
+    || run?.path !== WORKFLOW_PATH
+    || run?.head_sha !== headSha
+    || run?.conclusion !== 'success') return false;
+  const linked = run?.pull_requests ?? [];
+  if (linked.length > 0) return linked.some((pr) => String(pr.number) === String(prNumber));
+  return pull !== null
+    && pull.number !== undefined
+    && String(pull.number) === String(prNumber)
+    && pull.headSha === headSha
+    && typeof pull.headRef === 'string'
+    && pull.headRef !== ''
+    && pull.headRepo === pull.baseRepo
+    && run?.head_branch === pull.headRef
+    && run?.head_repository?.full_name === pull.headRepo
+    && run?.repository?.full_name === pull.baseRepo;
 }
 
 
@@ -38,6 +57,56 @@ export function isCompletionLogName(name) {
 
 export function hasReceipt(logText, headSha, prNumber, baseSha, runId) {
   return logText.includes(receiptLine(headSha, prNumber, baseSha, runId));
+}
+
+function parseStepTime(value) {
+  const time = Date.parse(value ?? '');
+  return Number.isFinite(time) ? time : null;
+}
+
+// 完了投稿stepだけが書いたと言える時間帯。前のstep（Claudeのaction）の終わりの1秒あとから、
+// 完了投稿stepの終わりの1秒あとまで。決められないときはnullで、ジョブ全体のログは読まない。
+export function completionWindow(job) {
+  if (job?.conclusion !== 'success') return null;
+  const steps = job?.steps ?? [];
+  const matches = steps.filter((step) => step?.name === COMPLETION_STEP_NAME);
+  if (matches.length !== 1) return null;
+  const step = matches[0];
+  if (step.conclusion !== 'success') return null;
+  const previous = steps.find((candidate) => candidate?.number === step.number - 1);
+  const previousEnd = parseStepTime(previous?.completed_at);
+  const end = parseStepTime(step.completed_at);
+  if (previousEnd === null || end === null) return null;
+  const from = previousEnd + STEP_TIME_SLACK_MS;
+  const to = end + STEP_TIME_SLACK_MS;
+  return from <= to ? { from, to } : null;
+}
+
+const LOG_LINE = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(\.\d+)?Z (.*)$/;
+
+function lineTime(date, fraction) {
+  const ms = fraction ? fraction.slice(1, 4).padEnd(3, '0') : '000';
+  return Date.parse(`${date}.${ms}Z`);
+}
+
+// ジョブ全体のログで、時間帯の中にあり、時刻のあとが証明の行と完全に同じ行だけを認める。
+// 時刻を切り捨てて比べるので、時間帯の始まりより前の行は認めない側に寄る。
+export function hasReceiptInWindow(logText, window, headSha, prNumber, baseSha, runId) {
+  if (window === null) return false;
+  const expected = receiptLine(headSha, prNumber, baseSha, runId);
+  return logText.split('\n').some((raw) => {
+    const match = raw.replace(/\r$/, '').match(LOG_LINE);
+    if (!match || match[3] !== expected) return false;
+    const time = lineTime(match[1], match[2]);
+    return time >= window.from && time <= window.to;
+  });
+}
+
+// ジョブ全体のログのファイル名は`<番号>_<ジョブ名>.txt`で、フォルダの外に置かれる。
+export function isJobLogName(name, jobName) {
+  if (name.includes('/') || !name.endsWith('.txt')) return false;
+  const match = name.match(/^[0-9]+_(.*)\.txt$/);
+  return match !== null && match[1] === jobName;
 }
 
 function runGh(args) {
@@ -96,16 +165,18 @@ async function fetchLogs(repo, runId, token, attempt) {
     writeFileSync(zip, body);
     const names = execFileSync('unzip', ['-Z1', zip], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
       .split('\n')
-      .filter((name) => name.endsWith('.txt') && isCompletionLogName(name));
-    let text = '';
-    for (const name of names) {
-      text += execFileSync('unzip', ['-p', zip, name], {
-        encoding: 'utf8',
-        maxBuffer: 32 * 1024 * 1024,
-        stdio: ['ignore', 'pipe', 'ignore'],
-      });
+      .filter((name) => name.endsWith('.txt'));
+    const read = (name) => execFileSync('unzip', ['-p', zip, name], {
+      encoding: 'utf8',
+      maxBuffer: 32 * 1024 * 1024,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    const stepNames = names.filter((name) => isCompletionLogName(name));
+    const jobLogs = new Map();
+    if (stepNames.length === 0) {
+      for (const name of names.filter((candidate) => !candidate.includes('/'))) jobLogs.set(name, read(name));
     }
-    return text;
+    return { stepText: stepNames.map(read).join(''), jobLogs };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -119,15 +190,42 @@ export function verifyCandidates({ claudeLines, actionLines }, headSha, baseSha)
 }
 
 
-export async function findReceiptAttempt({ repo, runId, token, attempts, headSha, prNumber, baseSha, fetchLogsImpl = fetchLogs }) {
+function attemptJobs(repo, runId, attempt) {
+  return JSON.parse(runGh(['api', `repos/${repo}/actions/runs/${runId}/attempts/${attempt}/jobs?per_page=100`])).jobs ?? [];
+}
+
+// stepごとのファイルがあれば、これまでどおりそれだけを読む。無いときだけジョブ全体のログを時間帯で読む。
+export function receiptInLogs(logs, jobs, headSha, prNumber, baseSha, runId) {
+  if (logs.stepText !== '') return hasReceipt(logs.stepText, headSha, prNumber, baseSha, runId);
+  for (const job of jobs) {
+    const window = completionWindow(job);
+    if (window === null) continue;
+    const files = [...logs.jobLogs.keys()].filter((name) => isJobLogName(name, job.name));
+    if (files.length !== 1) continue;
+    if (hasReceiptInWindow(logs.jobLogs.get(files[0]), window, headSha, prNumber, baseSha, runId)) return true;
+  }
+  return false;
+}
+
+export async function findReceiptAttempt({
+  repo,
+  runId,
+  token,
+  attempts,
+  headSha,
+  prNumber,
+  baseSha,
+  fetchLogsImpl = fetchLogs,
+  jobsImpl = attemptJobs,
+}) {
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
-    let logs;
     try {
-      logs = await fetchLogsImpl(repo, runId, token, attempt);
+      const logs = await fetchLogsImpl(repo, runId, token, attempt);
+      const jobs = logs.stepText === '' ? jobsImpl(repo, runId, attempt) : [];
+      if (receiptInLogs(logs, jobs, headSha, prNumber, baseSha, runId)) return attempt;
     } catch {
       continue;
     }
-    if (hasReceipt(logs, headSha, prNumber, baseSha, runId)) return attempt;
   }
   return null;
 }
@@ -137,8 +235,19 @@ export function branchEndpoint(repo, ref) {
   return `repos/${repo}/branches/${encodeURIComponent(ref)}`;
 }
 
-function pullBaseSha(repo, number) {
-  const ref = runGh(['api', `repos/${repo}/pulls/${number}`, '--jq', '.base.ref']).trim();
+function pullInfo(repo, number) {
+  const pull = JSON.parse(runGh(['api', `repos/${repo}/pulls/${number}`]));
+  return {
+    number: pull.number,
+    headSha: pull.head?.sha ?? '',
+    headRef: pull.head?.ref ?? '',
+    headRepo: pull.head?.repo?.full_name ?? null,
+    baseRepo: pull.base?.repo?.full_name ?? null,
+    baseRef: pull.base?.ref ?? '',
+  };
+}
+
+function branchSha(repo, ref) {
   return runGh(['api', branchEndpoint(repo, ref), '--jq', '.commit.sha']).trim();
 }
 
@@ -158,7 +267,8 @@ async function main() {
   if (!repo || !number || !/^[0-9a-f]{40}$/.test(headSha ?? '') || token === '') {
     throw new Error('使い方: GH_TOKEN=<token> node .claude/scripts/verify-claude-review-receipt.mjs <owner/repo> <PR番号> <完全なhead SHA>');
   }
-  const baseSha = pullBaseSha(repo, number);
+  const pull = pullInfo(repo, number);
+  const baseSha = branchSha(repo, pull.baseRef);
   const candidates = verifyCandidates({
     claudeLines: commentFirstLines(repo, number, 'claude[bot]'),
     actionLines: commentFirstLines(repo, number, 'github-actions[bot]'),
@@ -170,7 +280,7 @@ async function main() {
   }
   for (const runId of candidates.runIds) {
     const run = runMetadata(repo, runId);
-    if (!validRun(run, headSha, number)) continue;
+    if (!validRun(run, headSha, number, pull)) continue;
     const attempts = Number(run.run_attempt ?? 1);
     const attempt = await findReceiptAttempt({
       repo,
