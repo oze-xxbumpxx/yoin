@@ -32,7 +32,7 @@ function parseLine(rawLine: string): SetlistPasteItem | null {
     return { title: "MC", note: null };
   }
 
-  const encore = withoutPrefix(line, normalized, /^(?:EN\d+\.?|EN\.|Encore\s+\d+\.?|アンコール)\s*/iu);
+  const encore = withoutPrefix(line, normalized, /^(?:EN\d+\.?|EN\.|Encore\s+\d+\.?|アンコール)\s*/u);
   if (encore !== null) {
     return encore === "" ? null : { title: encore, note: encoreNote };
   }
