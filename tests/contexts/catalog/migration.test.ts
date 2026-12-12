@@ -5,8 +5,8 @@ import { describe, expect, it } from "vitest";
 
 const migrationDirectory = "db/migrations";
 const files = readdirSync(migrationDirectory).filter((file) => file.endsWith(".sql")).sort();
-const catalogMigration = files.find((file) => readFileSync(join(migrationDirectory, file), "utf8").includes("catalog_artists"));
-if (catalogMigration === undefined) throw new Error("Catalog migration missing");
+const catalogMigration = files.find((file) => readFileSync(join(migrationDirectory, file), "utf8").includes("catalog_setlists"));
+if (catalogMigration === undefined) throw new Error("Catalog setlist migration missing");
 
 function database(through?: string) {
   const sqlite = new DatabaseSync(":memory:");
@@ -21,6 +21,43 @@ function database(through?: string) {
 function schemaRows(sqlite: DatabaseSync) {
   return sqlite.prepare(`SELECT type, name, tbl_name AS tableName, sql FROM sqlite_master
     WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name`).all();
+}
+
+function column(sqlite: DatabaseSync, table: string, name: string) {
+  const row = sqlite.prepare(`PRAGMA table_info(${table})`).all()
+    .find((columnRow) => String(columnRow.name) === name);
+  if (row === undefined) throw new Error(`${table}.${name} missing`);
+  return row;
+}
+
+function foreignKey(sqlite: DatabaseSync, table: string, from: string) {
+  const row = sqlite.prepare(`PRAGMA foreign_key_list(${table})`).all()
+    .find((keyRow) => String(keyRow.from) === from);
+  if (row === undefined) throw new Error(`${table}.${from} foreign key missing`);
+  return row;
+}
+
+function insertCatalogFixture(sqlite: DatabaseSync) {
+  const user = "00000000-0000-7000-8000-000000000001";
+  const secondUser = "00000000-0000-7000-8000-000000000011";
+  const group = "00000000-0000-7000-8000-000000000002";
+  const venue = "00000000-0000-7000-8000-000000000004";
+  const concert = "00000000-0000-7000-8000-000000000005";
+  const artist = "00000000-0000-7000-8000-000000000006";
+  for (const id of [user, secondUser]) {
+    sqlite.prepare("INSERT INTO groups_users (id, auth_user_id, display_name, status, created_at) VALUES (?, ?, 'User', 'active', 0)")
+      .run(id, id);
+  }
+  sqlite.prepare("INSERT INTO groups_groups (id, name, owner_user_id, kind, status, created_at) VALUES (?, 'Group', ?, 'shared', 'active', 0)")
+    .run(group, user);
+  sqlite.prepare("INSERT INTO catalog_venues (id, group_id, name) VALUES (?, ?, 'Venue')").run(venue, group);
+  sqlite.prepare("INSERT INTO catalog_concerts (id, group_id, venue_id, title, date) VALUES (?, ?, ?, 'Concert', '2027-01-01')")
+    .run(concert, group, venue);
+  sqlite.prepare("INSERT INTO catalog_artists (id, group_id, name, name_key, color) VALUES (?, ?, 'Artist', 'artist', '#C2185B')")
+    .run(artist, group);
+  sqlite.prepare("INSERT INTO catalog_setlists (concert_id, version, updated_by, updated_at) VALUES (?, 1, ?, 0)")
+    .run(concert, user);
+  return { user, secondUser, group, venue, concert, artist };
 }
 
 describe("C06 catalog migration", () => {
@@ -39,23 +76,54 @@ describe("C06 catalog migration", () => {
     incremental.close();
   });
 
-  it("creates the catalog keys, indexes and checks required by the data model", () => {
+  it("creates the catalog keys, indexes, required columns and delete actions required by the data model", () => {
     const sqlite = database();
     const tables = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'catalog_%' ORDER BY name")
       .all().map((row) => String(row.name));
     expect(tables).toEqual([
-      "catalog_artists", "catalog_concert_artists", "catalog_concerts", "catalog_drafts", "catalog_tours", "catalog_venues",
+      "catalog_artists", "catalog_concert_artists", "catalog_concert_change_notices", "catalog_concerts", "catalog_drafts",
+      "catalog_setlist_items", "catalog_setlists", "catalog_tours", "catalog_venues",
     ]);
-    const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'catalog_artists' ORDER BY name")
+
+    expect(Number(column(sqlite, "catalog_setlists", "version").notnull)).toBe(1);
+    expect(Number(column(sqlite, "catalog_setlists", "updated_at").notnull)).toBe(1);
+    expect(Number(column(sqlite, "catalog_setlists", "updated_by").notnull)).toBe(0);
+    expect(Number(column(sqlite, "catalog_setlist_items", "title").notnull)).toBe(1);
+    expect(Number(column(sqlite, "catalog_setlist_items", "note").notnull)).toBe(0);
+    expect(Number(column(sqlite, "catalog_setlist_items", "artist_id").notnull)).toBe(0);
+
+    expect(foreignKey(sqlite, "catalog_setlists", "concert_id")).toMatchObject({ table: "catalog_concerts", on_delete: "CASCADE" });
+    expect(foreignKey(sqlite, "catalog_setlists", "updated_by")).toMatchObject({ table: "groups_users", on_delete: "RESTRICT" });
+    expect(foreignKey(sqlite, "catalog_setlist_items", "concert_id")).toMatchObject({ table: "catalog_setlists", on_delete: "CASCADE" });
+    expect(foreignKey(sqlite, "catalog_setlist_items", "artist_id")).toMatchObject({ table: "catalog_artists", on_delete: "SET NULL" });
+    expect(foreignKey(sqlite, "catalog_concert_change_notices", "concert_id"))
+      .toMatchObject({ table: "catalog_concerts", on_delete: "CASCADE" });
+    expect(foreignKey(sqlite, "catalog_concert_change_notices", "user_id"))
+      .toMatchObject({ table: "groups_users", on_delete: "RESTRICT" });
+    expect(foreignKey(sqlite, "catalog_concert_change_notices", "group_id"))
+      .toMatchObject({ table: "groups_groups", on_delete: "RESTRICT" });
+
+    const itemIndexes = sqlite.prepare("PRAGMA index_list(catalog_setlist_items)").all()
+      .filter((row) => String(row.name) === "catalog_setlist_items_concert_position");
+    expect(itemIndexes).toHaveLength(1);
+    expect(Number(itemIndexes[0]?.unique)).toBe(1);
+    const noticeIndexes = sqlite.prepare("PRAGMA index_list(catalog_concert_change_notices)").all().map((row) => String(row.name));
+    expect(noticeIndexes).toEqual(expect.arrayContaining([
+      "catalog_concert_change_notices_user_id", "catalog_concert_change_notices_group_id",
+    ]));
+    expect(Number(column(sqlite, "catalog_concert_change_notices", "concert_id").pk)).toBe(1);
+    expect(Number(column(sqlite, "catalog_concert_change_notices", "user_id").pk)).toBe(2);
+
+    const artistIndexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'catalog_artists' ORDER BY name")
       .all().map((row) => String(row.name));
-    expect(indexes).toEqual(expect.arrayContaining(["catalog_artists_group_id_id", "catalog_artists_group_name_key"]));
+    expect(artistIndexes).toEqual(expect.arrayContaining(["catalog_artists_group_id_id", "catalog_artists_group_name_key"]));
     expect(String(sqlite.prepare("SELECT sql FROM sqlite_master WHERE name = 'catalog_artists'").get()?.sql))
       .toContain("#C2185B");
     expect(String(sqlite.prepare("SELECT sql FROM sqlite_master WHERE name = 'catalog_artists'").get()?.sql)).toContain("#00695C");
     expect(String(sqlite.prepare("SELECT sql FROM sqlite_master WHERE name = 'catalog_concerts'").get()?.sql))
       .toContain("catalog_concerts_title_or_tour");
-    const foreignKeys = sqlite.prepare("PRAGMA foreign_key_list(catalog_concerts)").all();
-    expect(foreignKeys.filter((row) => row.table === "catalog_venues").map((row) => [row.from, row.to]))
+    const concertForeignKeys = sqlite.prepare("PRAGMA foreign_key_list(catalog_concerts)").all();
+    expect(concertForeignKeys.filter((row) => row.table === "catalog_venues").map((row) => [row.from, row.to]))
       .toEqual([["group_id", "group_id"], ["venue_id", "id"]]);
     sqlite.close();
   });
@@ -84,6 +152,26 @@ describe("C06 catalog migration", () => {
       .run("00000000-0000-7000-8000-000000000007", groupA)).toThrow(/UNIQUE/u);
     expect(() => sqlite.prepare("INSERT INTO catalog_artists (id, group_id, name, name_key, color) VALUES (?, ?, 'Artist', 'other', '#FFFFFF')")
       .run("00000000-0000-7000-8000-000000000008", groupA)).toThrow(/CHECK/u);
+    sqlite.close();
+  });
+
+  it("enforces the setlist and change-notice checks, uniqueness and foreign keys", () => {
+    const sqlite = database();
+    const fixture = insertCatalogFixture(sqlite);
+    const anotherConcert = "00000000-0000-7000-8000-000000000021";
+    const insertItem = sqlite.prepare(`INSERT INTO catalog_setlist_items (id, concert_id, position, title, artist_id, note)
+      VALUES (?, ?, ?, 'Song', ?, NULL)`);
+    insertItem.run("00000000-0000-7000-8000-000000000022", fixture.concert, 1, fixture.artist);
+    expect(() => insertItem.run("00000000-0000-7000-8000-000000000023", fixture.concert, 0, fixture.artist)).toThrow(/CHECK/u);
+    expect(() => insertItem.run("00000000-0000-7000-8000-000000000024", fixture.concert, 1, fixture.artist)).toThrow(/UNIQUE/u);
+    expect(() => insertItem.run("00000000-0000-7000-8000-000000000025", anotherConcert, 2, fixture.artist)).toThrow(/FOREIGN KEY/u);
+
+    const insertNotice = sqlite.prepare(`INSERT INTO catalog_concert_change_notices (concert_id, user_id, group_id, changed, changed_at)
+      VALUES (?, ?, ?, ?, 0)`);
+    expect(() => insertNotice.run(fixture.concert, fixture.secondUser, fixture.group, 0)).toThrow(/CHECK/u);
+    expect(() => insertNotice.run(fixture.concert, fixture.secondUser, fixture.group, 8)).toThrow(/CHECK/u);
+    expect(() => insertNotice.run(fixture.concert, fixture.secondUser, fixture.group, 7)).not.toThrow();
+    expect(() => insertNotice.run(fixture.concert, fixture.secondUser, fixture.group, 1)).toThrow(/UNIQUE/u);
     sqlite.close();
   });
 });

@@ -1,5 +1,5 @@
 import { sql } from "void/db";
-import { check, foreignKey, integer, primaryKey, sqliteTable, text, uniqueIndex } from "void/schema-d1";
+import { check, foreignKey, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "void/schema-d1";
 import { groups, groupUsers } from "../../group/index.ts";
 
 export const catalogArtists = sqliteTable("catalog_artists", {
@@ -67,6 +67,38 @@ export const catalogConcertArtists = sqliteTable("catalog_concert_artists", {
 }, (t) => [
   primaryKey({ columns: [t.concertId, t.artistId] }),
   check("catalog_concert_artists_position", sql`${t.position} > 0`),
+]);
+
+export const catalogSetlists = sqliteTable("catalog_setlists", {
+  concertId: text("concert_id").primaryKey().references(() => catalogConcerts.id, { onDelete: "cascade" }),
+  version: integer().notNull(),
+  updatedBy: text("updated_by").references(() => groupUsers.id, { onDelete: "restrict" }),
+  updatedAt: integer("updated_at").notNull(),
+});
+
+export const catalogSetlistItems = sqliteTable("catalog_setlist_items", {
+  id: text().primaryKey(),
+  concertId: text("concert_id").notNull().references(() => catalogSetlists.concertId, { onDelete: "cascade" }),
+  position: integer().notNull(),
+  title: text().notNull(),
+  artistId: text("artist_id").references(() => catalogArtists.id, { onDelete: "set null" }),
+  note: text(),
+}, (t) => [
+  uniqueIndex("catalog_setlist_items_concert_position").on(t.concertId, t.position),
+  check("catalog_setlist_items_position", sql`${t.position} > 0`),
+]);
+
+export const catalogConcertChangeNotices = sqliteTable("catalog_concert_change_notices", {
+  concertId: text("concert_id").notNull().references(() => catalogConcerts.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => groupUsers.id, { onDelete: "restrict" }),
+  groupId: text("group_id").notNull().references(() => groups.id, { onDelete: "restrict" }),
+  changed: integer().notNull(),
+  changedAt: integer("changed_at").notNull(),
+}, (t) => [
+  primaryKey({ columns: [t.concertId, t.userId] }),
+  index("catalog_concert_change_notices_user_id").on(t.userId),
+  index("catalog_concert_change_notices_group_id").on(t.groupId),
+  check("catalog_concert_change_notices_changed", sql`${t.changed} BETWEEN 1 AND 7`),
 ]);
 
 export const catalogDrafts = sqliteTable("catalog_drafts", {
