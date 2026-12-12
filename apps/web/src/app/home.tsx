@@ -3,7 +3,7 @@ import type { CSSProperties } from "react";
 import { Link, useParams } from "react-router";
 import { Button } from "../components/ui/button";
 import { useAccount } from "./account-provider";
-import { ConcertTicket, usePrefersDark } from "./concerts";
+import { ConcertTicket, usePrefersDark } from "./concert-ticket";
 import { concertColor, formatCompactDate, shade, ticketTextColor } from "./concert-utils";
 import type { Concert, Group, Member, PushSubscription, TicketApplication } from "./registration";
 import { detailClass, Notice, RegistrationScreen, registrationMessage } from "./registration-screen";
