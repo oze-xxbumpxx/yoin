@@ -120,3 +120,7 @@ git log --since="$SINCE 00:00" --until="$UNTIL 23:59" --format='%h' 2>/dev/null 
   | xargs -I{} echo "- コミット数: {}"
 git diff --shortstat "$(git log --since="$SINCE 00:00" --format='%h' 2>/dev/null | tail -1)~1..HEAD" 2>/dev/null \
   | sed 's/^/- 期間差分: /' || true
+
+echo
+node .claude/scripts/weekly-review.mjs "$SINCE" "$UNTIL" \
+  ${REVIEW_CAUSES_FILE:+"$REVIEW_CAUSES_FILE"} 2>/dev/null || echo "レビュー集計は不明。mainの履歴、ghの認証、入力を確認してください。"

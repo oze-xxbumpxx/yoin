@@ -1,0 +1,42 @@
+{
+  "feature": "review-measurement",
+  "title": "レビュー基準の比較と週次集計",
+  "level": "L2",
+  "page": null,
+  "round": 1,
+  "stages": {
+    "requirements": {
+      "state": "skipped",
+      "reason": "L2なので要件定義書は作らない"
+    },
+    "design": {
+      "state": "waiting",
+      "reason": "チャットで承認済み。正式な承認PRの番号は未発行",
+      "docs": [
+        "docs/designs/review-measurement.md"
+      ]
+    },
+    "plan": {
+      "state": "done",
+      "docs": [
+        "docs/implementation-plans/review-measurement.md"
+      ]
+    },
+    "implement": {
+      "state": "done",
+      "docs": [
+        "docs/tests/review-measurement.md"
+      ]
+    },
+    "review": {
+      "state": "active"
+    },
+    "merge": {
+      "state": "pending"
+    },
+    "reflect": {
+      "state": "pending"
+    }
+  },
+  "updated_at": "2026-12-12T01:17:27.269Z"
+}
