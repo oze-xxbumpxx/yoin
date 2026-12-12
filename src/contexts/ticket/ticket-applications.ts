@@ -147,6 +147,20 @@ function isTicketUniqueFailure(error: unknown) {
   return errorIs(error, "UNIQUE constraint failed") && errorIs(error, "ticket_ticket_applications.id");
 }
 
+function isForeignKeyFailure(error: unknown) {
+  return errorIs(error, "FOREIGN KEY constraint failed");
+}
+
+/** 認証とグループの確認は呼び出し側で済ませる。件数だけを返し、行の中身は返さない。 */
+export async function countTicketApplicationsByConcert(
+  db: GroupDatabase, groupId: string, concertId: string,
+): Promise<number> {
+  const row = await db.prepare(`SELECT count(*) AS applicationCount FROM ticket_ticket_applications
+    WHERE group_id = ? AND concert_id = ?`).bind(groupId, concertId)
+    .first<{ applicationCount: number }>();
+  return Number(row?.applicationCount ?? 0);
+}
+
 export function ticketApplicationService({ db, now = Date.now }: { db: GroupDatabase; now?: () => number }) {
   const query: Query = (sql, ...values) => db.prepare(sql).bind(...values);
   const access = groupAccess(db);
@@ -308,6 +322,11 @@ export function ticketApplicationService({ db, now = Date.now }: { db: GroupData
     return { ...application, reminders: await reminders.remindersForApplication(applicationId, actor.id) };
   }
 
+  async function throwOriginalUnlessConcertMissing(error: unknown, groupId: string, concertId: string): Promise<never> {
+    await requireConcert(groupId, concertId);
+    throw error;
+  }
+
   async function createApplication(authUserId: string | null, groupId: string, input: unknown) {
     const { actor } = await readGroup(authUserId, groupId, true);
     const data = objectFields(input, createFields);
@@ -338,6 +357,9 @@ export function ticketApplicationService({ db, now = Date.now }: { db: GroupData
     try {
       await db.batch([
         access.membershipGuard(actor.id, groupId),
+        query(`INSERT INTO write_guards (ok) SELECT 0 WHERE NOT EXISTS (
+          SELECT 1 FROM catalog_concerts WHERE id = ? AND group_id = ?
+        )`, row.concertId, groupId),
         query(`INSERT INTO ticket_ticket_applications
           (id, group_id, concert_id, applicant_user_id, sale_name, quantity, pickup_method, status,
             result_announced_at, payment_deadline, pickup_starts_at, seat_or_entry_number, created_at, updated_at)
@@ -350,7 +372,10 @@ export function ticketApplicationService({ db, now = Date.now }: { db: GroupData
     } catch (error) {
       if (isGuardFailure(error)) {
         await checkGuardFailure(error, authUserId, groupId);
-        throw error;
+        await throwOriginalUnlessConcertMissing(error, groupId, row.concertId);
+      }
+      if (isForeignKeyFailure(error)) {
+        await throwOriginalUnlessConcertMissing(error, groupId, row.concertId);
       }
       if (!isTicketUniqueFailure(error)) throw error;
     }
