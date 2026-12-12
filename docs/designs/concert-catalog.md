@@ -226,7 +226,7 @@ erDiagram
 
 | 場面 | 応答 |
 |---|---|
-| 確定で足りない欄がある | 400 `invalid_input`、`errors[].path`に`concerts.<行>.<欄>` |
+| 確定で足りない欄がある | 422 `invalid_input`、`errors[].path`に`concerts.<行>.<欄>` |
 | 公演を消すとき申込か曲目が残っている | 409 `in_use`と`blockers` |
 | 使っている会場・アーティストを消す | 409 `in_use` |
 | アーティストの名前が重なる | 409 `already_exists` |
