@@ -16,3 +16,4 @@ test-results/
 /.wrangler/
 .env
 .env.*
+/.review-trial*/
