@@ -103,6 +103,9 @@ describe("W03 concert draft", () => {
     expect(inputValue(within(copiedRowElement).getByLabelText("最寄り駅"))).toBe("Shibuya");
     expect(inputValue(within(copiedRowElement).getByLabelText("入力方法"))).toBe("existing");
     expect(inputValue(within(copiedRowElement).getByLabelText("登録済みのアーティスト"))).toBe("artist-1");
+    fireEvent.change(within(copiedRowElement).getByLabelText("会場名"), { target: { value: "First Hall" } });
+    fireEvent.change(within(copiedRowElement).getByLabelText("入力方法"), { target: { value: "new" } });
+    fireEvent.change(within(copiedRowElement).getByLabelText("アーティスト名"), { target: { value: "Opening Act" } });
     fireEvent.change(within(copiedRowElement).getByLabelText("公演名"), { target: { value: "First Day" } });
     fireEvent.change(within(copiedRowElement).getByLabelText("公演日"), { target: { value: "2027-01-10" } });
     await waitFor(() => expect(inputValue(within(concertRow(1)).getByLabelText("公演名"))).toBe("First Day"));
@@ -117,7 +120,7 @@ describe("W03 concert draft", () => {
       concerts: [
         {
           title: "First Day", date: "2027-01-10",
-          venue: { name: "Tour Hall", nearestStation: "Shibuya", memo: null }, artists: [{ artistId: "artist-1" }],
+          venue: { name: "First Hall", nearestStation: "Shibuya", memo: null }, artists: [{ name: "Opening Act" }],
         },
         {
           title: "Second Day", date: "2027-01-12",
