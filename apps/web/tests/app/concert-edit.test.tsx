@@ -202,6 +202,17 @@ describe("concert edit screen", () => {
   });
 
 
+
+  it("shows in_use when a venue that looked unused is already in use", async () => {
+    const unused = venue({ id: "unused-venue", name: "Unused Hall", inUse: false });
+    const deleteVenue = vi.fn(async () => { throw new RegistrationError(409, "in_use"); });
+    renderConcertEdit({ venues: async () => [unused], deleteVenue });
+    await screen.findByRole("heading", { name: "Spring Liveの編集" });
+    fireEvent.click(screen.getByRole("button", { name: "Unused Hallを消す" }));
+    fireEvent.click(screen.getByRole("button", { name: "会場を消す" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("ほかのデータが使っているため、いまは消せません");
+  });
+
   it("deletes an unused artist without deleting concerts", async () => {
     const used = artist({ id: "used-artist", name: "Used Act", inUse: true });
     const unused = artist({ id: "unused-artist", name: "Unused Act", inUse: false });
