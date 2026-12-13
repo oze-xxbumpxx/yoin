@@ -888,26 +888,51 @@ describe("CC03 expanded concert drafts", () => {
     const input = { id: id(), tour: null, concerts };
     expect((await api("createConcertDraft", { input })).status).toBe(201);
 
-    const originalPrepare = db.prepare.bind(db);
+    const originalPrepare = db.prepare;
+    const originalBatch = db.batch;
     const artistNameReadSizes: number[] = [];
-    db.prepare = (sql) => {
-      const statement = originalPrepare(sql);
-      if (!sql.includes("name_key IN")) return statement;
-      return {
+    let readQueries = 0;
+    let batchQueries = 0;
+    const innerStatement = Symbol("innerStatement");
+    type MaybeWrappedStatement = GroupStatement & { [innerStatement]?: GroupStatement };
+    const wrap = (sql: string, statement: GroupStatement): GroupStatement => {
+      const wrapped: MaybeWrappedStatement = {
         bind: (...values: (string | number | null)[]) => {
-          artistNameReadSizes.push(values.length - 1);
-          return statement.bind(...values);
+          if (sql.includes("name_key IN")) artistNameReadSizes.push(values.length - 1);
+          return wrap(sql, statement.bind(...values));
         },
-        first: <T>() => statement.first<T>(),
-        all: <T>() => statement.all<T>(),
+        first: async <T>() => {
+          readQueries += 1;
+          return await statement.first<T>();
+        },
+        all: async <T>() => {
+          readQueries += 1;
+          return await statement.all<T>();
+        },
       };
+      wrapped[innerStatement] = statement;
+      return wrapped;
+    };
+    db.prepare = (sql) => wrap(sql, originalPrepare(sql));
+    db.batch = async <T>(statements: GroupStatement[]) => {
+      batchQueries += 1;
+      const unwrapped = statements.map((statement) => (statement as MaybeWrappedStatement)[innerStatement] ?? statement);
+      return await originalBatch<T>(unwrapped);
     };
     const concertIds = Array.from({ length: 50 }, () => id());
-    const confirmed = await api("confirmConcertDraft", { resourceId: input.id, input: { tourId: id(), concertIds } });
-    db.prepare = originalPrepare;
+    const confirmed = await (async () => {
+      try {
+        return await api("confirmConcertDraft", { resourceId: input.id, input: { tourId: id(), concertIds } });
+      } finally {
+        db.prepare = originalPrepare;
+        db.batch = originalBatch;
+      }
+    })();
 
     expect(confirmed.status).toBe(201);
     expect(artistNameReadSizes).toEqual([...Array.from({ length: 10 }, () => 99), 10]);
+    expect(batchQueries).toBe(1);
+    expect(readQueries + batchQueries).toBeLessThanOrEqual(27);
     expect(count("catalog_concerts")).toBe(50);
     expect(count("catalog_artists")).toBe(1000);
     expect(count("catalog_concert_artists")).toBe(1000);
