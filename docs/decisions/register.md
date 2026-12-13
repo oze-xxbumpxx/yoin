@@ -6,7 +6,7 @@
 
 番号は出典へのリンクで、論点の記録は`<機能名>/<論点のid>`、ADRは`ADR-0008/3`の形。ADRの選んだ案と推奨と同じかは、ADRの本文と論点の記録にある。
 
-## 大関さんの決定（130件）
+## 大関さんの決定（132件）
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
@@ -79,6 +79,8 @@
 | [concert-catalog/cc-venue-dedupe](../discussions/concert-catalog.md) | アプリの決まり | 同じ下書きの中で、同じ新しい会場を1つにまとめるか | A）同じ下書きの中で、名前・最寄り駅・メモが同じ新しい会場だけを1つにまとめる。登録済みの会場とはまとめない | 同じ | 2026-12-13 |
 | [concert-catalog/cc-web-client](../discussions/concert-catalog.md) | 設計判断 | 画面からAPIを呼ぶ部品 | A）今の`registration.ts`に公演カタログの呼び出しを足し、API設計を今の形に直す | 同じ | 2026-12-13 |
 | [concert-catalog/cc-in-use-copy](../discussions/concert-catalog.md) | 画面の体験 | in_useの問題応答を画面に出す文 | A）「ほかのデータが使っているため、いまは消せません。」と出す | 同じ | 2026-12-13 |
+| [concert-catalog/cc-notice-bits](../discussions/concert-catalog.md) | 設計判断 | 公演を直したときの印の項目を、いつの値と比べて決めるか | A）印の項目を`batch()`の中のSQLで、今の列の値と送った値を比べて決める。印の文をUPDATEより前に置く | 同じ | 2026-12-13 |
+| [concert-catalog/cc-notice-recreate](../discussions/concert-catalog.md) | 設計判断 | 消えた印を、遅れた更新が古い時刻で作り直すのを許すか | A）今回は許し、この記録に残す。気になったら別のIssueで直す | 同じ | 2026-12-13 |
 | [dev-tools/language](../discussions/dev-tools.md) | 設計判断 | LambdaとPWAを、どの言語で書くか | A）LambdaもPWAもTypeScript（Node.js） | 同じ | 2026-11-17 |
 | [dev-tools/db-library](../discussions/dev-tools.md) | 設計判断 | DBを読み書きする道具に、何を使うか | A）Drizzle ORM（スキーマをTypeScriptで書き、drizzle-kitでSQLのマイグレーションを作る） | 同じ | 2026-11-17 |
 | [dev-tools/migration-order](../discussions/dev-tools.md) | 設計判断 | 古い時刻のマイグレーションが飛ばされるのを、どう防ぐか | B）PRのマージの前に`main`の上でマイグレーションを作り直し、PRのCIとデプロイの手順2で時刻の並びを確かめる | 同じ | 2026-11-21 |
