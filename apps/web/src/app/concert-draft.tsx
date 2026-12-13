@@ -77,8 +77,7 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
     };
   }
 
-  async function save() {
-    const value = payload();
+  async function save(value = payload()) {
     if (savedDraftId.current !== null) return api.updateConcertDraft(groupId, savedDraftId.current, value);
     const key = JSON.stringify(value);
     if (draftAttempt.current?.key !== key) draftAttempt.current = { key, id: newRequestId() };
@@ -93,9 +92,10 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
   }
 
   async function confirm() {
+    const value = payload();
     let draftId: string;
     try {
-      draftId = (await save()).id;
+      draftId = (await save(value)).id;
     } catch (error) {
       const existingId = savedDraftId.current;
       if (existingId === null || !(error instanceof RegistrationError) || error.status !== 404) throw error;
@@ -103,7 +103,7 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
     }
     concertAttempt.current ??= newRequestId();
     tourAttempt.current ??= newRequestId();
-    const result = await api.confirmConcertDraft(groupId, draftId, { tourId: tourAttempt.current, concertIds: [concertAttempt.current] });
+    const result = await api.confirmConcertDraft(groupId, draftId, { tourId: tourAttempt.current, concertIds: [concertAttempt.current] }, value);
     const concertId = result.concertIds[0];
     if (concertId !== undefined) await navigate(`/groups/${groupId}/concerts/${concertId}`);
   }

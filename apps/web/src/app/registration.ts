@@ -279,12 +279,12 @@ export function createRegistrationApi(baseUrl: string, fetcher: typeof fetch = f
     },
     deleteConcertDraft: (id: string, draftId: string) =>
       call<null>(`/api/groups/${encodeURIComponent(id)}/concert-drafts/${encodeURIComponent(draftId)}`, "DELETE"),
-    confirmConcertDraft: async (id: string, draftId: string, data: { tourId: string; concertIds: string[] }) => {
+    confirmConcertDraft: async (id: string, draftId: string, data: { tourId: string; concertIds: string[] }, draft: ConcertDraftPayload) => {
       const path = `/api/groups/${encodeURIComponent(id)}/concert-drafts/${encodeURIComponent(draftId)}/confirm`;
       try {
         return await call<{ concertIds: string[] }>(path, "POST", data);
       } catch (error) {
-        if (!unknownKeyError(error)) throw error;
+        if (!unknownKeyError(error) || legacyCompatibleDraftPayload(draft) === null) throw error;
         return call<{ concertIds: string[] }>(path, "POST", { concertIds: data.concertIds });
       }
     },

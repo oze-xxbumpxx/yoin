@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createAccountActions, createRegistrationApi, inviteNextStep } from "../../src/app/registration";
+import type { ConcertDraftPayload } from "../../src/app/registration";
 import { createSessionStore } from "../../src/app/session";
 
 const origin = "https://yoin.example";
@@ -7,6 +8,10 @@ const firstToken = "a".repeat(64);
 const secondToken = "b".repeat(64);
 const user = { userId: "member-id", displayName: "Member", personalGroupId: "personal-id", canIssueRecoveryLinks: false };
 const invite = { groupName: "Band", usable: true, registered: false, member: false };
+const singleDraftPayload = (): ConcertDraftPayload => ({
+  tour: null,
+  concerts: [{ title: "Draft Live", date: "2027-01-10", doorsOpenAt: null, startsAt: null, officialUrl: null, venue: null, artists: [] }],
+});
 
 describe("registration API", () => {
   it("verifies setup and submits the details without resending the passphrase", async () => {
@@ -105,7 +110,7 @@ describe("catalog API client", () => {
     await api.clearChangeNotice("group", "concert", "2027-01-10T20:00:00+09:00");
     await api.setlist("group", "concert");
     await api.saveSetlist("group", "concert", { version: 2, items: setlistItems });
-    await api.confirmConcertDraft("group", "draft", { tourId: "tour", concertIds: ["concert"] });
+    await api.confirmConcertDraft("group", "draft", { tourId: "tour", concertIds: ["concert"] }, singleDraftPayload());
 
     const requests = fetcher.mock.calls.map(([request]) => request as Request);
     expect(requests.map(({ url, method }) => [url, method])).toEqual([
@@ -188,10 +193,7 @@ describe("catalog API client", () => {
       .mockResolvedValueOnce(unknownKey())
       .mockResolvedValueOnce(Response.json(legacyDraft));
     const api = createRegistrationApi(origin, fetcher);
-    const payload = {
-      tour: null,
-      concerts: [{ title: "Draft Live", date: "2027-01-10", doorsOpenAt: null, startsAt: null, officialUrl: null, venue: null, artists: [] }],
-    };
+    const payload = singleDraftPayload();
     const legacyPayload = {
       title: "Draft Live", date: "2027-01-10", doorsOpenAt: null, startsAt: null, officialUrl: null, venue: null, artists: [],
     };
@@ -207,24 +209,40 @@ describe("catalog API client", () => {
     expect(await updateRetryRequest.json()).toEqual(legacyPayload);
   });
 
-  it("retries confirmation without tourId only when the pre-catalog backend rejects the unknown key", async () => {
+  it("retries confirmation without tourId only for a legacy single-concert draft", async () => {
+    const unknownKey = () => Response.json({ code: "invalid_input", errors: [{ path: "", code: "invalid" }] }, { status: 422 });
     const fetcher = vi.fn<typeof fetch>()
-      .mockResolvedValueOnce(Response.json({ code: "invalid_input", errors: [{ path: "", code: "invalid" }] }, { status: 422 }))
+      .mockResolvedValueOnce(unknownKey())
       .mockResolvedValueOnce(Response.json({ concertIds: ["concert"] }))
+      .mockResolvedValueOnce(unknownKey())
+      .mockResolvedValueOnce(unknownKey())
       .mockResolvedValueOnce(Response.json({ code: "invalid_input", errors: [{ path: "concertIds", code: "invalid" }] }, { status: 422 }));
     const api = createRegistrationApi(origin, fetcher);
+    const payload = singleDraftPayload();
+    const tourPayload: ConcertDraftPayload = { ...payload, tour: { tourId: "existing-tour" } };
+    const firstConcert = payload.concerts[0];
+    if (firstConcert === undefined) throw new Error("test payload requires one concert");
+    const multiPayload: ConcertDraftPayload = { ...payload, concerts: [firstConcert, { ...firstConcert, title: "Second Live" }] };
 
-    await expect(api.confirmConcertDraft("group", "draft", { tourId: "tour", concertIds: ["concert"] }))
+    await expect(api.confirmConcertDraft("group", "draft", { tourId: "tour", concertIds: ["concert"] }, payload))
       .resolves.toEqual({ concertIds: ["concert"] });
-    await expect(api.confirmConcertDraft("group", "draft", { tourId: "tour", concertIds: [] })).rejects.toMatchObject({
+    await expect(api.confirmConcertDraft("group", "draft", { tourId: "tour", concertIds: ["concert"] }, tourPayload)).rejects.toMatchObject({
+      status: 422, code: "invalid_input",
+    });
+    await expect(api.confirmConcertDraft("group", "draft", { tourId: "tour", concertIds: ["concert"] }, multiPayload)).rejects.toMatchObject({
+      status: 422, code: "invalid_input",
+    });
+    await expect(api.confirmConcertDraft("group", "draft", { tourId: "tour", concertIds: [] }, payload)).rejects.toMatchObject({
       status: 422, code: "invalid_input",
     });
 
-    const [firstRequest, retryRequest, fieldErrorRequest] = fetcher.mock.calls.map(([request]) => request as Request);
+    const [firstRequest, retryRequest, tourRequest, multiRequest, fieldErrorRequest] = fetcher.mock.calls.map(([request]) => request as Request);
     expect(await firstRequest.json()).toEqual({ tourId: "tour", concertIds: ["concert"] });
     expect(await retryRequest.json()).toEqual({ concertIds: ["concert"] });
+    expect(await tourRequest.json()).toEqual({ tourId: "tour", concertIds: ["concert"] });
+    expect(await multiRequest.json()).toEqual({ tourId: "tour", concertIds: ["concert"] });
     expect(await fieldErrorRequest.json()).toEqual({ tourId: "tour", concertIds: [] });
-    expect(fetcher).toHaveBeenCalledTimes(3);
+    expect(fetcher).toHaveBeenCalledTimes(5);
   });
 
 });
