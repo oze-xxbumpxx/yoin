@@ -3,7 +3,7 @@ export {
   catalogSetlists, catalogTours, catalogVenues,
 } from "./infrastructure/schema.ts";
 export { artistColorForName, artistColors, normalizeArtistName } from "./domain/artist-color.ts";
-export type { Concert, ConcertArtist } from "./concerts.ts";
+export type { Concert, ConcertArtist, ConcertBlockers, ConcertChange, ConcertDetail, ConcertListItem } from "./concerts.ts";
 export type { ConcertDraft, ConcertDraftPayload } from "./draft-payload.ts";
 export type { CatalogServiceOptions } from "./shared.ts";
 

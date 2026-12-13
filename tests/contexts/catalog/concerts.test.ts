@@ -192,6 +192,36 @@ describe("W03 concert list boundaries", () => {
     expect(artistQueries).toBe(1);
   });
 
+
+  it("reads notice and blocker fields through the production group request assembly", async () => {
+    const venue = id();
+    const concert = id();
+    sqlite.prepare("INSERT INTO catalog_venues (id, group_id, name) VALUES (?, ?, 'Hall')").run(venue, groupId);
+    sqlite.prepare(`INSERT INTO catalog_concerts (id, group_id, venue_id, title, date, doors_open_at, starts_at)
+      VALUES (?, ?, ?, 'Notice Live', '2027-01-10', '17:30', '18:00')`).run(concert, groupId, venue);
+    sqlite.prepare(`INSERT INTO catalog_concert_change_notices (concert_id, user_id, group_id, changed, changed_at)
+      VALUES (?, ?, ?, 4, ?)`).run(concert, users.b.user, groupId, now);
+    sqlite.prepare(`INSERT INTO ticket_ticket_applications
+      (id, group_id, concert_id, applicant_user_id, sale_name, quantity, pickup_method, status,
+        result_announced_at, payment_deadline, pickup_starts_at, seat_or_entry_number, created_at, updated_at)
+      VALUES (?, ?, ?, ?, NULL, 2, 'smart', 'applied', NULL, NULL, NULL, NULL, ?, ?)`)
+      .run(id(), groupId, concert, users.b.user, now, now);
+
+    const list = await api("concerts", { as: "b", query: "?when=upcoming" });
+    expect(list.status).toBe(200);
+    expect(list.body).toEqual([expect.objectContaining({ id: concert, changed: ["venue"] })]);
+    expect((list.body as Record<string, unknown>[])[0]).not.toHaveProperty("changedAt");
+
+    const detail = await api("concert", { as: "b", resourceId: concert });
+    expect(detail.status).toBe(200);
+    expect(detail.body).toMatchObject({
+      id: concert,
+      changed: ["venue"],
+      setlistCount: 0,
+      blockers: { ticketApplications: 1, setlistItems: 0 },
+    });
+  });
+
   it("uses Japan time for today and sorts upcoming and past concerts in the required directions", async () => {
     vi.mocked(Date.now).mockReturnValue(Date.UTC(2027, 0, 10, 15, 0, 0));
     const venue = id();

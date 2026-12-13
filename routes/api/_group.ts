@@ -2,7 +2,7 @@ import { defineHandler } from "void";
 import { getSession } from "void/auth";
 import { catalogService } from "../../src/contexts/catalog/index.ts";
 import { heldReminderService, pushSubscriptionService } from "../../src/contexts/notification/index.ts";
-import { ticketApplicationService } from "../../src/contexts/ticket/index.ts";
+import { countTicketApplicationsByConcert, ticketApplicationService } from "../../src/contexts/ticket/index.ts";
 import type { ConcertDraft } from "../../src/contexts/catalog/index.ts";
 import type { TicketApplicationDetail } from "../../src/contexts/ticket/index.ts";
 import { isCrossOriginPost } from "../../src/http/cross-origin-post.ts";
@@ -154,7 +154,10 @@ export async function groupRequest(
       db, sendLogDb,
       secrets: { auth: env.BETTER_AUTH_SECRET, recovery: env.RECOVERY_TOKEN_SECRET },
     });
-    const catalog = catalogService({ db });
+    const catalog = catalogService({
+      db,
+      countTicketApplications: (groupId, concertId) => countTicketApplicationsByConcert(db, groupId, concertId),
+    });
     const ticketApplications = ticketApplicationService({ db });
     const pushSubscriptions = pushSubscriptionService({ db });
     const heldReminders = heldReminderService({ db });
