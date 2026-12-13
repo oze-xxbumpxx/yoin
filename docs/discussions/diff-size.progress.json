@@ -1,0 +1,32 @@
+{
+  "feature": "diff-size",
+  "title": "差分の行数で落ちる問題をなくす",
+  "level": "L2",
+  "page": "https://claude.ai/artifact/2DghRBjtjMDzvDDgVSsXEG",
+  "round": 1,
+  "stages": {
+    "requirements": {
+      "state": "skipped",
+      "reason": "L2なので要件定義書は作らない"
+    },
+    "design": {
+      "state": "active"
+    },
+    "plan": {
+      "state": "pending"
+    },
+    "implement": {
+      "state": "pending"
+    },
+    "review": {
+      "state": "pending"
+    },
+    "merge": {
+      "state": "pending"
+    },
+    "reflect": {
+      "state": "pending"
+    }
+  },
+  "updated_at": "2026-12-13T00:19:24.828Z"
+}

@@ -635,7 +635,7 @@ APIとBetter Authのログインは、次のどちらかのとき、すべて503
 
 秘密の値はWorkersのsecretだけに置き、リポジトリ・Voidの設定・PR・ログに書かない。`CLOUDFLARE_API_TOKEN`はGitHubのSecretsに置く（ADR-0008）。
 
-招待・戻すリンク・はじめの登録の画面には`Referrer-Policy: no-referrer`を付け、外部の資源を読まない。トークンはハッシュだけを保存する。
+招待・戻すリンク・はじめの登録の画面には`Referrer-Policy: same-origin`を付け、外部の資源を読まない。Safariは`no-referrer`のとき同じサイトへの書き込みの`Origin`を`null`にするため、`same-origin`にする。トークンはハッシュだけを保存する。
 
 戻すリンクは、漏れるとその人になれるので、次の条件で絞る。使ったら古いパスキーとセッションを消す。
 

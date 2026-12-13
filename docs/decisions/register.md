@@ -6,7 +6,7 @@
 
 番号は出典へのリンクで、論点の記録は`<機能名>/<論点のid>`、ADRは`ADR-0008/3`の形。ADRの選んだ案と推奨と同じかは、ADRの本文と論点の記録にある。
 
-## 大関さんの決定（129件）
+## 大関さんの決定（135件）
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
@@ -78,6 +78,9 @@
 | [concert-catalog/cc-old-patch](../discussions/concert-catalog.md) | 設計判断 | 旧い単発の形のPATCHを、ツアー付きや複数公演の下書きへ送ったとき | A）`tour: null`で1公演の下書きにだけ受け付け、ほかは`invalid_input`にする | 同じ | 2026-12-13 |
 | [concert-catalog/cc-venue-dedupe](../discussions/concert-catalog.md) | アプリの決まり | 同じ下書きの中で、同じ新しい会場を1つにまとめるか | A）同じ下書きの中で、名前・最寄り駅・メモが同じ新しい会場だけを1つにまとめる。登録済みの会場とはまとめない | 同じ | 2026-12-13 |
 | [concert-catalog/cc-web-client](../discussions/concert-catalog.md) | 設計判断 | 画面からAPIを呼ぶ部品 | A）今の`registration.ts`に公演カタログの呼び出しを足し、API設計を今の形に直す | 同じ | 2026-12-13 |
+| [concert-catalog/cc-in-use-copy](../discussions/concert-catalog.md) | 画面の体験 | in_useの問題応答を画面に出す文 | A）「ほかのデータが使っているため、いまは消せません。」と出す | 同じ | 2026-12-13 |
+| [concert-catalog/cc-notice-bits](../discussions/concert-catalog.md) | 設計判断 | 公演を直したときの印の項目を、いつの値と比べて決めるか | A）印の項目を`batch()`の中のSQLで、今の列の値と送った値を比べて決める。印の文をUPDATEより前に置く | 同じ | 2026-12-13 |
+| [concert-catalog/cc-notice-recreate](../discussions/concert-catalog.md) | 設計判断 | 消えた印を、遅れた更新が古い時刻で作り直すのを許すか | A）今回は許し、この記録に残す。気になったら別のIssueで直す | 同じ | 2026-12-13 |
 | [dev-tools/language](../discussions/dev-tools.md) | 設計判断 | LambdaとPWAを、どの言語で書くか | A）LambdaもPWAもTypeScript（Node.js） | 同じ | 2026-11-17 |
 | [dev-tools/db-library](../discussions/dev-tools.md) | 設計判断 | DBを読み書きする道具に、何を使うか | A）Drizzle ORM（スキーマをTypeScriptで書き、drizzle-kitでSQLのマイグレーションを作る） | 同じ | 2026-11-17 |
 | [dev-tools/migration-order](../discussions/dev-tools.md) | 設計判断 | 古い時刻のマイグレーションが飛ばされるのを、どう防ぐか | B）PRのマージの前に`main`の上でマイグレーションを作り直し、PRのCIとデプロイの手順2で時刻の並びを確かめる | 同じ | 2026-11-21 |
@@ -85,6 +88,9 @@
 | [dev-tools/web-framework](../discussions/dev-tools.md) | 設計判断 | PWAの画面を、何で作るか | A）React＋Vite（PWAのService Workerはvite-plugin-pwaで作る） | 同じ | 2026-11-17 |
 | [dev-tools/small-tools](../discussions/dev-tools.md) | 設計判断 | 細かい道具を、推奨のまま決めてよいか | A）pnpm（workspace）、Vitest、Playwright、ESLintとPrettier、GitHub Actions、LambdaはNode.jsのLTSのうちLambdaで使える最新のもの | 同じ | 2026-11-17 |
 | [dev-tools/foundation-issue-planning-order](../discussions/dev-tools.md) |  | 土台のIssueをいつ作るか | 実装計画と試験計画を先に書き、マージ後に計画から土台のIssueを作り直す。 |  | 2026-11-24 |
+| [diff-size/ds-count](../discussions/diff-size.md) | 設計判断 | 品質確認の400行は、何を数えるか | B）新しく書いた行だけ数える（移した行を外し、消した行も数えない） | 同じ | 2026-12-14 |
+| [diff-size/ds-repair](../discussions/diff-size.md) | 設計判断 | 修復を止める「差分が400行を超える」も、同じ数え方にするか | A）同じ数え方にする（1問目で決めた数え方を、品質確認と修復の止めの両方で使う） | 同じ | 2026-12-14 |
+| [diff-size/ds-plan](../discussions/diff-size.md) | 暗黙知 | 実装計画に、1つのタスクの大きさの目安を書くか | A）書く（新しく書く行は1タスク400行までを目安にし、ファイルを分けるだけの変更は別のタスクにする） | 同じ | 2026-12-14 |
 | [first-slice-cloudflare/fs-env](../discussions/first-slice-cloudflare.md) | 設計判断 | 結合検証と本番を分けるか | A）本番だけにする。PRごとにCIと手元のD1で確かめ、iPhoneへの通知は本番で確かめる | 同じ | 2026-11-28 |
 | [first-slice-cloudflare/fs-domain](../discussions/first-slice-cloudflare.md) | 設計判断 | あとで替えられないドメインをどれにするか | A）`workers.dev`の名前を使う（例: `yoin.<アカウントの名前>.workers.dev`） | 同じ | 2026-11-28 |
 | [first-slice-cloudflare/fs-owner-setup](../discussions/first-slice-cloudflare.md) | アプリの決まり | 最初のオーナーをどう作るか | A）大関さんがsecretに置いた合言葉で、はじめの画面から1回だけ登録できるようにする | 同じ | 2026-11-28 |
@@ -148,7 +154,7 @@
 | --- | --- | --- | --- | --- | --- |
 | [codex-review/workflow-exemption-scope](../discussions/codex-review.md) | 設計判断 | Claudeレビュー用workflow変更PRの免除範囲をどう機械判定するか | A）`workflow_run`のguardでtrigger時のベースブランチSHAの判定を動かし、免除対象をClaudeレビューのworkflow・guard・`.github/AGENTS.md`・`.claude/`・`.agents/`・`docs/`・`AGENTS.md`・`CLAUDE.md`・`REVIEW.md`だけに限る。成功だけをheadとbaseの両SHAとrun idつきの`claude-review-done`にし、そのrunが対象PRのものであることと、base SHAを含む証明が完了コメントの投稿後にだけrunのログへ出ることを検証する。skippedとfailureを`claude-review-finished`に分け、ファイル一覧がAPI上限の3000件に達したらfail closedにする | （推奨で仮に決めた） | 2026-12-06 |
 | [codex-review/codex-limit](../discussions/codex-review.md) | 設計判断 | 回数の上限に当たったときにどうするか | A）Codexが上限の返事を返したら、大関さんに一言知らせる。L0 / L1のPRはClaude Codeと`reviewer`のレビューで進める。L2 / L3のPRは、上限が戻ってCodexの自動のレビューが付くまで、マージの判断に渡さない。`@codex review`はコメントしない | （推奨で仮に決めた） |  |
-| [concert-catalog/cc-in-use-copy](../discussions/concert-catalog.md) | 画面の体験 | in_useの問題応答を画面に出す文 | A）「ほかのデータが使っているため、いまは消せません。」と出す | （推奨で仮に決めた） |  |
+| [concert-catalog/cc-setlist-conflict-resolution](../discussions/concert-catalog.md) | 画面の体験 | セトリの版が重なったとき、画面でどう解決するか | A）自分の曲目と今の版の曲目を並べ、「自分の曲目を使う」「今の版の曲目を使う」のどちらかを選ぶ。自分の曲目を使うときは今の版番号で保存し直す | （推奨で仮に決めた） |  |
 | [first-slice/onboarding-skip](../discussions/first-slice.md) | 画面の体験 | 初回の案内を、飛ばして先に進めるか | A）飛ばせる。通知先が無いあいだは、グループのホームに帯を出し続ける（N-02） | （推奨で仮に決めた） |  |
 | [first-slice/session-length](../discussions/first-slice.md) | アプリの決まり | ログインをどれだけ続けるか | A）365日 | （推奨で仮に決めた） |  |
 | [first-slice/ui-tone](../discussions/first-slice.md) | 画面の体験 | 画面の文言を、です・ます調にするか | A）案内や結果の文はです・ます調、ボタンは短い動詞（「保存」「参加する」） | （推奨で仮に決めた） |  |
