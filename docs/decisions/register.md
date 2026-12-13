@@ -6,7 +6,7 @@
 
 番号は出典へのリンクで、論点の記録は`<機能名>/<論点のid>`、ADRは`ADR-0008/3`の形。ADRの選んだ案と推奨と同じかは、ADRの本文と論点の記録にある。
 
-## 大関さんの決定（132件）
+## 大関さんの決定（135件）
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
@@ -88,6 +88,9 @@
 | [dev-tools/web-framework](../discussions/dev-tools.md) | 設計判断 | PWAの画面を、何で作るか | A）React＋Vite（PWAのService Workerはvite-plugin-pwaで作る） | 同じ | 2026-11-17 |
 | [dev-tools/small-tools](../discussions/dev-tools.md) | 設計判断 | 細かい道具を、推奨のまま決めてよいか | A）pnpm（workspace）、Vitest、Playwright、ESLintとPrettier、GitHub Actions、LambdaはNode.jsのLTSのうちLambdaで使える最新のもの | 同じ | 2026-11-17 |
 | [dev-tools/foundation-issue-planning-order](../discussions/dev-tools.md) |  | 土台のIssueをいつ作るか | 実装計画と試験計画を先に書き、マージ後に計画から土台のIssueを作り直す。 |  | 2026-11-24 |
+| [diff-size/ds-count](../discussions/diff-size.md) | 設計判断 | 品質確認の400行は、何を数えるか | B）新しく書いた行だけ数える（移した行を外し、消した行も数えない） | 同じ | 2026-12-14 |
+| [diff-size/ds-repair](../discussions/diff-size.md) | 設計判断 | 修復を止める「差分が400行を超える」も、同じ数え方にするか | A）同じ数え方にする（1問目で決めた数え方を、品質確認と修復の止めの両方で使う） | 同じ | 2026-12-14 |
+| [diff-size/ds-plan](../discussions/diff-size.md) | 暗黙知 | 実装計画に、1つのタスクの大きさの目安を書くか | A）書く（新しく書く行は1タスク400行までを目安にし、ファイルを分けるだけの変更は別のタスクにする） | 同じ | 2026-12-14 |
 | [first-slice-cloudflare/fs-env](../discussions/first-slice-cloudflare.md) | 設計判断 | 結合検証と本番を分けるか | A）本番だけにする。PRごとにCIと手元のD1で確かめ、iPhoneへの通知は本番で確かめる | 同じ | 2026-11-28 |
 | [first-slice-cloudflare/fs-domain](../discussions/first-slice-cloudflare.md) | 設計判断 | あとで替えられないドメインをどれにするか | A）`workers.dev`の名前を使う（例: `yoin.<アカウントの名前>.workers.dev`） | 同じ | 2026-11-28 |
 | [first-slice-cloudflare/fs-owner-setup](../discussions/first-slice-cloudflare.md) | アプリの決まり | 最初のオーナーをどう作るか | A）大関さんがsecretに置いた合言葉で、はじめの画面から1回だけ登録できるようにする | 同じ | 2026-11-28 |
