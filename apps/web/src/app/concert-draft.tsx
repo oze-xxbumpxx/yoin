@@ -1,13 +1,28 @@
 import { useRef, useState, useEffect } from "react";
-import { useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { Button } from "../components/ui/button";
 import { RegistrationError } from "./registration";
-import type { Artist, ArtistInput, ConcertDraft, ConcertDraftPayload, Venue, VenueInput } from "./registration";
-import { concertErrorText, useCatalogApi } from "./concert-screen-utils";
+import type {
+  Artist, ArtistInput, ConcertDraft, ConcertDraftConcert, ConcertDraftPayload, Tour, TourInput, Venue, VenueInput,
+} from "./registration";
+import { concertErrorText, concertRowFieldLabel, concertRowFieldPath, useCatalogApi } from "./concert-screen-utils";
+import type { ConcertRowField } from "./concert-screen-utils";
 import { ActionProgress, detailClass, fieldClass, labelClass, newRequestId, Notice, RegistrationScreen, useAction } from "./registration-screen";
 
-type DraftData = { venues: Venue[]; artists: Artist[]; draft: ConcertDraft | null };
+type DraftData = { venues: Venue[]; artists: Artist[]; tours: Tour[]; toursAvailable: boolean; draft: ConcertDraft | null };
 type ArtistEntry = { key: string; existing: boolean; artistId: string; name: string };
+type VenueMode = "none" | "existing" | "new";
+type TourMode = "none" | "existing" | "new";
+type ConcertRow = {
+  key: string; concertId: string;
+  title: string; date: string; doorsOpenAt: string; startsAt: string; officialUrl: string;
+  venueMode: VenueMode; venueId: string; venueName: string; nearestStation: string; venueMemo: string;
+  artistEntries: ArtistEntry[];
+};
+type RowErrors = Record<string, Partial<Record<ConcertRowField, true>>>;
+type PreparedPayload = { value: ConcertDraftPayload; rowKeys: string[]; concertIds: string[] };
+
+const concertLimit = 50;
 
 export function ConcertDraftScreen() {
   const { groupId = "", draftId = "new" } = useParams();
@@ -19,12 +34,20 @@ export function ConcertDraftScreen() {
   useEffect(() => {
     if (api === null) return;
     let active = true;
-    void Promise.all([api.venues(groupId), api.artists(groupId), isNew ? Promise.resolve([]) : api.concertDrafts(groupId)])
-      .then(([venues, artists, drafts]) => {
+    let toursAvailable = true;
+    const tours = api.tours(groupId).catch((error: unknown) => {
+      if (error instanceof RegistrationError && error.status === 404) {
+        toursAvailable = false;
+        return [];
+      }
+      throw error;
+    });
+    void Promise.all([api.venues(groupId), api.artists(groupId), tours, isNew ? Promise.resolve([]) : api.concertDrafts(groupId)])
+      .then(([venues, artists, tourList, drafts]) => {
         if (!active) return;
         const draft = isNew ? null : drafts.find((entry) => entry.id === draftId) ?? null;
         if (!isNew && draft === null) setLoadError("下書きが見つかりません。");
-        else { setData({ venues, artists, draft }); setLoadError(null); }
+        else { setData({ venues, artists, tours: tourList, toursAvailable, draft }); setLoadError(null); }
       }).catch((error: unknown) => { if (active) setLoadError(concertErrorText(error)); });
     return () => { active = false; };
   }, [api, groupId, draftId, isNew]);
@@ -37,75 +60,152 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
   groupId: string; data: DraftData; api: NonNullable<ReturnType<typeof useCatalogApi>>; navigate: ReturnType<typeof useNavigate>;
 }) {
   const draft = data.draft;
-  const draftConcert = draft?.concerts[0] ?? null;
-  const [title, setTitle] = useState(draftConcert?.title ?? "");
-  const [date, setDate] = useState(draftConcert?.date ?? "");
-  const [doorsOpenAt, setDoorsOpenAt] = useState(draftConcert?.doorsOpenAt ?? "");
-  const [startsAt, setStartsAt] = useState(draftConcert?.startsAt ?? "");
-  const [officialUrl, setOfficialUrl] = useState(draftConcert?.officialUrl ?? "");
-  const initialVenue = draftConcert?.venue ?? null;
-  const [venueMode, setVenueMode] = useState(initialVenue === null ? "none" : "venueId" in initialVenue ? "existing" : "new");
-  const [venueId, setVenueId] = useState(initialVenue !== null && "venueId" in initialVenue ? initialVenue.venueId : data.venues[0]?.id ?? "");
-  const [venueName, setVenueName] = useState(initialVenue !== null && !("venueId" in initialVenue) ? initialVenue.name : "");
-  const [nearestStation, setNearestStation] = useState(initialVenue !== null && !("venueId" in initialVenue) ? initialVenue.nearestStation ?? "" : "");
-  const [venueMemo, setVenueMemo] = useState(initialVenue !== null && !("venueId" in initialVenue) ? initialVenue.memo ?? "" : "");
-  const [artistEntries, setArtistEntries] = useState<ArtistEntry[]>(() => (draftConcert?.artists ?? []).map((artist, index) => ({
-    key: `initial-${index}`,
-    existing: "artistId" in artist,
-    artistId: "artistId" in artist ? artist.artistId : data.artists[0]?.id ?? "",
-    name: "artistId" in artist ? "" : artist.name,
-  })));
+  const draftTour = draft?.tour ?? null;
+  const [tourMode, setTourMode] = useState<TourMode>(draftTour === null ? "none" : "tourId" in draftTour ? "existing" : "new");
+  const [tourId, setTourId] = useState(draftTour !== null && "tourId" in draftTour ? draftTour.tourId : data.tours[0]?.id ?? "");
+  const [tourName, setTourName] = useState(draftTour !== null && !("tourId" in draftTour) ? draftTour.name : "");
+  const [merchSalesInfo, setMerchSalesInfo] = useState(draftTour !== null && !("tourId" in draftTour) ? draftTour.merchSalesInfo ?? "" : "");
+  const [tourOfficialUrl, setTourOfficialUrl] = useState(draftTour !== null && !("tourId" in draftTour) ? draftTour.officialUrl ?? "" : "");
+  const [rows, setRows] = useState<ConcertRow[]>(() => initialRows(draft, data));
+  const [rowErrors, setRowErrors] = useState<RowErrors>({});
   const action = useAction<"save" | "confirm" | "delete">();
   const draftAttempt = useRef<{ key: string; id: string } | null>(null);
   const savedDraftId = useRef(draft?.id ?? null);
-  const concertAttempt = useRef<string | null>(null);
   const tourAttempt = useRef<string | null>(null);
 
-  function payload(): ConcertDraftPayload {
+  function ordered() {
+    return orderedRows(rows);
+  }
+
+  function updateRow(key: string, update: (row: ConcertRow) => ConcertRow) {
+    setRows((current) => current.map((row) => row.key === key ? update(row) : row));
+  }
+
+  function clearRowError(key: string, field: ConcertRowField) {
+    setRowErrors((current) => {
+      const fields = current[key];
+      if (fields?.[field] !== true) return current;
+      const nextFields = { ...fields };
+      delete nextFields[field];
+      const next = { ...current, [key]: nextFields };
+      if (Object.keys(nextFields).length === 0) delete next[key];
+      return next;
+    });
+  }
+
+  function changeRow(key: string, field: ConcertRowField, update: (row: ConcertRow) => ConcertRow) {
+    clearRowError(key, field);
+    updateRow(key, update);
+  }
+
+  function tourInput(): TourInput | null {
     const text = (value: string) => value.trim() === "" ? null : value.trim();
-    const venue: VenueInput | null = venueMode === "none" ? null : venueMode === "existing" ? { venueId } : {
-      name: venueName.trim(), nearestStation: text(nearestStation), memo: text(venueMemo),
-    };
-    const artists: ArtistInput[] = artistEntries.map((entry) => entry.existing ? { artistId: entry.artistId } : { name: entry.name.trim() })
-      .filter((artist) => !("name" in artist) || artist.name !== "");
+    if (!data.toursAvailable || tourMode === "none") return null;
+    if (tourMode === "existing") return { tourId };
+    return { name: tourName.trim(), merchSalesInfo: text(merchSalesInfo), officialUrl: text(tourOfficialUrl) };
+  }
+
+  function buildPayload(): PreparedPayload {
+    const orderedRowsInPayload = ordered();
+    const text = (value: string) => value.trim() === "" ? null : value.trim();
     return {
-      tour: null,
-      concerts: [{
-        title: text(title), date: date === "" ? null : date, doorsOpenAt: doorsOpenAt === "" ? null : doorsOpenAt,
-        startsAt: startsAt === "" ? null : startsAt, officialUrl: text(officialUrl), venue, artists,
-      }],
+      value: {
+        tour: tourInput(),
+        concerts: orderedRowsInPayload.map((row) => {
+          const venue: VenueInput | null = row.venueMode === "none" ? null : row.venueMode === "existing" ? { venueId: row.venueId } : {
+            name: row.venueName.trim(), nearestStation: text(row.nearestStation), memo: text(row.venueMemo),
+          };
+          const artists: ArtistInput[] = row.artistEntries.map((entry) => entry.existing ? { artistId: entry.artistId } : { name: entry.name.trim() })
+            .filter((artist) => !("name" in artist) || artist.name !== "");
+          return {
+            title: text(row.title), date: row.date === "" ? null : row.date, doorsOpenAt: row.doorsOpenAt === "" ? null : row.doorsOpenAt,
+            startsAt: row.startsAt === "" ? null : row.startsAt, officialUrl: text(row.officialUrl), venue, artists,
+          };
+        }),
+      },
+      rowKeys: orderedRowsInPayload.map((row) => row.key),
+      concertIds: orderedRowsInPayload.map((row) => row.concertId),
     };
   }
 
-  async function save(value = payload()) {
-    if (savedDraftId.current !== null) return api.updateConcertDraft(groupId, savedDraftId.current, value);
-    const key = JSON.stringify(value);
+  function addRow() {
+    setRows((current) => {
+      if (current.length >= concertLimit) return current;
+      const previous = orderedRows(current).at(-1) ?? null;
+      return [...current, copiedRow(previous, data)];
+    });
+  }
+
+  function removeRow(key: string) {
+    setRows((current) => current.length <= 1 ? current : current.filter((row) => row.key !== key));
+    setRowErrors((current) => {
+      if (!(key in current)) return current;
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+  }
+
+  function applyInvalidInputErrors(error: unknown, rowKeys: string[]) {
+    if (!(error instanceof RegistrationError) || error.code !== "invalid_input") return;
+    const next: RowErrors = {};
+    for (const entry of error.errors) {
+      const parsed = concertRowFieldPath(entry.path);
+      if (parsed === null) continue;
+      const rowKey = rowKeys[parsed.index ?? 0];
+      if (rowKey === undefined) continue;
+      next[rowKey] = { ...next[rowKey], [parsed.field]: true };
+    }
+    setRowErrors(next);
+  }
+
+  async function save(prepared: PreparedPayload) {
+    if (savedDraftId.current !== null) return api.updateConcertDraft(groupId, savedDraftId.current, prepared.value);
+    const key = JSON.stringify(prepared.value);
     if (draftAttempt.current?.key !== key) draftAttempt.current = { key, id: newRequestId() };
-    const created = await api.createConcertDraft(groupId, { id: draftAttempt.current.id, ...value });
+    const created = await api.createConcertDraft(groupId, { id: draftAttempt.current.id, ...prepared.value });
     savedDraftId.current = created.id;
     return created;
   }
 
   async function saveAndNavigate() {
-    const saved = await save();
-    if (draft === null) await navigate(`/groups/${groupId}/concert-drafts/${saved.id}`, { replace: true });
+    const prepared = buildPayload();
+    try {
+      const saved = await save(prepared);
+      if (draft === null) await navigate(`/groups/${groupId}/concert-drafts/${saved.id}`, { replace: true });
+    } catch (error) {
+      applyInvalidInputErrors(error, prepared.rowKeys);
+      throw error;
+    }
   }
 
   async function confirm() {
-    const value = payload();
-    let draftId: string;
+    const prepared = buildPayload();
+    let confirmedDraftId: string;
     try {
-      draftId = (await save(value)).id;
+      confirmedDraftId = (await save(prepared)).id;
     } catch (error) {
       const existingId = savedDraftId.current;
-      if (existingId === null || !(error instanceof RegistrationError) || error.status !== 404) throw error;
-      draftId = existingId;
+      if (existingId === null || !(error instanceof RegistrationError) || error.status !== 404) {
+        applyInvalidInputErrors(error, prepared.rowKeys);
+        throw error;
+      }
+      confirmedDraftId = existingId;
     }
-    concertAttempt.current ??= newRequestId();
     tourAttempt.current ??= newRequestId();
-    const result = await api.confirmConcertDraft(groupId, draftId, { tourId: tourAttempt.current, concertIds: [concertAttempt.current] }, value);
-    const concertId = result.concertIds[0];
-    if (concertId !== undefined) await navigate(`/groups/${groupId}/concerts/${concertId}`);
+    try {
+      const result = await api.confirmConcertDraft(groupId, confirmedDraftId, { tourId: tourAttempt.current, concertIds: prepared.concertIds }, prepared.value);
+      const concertId = result.concertIds[0];
+      if (concertId !== undefined) await navigate(`/groups/${groupId}/concerts/${concertId}`);
+    } catch (error) {
+      applyInvalidInputErrors(error, prepared.rowKeys);
+      throw error;
+    }
+  }
+
+  async function deleteDraft() {
+    if (draft !== null) await api.deleteConcertDraft(groupId, draft.id);
+    await navigate(`/groups/${groupId}/concerts`);
   }
 
   return (
@@ -114,74 +214,70 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
         event.preventDefault();
         void action.run(saveAndNavigate, "save", concertErrorText);
       }}>
-        <label className={labelClass}>公演名<input className={fieldClass} value={title} onChange={(event) => setTitle(event.currentTarget.value)} /></label>
-        <label className={labelClass}>公演日<input className={fieldClass} type="date" value={date} onChange={(event) => setDate(event.currentTarget.value)} /></label>
-        <div className="grid grid-cols-2 gap-3">
-          <label className={labelClass}>開場<input className={fieldClass} type="time" value={doorsOpenAt} onChange={(event) => setDoorsOpenAt(event.currentTarget.value)} /></label>
-          <label className={labelClass}>開演<input className={fieldClass} type="time" value={startsAt} onChange={(event) => setStartsAt(event.currentTarget.value)} /></label>
-        </div>
-        <label className={labelClass}>公式サイトのURL<input className={fieldClass} type="url" value={officialUrl} onChange={(event) => setOfficialUrl(event.currentTarget.value)} /></label>
-        <fieldset className="space-y-3 rounded-md bg-card p-4">
-          <legend className="px-1 text-[13px] font-bold">会場</legend>
-          <label className={labelClass}>会場の選択
-            <select className={fieldClass} value={venueMode} onChange={(event) => setVenueMode(event.currentTarget.value)}>
-              <option value="none">決まっていない</option>
-              <option value="existing">登録済みから選ぶ</option>
+        {data.toursAvailable && <fieldset className="space-y-3 rounded-md bg-card p-4">
+          <legend className="px-1 text-[13px] font-bold">ツアー</legend>
+          <label className={labelClass}>ツアーの選択
+            <select className={fieldClass} value={tourMode} onChange={(event) => setTourMode(event.currentTarget.value as TourMode)}>
+              <option value="none">ツアーなし</option>
+              <option value="existing" disabled={data.tours.length === 0}>登録済みから選ぶ</option>
               <option value="new">新しく入力する</option>
             </select>
           </label>
-          {venueMode === "existing" && (data.venues.length === 0 ? <p className={detailClass}>登録済みの会場はありません。</p> : (
-            <label className={labelClass}>登録済みの会場
-              <select className={fieldClass} value={venueId} onChange={(event) => setVenueId(event.currentTarget.value)}>
-                {data.venues.map((venue) => <option key={venue.id} value={venue.id}>{venue.name}</option>)}
+          {tourMode === "existing" && (
+            <label className={labelClass}>登録済みのツアー
+              <select className={fieldClass} value={tourId} onChange={(event) => setTourId(event.currentTarget.value)}>
+                {data.tours.map((tour) => <option key={tour.id} value={tour.id}>{tour.name}</option>)}
               </select>
             </label>
-          ))}
-          {venueMode === "new" && <>
-            <label className={labelClass}>会場名<input className={fieldClass} value={venueName} onChange={(event) => setVenueName(event.currentTarget.value)} /></label>
-            <label className={labelClass}>最寄り駅<input className={fieldClass} value={nearestStation} onChange={(event) => setNearestStation(event.currentTarget.value)} /></label>
-            <label className={labelClass}>メモ<input className={fieldClass} value={venueMemo} onChange={(event) => setVenueMemo(event.currentTarget.value)} /></label>
+          )}
+          {tourMode === "new" && <>
+            <label className={labelClass}>ツアー名<input className={fieldClass} value={tourName} onChange={(event) => setTourName(event.currentTarget.value)} /></label>
+            <label className={labelClass}>グッズ販売時間<input className={fieldClass} value={merchSalesInfo} onChange={(event) => setMerchSalesInfo(event.currentTarget.value)} /></label>
+            <label className={labelClass}>ツアーの公式サイトのURL<input className={fieldClass} type="url" value={tourOfficialUrl} onChange={(event) => setTourOfficialUrl(event.currentTarget.value)} /></label>
           </>}
-        </fieldset>
-        <section className="space-y-3 rounded-md bg-card p-4">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-[13px] font-bold">アーティスト</h2>
-            <Button variant="outline" className="min-h-9 px-3 text-[13px]" onClick={() => setArtistEntries((entries) => [...entries, {
-              key: newRequestId(), existing: data.artists.length > 0, artistId: data.artists[0]?.id ?? "", name: "",
-            }])}>追加</Button>
-          </div>
-          {artistEntries.length === 0 && <p className={detailClass}>アーティストはあとで入力できます。</p>}
-          {artistEntries.map((entry, index) => <div key={entry.key} className="space-y-2 border-t border-border/20 pt-3">
+        </fieldset>}
+
+        {ordered().map((row, index) => {
+          const position = index + 1;
+          const errorFor = (field: ConcertRowField) => rowErrors[row.key]?.[field] === true;
+          const fieldError = (field: ConcertRowField) => errorFor(field) ? `${position}行目の${concertRowFieldLabel(field)}を確かめてください。` : null;
+          const describedBy = (field: ConcertRowField) => errorFor(field) ? `${row.key}-${field}-error` : undefined;
+          return <section aria-label={`${position}行目の公演`} key={row.key} className="space-y-3 rounded-md bg-card p-4">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-[13px] font-bold">{index + 1} 番目</p>
-              <button type="button" className="min-h-9 rounded-full px-3 text-[13px] text-muted-foreground" onClick={() => setArtistEntries((entries) => entries.filter((item) => item.key !== entry.key))}>外す</button>
+              <h2 className="text-[13px] font-bold">{position}行目の公演</h2>
+              {rows.length > 1 && <button type="button" className="min-h-9 rounded-full px-3 text-[13px] text-muted-foreground" onClick={() => removeRow(row.key)}>この行を消す</button>}
             </div>
-            <label className={labelClass}>入力方法
-              <select className={fieldClass} value={entry.existing ? "existing" : "new"} onChange={(event) => {
-                const existing = event.currentTarget.value === "existing";
-                setArtistEntries((entries) => entries.map((item) => item.key === entry.key ? { ...item, existing } : item));
-              }}>
-                <option value="existing" disabled={data.artists.length === 0}>登録済みから選ぶ</option>
-                <option value="new">新しく入力する</option>
-              </select>
-            </label>
-            {entry.existing ? (
-              <label className={labelClass}>登録済みのアーティスト
-                <select className={fieldClass} value={entry.artistId} onChange={(event) => {
-                  const artistId = event.currentTarget.value;
-                  setArtistEntries((entries) => entries.map((item) => item.key === entry.key ? { ...item, artistId } : item));
-                }}>
-                  {data.artists.map((artist) => <option key={artist.id} value={artist.id}>{artist.name}</option>)}
-                </select>
-              </label>
-            ) : (
-              <label className={labelClass}>アーティスト名<input className={fieldClass} value={entry.name} onChange={(event) => {
-                const name = event.currentTarget.value;
-                setArtistEntries((entries) => entries.map((item) => item.key === entry.key ? { ...item, name } : item));
-              }} /></label>
-            )}
-          </div>)}
-        </section>
+            {data.toursAvailable && rows.length === 1 && <p className={detailClass}>
+              最後の1行は消せません。{draft === null
+                ? <Link className="font-bold text-accent-ink underline underline-offset-2" to={`/groups/${groupId}/concerts`}>下書きごと消す</Link>
+                : <button type="button" className="font-bold text-accent-ink underline underline-offset-2" disabled={action.pending} onClick={() => void action.run(deleteDraft, "delete", concertErrorText)}>下書きごと消す</button>}
+              で全部消せます。
+            </p>}
+            <FieldError id={`${row.key}-title-error`} message={fieldError("title")} />
+            <label className={labelClass}>公演名<input className={fieldClass} value={row.title} aria-invalid={errorFor("title") || undefined} aria-describedby={describedBy("title")} onChange={(event) => { const value = event.currentTarget.value; changeRow(row.key, "title", (current) => ({ ...current, title: value })); }} /></label>
+            <FieldError id={`${row.key}-date-error`} message={fieldError("date")} />
+            <label className={labelClass}>公演日<input className={fieldClass} type="date" value={row.date} aria-invalid={errorFor("date") || undefined} aria-describedby={describedBy("date")} onChange={(event) => { const value = event.currentTarget.value; changeRow(row.key, "date", (current) => ({ ...current, date: value })); }} /></label>
+            <div className="grid grid-cols-2 gap-3">
+              <label className={labelClass}>開場<input className={fieldClass} type="time" value={row.doorsOpenAt} aria-invalid={errorFor("doorsOpenAt") || undefined} aria-describedby={describedBy("doorsOpenAt")} onChange={(event) => { const value = event.currentTarget.value; changeRow(row.key, "doorsOpenAt", (current) => ({ ...current, doorsOpenAt: value })); }} /></label>
+              <label className={labelClass}>開演<input className={fieldClass} type="time" value={row.startsAt} aria-invalid={errorFor("startsAt") || undefined} aria-describedby={describedBy("startsAt")} onChange={(event) => { const value = event.currentTarget.value; changeRow(row.key, "startsAt", (current) => ({ ...current, startsAt: value })); }} /></label>
+            </div>
+            <FieldError id={`${row.key}-doorsOpenAt-error`} message={fieldError("doorsOpenAt")} />
+            <FieldError id={`${row.key}-startsAt-error`} message={fieldError("startsAt")} />
+            <FieldError id={`${row.key}-officialUrl-error`} message={fieldError("officialUrl")} />
+            <label className={labelClass}>公演の公式サイトのURL<input className={fieldClass} type="url" value={row.officialUrl} aria-invalid={errorFor("officialUrl") || undefined} aria-describedby={describedBy("officialUrl")} onChange={(event) => { const value = event.currentTarget.value; changeRow(row.key, "officialUrl", (current) => ({ ...current, officialUrl: value })); }} /></label>
+            <VenueFields row={row} data={data} error={fieldError("venue")} errorId={describedBy("venue")} invalid={errorFor("venue")} change={(update) => changeRow(row.key, "venue", update)} />
+            <ArtistFields row={row} data={data} error={fieldError("artists")} change={(update) => changeRow(row.key, "artists", update)} />
+          </section>;
+        })}
+
+        {data.toursAvailable && <section className="space-y-2 rounded-md bg-card p-4">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-[13px] font-bold">公演の行</h2>
+            <Button variant="outline" className="min-h-9 px-3 text-[13px]" disabled={rows.length >= concertLimit || action.pending} onClick={addRow}>公演を足す</Button>
+          </div>
+          {rows.length >= concertLimit && <p className={detailClass}>公演は50件までです。これ以上は足せません。</p>}
+        </section>}
+
         <Notice message={action.message === null ? null : action.message} />
         <div className="grid gap-3">
           <Button type="submit" aria-busy={action.pending && action.pendingAction === "save"} disabled={action.pending}>
@@ -190,12 +286,145 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
           <Button variant="outline" aria-busy={action.pending && action.pendingAction === "confirm"} disabled={action.pending} onClick={() => void action.run(confirm, "confirm", concertErrorText)}>
             {action.pending && action.pendingAction === "confirm" ? <ActionProgress>確定しています</ActionProgress> : "公演を確定する"}
           </Button>
-          {draft !== null && <Button variant="outline" disabled={action.pending} onClick={() => void action.run(async () => {
-            await api.deleteConcertDraft(groupId, draft.id);
-            await navigate(`/groups/${groupId}/concerts`);
-          }, "delete", concertErrorText)}>下書きを消す</Button>}
+          {draft !== null && <Button variant="outline" disabled={action.pending} onClick={() => void action.run(deleteDraft, "delete", concertErrorText)}>下書きを消す</Button>}
         </div>
       </form>
     </RegistrationScreen>
   );
+}
+
+function FieldError({ id, message }: { id: string; message: string | null }) {
+  return message === null ? null : <p id={id} className="text-[13px] text-destructive">{message}</p>;
+}
+
+function VenueFields({ row, data, error, errorId, invalid, change }: {
+  row: ConcertRow; data: DraftData; error: string | null; errorId: string | undefined; invalid: boolean;
+  change: (update: (row: ConcertRow) => ConcertRow) => void;
+}) {
+  return <fieldset className="space-y-3 rounded-md border border-border/20 p-3">
+    <legend className="px-1 text-[13px] font-bold">会場</legend>
+    <FieldError id={errorId ?? `${row.key}-venue-error`} message={error} />
+    <label className={labelClass}>会場の選択
+      <select className={fieldClass} value={row.venueMode} aria-invalid={invalid || undefined} aria-describedby={errorId} onChange={(event) => { const value = event.currentTarget.value as VenueMode; change((current) => ({ ...current, venueMode: value })); }}>
+        <option value="none">決まっていない</option>
+        <option value="existing">登録済みから選ぶ</option>
+        <option value="new">新しく入力する</option>
+      </select>
+    </label>
+    {row.venueMode === "existing" && (data.venues.length === 0 ? <p className={detailClass}>登録済みの会場はありません。</p> : (
+      <label className={labelClass}>登録済みの会場
+        <select className={fieldClass} value={row.venueId} onChange={(event) => { const value = event.currentTarget.value; change((current) => ({ ...current, venueId: value })); }}>
+          {data.venues.map((venue) => <option key={venue.id} value={venue.id}>{venue.name}</option>)}
+        </select>
+      </label>
+    ))}
+    {row.venueMode === "new" && <>
+      <label className={labelClass}>会場名<input className={fieldClass} value={row.venueName} onChange={(event) => { const value = event.currentTarget.value; change((current) => ({ ...current, venueName: value })); }} /></label>
+      <label className={labelClass}>最寄り駅<input className={fieldClass} value={row.nearestStation} onChange={(event) => { const value = event.currentTarget.value; change((current) => ({ ...current, nearestStation: value })); }} /></label>
+      <label className={labelClass}>メモ<input className={fieldClass} value={row.venueMemo} onChange={(event) => { const value = event.currentTarget.value; change((current) => ({ ...current, venueMemo: value })); }} /></label>
+    </>}
+  </fieldset>;
+}
+
+function ArtistFields({ row, data, error, change }: {
+  row: ConcertRow; data: DraftData; error: string | null;
+  change: (update: (row: ConcertRow) => ConcertRow) => void;
+}) {
+  function updateEntries(update: (entries: ArtistEntry[]) => ArtistEntry[]) {
+    change((current) => ({ ...current, artistEntries: update(current.artistEntries) }));
+  }
+  return <section className="space-y-3 rounded-md border border-border/20 p-3" aria-label="アーティスト">
+    <div className="flex items-center justify-between gap-2">
+      <h3 className="text-[13px] font-bold">アーティスト</h3>
+      <Button variant="outline" className="min-h-9 px-3 text-[13px]" onClick={() => updateEntries((entries) => [...entries, {
+        key: newRequestId(), existing: data.artists.length > 0, artistId: data.artists[0]?.id ?? "", name: "",
+      }])}>アーティストを足す</Button>
+    </div>
+    <FieldError id={`${row.key}-artists-error`} message={error} />
+    {row.artistEntries.length === 0 && <p className={detailClass}>アーティストはあとで入力できます。</p>}
+    {row.artistEntries.map((entry, index) => <div key={entry.key} className="space-y-2 border-t border-border/20 pt-3">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[13px] font-bold">{index + 1} 番目</p>
+        <button type="button" className="min-h-9 rounded-full px-3 text-[13px] text-muted-foreground" onClick={() => updateEntries((entries) => entries.filter((item) => item.key !== entry.key))}>外す</button>
+      </div>
+      <label className={labelClass}>入力方法
+        <select className={fieldClass} value={entry.existing ? "existing" : "new"} onChange={(event) => {
+          const existing = event.currentTarget.value === "existing";
+          updateEntries((entries) => entries.map((item) => item.key === entry.key ? { ...item, existing } : item));
+        }}>
+          <option value="existing" disabled={data.artists.length === 0}>登録済みから選ぶ</option>
+          <option value="new">新しく入力する</option>
+        </select>
+      </label>
+      {entry.existing ? (
+        <label className={labelClass}>登録済みのアーティスト
+          <select className={fieldClass} value={entry.artistId} onChange={(event) => {
+            const artistId = event.currentTarget.value;
+            updateEntries((entries) => entries.map((item) => item.key === entry.key ? { ...item, artistId } : item));
+          }}>
+            {data.artists.map((artist) => <option key={artist.id} value={artist.id}>{artist.name}</option>)}
+          </select>
+        </label>
+      ) : (
+        <label className={labelClass}>アーティスト名<input className={fieldClass} value={entry.name} onChange={(event) => {
+          const name = event.currentTarget.value;
+          updateEntries((entries) => entries.map((item) => item.key === entry.key ? { ...item, name } : item));
+        }} /></label>
+      )}
+    </div>)}
+  </section>;
+}
+
+function initialRows(draft: ConcertDraft | null, data: DraftData): ConcertRow[] {
+  const concerts = draft?.concerts ?? [];
+  if (concerts.length === 0) return [copiedRow(null, data)];
+  return concerts.map((concert) => rowFromConcert(concert, data));
+}
+
+function rowFromConcert(concert: ConcertDraftConcert, data: DraftData): ConcertRow {
+  const venue = concert.venue;
+  return {
+    key: newRequestId(), concertId: newRequestId(),
+    title: concert.title ?? "", date: concert.date ?? "", doorsOpenAt: concert.doorsOpenAt ?? "", startsAt: concert.startsAt ?? "",
+    officialUrl: concert.officialUrl ?? "",
+    venueMode: venue === null ? "none" : "venueId" in venue ? "existing" : "new",
+    venueId: venue !== null && "venueId" in venue ? venue.venueId : data.venues[0]?.id ?? "",
+    venueName: venue !== null && !("venueId" in venue) ? venue.name : "",
+    nearestStation: venue !== null && !("venueId" in venue) ? venue.nearestStation ?? "" : "",
+    venueMemo: venue !== null && !("venueId" in venue) ? venue.memo ?? "" : "",
+    artistEntries: concert.artists.map((artist) => ({
+      key: newRequestId(),
+      existing: "artistId" in artist,
+      artistId: "artistId" in artist ? artist.artistId : data.artists[0]?.id ?? "",
+      name: "artistId" in artist ? "" : artist.name,
+    })),
+  };
+}
+
+function copiedRow(source: ConcertRow | null, data: DraftData): ConcertRow {
+  const blank: ConcertRow = {
+    key: newRequestId(), concertId: newRequestId(),
+    title: "", date: "", doorsOpenAt: "", startsAt: "", officialUrl: "",
+    venueMode: "none", venueId: data.venues[0]?.id ?? "", venueName: "", nearestStation: "", venueMemo: "", artistEntries: [],
+  };
+  if (source === null) return blank;
+  return {
+    ...blank,
+    venueMode: source.venueMode,
+    venueId: source.venueId,
+    venueName: source.venueName,
+    nearestStation: source.nearestStation,
+    venueMemo: source.venueMemo,
+    artistEntries: source.artistEntries.map((entry) => ({ ...entry, key: newRequestId() })),
+  };
+}
+
+function orderedRows(rows: ConcertRow[]) {
+  const inputOrder = new Map(rows.map((row, index) => [row.key, index]));
+  return [...rows].sort((left, right) => {
+    if (left.date === "" && right.date !== "") return 1;
+    if (left.date !== "" && right.date === "") return -1;
+    if (left.date !== right.date) return left.date < right.date ? -1 : 1;
+    return (inputOrder.get(left.key) ?? 0) - (inputOrder.get(right.key) ?? 0);
+  });
 }
