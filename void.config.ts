@@ -44,7 +44,7 @@ export default defineConfig({
   },
   routing: {
     headers: {
-      "/*": ["Referrer-Policy: no-referrer"],
+      "/*": ["Referrer-Policy: same-origin"],
       "/service-worker.js": ["Cache-Control: no-cache"],
       "/login": ["Cache-Control: no-store"],
       "/login/*": ["Cache-Control: no-store"],
