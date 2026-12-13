@@ -80,7 +80,7 @@ async function fillConcertDraft(page: Page, title: string, date: string, complet
   await page.getByLabel("会場の選択").selectOption("new");
   await page.getByLabel("会場名").fill("E2Eホール");
   await page.getByLabel("最寄り駅").fill("E2E駅");
-  await page.getByRole("button", { name: "追加" }).click();
+  await page.getByRole("button", { name: "アーティストを足す" }).click();
   await page.getByLabel("アーティスト名").fill("E2Eアーティスト");
 }
 
