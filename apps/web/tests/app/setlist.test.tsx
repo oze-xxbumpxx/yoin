@@ -196,7 +196,16 @@ describe("CC13 setlist screen", () => {
     expect(within(screen.getByLabelText("今の版の曲目（版3）")).getByText(/Server song/u)).toBeTruthy();
     expect((screen.getByLabelText("1曲目の曲名") as HTMLInputElement).value).toBe("My song");
 
+    const disabledSave = screen.getByRole("button", { name: "セトリを保存" }) as HTMLButtonElement;
+    expect(disabledSave.disabled).toBe(true);
+    fireEvent.click(disabledSave);
+    const form = disabledSave.closest("form");
+    expect(form).not.toBeNull();
+    fireEvent.submit(form as HTMLFormElement);
+    expect(saveSetlist).toHaveBeenCalledTimes(1);
+
     fireEvent.click(screen.getByRole("button", { name: "自分の曲目を使う" }));
+    expect((screen.getByRole("button", { name: "セトリを保存" }) as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "セトリを保存" }));
     await waitFor(() => expect(saveSetlist).toHaveBeenCalledTimes(2));
     expect(saveSetlist).toHaveBeenNthCalledWith(2, "band", "concert", {
@@ -245,6 +254,18 @@ describe("CC13 setlist screen", () => {
     fireEvent.click(await screen.findByRole("button", { name: "離れる" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band/concerts/concert"));
   });
+  it("confirms before leaving with pasted text that is not added yet", async () => {
+    const { router } = renderSetlistScreen({});
+    fireEvent.change(await screen.findByLabelText("貼り付け文"), { target: { value: "1. Unsaved song" } });
+
+    await act(async () => { await router.navigate("/groups/band/concerts/concert"); });
+    expect(await screen.findByRole("alertdialog")).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/groups/band/concerts/concert/setlist");
+
+    fireEvent.click(screen.getByRole("button", { name: "離れる" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band/concerts/concert"));
+  });
+
   it("does not block navigation after unsaved items are saved", async () => {
     const saveSetlist = vi.fn(async (_group: string, _concert: string, input: { version: number; items: SetlistItemInput[] }) => setlist(input.items, { version: input.version + 1 }));
     const { router } = renderSetlistScreen({ saveSetlist });

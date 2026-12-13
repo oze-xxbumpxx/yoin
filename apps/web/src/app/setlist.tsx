@@ -70,7 +70,7 @@ function SetlistForm({ groupId, concertId, data, api }: {
   const [pasteMessage, setPasteMessage] = useState<string | null>(null);
   const [conflict, setConflict] = useState<SetlistCurrent | null>(null);
   const action = useAction<"save">();
-  const dirty = !sameItems(normalizedItems(rows), savedItems);
+  const dirty = !sameItems(normalizedItems(rows), savedItems) || pasteText.trim() !== "";
   const blocker = useBlocker(dirty);
 
   useEffect(() => {
@@ -169,6 +169,7 @@ function SetlistForm({ groupId, concertId, data, api }: {
     <RegistrationScreen title={`${data.concert.title}のセトリ`} group back>
       <form method="post" className="space-y-4" onSubmit={(event) => {
         event.preventDefault();
+        if (conflict !== null) return;
         void action.run(save, "save", saveError);
       }}>
         {meta.updatedBy !== null && meta.updatedAt !== null
@@ -238,7 +239,7 @@ function SetlistForm({ groupId, concertId, data, api }: {
             <Button onClick={() => blocker.proceed()}>離れる</Button>
           </div>
         </section>}
-        <Button type="submit" className="w-full" aria-busy={action.pending} disabled={action.pending}>
+        <Button type="submit" className="w-full" aria-busy={action.pending} disabled={action.pending || conflict !== null}>
           {action.pending ? <ActionProgress>保存しています</ActionProgress> : "セトリを保存"}
         </Button>
       </form>
