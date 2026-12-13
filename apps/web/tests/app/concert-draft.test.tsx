@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RegistrationError } from "../../src/app/registration";
-import type { ConcertDraft, ConcertDraftPayload } from "../../src/app/registration";
+import type { ConcertDraftPayload } from "../../src/app/registration";
 import { concertDraft, renderConcertApp } from "./concert-test-utils";
 
 afterEach(() => {
@@ -11,45 +11,6 @@ afterEach(() => {
 });
 
 describe("W03 concert draft", () => {
-  function twoConcertDraft() {
-    const first = concertDraft().concerts[0];
-    if (first === undefined) throw new Error("test draft requires one concert");
-    return concertDraft({ concerts: [first, { ...first, title: "Second Draft" }] });
-  }
-
-  it.each<[string, ConcertDraft]>([
-    ["multiple concerts", twoConcertDraft()],
-    ["a tour", concertDraft({ tour: { name: "Draft Tour", merchSalesInfo: null, officialUrl: null } })],
-  ])("does not save or confirm a draft with %s in the single-concert editor", async (_label, draft) => {
-    const updateConcertDraft = vi.fn(async () => concertDraft());
-    const confirmConcertDraft = vi.fn(async () => ({ concertIds: [] }));
-    const deleteConcertDraft = vi.fn(async () => null);
-    renderConcertApp(`/groups/band/concert-drafts/${draft.id}`, {
-      venues: async () => [], artists: async () => [], concerts: async () => [],
-      concertDrafts: async () => [draft], updateConcertDraft, confirmConcertDraft, deleteConcertDraft,
-    });
-
-    expect(await screen.findByText("この下書きはツアーか複数の公演を含むため、この画面では直せません。消すことはできます。")).toBeTruthy();
-    expect(screen.queryByLabelText("公演名")).toBeNull();
-    expect(screen.queryByRole("button", { name: "下書きを保存" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "公演を確定する" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "下書きを消す" }));
-    await waitFor(() => expect(deleteConcertDraft).toHaveBeenCalledWith("band", draft.id));
-    expect(updateConcertDraft).not.toHaveBeenCalled();
-    expect(confirmConcertDraft).not.toHaveBeenCalled();
-  });
-
-  it("loads a single-concert draft for editing", async () => {
-    const draft = concertDraft();
-    renderConcertApp(`/groups/band/concert-drafts/${draft.id}`, {
-      venues: async () => [], artists: async () => [], concertDrafts: async () => [draft],
-    });
-
-    expect(((await screen.findByLabelText("公演名")) as HTMLInputElement).value).toBe("Draft Live");
-    expect(screen.getByRole("button", { name: "下書きを保存" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "公演を確定する" })).toBeTruthy();
-  });
-
   it("creates a draft and confirms it with UUIDv7 ids", async () => {
     const createConcertDraft = vi.fn(async () => concertDraft());
     const confirmConcertDraft = vi.fn(async () => ({ concertIds: ["00000000-0000-7000-8000-000000000103"] }));

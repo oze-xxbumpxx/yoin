@@ -8,7 +8,6 @@ import { ActionProgress, detailClass, fieldClass, labelClass, newRequestId, Noti
 
 type DraftData = { venues: Venue[]; artists: Artist[]; draft: ConcertDraft | null };
 type ArtistEntry = { key: string; existing: boolean; artistId: string; name: string };
-type CatalogApi = NonNullable<ReturnType<typeof useCatalogApi>>;
 
 export function ConcertDraftScreen() {
   const { groupId = "", draftId = "new" } = useParams();
@@ -31,34 +30,11 @@ export function ConcertDraftScreen() {
   }, [api, groupId, draftId, isNew]);
   if (loadError !== null) return <RegistrationScreen title="公演の下書き" group back><Notice message={loadError} /></RegistrationScreen>;
   if (api === null || data === null) return <RegistrationScreen title="公演の下書き" group back><p className={detailClass}>読み込んでいます。</p></RegistrationScreen>;
-  if (data.draft !== null && (data.draft.tour !== null || data.draft.concerts.length !== 1)) {
-    return <UnsupportedConcertDraft groupId={groupId} draft={data.draft} api={api} navigate={navigate} />;
-  }
   return <ConcertDraftForm key={data.draft?.id ?? "new"} groupId={groupId} data={data} api={api} navigate={navigate} />;
 }
 
-function UnsupportedConcertDraft({ groupId, draft, api, navigate }: {
-  groupId: string; draft: ConcertDraft; api: CatalogApi; navigate: ReturnType<typeof useNavigate>;
-}) {
-  const action = useAction<"delete">();
-  return (
-    <RegistrationScreen title="公演の下書き" group back>
-      <Notice message="この下書きはツアーか複数の公演を含むため、この画面では直せません。消すことはできます。" />
-      <Notice message={action.message} />
-      <div className="grid gap-3">
-        <Button variant="outline" aria-busy={action.pending} disabled={action.pending} onClick={() => void action.run(async () => {
-          await api.deleteConcertDraft(groupId, draft.id);
-          await navigate(`/groups/${groupId}/concerts`);
-        }, "delete", concertErrorText)}>
-          {action.pending ? <ActionProgress>消しています</ActionProgress> : "下書きを消す"}
-        </Button>
-      </div>
-    </RegistrationScreen>
-  );
-}
-
 function ConcertDraftForm({ groupId, data, api, navigate }: {
-  groupId: string; data: DraftData; api: CatalogApi; navigate: ReturnType<typeof useNavigate>;
+  groupId: string; data: DraftData; api: NonNullable<ReturnType<typeof useCatalogApi>>; navigate: ReturnType<typeof useNavigate>;
 }) {
   const draft = data.draft;
   const draftConcert = draft?.concerts[0] ?? null;
