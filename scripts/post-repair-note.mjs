@@ -1,7 +1,11 @@
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { judgeDiffSize, readPullRequestDiff } from "./check-diff-size.mjs";
+import {
+  changedLines,
+  judgeDiffSize,
+  readPullRequestDiff,
+} from "./check-diff-size.mjs";
 
 const fallback = {
   layer: "static",
@@ -30,9 +34,12 @@ function sleep(ms) {
 }
 
 function diffLines(baseRef) {
-  if (!baseRef) return 0;
-  return judgeDiffSize({ diff: readPullRequestDiff(baseRef), labels: "" })
-    .lines;
+  if (!baseRef) return { lines: 0, newLines: 0 };
+  const diff = readPullRequestDiff(baseRef);
+  return {
+    lines: changedLines({ diff }),
+    newLines: judgeDiffSize({ diff, labels: "" }).lines,
+  };
 }
 
 async function failedLog() {
@@ -113,7 +120,7 @@ function previousBodies() {
 
 async function main() {
   const repair = await loadRepair();
-  const lines = diffLines(process.env.BASE_REF ?? "");
+  const { lines, newLines } = diffLines(process.env.BASE_REF ?? "");
   if (!repair) {
     const comment = `<!-- repair-failure-json lines=${lines} original=${lines} -->\n\`\`\`json\n${JSON.stringify(fallback)}\n\`\`\`\n`;
     post(comment, false);
@@ -129,6 +136,7 @@ async function main() {
     current: json,
     lines,
     originalLines,
+    newLines,
   });
   const comment = repair.renderRepairComment({
     json,

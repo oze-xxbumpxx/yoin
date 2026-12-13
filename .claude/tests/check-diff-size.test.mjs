@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  changedLines,
   isExcludedPath,
   isUncountedBySizeLimit,
   judgeDiffSize,
@@ -281,4 +282,23 @@ test("diffの読み取りは、足したファイル、消したファイル、�
   );
   assert.deepEqual(files[0].addedText, ["++x;"]);
   assert.deepEqual(files[1].deletedText, ["-- comment", "--- rule"]);
+});
+
+test("名前に空白があるファイルは、gitが付ける行末のタブを外して読む", () => {
+  const diff = [
+    "diff --git a/notes/meeting notes.md b/notes/meeting notes.md",
+    "--- /dev/null\t",
+    "+++ b/notes/meeting notes.md\t",
+    "@@ -0,0 +1,401 @@",
+    ...Array.from({ length: 401 }, (_, index) => `+line ${index}`),
+  ].join("\n");
+  assert.equal(parseUnifiedDiff(diff)[0].path, "notes/meeting notes.md");
+  const result = judgeDiffSize({ diff, labels: "" });
+  assert.equal(result.lines, 0);
+  assert.equal(result.excluded, 401);
+});
+
+test("修復の2倍が使う合計は、移した行も消した行も数え、ロックファイルだけ外す", () => {
+  const numstat = "10\t900\tsrc/a.ts\n300\t0\ttests/a.test.ts\n50\t50\tpnpm-lock.yaml\n";
+  assert.equal(changedLines({ numstat }), 1210);
 });

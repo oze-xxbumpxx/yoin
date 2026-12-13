@@ -81,7 +81,8 @@ function filesFromNumstat(numstat) {
 }
 
 function diffPath(line, prefix) {
-  const rest = line.slice(4);
+  // パスに空白があると、gitは行末にタブを付ける。
+  const rest = line.slice(4).replace(/\t$/, "");
   if (rest === "/dev/null") return null;
   return rest.startsWith(prefix) ? rest.slice(prefix.length) : rest;
 }
@@ -168,6 +169,13 @@ export function countNewLines(files) {
 function filesFrom({ numstat, diff }) {
   if (diff !== undefined) return parseUnifiedDiff(diff);
   return filesFromNumstat(numstat ?? "");
+}
+
+// 修復の「最初の2倍」が使う、足した行と消した行の合計。ロックファイルなどだけ外す。
+export function changedLines({ numstat, diff }) {
+  return filesFrom({ numstat, diff })
+    .filter((file) => !isExcludedPath(file.path))
+    .reduce((sum, file) => sum + file.added + file.deleted, 0);
 }
 
 export function hasSizeException(labels) {
