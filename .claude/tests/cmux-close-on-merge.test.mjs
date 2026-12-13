@@ -23,8 +23,10 @@ function fake(prLists, { closeOk = true, createdAt = SINCE, openPrs = [] } = {})
   return { run, calls };
 }
 
+// 見張りの起動の時刻。既定のPRはこれよりあとにマージされる。
+const START = Date.parse('2026-12-11T12:00:00Z');
 const clock = () => {
-  let t = 0;
+  let t = START;
   return { now: () => t, sleep: async (ms) => { t += ms; } };
 };
 
@@ -35,12 +37,16 @@ test('CL-01: 引数はIssue番号と、任意の間隔・期限だけを受け�
 });
 
 test('CL-02: マージ済みで、Issueにちょうど1つ紐づくPRだけを選ぶ', () => {
-  assert.equal(findMergedPr([merged()], 321, SINCE).number, 330);
-  assert.equal(findMergedPr([merged({ mergedAt: null })], 321, SINCE), null);
-  assert.equal(findMergedPr([merged({ body: 'Issue #321 を参照', headRefName: 'devin/x' })], 321, SINCE), null);
-  assert.equal(findMergedPr([merged(), merged({ number: 331 })], 321, SINCE), null);
-  assert.equal(findMergedPr([merged({ createdAt: '2026-12-01T00:00:00Z' })], 321, SINCE), null);
-  assert.equal(findMergedPr(null, 321, SINCE), null);
+  const AFTER = '2026-12-11T12:00:00Z';
+  assert.equal(findMergedPr([merged()], 321, SINCE, AFTER).number, 330);
+  assert.equal(findMergedPr([merged({ mergedAt: null })], 321, SINCE, AFTER), null);
+  assert.equal(findMergedPr([merged({ body: 'Issue #321 を参照', headRefName: 'devin/x' })], 321, SINCE, AFTER), null);
+  assert.equal(findMergedPr([merged(), merged({ number: 331 })], 321, SINCE, AFTER), null);
+  assert.equal(findMergedPr([merged({ createdAt: '2026-12-01T00:00:00Z' })], 321, SINCE, AFTER), null);
+  assert.equal(findMergedPr(null, 321, SINCE, AFTER), null);
+  // 見張りの起動より前にマージされたPRは数えない。
+  assert.equal(findMergedPr([merged({ mergedAt: '2026-12-11T11:59:59Z' })], 321, SINCE, AFTER), null);
+  assert.equal(findMergedPr([merged()], 321, SINCE, 'x'), null);
 });
 
 test('CL-03: マージを見つけたら、自分のワークスペースだけを閉じる', async () => {
@@ -81,4 +87,14 @@ test('CL-06: 同じIssueに紐づく開いたPRがあれば、前のPRがマー�
   assert.equal(calls.some(([bin]) => bin === '/cmux'), false);
   const other = fake([[merged()]], { openPrs: [merged({ number: 341, mergedAt: null, body: 'Closes #999', headRefName: 'devin/z-999' })] });
   assert.equal((await closeOnMerge({ issue: 321, interval: 10, timeout: 15 }, { env: { CMUX_WORKSPACE_ID: 'w' }, run: other.run, bin: '/cmux', ...clock() })).exitCode, 0);
+});
+
+test('CL-07: 同じIssueでやり直しを起動したとき、前にマージ済みのPRだけでは閉じない', async () => {
+  const before = merged({ mergedAt: '2026-12-11T00:00:00Z' });
+  const { run, calls } = fake([[before], [before, merged({ number: 345, headRefName: 'devin/redo-321', mergedAt: '2026-12-11T12:00:20Z' })]]);
+  const result = await closeOnMerge({ issue: 321, interval: 10, timeout: 100 }, { env: { CMUX_WORKSPACE_ID: 'w' }, run, bin: '/cmux', ...clock() });
+  // 1周目は前のPRだけなので閉じない。2周目に、起動のあとにマージされたPRで閉じる。
+  // 前のPRは起動より前のマージなので除かれ、紐づくものがちょうど1つになる。
+  assert.deepEqual(result, { exitCode: 0, pr: 345 });
+  assert.equal(calls.filter(([bin]) => bin === '/cmux').length, 1);
 });

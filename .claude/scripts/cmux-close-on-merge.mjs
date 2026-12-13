@@ -17,7 +17,8 @@
 //   番号はcmuxを起動し直すと別のワークスペースを指しうるため。
 // - 「マージされた」は、Issueの作成以降に作られたマージ済みのPRのうち、wait-for-pr.mjsのfindLinkedPrで
 //   ちょうど1つが紐づき、紐づく開いたPRが無いこと。閉じただけ（マージしていない）のPRでは閉じない。
-//   同じIssueでやり直しのPRを作っている途中に、前のPRのマージで作業中のDevinを止めないため。
+//   さらに、見張りを起動したあとにマージされたPRだけを数える。
+//   同じIssueでやり直しのDevinを起動したとき、前のマージ済みPRで作業中のDevinを止めないため。
 // - ghの一時的な失敗では止めず、次の周期で確かめ直す。ghとcmuxには30秒のタイムアウトを付ける。
 
 import { execFile } from 'node:child_process';
@@ -42,10 +43,12 @@ export function parseCloseArgs(argv) {
   return options;
 }
 
-/** マージ済みのPRの一覧から、Issueに紐づくものをちょうど1つ選ぶ。無い・複数ならnull。 */
-export function findMergedPr(mergedPrs, issue, since) {
+/** 見張りの起動（mergedAfter）よりあとにマージされたPRから、Issueに紐づくものをちょうど1つ選ぶ。無い・複数ならnull。 */
+export function findMergedPr(mergedPrs, issue, since, mergedAfter) {
   if (!Array.isArray(mergedPrs)) return null;
-  return findLinkedPr(mergedPrs.filter((pr) => typeof pr?.mergedAt === 'string' && pr.mergedAt !== ''), issue, since);
+  const after = Date.parse(mergedAfter);
+  if (!Number.isFinite(after)) return null;
+  return findLinkedPr(mergedPrs.filter((pr) => Date.parse(pr?.mergedAt ?? '') >= after), issue, since);
 }
 
 /** 開いたPRの一覧に、Issueに紐づくものが1つでもあるか。 */
@@ -79,6 +82,7 @@ function runFile(bin, args) {
 export async function closeOnMerge(options, { env = process.env, run = runFile, sleep, now = Date.now, bin = CMUX_BIN } = {}) {
   const workspace = env.CMUX_WORKSPACE_ID;
   if (typeof workspace !== 'string' || workspace.trim() === '') return { exitCode: 2 };
+  const startedAt = new Date(now()).toISOString();
   const deadline = now() + options.timeout * 1000;
   let since = null;
   for (;;) {
@@ -88,7 +92,7 @@ export async function closeOnMerge(options, { env = process.env, run = runFile, 
     }
     if (since !== null) {
       const merged = await listPrs(run, 'merged', since);
-      const candidate = merged === null ? null : findMergedPr(merged, options.issue, since);
+      const candidate = merged === null ? null : findMergedPr(merged, options.issue, since, startedAt);
       const open = candidate === null ? null : await listPrs(run, 'open', since);
       const pr = open !== null && !hasOpenLinkedPr(open, options.issue, since) ? candidate : null;
       if (pr !== null) {
