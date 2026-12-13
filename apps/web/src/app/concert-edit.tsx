@@ -14,6 +14,32 @@ const artistColors = [
 type EditData = { concert: ConcertDetail; venues: Venue[]; artists: Artist[] };
 type ArtistEntry = { key: string; mode: "existing" | "new"; artistId: string; name: string; color: string };
 type Api = NonNullable<ReturnType<typeof useCatalogApi>>;
+type ConcertBaseline = {
+  title: string | null; date: string; doorsOpenAt: string | null; startsAt: string | null;
+  officialUrl: string | null; venueId: string; artistIds: string[];
+};
+type TourBaseline = { name: string; merchSalesInfo: string | null; officialUrl: string | null };
+type VenueBaseline = { name: string; nearestStation: string | null; memo: string | null };
+type ArtistBaseline = { name: string; color: string };
+
+function initialConcertBaseline(concert: ConcertDetail): ConcertBaseline {
+  return {
+    title: concert.title, date: concert.date, doorsOpenAt: concert.doorsOpenAt, startsAt: concert.startsAt,
+    officialUrl: concert.officialUrl, venueId: concert.venue.id, artistIds: concert.artists.map((artist) => artist.id),
+  };
+}
+
+function advanceConcertBaseline(baseline: ConcertBaseline, patch: ConcertPatch): ConcertBaseline {
+  return {
+    title: patch.title !== undefined ? patch.title : baseline.title,
+    date: patch.date ?? baseline.date,
+    doorsOpenAt: patch.doorsOpenAt !== undefined ? patch.doorsOpenAt : baseline.doorsOpenAt,
+    startsAt: patch.startsAt !== undefined ? patch.startsAt : baseline.startsAt,
+    officialUrl: patch.officialUrl !== undefined ? patch.officialUrl : baseline.officialUrl,
+    venueId: patch.venueId ?? baseline.venueId,
+    artistIds: patch.artists === undefined ? baseline.artistIds : patch.artists.map((artist) => artist.artistId),
+  };
+}
 
 function textOrNull(value: string) {
   const text = value.trim();
@@ -104,6 +130,7 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
   const [artistEntries, setArtistEntries] = useState<ArtistEntry[]>(() => concert.artists.map((artist) => ({
     key: artist.id, mode: "existing", artistId: artist.id, name: "", color: artistColors[0],
   })));
+  const concertBaseline = useRef(initialConcertBaseline(data.concert));
   const venueCreateAttempt = useRef<{ key: string; id: string } | null>(null);
   const artistCreateAttempts = useRef(new Map<string, { key: string; id: string }>());
   const concertAction = useAction<"save">();
@@ -149,7 +176,7 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
         continue;
       }
       const input = { name: entry.name.trim(), color: entry.color };
-      const key = JSON.stringify(input);
+      const key = input.name;
       const attempts = artistCreateAttempts.current;
       if (attempts.get(entry.key)?.key !== key) attempts.set(entry.key, { key, id: newRequestId() });
       const created = await api.createArtist(groupId, { id: attempts.get(entry.key)?.id ?? newRequestId(), name: input.name });
@@ -172,13 +199,14 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
     const nextOfficialUrl = textOrNull(officialUrl);
     const nextDoorsOpenAt = doorsOpenAt === "" ? null : doorsOpenAt;
     const nextStartsAt = startsAt === "" ? null : startsAt;
-    if (nextTitle !== concert.title) patch.title = nextTitle;
-    if (date !== concert.date) patch.date = date;
-    if (nextDoorsOpenAt !== concert.doorsOpenAt) patch.doorsOpenAt = nextDoorsOpenAt;
-    if (nextStartsAt !== concert.startsAt) patch.startsAt = nextStartsAt;
-    if (nextOfficialUrl !== concert.officialUrl) patch.officialUrl = nextOfficialUrl;
-    if (venueId !== concert.venue.id) patch.venueId = venueId;
-    if (!sameMembers(artistIds, concert.artists.map((artist) => artist.id))) {
+    const baseline = concertBaseline.current;
+    if (nextTitle !== baseline.title) patch.title = nextTitle;
+    if (date !== baseline.date) patch.date = date;
+    if (nextDoorsOpenAt !== baseline.doorsOpenAt) patch.doorsOpenAt = nextDoorsOpenAt;
+    if (nextStartsAt !== baseline.startsAt) patch.startsAt = nextStartsAt;
+    if (nextOfficialUrl !== baseline.officialUrl) patch.officialUrl = nextOfficialUrl;
+    if (venueId !== baseline.venueId) patch.venueId = venueId;
+    if (!sameMembers(artistIds, baseline.artistIds)) {
       patch.artists = artistIds.map((artistId) => ({ artistId }));
     }
     if (Object.keys(patch).length === 0) {
@@ -186,6 +214,7 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
       return;
     }
     const updated = await api.updateConcert(groupId, concert.id, patch);
+    concertBaseline.current = advanceConcertBaseline(baseline, patch);
     setConcert(updated);
     setBlockers(updated.blockers);
   }
@@ -221,9 +250,7 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
   async function removeArtist(artist: Artist) {
     await api.deleteArtist(groupId, artist.id);
     setArtists((items) => items.filter((item) => item.id !== artist.id));
-    setArtistEntries((entries) => entries.map((entry) => entry.artistId === artist.id
-      ? { ...entry, mode: "new", artistId: "", name: artist.name }
-      : entry));
+    setArtistEntries((entries) => entries.filter((entry) => entry.mode !== "existing" || entry.artistId !== artist.id));
   }
 
   async function deleteConcert() {
@@ -291,7 +318,7 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
               <label className={labelClass}>アーティスト
                 <select className={fieldClass} value={entry.mode === "new" ? "new" : entry.artistId} onChange={(event) => {
                   const value = event.currentTarget.value;
-                  updateArtistEntry(entry.key, value === "new" ? { mode: "new" } : { mode: "existing", artistId: value });
+                  updateArtistEntry(entry.key, value === "new" ? { mode: "new", artistId: "" } : { mode: "existing", artistId: value });
                 }}>
                   {artists.map((artist) => <option key={artist.id} value={artist.id}>{artist.name}</option>)}
                   <option value="new">新しいアーティストを作る</option>
@@ -358,24 +385,30 @@ function TourEditor({ concert, api, groupId, action, onSaved }: {
   const [name, setName] = useState(tour?.name ?? "");
   const [merchSalesInfo, setMerchSalesInfo] = useState(tour?.merchSalesInfo ?? "");
   const [officialUrl, setOfficialUrl] = useState(tour?.officialUrl ?? "");
+  const tourBaseline = useRef<TourBaseline | null>(tour === null ? null : {
+    name: tour.name, merchSalesInfo: tour.merchSalesInfo, officialUrl: tour.officialUrl,
+  });
   if (tour === null) {
     return <section className="rounded-md bg-card p-4"><h2 className="text-xl font-bold">ツアー</h2><p className={`${detailClass} mt-2`}>この公演にツアーはありません。ツアーは消せません。</p></section>;
   }
 
   async function save() {
-    if (tour === null) return;
+    const baseline = tourBaseline.current;
+    if (tour === null || baseline === null) return;
     const patch: TourPatch = {};
     const nextName = name.trim();
     const nextMerchSalesInfo = textOrNull(merchSalesInfo);
     const nextOfficialUrl = textOrNull(officialUrl);
-    if (nextName !== tour.name) patch.name = nextName;
-    if (nextMerchSalesInfo !== tour.merchSalesInfo) patch.merchSalesInfo = nextMerchSalesInfo;
-    if (nextOfficialUrl !== tour.officialUrl) patch.officialUrl = nextOfficialUrl;
+    if (nextName !== baseline.name) patch.name = nextName;
+    if (nextMerchSalesInfo !== baseline.merchSalesInfo) patch.merchSalesInfo = nextMerchSalesInfo;
+    if (nextOfficialUrl !== baseline.officialUrl) patch.officialUrl = nextOfficialUrl;
     if (Object.keys(patch).length === 0) {
       action.setMessage("変更はありません。");
       return;
     }
-    onSaved(await api.updateTour(groupId, tour.id, patch));
+    const updated = await api.updateTour(groupId, tour.id, patch);
+    tourBaseline.current = { ...baseline, ...patch };
+    onSaved(updated);
   }
 
   return (
@@ -405,21 +438,26 @@ function VenueCard({ venue, onSave, onDelete }: {
   const [name, setName] = useState(venue.name);
   const [nearestStation, setNearestStation] = useState(venue.nearestStation ?? "");
   const [memo, setMemo] = useState(venue.memo ?? "");
+  const venueBaseline = useRef<VenueBaseline>({
+    name: venue.name, nearestStation: venue.nearestStation, memo: venue.memo,
+  });
   const action = useAction<"save" | "delete">();
 
   async function save() {
+    const baseline = venueBaseline.current;
     const patch: VenuePatch = {};
     const nextName = name.trim();
     const nextStation = textOrNull(nearestStation);
     const nextMemo = textOrNull(memo);
-    if (nextName !== venue.name) patch.name = nextName;
-    if (nextStation !== venue.nearestStation) patch.nearestStation = nextStation;
-    if (nextMemo !== venue.memo) patch.memo = nextMemo;
+    if (nextName !== baseline.name) patch.name = nextName;
+    if (nextStation !== baseline.nearestStation) patch.nearestStation = nextStation;
+    if (nextMemo !== baseline.memo) patch.memo = nextMemo;
     if (Object.keys(patch).length === 0) {
       action.setMessage("変更はありません。");
       return;
     }
     await onSave(patch);
+    venueBaseline.current = { ...baseline, ...patch };
     setEditing(false);
   }
 
@@ -461,18 +499,21 @@ function ArtistCard({ artist, onSave, onDelete }: {
   const [confirming, setConfirming] = useState(false);
   const [name, setName] = useState(artist.name);
   const [color, setColor] = useState(artist.color);
+  const artistBaseline = useRef<ArtistBaseline>({ name: artist.name, color: artist.color });
   const action = useAction<"save" | "delete">();
 
   async function save() {
+    const baseline = artistBaseline.current;
     const patch: ArtistPatch = {};
     const nextName = name.trim();
-    if (nextName !== artist.name) patch.name = nextName;
-    if (color !== artist.color) patch.color = color;
+    if (nextName !== baseline.name) patch.name = nextName;
+    if (color !== baseline.color) patch.color = color;
     if (Object.keys(patch).length === 0) {
       action.setMessage("変更はありません。");
       return;
     }
     await onSave(patch);
+    artistBaseline.current = { ...baseline, ...patch };
     setEditing(false);
   }
 
