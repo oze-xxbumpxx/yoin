@@ -22,6 +22,7 @@ type ConcertRow = {
   venueId: string; venueName: string; nearestStation: string | null; venueMemo: string | null;
   tourName: string | null; merchSalesInfo: string | null; tourOfficialUrl: string | null;
 };
+type ConcertDetailRow = ConcertRow & { noticeChanged: number | null; noticeChangedAt: number | null };
 export type ConcertArtist = { id: string; name: string; color: string; position: number };
 export type Concert = {
   id: string; title: string; date: string; doorsOpenAt: string | null; startsAt: string | null;
@@ -140,15 +141,8 @@ export function catalogConcertsModule(options: CatalogServiceOptions) {
     };
   }
 
-  async function noticeFor(groupId: string, concertId: string, userId: string) {
-    return query(`SELECT concert_id AS concertId, changed, changed_at AS changedAt
-      FROM catalog_concert_change_notices WHERE group_id = ? AND concert_id = ? AND user_id = ?`, groupId, concertId, userId)
-      .first<NoticeRow>();
-  }
-
-  async function detailFrom(row: ConcertRow, artists: ConcertArtist[], userId: string): Promise<ConcertDetail> {
-    const [notice, itemCount, ticketApplicationCount] = await Promise.all([
-      noticeFor(row.groupId, row.id, userId),
+  async function detailFrom(row: ConcertRow, artists: ConcertArtist[], notice: NoticeRow | null): Promise<ConcertDetail> {
+    const [itemCount, ticketApplicationCount] = await Promise.all([
       setlistItemCount(row.id),
       countTicketApplications(row.groupId, row.id),
     ]);
@@ -164,6 +158,18 @@ export function catalogConcertsModule(options: CatalogServiceOptions) {
   async function concertRow(groupId: string, concertId: string) {
     return query(`${concertSelect}
       WHERE c.group_id = ? AND c.id = ?`, groupId, concertId).first<ConcertRow>();
+  }
+
+  async function concertDetailRow(groupId: string, concertId: string, userId: string) {
+    return query(`SELECT base.*, n.changed AS noticeChanged, n.changed_at AS noticeChangedAt
+      FROM (${concertSelect}) base
+      LEFT JOIN catalog_concert_change_notices n ON n.concert_id = base.id AND n.group_id = base.groupId AND n.user_id = ?
+      WHERE base.groupId = ? AND base.id = ?`, userId, groupId, concertId).first<ConcertDetailRow>();
+  }
+
+  function embeddedNotice(row: ConcertDetailRow): NoticeRow | null {
+    if (row.noticeChanged === null || row.noticeChangedAt === null) return null;
+    return { concertId: row.id, changed: row.noticeChanged, changedAt: row.noticeChangedAt };
   }
 
   function concertGuard(groupId: string, concertId: string) {
@@ -222,9 +228,9 @@ export function catalogConcertsModule(options: CatalogServiceOptions) {
 
   async function readConcert(authUserId: string | null, groupId: string, concertId: string): Promise<ConcertDetail> {
     const { actor } = await readGroup(authUserId, groupId);
-    const row = await concertRow(groupId, concertId);
+    const row = await concertDetailRow(groupId, concertId, actor.id);
     if (row === null) throw new GroupError("not_found");
-    return detailFrom(row, await concertArtists(concertId), actor.id);
+    return detailFrom(row, await concertArtists(concertId), embeddedNotice(row));
   }
 
   async function validateReferences(groupId: string, patch: ConcertPatch) {
@@ -268,15 +274,39 @@ export function catalogConcertsModule(options: CatalogServiceOptions) {
     throw error;
   }
 
-  function noticeStatement(groupId: string, concertId: string, actorId: string, bits: number, timestamp: number) {
+  function noticeStatement(groupId: string, concertId: string, actorId: string, patch: ConcertPatch, timestamp: number) {
+    const comparisons: { sql: string; values: BindValue[]; bit: number }[] = [];
+    if (patch.date !== undefined) comparisons.push({ sql: "before.date IS NOT ?", values: [patch.date], bit: 1 });
+    const timeComparisons: string[] = [];
+    const timeValues: BindValue[] = [];
+    if (patch.doorsOpenAt !== undefined) {
+      timeComparisons.push("before.doors_open_at IS NOT ?");
+      timeValues.push(patch.doorsOpenAt);
+    }
+    if (patch.startsAt !== undefined) {
+      timeComparisons.push("before.starts_at IS NOT ?");
+      timeValues.push(patch.startsAt);
+    }
+    if (timeComparisons.length > 0) {
+      comparisons.push({ sql: `(${timeComparisons.join(" OR ")})`, values: timeValues, bit: 2 });
+    }
+    if (patch.venueId !== undefined) comparisons.push({ sql: "before.venue_id IS NOT ?", values: [patch.venueId], bit: 4 });
+    if (comparisons.length === 0) return null;
+
     const selection = access.activeMembersSelection(groupId, actorId);
-    return query(`WITH active_members AS (${selection.sql})
+    const bitExpression = comparisons
+      .map((comparison) => `(CASE WHEN ${comparison.sql} THEN ${comparison.bit} ELSE 0 END)`).join(" + ");
+    const changedCondition = comparisons.map((comparison) => comparison.sql).join(" OR ");
+    const comparisonValues = comparisons.flatMap((comparison) => comparison.values);
+    return query(`WITH active_members AS (${selection.sql}), before AS (
+      SELECT date, doors_open_at, starts_at, venue_id FROM catalog_concerts WHERE id = ? AND group_id = ?
+    )
       INSERT INTO catalog_concert_change_notices (concert_id, user_id, group_id, changed, changed_at)
-      SELECT ?, userId, groupId, ?, ? FROM active_members WHERE true
+      SELECT ?, userId, groupId, ${bitExpression}, ? FROM active_members CROSS JOIN before WHERE true AND (${changedCondition})
       ON CONFLICT(concert_id, user_id) DO UPDATE SET
         changed = changed | excluded.changed,
         changed_at = max(changed_at + 1, excluded.changed_at)`,
-    ...selection.values, concertId, bits, timestamp);
+    ...selection.values, concertId, groupId, concertId, ...comparisonValues, timestamp, ...comparisonValues);
   }
 
   async function updateConcert(
@@ -284,9 +314,9 @@ export function catalogConcertsModule(options: CatalogServiceOptions) {
   ): Promise<ConcertDetail> {
     const { actor } = await readGroup(authUserId, groupId, true);
     const patch = concertPatch(input);
-    const row = await concertRow(groupId, concertId);
+    const row = await concertDetailRow(groupId, concertId, actor.id);
     if (row === null) throw new GroupError("not_found");
-    if (Object.keys(patch).length === 0) return detailFrom(row, await concertArtists(concertId), actor.id);
+    if (Object.keys(patch).length === 0) return detailFrom(row, await concertArtists(concertId), embeddedNotice(row));
     if (patch.title === null && row.tourId === null) invalid("title");
     await validateReferences(groupId, patch);
 
@@ -305,16 +335,12 @@ export function catalogConcertsModule(options: CatalogServiceOptions) {
       assignments.push(`${columns[key]} = ?`);
       values.push(patch[key]);
     }
-    let bits = 0;
-    if (patch.date !== undefined && patch.date !== row.date) bits |= 1;
-    if ((patch.doorsOpenAt !== undefined && patch.doorsOpenAt !== row.doorsOpenAt) ||
-      (patch.startsAt !== undefined && patch.startsAt !== row.startsAt)) bits |= 2;
-    if (patch.venueId !== undefined && patch.venueId !== row.venueId) bits |= 4;
-
+    const notice = noticeStatement(groupId, concertId, actor.id, patch, now());
     const statements: GroupStatement[] = [
       access.membershipGuard(actor.id, groupId),
       concertGuard(groupId, concertId),
     ];
+    if (notice !== null) statements.push(notice);
     if (assignments.length > 0) {
       statements.push(query(`UPDATE catalog_concerts SET ${assignments.join(", ")} WHERE id = ? AND group_id = ?`,
         ...values, concertId, groupId));
@@ -331,7 +357,6 @@ export function catalogConcertsModule(options: CatalogServiceOptions) {
       statements.push(...patch.artists.map((artist, index) => query(`INSERT INTO catalog_concert_artists (concert_id, artist_id, position)
         VALUES (?, ?, ?)`, concertId, artist.artistId, index + 1)));
     }
-    if (bits !== 0) statements.push(noticeStatement(groupId, concertId, actor.id, bits, now()));
     try {
       await db.batch(statements);
     } catch (error) {

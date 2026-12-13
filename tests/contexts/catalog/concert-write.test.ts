@@ -146,6 +146,26 @@ describe("updateConcert", () => {
     }
   });
 
+  it("rolls back artist replacement when a referenced artist disappears before the batch", async () => {
+    const service = fixture.service();
+    const originalBatch = fixture.db.batch.bind(fixture.db);
+    fixture.db.batch = async <T,>(statements: GroupStatement[]) => {
+      fixture.sqlite.prepare("DELETE FROM catalog_artists WHERE id = ?").run(fixture.secondArtistId);
+      return originalBatch<T>(statements);
+    };
+    try {
+      await expectCode(service.updateConcert(auth("a"), fixture.groupId, fixture.concertId, {
+        artists: [{ artistId: fixture.secondArtistId }],
+      }), "not_found");
+    } finally {
+      fixture.db.batch = originalBatch;
+    }
+    expect(fixture.sqlite.prepare(`SELECT artist_id AS artistId, position FROM catalog_concert_artists
+      WHERE concert_id = ? ORDER BY position`).all(fixture.concertId)).toEqual([
+      expect.objectContaining({ artistId: fixture.artistId, position: 1 }),
+    ]);
+  });
+
   it("accepts an empty artist list and clears every removed artist from setlist items", async () => {
     fixture.insertSetlist([{ title: "First song", artistId: fixture.artistId }]);
     const result = await fixture.service().updateConcert(auth("a"), fixture.groupId, fixture.concertId, { artists: [] });
@@ -220,6 +240,51 @@ describe("change notices", () => {
     expect(fixture.count("catalog_concert_change_notices")).toBe(0);
     await service.clearChangeNotice(auth("b"), fixture.groupId, fixture.concertId, new Date(fixture.now).toISOString());
     expect(fixture.count("catalog_concert_change_notices")).toBe(0);
+  });
+
+  it("computes notice bits from the concert row inside the batch when updates overlap", async () => {
+    const service = fixture.service();
+    const originalBatch = fixture.db.batch.bind(fixture.db);
+    let release: () => void = () => undefined;
+    let enteredBatch: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const entered = new Promise<void>((resolve) => { enteredBatch = resolve; });
+    let pauseFirstBatch = true;
+    fixture.db.batch = async <T,>(statements: GroupStatement[]) => {
+      if (pauseFirstBatch) {
+        pauseFirstBatch = false;
+        enteredBatch();
+        await gate;
+      }
+      return originalBatch<T>(statements);
+    };
+
+    const sameValueUpdate = service.updateConcert(auth("a"), fixture.groupId, fixture.concertId, { date: "2027-01-10" });
+    await entered;
+    await service.updateConcert(auth("b"), fixture.groupId, fixture.concertId, { date: "2027-01-11" });
+    release();
+    await sameValueUpdate;
+
+    expect(fixture.sqlite.prepare(`SELECT changed FROM catalog_concert_change_notices
+      WHERE concert_id = ? AND user_id = ?`).get(fixture.concertId, fixture.users.b.user)).toMatchObject({ changed: 1 });
+  });
+
+  it("reads the concert and the viewer's notice in one detail query", async () => {
+    const service = fixture.service();
+    await service.updateConcert(auth("a"), fixture.groupId, fixture.concertId, { venueId: fixture.secondVenueId });
+    const originalPrepare = fixture.db.prepare;
+    const sqlTexts: string[] = [];
+    fixture.db.prepare = (sql: string) => {
+      sqlTexts.push(sql);
+      return originalPrepare(sql);
+    };
+
+    const detail = await service.readConcert(auth("b"), fixture.groupId, fixture.concertId);
+
+    expect(detail.changed).toEqual(["venue"]);
+    const noticeQueries = sqlTexts.filter((sql) => sql.includes("catalog_concert_change_notices"));
+    expect(noticeQueries).toHaveLength(1);
+    expect(noticeQueries[0]).toContain("catalog_concerts c");
   });
 
   it("loads list notices in one query using the same concert filter", async () => {
@@ -330,6 +395,9 @@ describe("deleteConcert", () => {
   it("deletes the concert, artists, empty setlist and notices while keeping masters", async () => {
     const service = fixture.service();
     fixture.insertSetlist([]);
+    const tourId = fixture.id();
+    fixture.sqlite.prepare("INSERT INTO catalog_tours (id, group_id, name) VALUES (?, ?, 'Spring Tour')").run(tourId, fixture.groupId);
+    fixture.sqlite.prepare("UPDATE catalog_concerts SET tour_id = ? WHERE id = ?").run(tourId, fixture.concertId);
     const remainingConcert = fixture.id();
     fixture.sqlite.prepare(`INSERT INTO catalog_concerts (id, group_id, venue_id, title, date)
       VALUES (?, ?, ?, 'Remaining Live', '2027-01-10')`).run(remainingConcert, fixture.groupId, fixture.venueId);
@@ -341,7 +409,9 @@ describe("deleteConcert", () => {
     expect(fixture.count("catalog_concert_artists", `concert_id = '${fixture.concertId}'`)).toBe(0);
     expect(fixture.count("catalog_setlists", `concert_id = '${fixture.concertId}'`)).toBe(0);
     expect(fixture.count("catalog_concert_change_notices", `concert_id = '${fixture.concertId}'`)).toBe(0);
+    expect(fixture.count("catalog_tours", `id = '${tourId}'`)).toBe(1);
     expect(fixture.count("catalog_venues", `id = '${fixture.venueId}'`)).toBe(1);
+    expect(fixture.count("catalog_venues", `id = '${fixture.secondVenueId}'`)).toBe(1);
     expect(fixture.count("catalog_artists", `id = '${fixture.artistId}'`)).toBe(1);
     expect((await service.listConcerts(auth("b"), fixture.groupId, { when: "upcoming" })).map((concert) => concert.id))
       .toEqual([remainingConcert]);
