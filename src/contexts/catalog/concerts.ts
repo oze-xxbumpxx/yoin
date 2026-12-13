@@ -1,6 +1,20 @@
-import { GroupError } from "../group/index.ts";
-import { catalogShared, invalid, japanToday } from "./shared.ts";
-import type { CatalogServiceOptions } from "./shared.ts";
+import { GroupError, isUuid7 } from "../group/index.ts";
+import type { GroupStatement } from "../group/index.ts";
+import {
+  artistsMaxLength,
+  catalogShared,
+  fields,
+  invalid,
+  isForeignKeyFailure,
+  isGuardFailure,
+  japanToday,
+  nameMaxLength,
+  optionalText,
+  validDate,
+  validTime,
+  validUrl,
+} from "./shared.ts";
+import type { BindValue, CatalogServiceOptions } from "./shared.ts";
 
 type ConcertRow = {
   id: string; groupId: string; tourId: string | null; title: string | null; date: string;
@@ -16,6 +30,24 @@ export type Concert = {
   artists: ConcertArtist[];
   tour: { id: string; name: string; merchSalesInfo: string | null; officialUrl: string | null } | null;
 };
+export type ConcertChange = "date" | "time" | "venue";
+export type ConcertBlockers = { ticketApplications: number; setlistItems: number };
+export type ConcertListItem = Concert & { changed: ConcertChange[] | null };
+export type ConcertDetail = Concert & {
+  changed: ConcertChange[] | null; changedAt: number | null; setlistCount: number; blockers: ConcertBlockers;
+};
+
+type ConcertPatch = {
+  date?: string;
+  doorsOpenAt?: string | null;
+  startsAt?: string | null;
+  officialUrl?: string | null;
+  title?: string | null;
+  venueId?: string;
+  artists?: { artistId: string }[];
+};
+
+type NoticeRow = { concertId: string; changed: number; changedAt: number };
 
 const concertSelect = `SELECT c.id, c.group_id AS groupId, c.tour_id AS tourId, c.title, c.date,
   c.doors_open_at AS doorsOpenAt, c.starts_at AS startsAt, c.official_url AS officialUrl,
@@ -24,10 +56,55 @@ const concertSelect = `SELECT c.id, c.group_id AS groupId, c.tour_id AS tourId, 
   FROM catalog_concerts c
   JOIN catalog_venues v ON v.group_id = c.group_id AND v.id = c.venue_id
   LEFT JOIN catalog_tours t ON t.group_id = c.group_id AND t.id = c.tour_id`;
+const patchFields = ["date", "doorsOpenAt", "startsAt", "officialUrl", "title", "venueId", "artists"] as const;
+
+function changesFromBits(bits: number): ConcertChange[] {
+  return [
+    ...(bits & 1 ? ["date" as const] : []),
+    ...(bits & 2 ? ["time" as const] : []),
+    ...(bits & 4 ? ["venue" as const] : []),
+  ];
+}
+
+function concertPatch(input: unknown): ConcertPatch {
+  const data = fields(input, patchFields);
+  const patch: ConcertPatch = {};
+  if ("date" in data && data.date !== undefined) {
+    if (data.date === null) invalid("date");
+    const date = validDate(data.date, "date");
+    if (date === null) invalid("date", "required");
+    patch.date = date;
+  }
+  if ("doorsOpenAt" in data && data.doorsOpenAt !== undefined) patch.doorsOpenAt = validTime(data.doorsOpenAt, "doorsOpenAt");
+  if ("startsAt" in data && data.startsAt !== undefined) patch.startsAt = validTime(data.startsAt, "startsAt");
+  if ("officialUrl" in data && data.officialUrl !== undefined) {
+    patch.officialUrl = validUrl(data.officialUrl, "officialUrl", "strict");
+  }
+  if ("title" in data && data.title !== undefined) patch.title = optionalText(data.title, "title", nameMaxLength);
+  if ("venueId" in data && data.venueId !== undefined) {
+    if (!isUuid7(data.venueId)) invalid("venueId");
+    patch.venueId = data.venueId;
+  }
+  if ("artists" in data && data.artists !== undefined) {
+    if (!Array.isArray(data.artists)) invalid("artists");
+    if (data.artists.length > artistsMaxLength) invalid("artists", "too_big");
+    const artists = data.artists.map((artist, index) => {
+      if (artist === null || typeof artist !== "object" || Array.isArray(artist)) invalid(`artists.${index}`);
+      const record = fields(artist, ["artistId"]);
+      if (!isUuid7(record.artistId)) invalid(`artists.${index}.artistId`);
+      return { artistId: record.artistId };
+    });
+    if (new Set(artists.map((artist) => artist.artistId)).size !== artists.length) invalid("artists", "duplicate");
+    patch.artists = artists;
+  }
+  return patch;
+}
 
 export function catalogConcertsModule(options: CatalogServiceOptions) {
+  const db = options.db;
   const now = options.now ?? Date.now;
-  const { query, readGroup } = catalogShared({ ...options, now });
+  const countTicketApplications = options.countTicketApplications ?? (async () => 0);
+  const { access, query, readGroup, checkGuardFailure } = catalogShared({ ...options, now });
 
   async function concertArtists(concertId: string) {
     const { results } = await query(`SELECT a.id, a.name, a.color, ca.position
@@ -50,8 +127,61 @@ export function catalogConcertsModule(options: CatalogServiceOptions) {
     };
   }
 
-  async function listConcerts(authUserId: string | null, groupId: string, input: { when?: string | null; year?: string | null }) {
-    await readGroup(authUserId, groupId);
+  async function setlistItemCount(concertId: string) {
+    const row = await query("SELECT count(*) AS itemCount FROM catalog_setlist_items WHERE concert_id = ?", concertId)
+      .first<{ itemCount: number }>();
+    return Number(row?.itemCount ?? 0);
+  }
+
+  async function blockers(groupId: string, concertId: string): Promise<ConcertBlockers> {
+    return {
+      ticketApplications: await countTicketApplications(groupId, concertId),
+      setlistItems: await setlistItemCount(concertId),
+    };
+  }
+
+  async function noticeFor(groupId: string, concertId: string, userId: string) {
+    return query(`SELECT concert_id AS concertId, changed, changed_at AS changedAt
+      FROM catalog_concert_change_notices WHERE group_id = ? AND concert_id = ? AND user_id = ?`, groupId, concertId, userId)
+      .first<NoticeRow>();
+  }
+
+  async function detailFrom(row: ConcertRow, artists: ConcertArtist[], userId: string): Promise<ConcertDetail> {
+    const [notice, itemCount, ticketApplicationCount] = await Promise.all([
+      noticeFor(row.groupId, row.id, userId),
+      setlistItemCount(row.id),
+      countTicketApplications(row.groupId, row.id),
+    ]);
+    return {
+      ...mapConcert(row, artists),
+      changed: notice === null ? null : changesFromBits(notice.changed),
+      changedAt: notice?.changedAt ?? null,
+      setlistCount: itemCount,
+      blockers: { ticketApplications: ticketApplicationCount, setlistItems: itemCount },
+    };
+  }
+
+  async function concertRow(groupId: string, concertId: string) {
+    return query(`${concertSelect}
+      WHERE c.group_id = ? AND c.id = ?`, groupId, concertId).first<ConcertRow>();
+  }
+
+  function concertGuard(groupId: string, concertId: string) {
+    return query(`INSERT INTO write_guards (ok) SELECT 0 WHERE NOT EXISTS (
+      SELECT 1 FROM catalog_concerts WHERE id = ? AND group_id = ?
+    )`, concertId, groupId);
+  }
+
+  async function concertExists(groupId: string, concertId: string) {
+    const row = await query("SELECT id FROM catalog_concerts WHERE id = ? AND group_id = ?", concertId, groupId)
+      .first<{ id: string }>();
+    return row !== null;
+  }
+
+  async function listConcerts(
+    authUserId: string | null, groupId: string, input: { when?: string | null; year?: string | null },
+  ): Promise<ConcertListItem[]> {
+    const { actor } = await readGroup(authUserId, groupId);
     const when = input.when ?? "upcoming";
     if (when !== "upcoming" && when !== "past") invalid("when");
     if (input.year !== null && input.year !== undefined && !/^\d{4}$/u.test(input.year)) invalid("year");
@@ -75,16 +205,171 @@ export function catalogConcertsModule(options: CatalogServiceOptions) {
       const { concertId, ...artist } = row;
       artistsByConcert.set(concertId, [...artistsByConcert.get(concertId) ?? [], artist]);
     }
-    return results.map((row) => mapConcert(row, artistsByConcert.get(row.id) ?? []));
+    const { results: noticeRows } = await query(`SELECT n.concert_id AS concertId, n.changed, n.changed_at AS changedAt
+      FROM catalog_concert_change_notices n
+      JOIN catalog_concerts c ON c.id = n.concert_id
+      WHERE c.group_id = ? AND c.date ${comparison} ? ${yearFilter} AND n.user_id = ?`, ...values, actor.id)
+      .all<NoticeRow>();
+    const noticesByConcert = new Map(noticeRows.map((row) => [row.concertId, row]));
+    return results.map((row) => {
+      const notice = noticesByConcert.get(row.id);
+      return {
+        ...mapConcert(row, artistsByConcert.get(row.id) ?? []),
+        changed: notice === undefined ? null : changesFromBits(notice.changed),
+      };
+    });
   }
 
-  async function readConcert(authUserId: string | null, groupId: string, concertId: string) {
-    await readGroup(authUserId, groupId);
-    const row = await query(`${concertSelect}
-      WHERE c.group_id = ? AND c.id = ?`, groupId, concertId).first<ConcertRow>();
+  async function readConcert(authUserId: string | null, groupId: string, concertId: string): Promise<ConcertDetail> {
+    const { actor } = await readGroup(authUserId, groupId);
+    const row = await concertRow(groupId, concertId);
     if (row === null) throw new GroupError("not_found");
-    return mapConcert(row, await concertArtists(concertId));
+    return detailFrom(row, await concertArtists(concertId), actor.id);
   }
 
-  return { listConcerts, readConcert };
+  async function validateReferences(groupId: string, patch: ConcertPatch) {
+    if (patch.venueId !== undefined) {
+      const venue = await query("SELECT id FROM catalog_venues WHERE group_id = ? AND id = ?", groupId, patch.venueId)
+        .first<{ id: string }>();
+      if (venue === null) throw new GroupError("not_found");
+    }
+    for (const artist of patch.artists ?? []) {
+      const row = await query("SELECT id FROM catalog_artists WHERE group_id = ? AND id = ?", groupId, artist.artistId)
+        .first<{ id: string }>();
+      if (row === null) throw new GroupError("not_found");
+    }
+  }
+
+  async function referencesStillExist(groupId: string, concertId: string, patch: ConcertPatch) {
+    if (!await concertExists(groupId, concertId)) return false;
+    if (patch.venueId !== undefined) {
+      const venue = await query("SELECT id FROM catalog_venues WHERE group_id = ? AND id = ?", groupId, patch.venueId)
+        .first<{ id: string }>();
+      if (venue === null) return false;
+    }
+    for (const artist of patch.artists ?? []) {
+      const row = await query("SELECT id FROM catalog_artists WHERE group_id = ? AND id = ?", groupId, artist.artistId)
+        .first<{ id: string }>();
+      if (row === null) return false;
+    }
+    return true;
+  }
+
+  async function handleUpdateFailure(
+    error: unknown, authUserId: string | null, groupId: string, concertId: string, patch: ConcertPatch,
+  ): Promise<never> {
+    if (isGuardFailure(error)) {
+      await checkGuardFailure(error, authUserId, groupId);
+      if (!await concertExists(groupId, concertId)) throw new GroupError("not_found");
+    }
+    if (isForeignKeyFailure(error) && !await referencesStillExist(groupId, concertId, patch)) {
+      throw new GroupError("not_found");
+    }
+    throw error;
+  }
+
+  function noticeStatement(groupId: string, concertId: string, actorId: string, bits: number, timestamp: number) {
+    const selection = access.activeMembersSelection(groupId, actorId);
+    return query(`WITH active_members AS (${selection.sql})
+      INSERT INTO catalog_concert_change_notices (concert_id, user_id, group_id, changed, changed_at)
+      SELECT ?, userId, groupId, ?, ? FROM active_members WHERE true
+      ON CONFLICT(concert_id, user_id) DO UPDATE SET
+        changed = changed | excluded.changed,
+        changed_at = max(changed_at + 1, excluded.changed_at)`,
+    ...selection.values, concertId, bits, timestamp);
+  }
+
+  async function updateConcert(
+    authUserId: string | null, groupId: string, concertId: string, input: unknown,
+  ): Promise<ConcertDetail> {
+    const { actor } = await readGroup(authUserId, groupId, true);
+    const patch = concertPatch(input);
+    const row = await concertRow(groupId, concertId);
+    if (row === null) throw new GroupError("not_found");
+    if (Object.keys(patch).length === 0) return detailFrom(row, await concertArtists(concertId), actor.id);
+    if (patch.title === null && row.tourId === null) invalid("title");
+    await validateReferences(groupId, patch);
+
+    const assignments: string[] = [];
+    const values: BindValue[] = [];
+    const columns = {
+      date: "date",
+      doorsOpenAt: "doors_open_at",
+      startsAt: "starts_at",
+      officialUrl: "official_url",
+      title: "title",
+      venueId: "venue_id",
+    } as const;
+    for (const key of ["date", "doorsOpenAt", "startsAt", "officialUrl", "title", "venueId"] as const) {
+      if (patch[key] === undefined) continue;
+      assignments.push(`${columns[key]} = ?`);
+      values.push(patch[key]);
+    }
+    let bits = 0;
+    if (patch.date !== undefined && patch.date !== row.date) bits |= 1;
+    if ((patch.doorsOpenAt !== undefined && patch.doorsOpenAt !== row.doorsOpenAt) ||
+      (patch.startsAt !== undefined && patch.startsAt !== row.startsAt)) bits |= 2;
+    if (patch.venueId !== undefined && patch.venueId !== row.venueId) bits |= 4;
+
+    const statements: GroupStatement[] = [
+      access.membershipGuard(actor.id, groupId),
+      concertGuard(groupId, concertId),
+    ];
+    if (assignments.length > 0) {
+      statements.push(query(`UPDATE catalog_concerts SET ${assignments.join(", ")} WHERE id = ? AND group_id = ?`,
+        ...values, concertId, groupId));
+    }
+    if (patch.artists !== undefined) {
+      const nextArtistIds = patch.artists.map((artist) => artist.artistId);
+      const keptArtists = nextArtistIds.length === 0 ? "" :
+        `AND artist_id NOT IN (${nextArtistIds.map(() => "?").join(", ")})`;
+      statements.push(query(`UPDATE catalog_setlist_items SET artist_id = NULL
+        WHERE concert_id = ? AND artist_id IN (
+          SELECT artist_id FROM catalog_concert_artists WHERE concert_id = ?
+        ) ${keptArtists}`, concertId, concertId, ...nextArtistIds));
+      statements.push(query("DELETE FROM catalog_concert_artists WHERE concert_id = ?", concertId));
+      statements.push(...patch.artists.map((artist, index) => query(`INSERT INTO catalog_concert_artists (concert_id, artist_id, position)
+        VALUES (?, ?, ?)`, concertId, artist.artistId, index + 1)));
+    }
+    if (bits !== 0) statements.push(noticeStatement(groupId, concertId, actor.id, bits, now()));
+    try {
+      await db.batch(statements);
+    } catch (error) {
+      await handleUpdateFailure(error, authUserId, groupId, concertId, patch);
+    }
+    return readConcert(authUserId, groupId, concertId);
+  }
+
+  async function handleDeleteFailure(error: unknown, authUserId: string | null, groupId: string, concertId: string): Promise<never> {
+    if (isGuardFailure(error)) {
+      await checkGuardFailure(error, authUserId, groupId);
+      if (!await concertExists(groupId, concertId)) throw new GroupError("not_found");
+      const counts = await blockers(groupId, concertId);
+      if (counts.setlistItems > 0) throw new GroupError("in_use", { blockers: counts });
+    }
+    if (isForeignKeyFailure(error)) {
+      throw new GroupError("in_use", { blockers: await blockers(groupId, concertId) });
+    }
+    throw error;
+  }
+
+  async function deleteConcert(authUserId: string | null, groupId: string, concertId: string) {
+    const { actor } = await readGroup(authUserId, groupId, true);
+    if (!await concertExists(groupId, concertId)) throw new GroupError("not_found");
+    try {
+      await db.batch([
+        access.membershipGuard(actor.id, groupId),
+        concertGuard(groupId, concertId),
+        query(`INSERT INTO write_guards (ok) SELECT 0 WHERE EXISTS (
+          SELECT 1 FROM catalog_setlist_items WHERE concert_id = ?
+        )`, concertId),
+        query("DELETE FROM catalog_setlists WHERE concert_id = ?", concertId),
+        query("DELETE FROM catalog_concerts WHERE id = ? AND group_id = ?", concertId, groupId),
+      ]);
+    } catch (error) {
+      await handleDeleteFailure(error, authUserId, groupId, concertId);
+    }
+  }
+
+  return { listConcerts, readConcert, updateConcert, deleteConcert };
 }
