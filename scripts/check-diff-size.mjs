@@ -34,7 +34,7 @@ export function isExcludedPath(filePath) {
   return filePath.startsWith("db/migrations/meta/");
 }
 
-// Qualityの行数だけが使う。自動マージと修復はisExcludedPathのまま。
+// 品質確認と修復の止めの行数が使う。自動マージはisExcludedPathのまま。
 export function isUncountedBySizeLimit(filePath) {
   if (isExcludedPath(filePath)) return true;
   if (inDirName(filePath, "tests") || inDirName(filePath, "__tests__")) {
@@ -59,30 +59,115 @@ export function isUncountedBySizeLimit(filePath) {
   return false;
 }
 
-function lineCount(added, deleted) {
-  const addCount = added === "-" ? 0 : Number(added);
-  const deleteCount = deleted === "-" ? 0 : Number(deleted);
-  if (!Number.isFinite(addCount) || !Number.isFinite(deleteCount)) return null;
-  return addCount + deleteCount;
+function lineCount(value) {
+  if (value === "-") return 0;
+  const count = Number(value);
+  return Number.isFinite(count) ? count : null;
 }
 
-function splitChangedLines(numstat, uncounted) {
-  let lines = 0;
-  let excluded = 0;
+// git diff --numstatの行を、ファイルごとの足した行と消した行に分ける。
+function filesFromNumstat(numstat) {
+  const files = [];
   for (const line of String(numstat).split("\n")) {
     if (line.trim() === "") continue;
     const [added, deleted, filePath] = line.split("\t");
     if (filePath === undefined) continue;
-    const count = lineCount(added, deleted);
-    if (count === null) continue;
-    if (uncounted(filePath)) excluded += count;
-    else lines += count;
+    const addCount = lineCount(added);
+    const deleteCount = lineCount(deleted);
+    if (addCount === null || deleteCount === null) continue;
+    files.push({ path: filePath, added: addCount, deleted: deleteCount });
   }
-  return { lines, excluded };
+  return files;
 }
 
-export function changedLines(numstat) {
-  return splitChangedLines(numstat, isExcludedPath).lines;
+function diffPath(line, prefix) {
+  const rest = line.slice(4);
+  if (rest === "/dev/null") return null;
+  return rest.startsWith(prefix) ? rest.slice(prefix.length) : rest;
+}
+
+// git diff（unified形式）を、ファイルごとの足した行と消した行の中身に分ける。
+export function parseUnifiedDiff(text) {
+  const files = [];
+  let file = null;
+  let inHunk = false;
+  for (const line of String(text).split("\n")) {
+    if (line.startsWith("diff --git ")) {
+      file = { path: "", added: 0, deleted: 0, addedText: [], deletedText: [] };
+      files.push(file);
+      inHunk = false;
+      continue;
+    }
+    if (file === null) continue;
+    if (!inHunk) {
+      if (line.startsWith("--- ")) {
+        file.path = diffPath(line, "a/") ?? file.path;
+      } else if (line.startsWith("+++ ")) {
+        file.path = diffPath(line, "b/") ?? file.path;
+      } else if (line.startsWith("@@")) {
+        inHunk = true;
+      }
+      continue;
+    }
+    if (line.startsWith("@@")) continue;
+    if (line.startsWith("+")) {
+      file.added += 1;
+      file.addedText.push(line.slice(1));
+    } else if (line.startsWith("-")) {
+      file.deleted += 1;
+      file.deletedText.push(line.slice(1));
+    }
+  }
+  return files.filter((entry) => entry.path !== "");
+}
+
+// 4文字未満の行（`}`など）は、別の中身と偶然同じになりやすいので、移した行に数えない。
+const MOVED_MIN_LENGTH = 4;
+
+function movedKey(text) {
+  const trimmed = text.trim();
+  return trimmed.length >= MOVED_MIN_LENGTH ? trimmed : null;
+}
+
+// 足した行のうち、同じ中身の行がこのPRのどこかで消されているものの数。
+function countMoved(files) {
+  const removed = new Map();
+  for (const file of files) {
+    for (const text of file.deletedText ?? []) {
+      const key = movedKey(text);
+      if (key !== null) removed.set(key, (removed.get(key) ?? 0) + 1);
+    }
+  }
+  let moved = 0;
+  for (const file of files) {
+    for (const text of file.addedText ?? []) {
+      const key = movedKey(text);
+      const left = key === null ? 0 : (removed.get(key) ?? 0);
+      if (left > 0) {
+        removed.set(key, left - 1);
+        moved += 1;
+      }
+    }
+  }
+  return moved;
+}
+
+// 品質確認と修復の止めが使う数え方。新しく書いた行だけを数える。
+// 消した行と、別の場所から移した行は数えない。試験や文書などのファイルも数えない。
+export function countNewLines(files) {
+  const counted = files.filter((file) => !isUncountedBySizeLimit(file.path));
+  const excluded = files
+    .filter((file) => isUncountedBySizeLimit(file.path))
+    .reduce((sum, file) => sum + file.added + file.deleted, 0);
+  const added = counted.reduce((sum, file) => sum + file.added, 0);
+  const deleted = counted.reduce((sum, file) => sum + file.deleted, 0);
+  const moved = countMoved(counted);
+  return { lines: added - moved, moved, deleted, excluded };
+}
+
+function filesFrom({ numstat, diff }) {
+  if (diff !== undefined) return parseUnifiedDiff(diff);
+  return filesFromNumstat(numstat ?? "");
 }
 
 export function hasSizeException(labels) {
@@ -92,24 +177,41 @@ export function hasSizeException(labels) {
     .includes("size-exception");
 }
 
-export function judgeDiffSize({ numstat, labels, limit = LINE_LIMIT }) {
-  const { lines, excluded } = splitChangedLines(
-    numstat,
-    isUncountedBySizeLimit,
-  );
-  if (hasSizeException(labels)) {
-    return { ok: true, lines, excluded, excepted: true };
-  }
-  return { ok: lines <= limit, lines, excluded, excepted: false };
+// diffを渡すと移した行を見分ける。numstatだけのときは、足した行をすべて新しく書いた行とみなす。
+export function judgeDiffSize({ numstat, diff, labels, limit = LINE_LIMIT }) {
+  const count = countNewLines(filesFrom({ numstat, diff }));
+  const excepted = hasSizeException(labels);
+  return { ...count, ok: excepted || count.lines <= limit, excepted };
 }
 
 export function sizeLimitMessage(result, limit = LINE_LIMIT) {
-  const skipped = `数えない行は${result.excluded}行`;
+  const skipped = `数えない行は、移した行${result.moved}行、消した行${result.deleted}行、試験や文書など${result.excluded}行`;
   if (result.excepted) return `size-exception: ${result.lines}行。${skipped}`;
   if (!result.ok) {
-    return `差分は${result.lines}行で、上限${limit}行を超えている。${skipped}`;
+    return `差分は${result.lines}行で、上限${limit}行を超えている（新しく書いた行だけ数える）。${skipped}`;
   }
-  return `差分は${result.lines}行。${skipped}`;
+  return `差分は${result.lines}行（新しく書いた行だけ数える）。${skipped}`;
+}
+
+// PRの差分を、base branchの先頭とHEADで取る。
+export function readPullRequestDiff(baseRef) {
+  execFileSync("git", ["fetch", "--depth=1", "--no-tags", "origin", baseRef], {
+    stdio: "ignore",
+  });
+  return execFileSync(
+    "git",
+    [
+      "-c",
+      "core.quotePath=false",
+      "diff",
+      "--no-color",
+      "--no-ext-diff",
+      "--unified=0",
+      "FETCH_HEAD",
+      "HEAD",
+    ],
+    { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+  );
 }
 
 function main() {
@@ -118,16 +220,8 @@ function main() {
     console.log("BASE_REFが無いので、行数は見ない");
     return;
   }
-  execFileSync("git", ["fetch", "--depth=1", "--no-tags", "origin", baseRef], {
-    stdio: "inherit",
-  });
-  const numstat = execFileSync(
-    "git",
-    ["diff", "--numstat", "FETCH_HEAD", "HEAD"],
-    { encoding: "utf8" },
-  );
   const result = judgeDiffSize({
-    numstat,
+    diff: readPullRequestDiff(baseRef),
     labels: process.env.PR_LABELS ?? "",
   });
   const text = sizeLimitMessage(result);

@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { changedLines } from "./check-diff-size.mjs";
+import { judgeDiffSize, readPullRequestDiff } from "./check-diff-size.mjs";
 
 const fallback = {
   layer: "static",
@@ -31,10 +31,8 @@ function sleep(ms) {
 
 function diffLines(baseRef) {
   if (!baseRef) return 0;
-  execFileSync("git", ["fetch", "--depth=1", "--no-tags", "origin", baseRef], {
-    stdio: "ignore",
-  });
-  return changedLines(run("git", ["diff", "--numstat", "FETCH_HEAD", "HEAD"]));
+  return judgeDiffSize({ diff: readPullRequestDiff(baseRef), labels: "" })
+    .lines;
 }
 
 async function failedLog() {

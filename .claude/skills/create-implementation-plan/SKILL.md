@@ -23,7 +23,10 @@ description: >
      ミラーする。apps/webは`tests/**/*.node.test.ts` / `tests/**/*.dom.test.ts` /
      `tests/**/*.test.tsx` / `tests/server/**/*.test.ts`のみ。素の`*.test.ts`はsilent skipの原因
      （出典: cookpit/meal-plan-screens事象1 / IMP-2026-012の残穴）。
-5. 既存計画があれば更新する（重複作成しない）。
+5. 1つのタスクの大きさを見積もる。新しく書く行（試験と文書を除き、別の場所から移す行は数えない）は、
+   1タスク400行までを目安にする。超えそうなら分ける。ファイルを分けて中身を移すだけの変更は、
+   表やAPIを足す変更と混ぜず、別のタスクにする。数え方は`scripts/check-diff-size.mjs`と同じである。
+6. 既存計画があれば更新する（重複作成しない）。
 
 ## テンプレート
 
