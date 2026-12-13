@@ -3,10 +3,10 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryRouter, MemoryRouter, Route, RouterProvider, Routes } from "react-router";
 import { AccountProvider } from "../src/app/account-provider";
-import { ConcertTicket } from "../src/app/concerts";
+import { ConcertTicket } from "../src/app/concert-ticket";
 import { shade, ticketTextColor } from "../src/app/concert-utils";
 import { GroupHome } from "../src/app/home";
-import type { Concert, PushSubscription, TicketApplication } from "../src/app/registration";
+import type { Concert, ConcertDetail, ConcertListItem, PushSubscription, TicketApplication } from "../src/app/registration";
 import { createRegistrationApi, RegistrationError } from "../src/app/registration";
 import { appRoutes } from "../src/app/routes";
 import { createSessionStore } from "../src/app/session";
@@ -27,6 +27,15 @@ const concert: Concert = {
   artists: [{ id: "artist", name: "Nightfall", color: "#C2185B", position: 1 }],
   tour: null,
 };
+
+const concertDetail: ConcertDetail = {
+  ...concert,
+  setlistCount: 0,
+  blockers: { ticketApplications: 0, setlistItems: 0 },
+  changed: null,
+  changedAt: null,
+};
+const concertListItem: ConcertListItem = { ...concert, changed: null };
 
 function application(overrides: Partial<TicketApplication> = {}): TicketApplication {
   return {
@@ -101,7 +110,7 @@ describe("W04 ticket application screen privacy and seat selection", () => {
     });
     const api = apiFor("user-b", {
       ticketApplication: vi.fn(async () => own),
-      concert: vi.fn(async () => concert),
+      concert: vi.fn(async () => concertDetail),
       ticketApplications: vi.fn(async () => [own]),
     });
     renderWithAccount(`/groups/g/ticket-applications/${own.id}`, "/groups/:groupId/ticket-applications/:applicationId", <TicketApplicationScreen />, api);
@@ -114,7 +123,7 @@ describe("W04 ticket application screen privacy and seat selection", () => {
 
   it("names the invalid input fields returned by the API", async () => {
     const api = apiFor("user-b", {
-      concert: vi.fn(async () => concert),
+      concert: vi.fn(async () => concertDetail),
       createTicketApplication: vi.fn(async () => {
         throw new RegistrationError(422, "invalid_input", [{ path: "paymentDeadline", code: "invalid" }]);
       }),
@@ -132,7 +141,7 @@ describe("W04 ticket application screen privacy and seat selection", () => {
     });
     const api = apiFor("user-b", {
       ticketApplication: read,
-      concert: vi.fn(async () => concert),
+      concert: vi.fn(async () => concertDetail),
       updateTicketApplication: update,
     });
     renderWithAccount(`/groups/g/ticket-applications/${own.id}?edit=1`, "/groups/:groupId/ticket-applications/:applicationId", <TicketApplicationScreen />, api);
@@ -157,7 +166,7 @@ describe("W04 ticket application screen privacy and seat selection", () => {
     });
     const api = apiFor("user-b", {
       ticketApplication: vi.fn(async () => ready),
-      concert: vi.fn(async () => concert),
+      concert: vi.fn(async () => concertDetail),
     });
     renderWithAccount(`/groups/g/ticket-applications/${ready.id}`, "/groups/:groupId/ticket-applications/:applicationId", <TicketApplicationScreen />, api);
     expect(await screen.findByText("受取できます。")).toBeTruthy();
@@ -178,7 +187,7 @@ describe("W04 ticket application screen privacy and seat selection", () => {
     };
     const api = apiFor("user-b", {
       ticketApplication: vi.fn(async () => own),
-      concert: vi.fn(async () => concert),
+      concert: vi.fn(async () => concertDetail),
       pushSubscriptions: vi.fn(async () => [normalDevice]),
     });
     const first = renderWithAccount(`/groups/g/ticket-applications/${own.id}`, "/groups/:groupId/ticket-applications/:applicationId", <TicketApplicationScreen />, api);
@@ -188,7 +197,7 @@ describe("W04 ticket application screen privacy and seat selection", () => {
 
     const failedApi = apiFor("user-b", {
       ticketApplication: vi.fn(async () => own),
-      concert: vi.fn(async () => concert),
+      concert: vi.fn(async () => concertDetail),
       pushSubscriptions: vi.fn(async () => [normalDevice, { ...normalDevice, id: "01936a5c-7c00-7000-8000-000000000302", lastFailedAt: "2027-01-02T10:00:00.000+09:00" }]),
     });
     renderWithAccount(`/groups/g/ticket-applications/${own.id}`, "/groups/:groupId/ticket-applications/:applicationId", <TicketApplicationScreen />, failedApi);
@@ -199,7 +208,7 @@ describe("W04 ticket application screen privacy and seat selection", () => {
     const foreign = application();
     const api = apiFor("user-a", {
       ticketApplication: vi.fn(async () => foreign),
-      concert: vi.fn(async () => concert),
+      concert: vi.fn(async () => concertDetail),
     });
     renderWithAccount(`/groups/g/ticket-applications/${foreign.id}`, "/groups/:groupId/ticket-applications/:applicationId", <TicketApplicationScreen />, api);
     expect(await screen.findByText("FC先行")).toBeTruthy();
@@ -275,8 +284,8 @@ describe("W05 home next concerts, next actions and empty states", () => {
         { userId: "user-a", displayName: "Aya", joinedAt: "2027-01-01T00:00:00.000+09:00", isOwner: true },
         { userId: "user-b", displayName: "Ben", joinedAt: "2027-01-01T00:00:00.000+09:00", isOwner: false },
       ]),
-      concerts: vi.fn(async (_group: string, when: "upcoming" | "past") => when === "upcoming" ? [concert] : [
-        { ...concert, id: "01936a5c-7c00-7000-8000-000000000102", title: "HAZE ワンマン", date: "2026-11-19",
+      concerts: vi.fn(async (_group: string, when: "upcoming" | "past") => when === "upcoming" ? [concertListItem] : [
+        { ...concertListItem, id: "01936a5c-7c00-7000-8000-000000000102", title: "HAZE ワンマン", date: "2026-11-19",
           artists: [{ id: "artist-blue", name: "HAZE", color: "#1565C0", position: 1 }] },
       ]),
       ticketApplications: vi.fn(async () => [second, past, lost, seated, first]),

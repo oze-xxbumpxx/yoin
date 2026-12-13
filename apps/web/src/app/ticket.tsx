@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { Button } from "../components/ui/button";
 import { useAccount } from "./account-provider";
 import { concertColor, concertWeekday, shade, ticketSerial, ticketTextColor } from "./concert-utils";
-import { usePrefersDark } from "./concerts";
+import { usePrefersDark } from "./concert-ticket";
 import type { Concert, PushSubscription, TicketApplication, TicketApplicationInput } from "./registration";
 import { RegistrationError } from "./registration";
 import {

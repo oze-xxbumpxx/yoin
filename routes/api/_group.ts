@@ -30,6 +30,7 @@ export const problems = {
   invalid_transition: [409, "Conflict"],
   reminder_conflict: [409, "Conflict"],
   stale_version: [409, "Conflict"],
+  in_use: [409, "Conflict"],
   too_many_attempts: [429, "Too Many Requests"],
   internal: [500, "Internal Server Error"],
   maintenance: [503, "Service Unavailable"],

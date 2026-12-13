@@ -12,13 +12,22 @@ type Recovery = { displayName: string };
 type RecoveryResult = { recovered: boolean };
 export type Artist = { id: string; name: string; color: string; inUse: boolean };
 export type Venue = { id: string; name: string; nearestStation: string | null; memo: string | null; inUse: boolean };
+export type Tour = { id: string; name: string; merchSalesInfo: string | null; officialUrl: string | null };
+export type ConcertBlockers = { ticketApplications: number; setlistItems: number };
+export type ConcertChange = "date" | "time" | "venue";
 export type VenueInput = { venueId: string } | { name: string; nearestStation: string | null; memo: string | null };
 export type ArtistInput = { artistId: string } | { name: string };
-export type ConcertDraftPayload = {
+export type ConcertDraftConcert = {
   title: string | null; date: string | null; doorsOpenAt: string | null; startsAt: string | null; officialUrl: string | null;
   venue: VenueInput | null; artists: ArtistInput[];
 };
+export type TourInput = { tourId: string } | { name: string; merchSalesInfo: string | null; officialUrl: string | null };
+export type ConcertDraftPayload = { tour: TourInput | null; concerts: ConcertDraftConcert[] };
 export type ConcertDraft = ConcertDraftPayload & { id: string; createdAt: string };
+export type SetlistItem = { id: string; position: number; title: string; artistId: string | null; note: string | null };
+export type SetlistItemInput = { title: string; note: string | null; artistId: string | null };
+export type Setlist = { version: number; items: SetlistItem[]; updatedBy: string | null; updatedAt: string | null };
+export type SetlistCurrent = { version: number; items: SetlistItem[] };
 export type TicketReminder = { kind: string; sendAt: string; status: "scheduled" | "sent" | "canceled"; sentToAnyDevice: boolean };
 export type TicketApplication = {
   id: string; concertId: string; applicantUserId: string; saleName: string | null; quantity: number;
@@ -47,16 +56,95 @@ export type Concert = {
   artists: { id: string; name: string; color: string; position: number }[];
   tour: { id: string; name: string; merchSalesInfo: string | null; officialUrl: string | null } | null;
 };
+export type ConcertListItem = Concert & { changed: ConcertChange[] | null };
+export type ConcertDetail = Concert & {
+  setlistCount: number; blockers: ConcertBlockers; changed: ConcertChange[] | null; changedAt: string | null;
+};
+export type ArtistPatch = { name?: string; color?: string };
+export type VenuePatch = { name?: string; nearestStation?: string | null; memo?: string | null };
+export type TourPatch = { name?: string; merchSalesInfo?: string | null; officialUrl?: string | null };
+export type ConcertPatch = {
+  date?: string; doorsOpenAt?: string | null; startsAt?: string | null; officialUrl?: string | null;
+  title?: string | null; venueId?: string; artists?: { artistId: string }[];
+};
+
+type RegistrationErrorDetails = {
+  blockers?: ConcertBlockers | null;
+  current?: SetlistCurrent | null;
+  existingId?: string | null;
+};
 
 export class RegistrationError extends Error {
-  constructor(readonly status: number, readonly code: string, readonly errors: { path: string; code: string }[] = []) {
+  readonly blockers: ConcertBlockers | null;
+  readonly current: SetlistCurrent | null;
+  readonly existingId: string | null;
+
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    readonly errors: { path: string; code: string }[] = [],
+    details: RegistrationErrorDetails = {},
+  ) {
     super(code);
+    this.blockers = details.blockers ?? null;
+    this.current = details.current ?? null;
+    this.existingId = details.existingId ?? null;
   }
 }
 
 function errorCode(error: unknown, fallback: string) {
   return error && typeof error === "object" && "code" in error && typeof error.code === "string"
     ? error.code : fallback;
+}
+
+type LegacyConcertDraft = ConcertDraftConcert & { id: string; createdAt: string };
+type WireConcertDraft = ConcertDraft | LegacyConcertDraft;
+
+function normalizeConcertDraft(draft: WireConcertDraft): ConcertDraft {
+  if ("concerts" in draft) return draft;
+  const { id, createdAt, ...concert } = draft;
+  return { id, createdAt, tour: null, concerts: [concert] };
+}
+
+type WireConcertListItem = Concert & Partial<Pick<ConcertListItem, "changed">>;
+type WireConcertDetail = Concert & Partial<Pick<ConcertDetail, "setlistCount" | "blockers" | "changed" | "changedAt">>;
+
+function normalizeConcertListItem(concert: WireConcertListItem): ConcertListItem {
+  return { ...concert, changed: concert.changed ?? null };
+}
+
+function normalizeConcertDetail(concert: WireConcertDetail): ConcertDetail {
+  return {
+    ...concert,
+    setlistCount: concert.setlistCount ?? 0,
+    blockers: concert.blockers ?? { ticketApplications: 0, setlistItems: 0 },
+    changed: concert.changed ?? null,
+    changedAt: concert.changedAt ?? null,
+  };
+}
+
+function legacyCompatibleDraftPayload(data: Partial<ConcertDraftPayload>): ConcertDraftConcert | null {
+  if (data.tour === null && Array.isArray(data.concerts) && data.concerts.length === 1) return data.concerts[0] ?? null;
+  return null;
+}
+
+function unknownKeyError(error: unknown) {
+  return error instanceof RegistrationError && error.status === 422 && error.code === "invalid_input" &&
+    error.errors.some((entry) => entry.path === "");
+}
+
+function concertBlockers(value: unknown): ConcertBlockers | null {
+  if (value === null || typeof value !== "object") return null;
+  const record = value as Record<string, unknown>;
+  return typeof record.ticketApplications === "number" && typeof record.setlistItems === "number"
+    ? { ticketApplications: record.ticketApplications, setlistItems: record.setlistItems } : null;
+}
+
+function setlistCurrent(value: unknown): SetlistCurrent | null {
+  if (value === null || typeof value !== "object") return null;
+  const record = value as Record<string, unknown>;
+  return typeof record.version === "number" && Array.isArray(record.items)
+    ? { version: record.version, items: record.items as SetlistItem[] } : null;
 }
 
 export function inviteNextStep(invite: Invite, account: Account) {
@@ -92,7 +180,14 @@ export function createRegistrationApi(baseUrl: string, fetcher: typeof fetch = f
           typeof entry.path !== "string" || typeof entry.code !== "string") return [];
         return [{ path: entry.path, code: entry.code }];
       }) : [];
-    throw new RegistrationError(response.status, errorCode(problem, "request_failed"), errors);
+    const details = problem !== null && typeof problem === "object"
+      ? {
+        blockers: "blockers" in problem ? concertBlockers(problem.blockers) : null,
+        current: "current" in problem ? setlistCurrent(problem.current) : null,
+        existingId: "existingId" in problem && typeof problem.existingId === "string" ? problem.existingId : null,
+      }
+      : {};
+    throw new RegistrationError(response.status, errorCode(problem, "request_failed"), errors, details);
   }
 
   async function readAccount(): Promise<Account> {
@@ -139,20 +234,81 @@ export function createRegistrationApi(baseUrl: string, fetcher: typeof fetch = f
     group: (id: string) => call<Group>(`/api/groups/${encodeURIComponent(id)}`, "GET"),
     members: (id: string) => call<Member[]>(`/api/groups/${encodeURIComponent(id)}/members`, "GET"),
     artists: (id: string) => call<Artist[]>(`/api/groups/${encodeURIComponent(id)}/artists`, "GET"),
+    createArtist: (id: string, data: { id: string; name: string }) =>
+      call<Artist>(`/api/groups/${encodeURIComponent(id)}/artists`, "POST", data),
+    updateArtist: (id: string, artistId: string, data: ArtistPatch) =>
+      call<Artist>(`/api/groups/${encodeURIComponent(id)}/artists/${encodeURIComponent(artistId)}`, "PATCH", data),
+    deleteArtist: (id: string, artistId: string) =>
+      call<null>(`/api/groups/${encodeURIComponent(id)}/artists/${encodeURIComponent(artistId)}`, "DELETE"),
     venues: (id: string) => call<Venue[]>(`/api/groups/${encodeURIComponent(id)}/venues`, "GET"),
-    concertDrafts: (id: string) => call<ConcertDraft[]>(`/api/groups/${encodeURIComponent(id)}/concert-drafts`, "GET"),
-    createConcertDraft: (id: string, data: ConcertDraftPayload & { id: string }) =>
-      call<ConcertDraft>(`/api/groups/${encodeURIComponent(id)}/concert-drafts`, "POST", data),
-    updateConcertDraft: (id: string, draftId: string, data: Partial<ConcertDraftPayload>) =>
-      call<ConcertDraft>(`/api/groups/${encodeURIComponent(id)}/concert-drafts/${encodeURIComponent(draftId)}`, "PATCH", data),
+    createVenue: (id: string, data: { id: string; name: string; nearestStation: string | null; memo: string | null }) =>
+      call<Venue>(`/api/groups/${encodeURIComponent(id)}/venues`, "POST", data),
+    updateVenue: (id: string, venueId: string, data: VenuePatch) =>
+      call<Venue>(`/api/groups/${encodeURIComponent(id)}/venues/${encodeURIComponent(venueId)}`, "PATCH", data),
+    deleteVenue: (id: string, venueId: string) =>
+      call<null>(`/api/groups/${encodeURIComponent(id)}/venues/${encodeURIComponent(venueId)}`, "DELETE"),
+    tours: (id: string) => call<Tour[]>(`/api/groups/${encodeURIComponent(id)}/tours`, "GET"),
+    updateTour: (id: string, tourId: string, data: TourPatch) =>
+      call<Tour>(`/api/groups/${encodeURIComponent(id)}/tours/${encodeURIComponent(tourId)}`, "PATCH", data),
+    concertDrafts: async (id: string) =>
+      (await call<WireConcertDraft[]>(`/api/groups/${encodeURIComponent(id)}/concert-drafts`, "GET")).map(normalizeConcertDraft),
+    createConcertDraft: async (id: string, data: ConcertDraftPayload & { id: string }) => {
+      const { id: draftId, ...payload } = data;
+      const path = `/api/groups/${encodeURIComponent(id)}/concert-drafts`;
+      try {
+        const created = await call<WireConcertDraft>(path, "POST", data);
+        return normalizeConcertDraft(created);
+      } catch (error) {
+        const legacy = legacyCompatibleDraftPayload(payload);
+        if (!unknownKeyError(error) || legacy === null) throw error;
+        const created = await call<WireConcertDraft>(path, "POST", { id: draftId, ...legacy });
+        return normalizeConcertDraft(created);
+      }
+    },
+    updateConcertDraft: async (id: string, draftId: string, data: Partial<ConcertDraftPayload>) => {
+      const path = `/api/groups/${encodeURIComponent(id)}/concert-drafts/${encodeURIComponent(draftId)}`;
+      try {
+        const updated = await call<WireConcertDraft>(path, "PATCH", data);
+        return normalizeConcertDraft(updated);
+      } catch (error) {
+        const legacy = legacyCompatibleDraftPayload(data);
+        if (!unknownKeyError(error) || legacy === null) throw error;
+        const updated = await call<WireConcertDraft>(path, "PATCH", legacy);
+        return normalizeConcertDraft(updated);
+      }
+    },
     deleteConcertDraft: (id: string, draftId: string) =>
       call<null>(`/api/groups/${encodeURIComponent(id)}/concert-drafts/${encodeURIComponent(draftId)}`, "DELETE"),
-    confirmConcertDraft: (id: string, draftId: string, data: { concertIds: string[] }) =>
-      call<{ concertIds: string[] }>(`/api/groups/${encodeURIComponent(id)}/concert-drafts/${encodeURIComponent(draftId)}/confirm`, "POST", data),
-    concerts: (id: string, when: "upcoming" | "past") =>
-      call<Concert[]>(`/api/groups/${encodeURIComponent(id)}/concerts?when=${when}`, "GET"),
-    concert: (id: string, concertId: string) =>
-      call<Concert>(`/api/groups/${encodeURIComponent(id)}/concerts/${encodeURIComponent(concertId)}`, "GET"),
+    confirmConcertDraft: async (id: string, draftId: string, data: { tourId: string; concertIds: string[] }, draft: ConcertDraftPayload) => {
+      const path = `/api/groups/${encodeURIComponent(id)}/concert-drafts/${encodeURIComponent(draftId)}/confirm`;
+      try {
+        return await call<{ concertIds: string[] }>(path, "POST", data);
+      } catch (error) {
+        if (!unknownKeyError(error) || legacyCompatibleDraftPayload(draft) === null) throw error;
+        return call<{ concertIds: string[] }>(path, "POST", { concertIds: data.concertIds });
+      }
+    },
+    concerts: async (id: string, when: "upcoming" | "past") =>
+      (await call<WireConcertListItem[]>(`/api/groups/${encodeURIComponent(id)}/concerts?when=${when}`, "GET")).map(normalizeConcertListItem),
+    concert: async (id: string, concertId: string) =>
+      normalizeConcertDetail(await call<WireConcertDetail>(`/api/groups/${encodeURIComponent(id)}/concerts/${encodeURIComponent(concertId)}`, "GET")),
+    updateConcert: async (id: string, concertId: string, data: ConcertPatch) =>
+      normalizeConcertDetail(await call<WireConcertDetail>(
+        `/api/groups/${encodeURIComponent(id)}/concerts/${encodeURIComponent(concertId)}`,
+        "PATCH",
+        data,
+      )),
+    deleteConcert: (id: string, concertId: string) =>
+      call<null>(`/api/groups/${encodeURIComponent(id)}/concerts/${encodeURIComponent(concertId)}`, "DELETE"),
+    clearChangeNotice: (id: string, concertId: string, seenAt: string) =>
+      call<null>(
+        `/api/groups/${encodeURIComponent(id)}/concerts/${encodeURIComponent(concertId)}/change-notice?seenAt=${encodeURIComponent(seenAt)}`,
+        "DELETE",
+      ),
+    setlist: (id: string, concertId: string) =>
+      call<Setlist>(`/api/groups/${encodeURIComponent(id)}/concerts/${encodeURIComponent(concertId)}/setlist`, "GET"),
+    saveSetlist: (id: string, concertId: string, data: { version: number; items: SetlistItemInput[] }) =>
+      call<Setlist>(`/api/groups/${encodeURIComponent(id)}/concerts/${encodeURIComponent(concertId)}/setlist`, "PUT", data),
     ticketApplications: (id: string, filter: { concertId?: string; applicant?: "me" } = {}) => {
       const search = new URLSearchParams();
       if (filter.concertId !== undefined) search.set("concertId", filter.concertId);
