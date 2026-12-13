@@ -264,7 +264,7 @@ export function catalogDraftsModule(options: CatalogServiceOptions) {
       await handleGuardFailure(error, authUserId, groupId);
     }
     const row = await draftById(data.id);
-    if (row === null || row.groupId !== groupId || row.createdBy !== actor.id || row.payload !== stored) {
+    if (row === null || row.groupId !== groupId || row.createdBy !== actor.id || JSON.stringify(parsePayload(row.payload)) !== stored) {
       throw new GroupError("id_conflict");
     }
     return { draft: mapDraft(row), status: inserted ? 201 : 200 };

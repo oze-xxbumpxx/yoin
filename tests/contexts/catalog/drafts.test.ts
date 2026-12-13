@@ -850,6 +850,18 @@ describe("CC03 expanded concert drafts", () => {
     expect(count("catalog_artists")).toBe(0);
   });
 
+  it("treats a create retry of a draft stored in the legacy shape as the same draft", async () => {
+    const input = completeInput();
+    const { id: draftId, ...legacyPayload } = input;
+    sqlite.prepare(`INSERT INTO catalog_drafts (id, group_id, created_by, source, payload, created_at)
+      VALUES (?, ?, ?, 'manual', ?, ?)`).run(draftId, groupId, users.a.user, JSON.stringify(legacyPayload), now);
+
+    const repeated = await api("createConcertDraft", { input });
+    expect(repeated.status).toBe(200);
+    expect(repeated.body).toMatchObject({ id: draftId, ...singleDraftPayload(input) });
+    expect(count("catalog_drafts")).toBe(1);
+  });
+
   it("treats a canonically equal new-shape create retry as the same draft", async () => {
     const concert = concertPart(completeInput());
     const input = { id: id(), tour: null, concerts: [concert] };
