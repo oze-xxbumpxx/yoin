@@ -352,6 +352,53 @@ describe("setlist versions, retries and races", () => {
     expect(await service().readSetlist(users.a.auth, groupId, concertId)).toEqual(second);
   });
 
+  it("reads the version and items from one snapshot when another save lands during the read", async () => {
+    const first = await service().saveSetlist(users.a.auth, groupId, concertId, {
+      version: 0,
+      items: [{ title: "Before", note: null, artistId: artistAId }],
+    });
+    const overwrite = () => {
+      sqlite.prepare("UPDATE catalog_setlists SET version = 2, updated_by = ?, updated_at = ? WHERE concert_id = ?")
+        .run(users.b.user, now + 1, concertId);
+      sqlite.prepare("DELETE FROM catalog_setlist_items WHERE concert_id = ?").run(concertId);
+      sqlite.prepare("INSERT INTO catalog_setlist_items (id, concert_id, position, title, artist_id, note) VALUES (?, ?, 1, 'After', ?, NULL)")
+        .run(id(), concertId, artistBId);
+    };
+    let raced = false;
+    const originalPrepare = db.prepare.bind(db);
+    const wrapStatement = (statement: GroupStatement): GroupStatement => ({
+      bind: (...values) => wrapStatement(statement.bind(...values)),
+      first: async <T,>() => {
+        const result = await statement.first<T>();
+        if (!raced) {
+          raced = true;
+          overwrite();
+        }
+        return result;
+      },
+      all: async <T,>() => {
+        const result = await statement.all<T>();
+        if (!raced) {
+          raced = true;
+          overwrite();
+        }
+        return result;
+      },
+    });
+    const racingDb: GroupDatabase = {
+      ...db,
+      prepare: (sql) => {
+        const statement = originalPrepare(sql);
+        return sql.includes("FROM catalog_setlists s") ? wrapStatement(statement) : statement;
+      },
+    };
+
+    const read = await catalogService({ db: racingDb, now: () => now }).readSetlist(users.a.auth, groupId, concertId);
+    expect(raced).toBe(true);
+    expect(read.version).toBe(1);
+    expect(read.items).toEqual(first.items);
+  });
+
   it("treats the same retry as successful without comparing server-generated item IDs", async () => {
     const input = {
       version: 0,

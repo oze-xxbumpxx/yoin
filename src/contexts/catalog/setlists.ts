@@ -27,6 +27,13 @@ type SetlistHeadRow = {
   updatedBy: string | null;
   updatedAt: number;
 };
+type SetlistJoinedRow = SetlistHeadRow & {
+  itemId: string | null;
+  position: number | null;
+  title: string | null;
+  artistId: string | null;
+  note: string | null;
+};
 
 const itemFields = ["title", "note", "artistId"] as const;
 const setlistFields = ["version", "items"] as const;
@@ -67,21 +74,23 @@ export function catalogSetlistsModule(options: CatalogServiceOptions) {
     return concert;
   }
 
-  async function setlistItems(concertId: string): Promise<SetlistItem[]> {
-    const { results } = await query(`SELECT id, position, title, artist_id AS artistId, note
-      FROM catalog_setlist_items WHERE concert_id = ? ORDER BY position, id`, concertId).all<SetlistItem>();
-    return results;
-  }
-
   async function currentSetlist(concertId: string): Promise<SetlistRecord> {
-    const head = await query(`SELECT s.version, s.updated_by AS updatedById, u.display_name AS updatedBy,
-      s.updated_at AS updatedAt
-      FROM catalog_setlists s LEFT JOIN groups_users u ON u.id = s.updated_by
-      WHERE s.concert_id = ?`, concertId).first<SetlistHeadRow>();
-    if (head === null) return { version: 0, items: [], updatedBy: null, updatedAt: null, updatedById: null };
+    const { results } = await query(`SELECT s.version, s.updated_by AS updatedById, u.display_name AS updatedBy,
+      s.updated_at AS updatedAt, i.id AS itemId, i.position, i.title, i.artist_id AS artistId, i.note
+      FROM catalog_setlists s
+      LEFT JOIN groups_users u ON u.id = s.updated_by
+      LEFT JOIN catalog_setlist_items i ON i.concert_id = s.concert_id
+      WHERE s.concert_id = ?
+      ORDER BY i.position, i.id`, concertId).all<SetlistJoinedRow>();
+    const head = results[0];
+    if (head === undefined) return { version: 0, items: [], updatedBy: null, updatedAt: null, updatedById: null };
+    const items = results.flatMap((row): SetlistItem[] => {
+      if (row.itemId === null || row.position === null || row.title === null) return [];
+      return [{ id: row.itemId, position: row.position, title: row.title, artistId: row.artistId, note: row.note }];
+    });
     return {
       version: head.version,
-      items: await setlistItems(concertId),
+      items,
       updatedBy: head.updatedBy,
       updatedAt: head.updatedAt,
       updatedById: head.updatedById,
