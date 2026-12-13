@@ -240,6 +240,32 @@ describe("W03 concert draft", () => {
     expect(secondCreate[1]).toMatchObject({ tour: firstCreate[1].tour, concerts: firstCreate[1].concerts });
   });
 
+  it("updates the same draft when an uncertain save is retried with edited input", async () => {
+    const createConcertDraft = vi.fn()
+      .mockRejectedValueOnce(new RegistrationError(0, "request_failed"))
+      .mockRejectedValueOnce(new RegistrationError(409, "id_conflict"));
+    const updateConcertDraft = vi.fn(async (_groupId: string, draftId: string) => concertDraft({ id: draftId }));
+    const router = renderConcertApp("/groups/band/concert-drafts/new", {
+      venues: async () => [], artists: async () => [], createConcertDraft, updateConcertDraft,
+    }).router;
+
+    fireEvent.change(await screen.findByLabelText("公演名"), { target: { value: "Before Retry" } });
+    fireEvent.click(screen.getByRole("button", { name: "下書きを保存" }));
+    await screen.findByRole("alert");
+    fireEvent.change(screen.getByLabelText("公演名"), { target: { value: "After Retry" } });
+    fireEvent.click(screen.getByRole("button", { name: "下書きを保存" }));
+
+    await waitFor(() => expect(updateConcertDraft).toHaveBeenCalledTimes(1));
+    expect(createConcertDraft).toHaveBeenCalledTimes(2);
+    const firstCreate = createConcertDraft.mock.calls[0] as unknown as [string, ConcertDraftPayload & { id: string }];
+    const secondCreate = createConcertDraft.mock.calls[1] as unknown as [string, ConcertDraftPayload & { id: string }];
+    expect(secondCreate[1].id).toBe(firstCreate[1].id);
+    const updateCall = updateConcertDraft.mock.calls[0] as unknown as [string, string, ConcertDraftPayload];
+    expect(updateCall[1]).toBe(firstCreate[1].id);
+    expect(updateCall[2].concerts[0]?.title).toBe("After Retry");
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/groups/band/concert-drafts/${firstCreate[1].id}`));
+  });
+
   it("retries an uncertain confirmation without creating the draft again", async () => {
     const concertId = "00000000-0000-7000-8000-000000000104";
     const createConcertDraft = vi.fn(async () => concertDraft());
@@ -271,6 +297,66 @@ describe("W03 concert draft", () => {
     const secondDraftId = (confirmConcertDraft.mock.calls[1] as unknown as [string, string, unknown])[1];
     expect(secondDraftId).toBe(firstDraftId);
     await waitFor(() => expect(router.state.location.pathname).toBe(`/groups/band/concerts/${concertId}`));
+  });
+
+  it("locks the rows after an uncertain confirmation and retries the unchanged ids", async () => {
+    const concertIds = ["00000000-0000-7000-8000-000000000105", "00000000-0000-7000-8000-000000000106"];
+    const createConcertDraft = vi.fn(async () => concertDraft());
+    const updateConcertDraft = vi.fn(async () => concertDraft());
+    const confirmConcertDraft = vi.fn()
+      .mockRejectedValueOnce(new RegistrationError(0, "request_failed"))
+      .mockResolvedValueOnce({ concertIds });
+    renderConcertApp("/groups/band/concert-drafts/new", {
+      venues: async () => [], artists: async () => [], createConcertDraft, updateConcertDraft, confirmConcertDraft,
+    });
+
+    const firstRow = await screen.findByRole("region", { name: "1行目の公演" });
+    fireEvent.change(within(firstRow).getByLabelText("公演名"), { target: { value: "First Live" } });
+    fireEvent.change(within(firstRow).getByLabelText("公演日"), { target: { value: "2027-01-10" } });
+    fireEvent.change(within(firstRow).getByLabelText("会場の選択"), { target: { value: "new" } });
+    fireEvent.change(within(firstRow).getByLabelText("会場名"), { target: { value: "First Hall" } });
+    fireEvent.click(screen.getByRole("button", { name: "公演を足す" }));
+    const secondRow = await screen.findByRole("region", { name: "2行目の公演" });
+    fireEvent.change(within(secondRow).getByLabelText("公演名"), { target: { value: "Second Live" } });
+    fireEvent.change(within(secondRow).getByLabelText("公演日"), { target: { value: "2027-01-11" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "公演を確定する" }));
+    await screen.findByRole("alert");
+    await waitFor(() => expect(within(concertRow(2)).getByRole("button", { name: "この行を消す" }).matches(":disabled")).toBe(true));
+    fireEvent.click(within(concertRow(2)).getByRole("button", { name: "この行を消す" }));
+    expect(screen.getByRole("region", { name: "2行目の公演" })).toBeTruthy();
+    expect(within(concertRow(1)).getByLabelText("公演名").matches(":disabled")).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "公演を確定する" }));
+    await waitFor(() => expect(confirmConcertDraft).toHaveBeenCalledTimes(2));
+    const firstInput = (confirmConcertDraft.mock.calls[0] as unknown as [string, string, { tourId: string; concertIds: string[] }, ConcertDraftPayload]);
+    const secondInput = (confirmConcertDraft.mock.calls[1] as unknown as [string, string, { tourId: string; concertIds: string[] }, ConcertDraftPayload]);
+    expect(secondInput[2].concertIds).toEqual(firstInput[2].concertIds);
+    expect(secondInput[2].concertIds).toHaveLength(2);
+    expect(secondInput[2].tourId).toBe(firstInput[2].tourId);
+    expect(secondInput[3].concerts).toHaveLength(2);
+  });
+
+  it("deletes a draft saved by a failed confirmation from the new form", async () => {
+    const created = concertDraft({ id: "draft-created" });
+    const createConcertDraft = vi.fn(async () => created);
+    const confirmConcertDraft = vi.fn(async () => {
+      throw new RegistrationError(422, "invalid_input", [{ path: "concerts.0.venue", code: "required" }]);
+    });
+    const deleteConcertDraft = vi.fn(async () => null);
+    const router = renderConcertApp("/groups/band/concert-drafts/new", {
+      venues: async () => [], artists: async () => [], createConcertDraft, confirmConcertDraft, deleteConcertDraft,
+    }).router;
+
+    fireEvent.change(await screen.findByLabelText("公演名"), { target: { value: "New Live" } });
+    fireEvent.click(screen.getByRole("button", { name: "公演を確定する" }));
+    await screen.findByRole("alert");
+    expect(createConcertDraft).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("link", { name: "下書きごと消す" })).toBeNull();
+
+    fireEvent.click(await screen.findByRole("button", { name: "下書きごと消す" }));
+    await waitFor(() => expect(deleteConcertDraft).toHaveBeenCalledWith("band", "draft-created"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band/concerts"));
   });
 
   it("shows indexed invalid_input errors on the matching row and field", async () => {

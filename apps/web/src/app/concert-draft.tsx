@@ -68,8 +68,11 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
   const [tourOfficialUrl, setTourOfficialUrl] = useState(draftTour !== null && !("tourId" in draftTour) ? draftTour.officialUrl ?? "" : "");
   const [rows, setRows] = useState<ConcertRow[]>(() => initialRows(draft, data));
   const [rowErrors, setRowErrors] = useState<RowErrors>({});
+  const [confirmUncertain, setConfirmUncertain] = useState(false);
+  const [deletableDraftId, setDeletableDraftId] = useState(draft?.id ?? null);
   const action = useAction<"save" | "confirm" | "delete">();
-  const draftAttempt = useRef<{ key: string; id: string } | null>(null);
+  const inputLocked = action.pending || confirmUncertain;
+  const draftAttempt = useRef<string | null>(null);
   const savedDraftId = useRef(draft?.id ?? null);
   const tourAttempt = useRef<string | null>(null);
 
@@ -78,6 +81,7 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
   }
 
   function updateRow(key: string, update: (row: ConcertRow) => ConcertRow) {
+    if (inputLocked) return;
     setRows((current) => current.map((row) => row.key === key ? update(row) : row));
   }
 
@@ -94,6 +98,7 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
   }
 
   function changeRow(key: string, field: ConcertRowField, update: (row: ConcertRow) => ConcertRow) {
+    if (inputLocked) return;
     clearRowError(key, field);
     updateRow(key, update);
   }
@@ -129,6 +134,7 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
   }
 
   function addRow() {
+    if (inputLocked) return;
     setRows((current) => {
       if (current.length >= concertLimit) return current;
       const previous = orderedRows(current).at(-1) ?? null;
@@ -137,6 +143,7 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
   }
 
   function removeRow(key: string) {
+    if (inputLocked) return;
     setRows((current) => current.length <= 1 ? current : current.filter((row) => row.key !== key));
     setRowErrors((current) => {
       if (!(key in current)) return current;
@@ -161,10 +168,17 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
 
   async function save(prepared: PreparedPayload) {
     if (savedDraftId.current !== null) return api.updateConcertDraft(groupId, savedDraftId.current, prepared.value);
-    const key = JSON.stringify(prepared.value);
-    if (draftAttempt.current?.key !== key) draftAttempt.current = { key, id: newRequestId() };
-    const created = await api.createConcertDraft(groupId, { id: draftAttempt.current.id, ...prepared.value });
+    draftAttempt.current ??= newRequestId();
+    const draftId = draftAttempt.current;
+    let created: ConcertDraft;
+    try {
+      created = await api.createConcertDraft(groupId, { id: draftId, ...prepared.value });
+    } catch (error) {
+      if (!(error instanceof RegistrationError) || error.status !== 409 || error.code !== "id_conflict") throw error;
+      created = await api.updateConcertDraft(groupId, draftId, prepared.value);
+    }
     savedDraftId.current = created.id;
+    setDeletableDraftId(created.id);
     return created;
   }
 
@@ -199,12 +213,15 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
       if (concertId !== undefined) await navigate(`/groups/${groupId}/concerts/${concertId}`);
     } catch (error) {
       applyInvalidInputErrors(error, prepared.rowKeys);
+      setConfirmUncertain(uncertainConfirmError(error));
       throw error;
     }
   }
 
   async function deleteDraft() {
-    if (draft !== null) await api.deleteConcertDraft(groupId, draft.id);
+    if (inputLocked) return;
+    const deleteId = deletableDraftId ?? savedDraftId.current;
+    if (deleteId !== null) await api.deleteConcertDraft(groupId, deleteId);
     await navigate(`/groups/${groupId}/concerts`);
   }
 
@@ -212,12 +229,14 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
     <RegistrationScreen title={draft === null ? "公演の下書き" : "公演の下書きを直す"} group back>
       <form method="post" className="space-y-4" onSubmit={(event) => {
         event.preventDefault();
-        void action.run(saveAndNavigate, "save", concertErrorText);
+        if (!inputLocked) void action.run(saveAndNavigate, "save", concertErrorText);
       }}>
+        <fieldset disabled={inputLocked} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
+          <legend className="sr-only">公演の入力</legend>
         {data.toursAvailable && <fieldset className="space-y-3 rounded-md bg-card p-4">
           <legend className="px-1 text-[13px] font-bold">ツアー</legend>
           <label className={labelClass}>ツアーの選択
-            <select className={fieldClass} value={tourMode} onChange={(event) => setTourMode(event.currentTarget.value as TourMode)}>
+            <select className={fieldClass} value={tourMode} onChange={(event) => { if (!inputLocked) setTourMode(event.currentTarget.value as TourMode); }}>
               <option value="none">ツアーなし</option>
               <option value="existing" disabled={data.tours.length === 0}>登録済みから選ぶ</option>
               <option value="new">新しく入力する</option>
@@ -225,15 +244,15 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
           </label>
           {tourMode === "existing" && (
             <label className={labelClass}>登録済みのツアー
-              <select className={fieldClass} value={tourId} onChange={(event) => setTourId(event.currentTarget.value)}>
+              <select className={fieldClass} value={tourId} onChange={(event) => { if (!inputLocked) setTourId(event.currentTarget.value); }}>
                 {data.tours.map((tour) => <option key={tour.id} value={tour.id}>{tour.name}</option>)}
               </select>
             </label>
           )}
           {tourMode === "new" && <>
-            <label className={labelClass}>ツアー名<input className={fieldClass} value={tourName} onChange={(event) => setTourName(event.currentTarget.value)} /></label>
-            <label className={labelClass}>グッズ販売時間<input className={fieldClass} value={merchSalesInfo} onChange={(event) => setMerchSalesInfo(event.currentTarget.value)} /></label>
-            <label className={labelClass}>ツアーの公式サイトのURL<input className={fieldClass} type="url" value={tourOfficialUrl} onChange={(event) => setTourOfficialUrl(event.currentTarget.value)} /></label>
+            <label className={labelClass}>ツアー名<input className={fieldClass} value={tourName} onChange={(event) => { if (!inputLocked) setTourName(event.currentTarget.value); }} /></label>
+            <label className={labelClass}>グッズ販売時間<input className={fieldClass} value={merchSalesInfo} onChange={(event) => { if (!inputLocked) setMerchSalesInfo(event.currentTarget.value); }} /></label>
+            <label className={labelClass}>ツアーの公式サイトのURL<input className={fieldClass} type="url" value={tourOfficialUrl} onChange={(event) => { if (!inputLocked) setTourOfficialUrl(event.currentTarget.value); }} /></label>
           </>}
         </fieldset>}
 
@@ -248,7 +267,7 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
               {rows.length > 1 && <button type="button" className="min-h-9 rounded-full px-3 text-[13px] text-muted-foreground" onClick={() => removeRow(row.key)}>この行を消す</button>}
             </div>
             {data.toursAvailable && rows.length === 1 && <p className={detailClass}>
-              最後の1行は消せません。{draft === null
+              最後の1行は消せません。{deletableDraftId === null
                 ? <Link className="font-bold text-accent-ink underline underline-offset-2" to={`/groups/${groupId}/concerts`}>下書きごと消す</Link>
                 : <button type="button" className="font-bold text-accent-ink underline underline-offset-2" disabled={action.pending} onClick={() => void action.run(deleteDraft, "delete", concertErrorText)}>下書きごと消す</button>}
               で全部消せます。
@@ -277,20 +296,26 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
           </div>
           {rows.length >= concertLimit && <p className={detailClass}>公演は50件までです。これ以上は足せません。</p>}
         </section>}
+        </fieldset>
 
+        {confirmUncertain && <p className="rounded-md bg-card p-3 text-[13px]">前の確定がサーバーに届いたか分かりません。入力はいま変えられません。通信できる状態で、もう一度「公演を確定する」を押してください。</p>}
         <Notice message={action.message === null ? null : action.message} />
         <div className="grid gap-3">
-          <Button type="submit" aria-busy={action.pending && action.pendingAction === "save"} disabled={action.pending}>
+          <Button type="submit" aria-busy={action.pending && action.pendingAction === "save"} disabled={inputLocked}>
             {action.pending && action.pendingAction === "save" ? <ActionProgress>保存しています</ActionProgress> : "下書きを保存"}
           </Button>
           <Button variant="outline" aria-busy={action.pending && action.pendingAction === "confirm"} disabled={action.pending} onClick={() => void action.run(confirm, "confirm", concertErrorText)}>
             {action.pending && action.pendingAction === "confirm" ? <ActionProgress>確定しています</ActionProgress> : "公演を確定する"}
           </Button>
-          {draft !== null && <Button variant="outline" disabled={action.pending} onClick={() => void action.run(deleteDraft, "delete", concertErrorText)}>下書きを消す</Button>}
+          {deletableDraftId !== null && <Button variant="outline" disabled={inputLocked} onClick={() => void action.run(deleteDraft, "delete", concertErrorText)}>下書きを消す</Button>}
         </div>
       </form>
     </RegistrationScreen>
   );
+}
+
+function uncertainConfirmError(error: unknown) {
+  return !(error instanceof RegistrationError) || error.status === 0 || error.status >= 500;
 }
 
 function FieldError({ id, message }: { id: string; message: string | null }) {
