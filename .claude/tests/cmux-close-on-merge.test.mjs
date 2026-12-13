@@ -6,12 +6,13 @@ const SINCE = '2026-12-10T00:00:00Z';
 const merged = (overrides = {}) => ({ number: 330, title: 't', body: 'Closes #321', headRefName: 'devin/x-321', createdAt: '2026-12-11T00:00:00Z', mergedAt: '2026-12-12T00:00:00Z', closingIssuesReferences: [], ...overrides });
 
 /** ghとcmuxの呼び出しを記録する偽物。ghの答えは呼ばれた順に返す。 */
-function fake(prLists, { closeOk = true, createdAt = SINCE } = {}) {
+function fake(prLists, { closeOk = true, createdAt = SINCE, openPrs = [] } = {}) {
   const calls = [];
   let i = 0;
   const run = async (bin, args) => {
     calls.push([bin, ...args]);
     if (bin === 'gh' && args[0] === 'issue') return { ok: true, stdout: `${createdAt}\n` };
+    if (bin === 'gh' && args.includes('open')) return { ok: true, stdout: JSON.stringify(openPrs) };
     if (bin === 'gh') {
       const next = prLists[Math.min(i, prLists.length - 1)];
       i += 1;
@@ -50,7 +51,7 @@ test('CL-03: マージを見つけたら、自分のワークスペースだけ�
   const cmuxCalls = calls.filter(([bin]) => bin === '/cmux');
   assert.deepEqual(cmuxCalls, [['/cmux', 'close-workspace', '--workspace', 'A1B2-uuid']]);
   // ghの失敗（2周目）では止めず、次の周期で確かめ直した。
-  assert.equal(calls.filter(([bin, sub]) => bin === 'gh' && sub === 'pr').length, 3);
+  assert.equal(calls.filter(([bin, sub, , , state]) => bin === 'gh' && sub === 'pr' && state === 'merged').length, 3);
 });
 
 test('CL-04: cmuxの外、マージ前の時間切れ、閉じるのを断られたときは、それぞれ別の終了コードを返す', async () => {
@@ -72,4 +73,12 @@ test('CL-05: 一覧が上限の1000件に届いたら、全件と言えないの
   const { run, calls } = fake([many]);
   assert.deepEqual(await closeOnMerge({ issue: 321, interval: 10, timeout: 15 }, { env: { CMUX_WORKSPACE_ID: 'w' }, run, bin: '/cmux', ...clock() }), { exitCode: 3 });
   assert.equal(calls.some(([bin]) => bin === '/cmux'), false);
+});
+
+test('CL-06: 同じIssueに紐づく開いたPRがあれば、前のPRがマージ済みでも閉じない', async () => {
+  const { run, calls } = fake([[merged()]], { openPrs: [merged({ number: 340, mergedAt: null, body: 'Closes #321' })] });
+  assert.deepEqual(await closeOnMerge({ issue: 321, interval: 10, timeout: 15 }, { env: { CMUX_WORKSPACE_ID: 'w' }, run, bin: '/cmux', ...clock() }), { exitCode: 3 });
+  assert.equal(calls.some(([bin]) => bin === '/cmux'), false);
+  const other = fake([[merged()]], { openPrs: [merged({ number: 341, mergedAt: null, body: 'Closes #999', headRefName: 'devin/z-999' })] });
+  assert.equal((await closeOnMerge({ issue: 321, interval: 10, timeout: 15 }, { env: { CMUX_WORKSPACE_ID: 'w' }, run: other.run, bin: '/cmux', ...clock() })).exitCode, 0);
 });

@@ -16,7 +16,8 @@
 // - 閉じるのは、自分が動いているワークスペース（CMUX_WORKSPACE_ID）だけ。名前や番号で探さない。
 //   番号はcmuxを起動し直すと別のワークスペースを指しうるため。
 // - 「マージされた」は、Issueの作成以降に作られたマージ済みのPRのうち、wait-for-pr.mjsのfindLinkedPrで
-//   ちょうど1つが紐づくこと。閉じただけ（マージしていない）のPRでは閉じない。
+//   ちょうど1つが紐づき、紐づく開いたPRが無いこと。閉じただけ（マージしていない）のPRでは閉じない。
+//   同じIssueでやり直しのPRを作っている途中に、前のPRのマージで作業中のDevinを止めないため。
 // - ghの一時的な失敗では止めず、次の周期で確かめ直す。ghとcmuxには30秒のタイムアウトを付ける。
 
 import { execFile } from 'node:child_process';
@@ -47,6 +48,22 @@ export function findMergedPr(mergedPrs, issue, since) {
   return findLinkedPr(mergedPrs.filter((pr) => typeof pr?.mergedAt === 'string' && pr.mergedAt !== ''), issue, since);
 }
 
+/** 開いたPRの一覧に、Issueに紐づくものが1つでもあるか。 */
+export function hasOpenLinkedPr(openPrs, issue, since) {
+  return openPrs.some((pr) => findLinkedPr([pr], issue, since) !== null);
+}
+
+async function listPrs(run, state, since) {
+  const { ok, stdout } = await run('gh', [
+    'pr', 'list', '--state', state, '--limit', '1000', '--search', `created:>=${since}`,
+    '--json', 'number,title,body,headRefName,createdAt,mergedAt,closingIssuesReferences',
+  ]);
+  let prs = null;
+  try { prs = ok ? JSON.parse(stdout) : null; } catch { prs = null; }
+  // 上限に届いた一覧は全件と言えないので、その周期は判断しない。
+  return Array.isArray(prs) && prs.length < 1000 ? prs : null;
+}
+
 function runFile(bin, args) {
   return new Promise((resolve) => {
     execFile(bin, args, { timeout: CALL_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, CMUX_QUIET: '1' } }, (error, stdout) => {
@@ -70,14 +87,10 @@ export async function closeOnMerge(options, { env = process.env, run = runFile, 
       if (ok && stdout.trim() !== '') since = stdout.trim();
     }
     if (since !== null) {
-      const { ok, stdout } = await run('gh', [
-        'pr', 'list', '--state', 'merged', '--limit', '1000', '--search', `created:>=${since}`,
-        '--json', 'number,title,body,headRefName,createdAt,mergedAt,closingIssuesReferences',
-      ]);
-      let prs = null;
-      try { prs = ok ? JSON.parse(stdout) : null; } catch { prs = null; }
-      // 上限に届いた一覧は全件と言えないので、その周期は判断しない。
-      const pr = Array.isArray(prs) && prs.length < 1000 ? findMergedPr(prs, options.issue, since) : null;
+      const merged = await listPrs(run, 'merged', since);
+      const candidate = merged === null ? null : findMergedPr(merged, options.issue, since);
+      const open = candidate === null ? null : await listPrs(run, 'open', since);
+      const pr = open !== null && !hasOpenLinkedPr(open, options.issue, since) ? candidate : null;
       if (pr !== null) {
         const closed = await run(bin, ['close-workspace', '--workspace', workspace.trim()]);
         return { exitCode: closed.ok ? 0 : 4, pr: pr.number };
