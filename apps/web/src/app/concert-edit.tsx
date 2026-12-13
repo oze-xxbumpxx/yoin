@@ -182,6 +182,7 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
       const created = await api.createArtist(groupId, { id: attempts.get(entry.key)?.id ?? newRequestId(), name: input.name });
       let saved = created;
       if (created.color !== entry.color) saved = await api.updateArtist(groupId, created.id, { color: entry.color });
+      attempts.delete(entry.key);
       setArtists((items) => upsertById(items, saved));
       setArtistEntries((entries) => entries.map((item) => item.key === entry.key
         ? { ...item, mode: "existing", artistId: created.id }

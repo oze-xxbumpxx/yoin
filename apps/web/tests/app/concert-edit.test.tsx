@@ -172,6 +172,31 @@ describe("concert edit screen", () => {
     expect(updateArtist).toHaveBeenCalledExactlyOnceWith("band", "new-artist", { color: "#2E7D32" });
   });
 
+  it("does not reuse a completed creation id when the same name is entered again", async () => {
+    const newArtist = artist({ id: "new-artist", name: "New Act", color: "#C2185B", inUse: false });
+    const createArtist = vi.fn()
+      .mockResolvedValueOnce(newArtist)
+      .mockRejectedValueOnce(new RegistrationError(409, "already_exists"));
+    const updateArtist = vi.fn(async () => newArtist);
+    const updateConcert = vi.fn(async () => concertDetail());
+    renderConcertEdit({ createArtist, updateArtist, updateConcert });
+    await screen.findByRole("heading", { name: "Spring Liveの編集" });
+    fireEvent.change(screen.getByLabelText("アーティスト", { selector: "select" }), { target: { value: "new" } });
+    fireEvent.change(screen.getByLabelText("新しいアーティスト名"), { target: { value: "New Act" } });
+    fireEvent.click(screen.getByRole("button", { name: "公演を保存" }));
+    await waitFor(() => expect(updateConcert).toHaveBeenCalledTimes(1));
+
+    fireEvent.change(screen.getByLabelText("アーティスト", { selector: "select" }), { target: { value: "new" } });
+    fireEvent.click(screen.getByRole("radio", { name: "#2E7D32" }));
+    fireEvent.click(screen.getByRole("button", { name: "公演を保存" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("同じ登録がすでにあります");
+    expect(createArtist).toHaveBeenCalledTimes(2);
+    const firstId = (createArtist.mock.calls[0] as unknown as [string, { id: string; name: string }])[1].id;
+    const secondId = (createArtist.mock.calls[1] as unknown as [string, { id: string; name: string }])[1].id;
+    expect(secondId).not.toBe(firstId);
+    expect(updateArtist).not.toHaveBeenCalled();
+  });
+
   it("keeps the artist order chosen on the screen", async () => {
     const first = artist({ id: "first", name: "First Act" });
     const second = artist({ id: "second", name: "Second Act", color: "#2E7D32" });
