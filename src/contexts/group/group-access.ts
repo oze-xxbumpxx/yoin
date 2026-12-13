@@ -3,11 +3,13 @@ import type { GroupDatabase } from "./infrastructure/queries.ts";
 
 type GroupErrorCode = "unauthenticated" | "not_registered" | "account_closing" | "not_found" |
   "forbidden" | "group_closing" | "invalid_input" | "id_conflict" | "already_exists" | "invite_unusable" | "setup_closed" | "too_many_attempts" |
-  "recovery_unusable" | "recovery_pending" | "invalid_transition" | "reminder_conflict" | "stale_version";
+  "recovery_unusable" | "recovery_pending" | "invalid_transition" | "reminder_conflict" | "stale_version" | "in_use";
 
 type GroupErrorDetails = {
   errors?: { path: string; code: string }[];
   existingId?: string;
+  blockers?: unknown;
+  current?: unknown;
 };
 
 export class GroupError extends Error {
@@ -76,5 +78,14 @@ export function groupAccess(db: GroupDatabase) {
     return results.map((row) => ({ ...row, isOwner: row.isOwner === 1 }));
   }
 
-  return { requireUser, requireGroup, membershipGuard, me, myGroups, members };
+  function activeMembersSelection(groupId: string, excludeUserId: string) {
+    return {
+      sql: `SELECT m.user_id AS userId, m.group_id AS groupId
+        FROM groups_members m JOIN groups_users u ON u.id = m.user_id
+        WHERE m.group_id = ? AND m.status = 'active' AND u.status = 'active' AND u.id <> ?`,
+      values: [groupId, excludeUserId],
+    };
+  }
+
+  return { requireUser, requireGroup, membershipGuard, me, myGroups, members, activeMembersSelection };
 }

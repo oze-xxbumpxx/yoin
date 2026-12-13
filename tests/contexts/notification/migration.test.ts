@@ -148,6 +148,7 @@ describe("C06 push subscription, delivery and send-log migrations", () => {
     const incremental = database(files[index - 1]);
     const sql = readFileSync(join(migrationDirectory, pushMigration), "utf8");
     expect(() => incremental.exec(sql)).not.toThrow();
+    for (const file of files.slice(index + 1)) incremental.exec(readFileSync(join(migrationDirectory, file), "utf8"));
     expect(schemaRows(incremental)).toEqual(schemaRows(empty));
     expect(() => incremental.exec(sql)).toThrow();
     empty.close();
