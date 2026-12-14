@@ -138,6 +138,10 @@ function runCompletionResult({ files, claudeLines = '', actionLines = '', outcom
       INPUT_OUTCOME: outcomes.input ?? 'success',
       CLAUDE_OUTCOME: outcomes.claude ?? 'success',
       CLAUDE_RETRY_OUTCOME: outcomes.retry ?? '',
+      FIRST_NOT_RUN: outcomes.firstNotRun ?? '',
+      FIRST_REASON: outcomes.firstReason ?? '',
+      RETRY_NOT_RUN: outcomes.retryNotRun ?? '',
+      RETRY_REASON: outcomes.retryReason ?? '',
     };
     const output = execFileSync('bash', [script], { cwd: dir, env, encoding: 'utf8' });
     return {
@@ -402,6 +406,41 @@ test('再実行が成功したときは、先の未実施の結果ファイル�
   } finally {
     rmSync(resultFile, { force: true });
   }
+});
+
+test('実行ファイルが無くても、再実行の未実施判定を完了印に使う', () => {
+  const body = runCompletion({
+    files: ['src/app.ts'],
+    outcomes: {
+      claude: 'failure',
+      retry: 'failure',
+      retryNotRun: 'true',
+      retryReason: 'missing-result-file',
+    },
+  });
+  assert.equal(
+    body.split('\n')[0],
+    `<!-- claude-review-finished sha=${HEAD} source=actions result=failure reason=claude-not-run run=12345 -->`,
+  );
+  assert.match(body, /理由: missing-result-file/);
+});
+
+test('再実行が成功したときは、先の未実施判定を完了印にしない', () => {
+  const body = runCompletion({
+    files: ['src/app.ts'],
+    claudeLines: `<!-- claude-review round=1 sha=${HEAD} asked=0 source=actions -->`,
+    outcomes: {
+      claude: 'failure',
+      retry: 'success',
+      firstNotRun: 'true',
+      firstReason: 'missing-result-file',
+    },
+  });
+  assert.equal(
+    body.split('\n')[0],
+    `<!-- claude-review-done sha=${HEAD} base=${BASE} source=actions result=success run=12345 -->`,
+  );
+  assert.equal(body.includes('未実施'), false);
 });
 
 test('費用か利用がある失敗は、いままでどおり失敗にする', () => {

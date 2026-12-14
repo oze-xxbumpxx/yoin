@@ -269,6 +269,35 @@ test("実行ファイルが無いときはmissing-result-fileで未実施にす�
   );
 });
 
+test("assistantまで進んだ不完全なログは再実行しない", () => {
+  const worked = [
+    realNotRun[0],
+    {
+      type: "assistant",
+      message: {
+        role: "assistant",
+        content: [
+          {
+            type: "tool_use",
+            name: "Bash",
+            input: { command: "gh pr comment 1 --body-file .review-output/main.md" },
+          },
+        ],
+      },
+    },
+    {
+      type: "user",
+      message: {
+        role: "user",
+        content: [{ type: "tool_result", content: "posted" }],
+      },
+    },
+  ];
+  const mark = classifyClaudeExecution(worked);
+  assert.equal(mark.notRun, false);
+  assert.equal(shouldRetryClaude(mark), false);
+});
+
 test("結果のオブジェクトが無いログはmissing-resultにする", () => {
   const mark = classifyClaudeExecution([realNotRun[0]]);
   assert.equal(mark.notRun, true);

@@ -259,11 +259,20 @@ jobs:
         if: success() && steps.reviewed.outputs.skip != 'true' && steps.claude.outcome == 'failure'
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_REF: ${{ github.base_ref }}
         run: |
           set -euo pipefail
           signal="${CLAUDE_RESULT_FILE:-${RUNNER_TEMP:-}/claude-execution-output.json}"
           root="${GITHUB_WORKSPACE:-.}"
           script="$root/.claude/scripts/claude-not-run.mjs"
+          # ベースが指定されているときは、PR版のスクリプトを実行しない。
+          if [ -n "${BASE_REF:-}" ]; then
+            script=""
+            trusted="${RUNNER_TEMP:-/tmp}/claude-not-run-base.mjs"
+            if git -C "$root" show "refs/remotes/origin/${BASE_REF}:.claude/scripts/claude-not-run.mjs" > "$trusted" 2>/dev/null; then
+              script="$trusted"
+            fi
+          fi
           reason=""
           status=1
           if [ -f "$script" ]; then
@@ -291,6 +300,21 @@ jobs:
           set -euo pipefail
           echo "Claudeは動いたうえで失敗した。再実行しない。" >> "$GITHUB_STEP_SUMMARY"
           exit 1
+      - name: Restore pull request copies before the retry
+        if: success() && steps.claude_run.outputs.not_run == 'true'
+        run: |
+          set -euo pipefail
+          # 1回目のactionは、機密パスをベースへ戻し、PR版を.claude-prへ退避する。
+          # 2回目はその退避を消してから、今の作業ツリーを退避し直す。先にHEADの版へ戻す。
+          present=""
+          for path in .claude .mcp.json .claude.json .gitmodules .ripgreprc CLAUDE.md CLAUDE.local.md AGENTS.md .husky; do
+            if git cat-file -e "HEAD:${path}" 2>/dev/null; then
+              present="$present $path"
+            fi
+          done
+          if [ -n "$present" ]; then
+            git checkout HEAD -- $present
+          fi
       - name: Retry Claude review once
         id: claude_retry
         if: success() && steps.claude_run.outputs.not_run == 'true'
@@ -309,11 +333,20 @@ jobs:
         env:
           ATTEMPT: retry
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_REF: ${{ github.base_ref }}
         run: |
           set -euo pipefail
           signal="${CLAUDE_RESULT_FILE:-${RUNNER_TEMP:-}/claude-execution-output.json}"
           root="${GITHUB_WORKSPACE:-.}"
           script="$root/.claude/scripts/claude-not-run.mjs"
+          # ベースが指定されているときは、PR版のスクリプトを実行しない。
+          if [ -n "${BASE_REF:-}" ]; then
+            script=""
+            trusted="${RUNNER_TEMP:-/tmp}/claude-not-run-base.mjs"
+            if git -C "$root" show "refs/remotes/origin/${BASE_REF}:.claude/scripts/claude-not-run.mjs" > "$trusted" 2>/dev/null; then
+              script="$trusted"
+            fi
+          fi
           reason=""
           status=1
           if [ -f "$script" ]; then
@@ -370,6 +403,11 @@ jobs:
           INPUT_OUTCOME: ${{ steps.input.outcome }}
           CLAUDE_OUTCOME: ${{ steps.claude.outcome }}
           CLAUDE_RETRY_OUTCOME: ${{ steps.claude_retry.outcome }}
+          BASE_REF: ${{ github.base_ref }}
+          FIRST_NOT_RUN: ${{ steps.claude_run.outputs.not_run }}
+          FIRST_REASON: ${{ steps.claude_run.outputs.reason }}
+          RETRY_NOT_RUN: ${{ steps.claude_retry_run.outputs.not_run }}
+          RETRY_REASON: ${{ steps.claude_retry_run.outputs.reason }}
         run: |
           set -euo pipefail
           short="${HEAD_SHA:0:7}"
@@ -449,10 +487,19 @@ jobs:
             && [ "$INPUT_OUTCOME" != "failure" ] && [ "$INPUT_OUTCOME" != "cancelled" ]; then
             signal="${CLAUDE_RESULT_FILE:-${RUNNER_TEMP:-}/claude-execution-output.json}"
             root="${GITHUB_WORKSPACE:-.}"
-            if [ -n "$signal" ] && [ -f "$signal" ] && [ -f "$root/.claude/scripts/claude-not-run.mjs" ]; then
+            script="$root/.claude/scripts/claude-not-run.mjs"
+            # ベースが指定されているときは、PR版のスクリプトを実行しない。
+            if [ -n "${BASE_REF:-}" ]; then
+              script=""
+              trusted="${RUNNER_TEMP:-/tmp}/claude-not-run-base.mjs"
+              if git -C "$root" show "refs/remotes/origin/${BASE_REF}:.claude/scripts/claude-not-run.mjs" > "$trusted" 2>/dev/null; then
+                script="$trusted"
+              fi
+            fi
+            if [ -n "$signal" ] && [ -f "$signal" ] && [ -f "$script" ]; then
               # 判定スクリプトにはPRへ書けるトークンを渡さない。
               set +e
-              not_run_reason="$(env -u GH_TOKEN -u GITHUB_TOKEN node "$root/.claude/scripts/claude-not-run.mjs" "$signal")"
+              not_run_reason="$(env -u GH_TOKEN -u GITHUB_TOKEN node "$script" "$signal")"
               not_run_status=$?
               set -e
               if [ "$not_run_status" -eq 0 ]; then
@@ -460,6 +507,22 @@ jobs:
               else
                 not_run_reason=""
               fi
+            fi
+          fi
+          # 実行ファイルが無い未実施は、分類stepの出力を使う。再実行が成功したときは、先の未実施を使わない。
+          if [ "$claude_not_run" != "true" ]; then
+            recorded_not_run=""
+            recorded_reason=""
+            if [ "$retry_outcome" = "failure" ] && [ "${RETRY_NOT_RUN:-}" = "true" ]; then
+              recorded_not_run="true"
+              recorded_reason="${RETRY_REASON:-}"
+            elif { [ -z "$retry_outcome" ] || [ "$retry_outcome" = "skipped" ]; } && [ "${FIRST_NOT_RUN:-}" = "true" ] && [ "$claude_outcome" = "failure" ]; then
+              recorded_not_run="true"
+              recorded_reason="${FIRST_REASON:-}"
+            fi
+            if [ "$recorded_not_run" = "true" ]; then
+              claude_not_run="true"
+              not_run_reason="$recorded_reason"
             fi
           fi
           if [ "$claude_not_run" = "true" ]; then

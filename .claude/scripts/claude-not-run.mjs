@@ -57,6 +57,8 @@ export function classifyClaudeExecution(value, options = {}) {
   }
   const result = findResult(value);
   if (!isResult(result)) {
+    // 投稿まで進んだあとに結果だけ欠けたログは、未実施にしない。
+    if (sawModelWork(value)) return mark(false, []);
     if (Array.isArray(value) || isInitEvent(value)) {
       return mark(true, ["missing-result"]);
     }
@@ -95,6 +97,20 @@ function mark(notRun, reasons) {
 
 function isInitEvent(value) {
   return Boolean(value) && typeof value === "object" && value.type === "system";
+}
+
+function sawModelWork(value) {
+  const events = Array.isArray(value) ? value : [value];
+  return events.some((entry) => {
+    if (!entry || typeof entry !== "object") return false;
+    if (entry.type === "assistant") return true;
+    const content = entry.message?.content;
+    if (!Array.isArray(content)) return false;
+    return content.some(
+      (block) =>
+        block && (block.type === "tool_use" || block.type === "tool_result"),
+    );
+  });
 }
 
 function isResult(value) {
