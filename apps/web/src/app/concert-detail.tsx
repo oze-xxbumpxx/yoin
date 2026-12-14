@@ -1,36 +1,71 @@
-import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router";
+import { useEffect, useRef, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router";
 import { Button } from "../components/ui/button";
 import { useAccount } from "./account-provider";
 import { ConcertTicket } from "./concert-ticket";
 import { countdownParts, countdownTarget, formatConcertDate } from "./concert-utils";
 import { concertErrorText, useCatalogApi } from "./concert-screen-utils";
-import type { ConcertDetail as ConcertDetailResponse, TicketApplication } from "./registration";
+import { RegistrationError } from "./registration";
+import type { ConcertChange, ConcertDetail as ConcertDetailResponse, TicketApplication } from "./registration";
 import { detailClass, Notice, RegistrationScreen } from "./registration-screen";
 import { selectSeatApplication, ticketStatusLabels } from "./ticket-utils";
+
+const detailChangeLabels: Record<ConcertChange, string> = {
+  date: "日付",
+  time: "時刻",
+  venue: "会場",
+};
+
+function filled(value: string | null) {
+  return value !== null && value.trim() !== "" ? value : null;
+}
 
 export function ConcertDetail() {
   const { groupId = "", concertId = "" } = useParams();
   const api = useCatalogApi();
   const account = useAccount();
+  const clearedChangeNotices = useRef<Set<string>>(new Set());
   const [concert, setConcert] = useState<ConcertDetailResponse | null>(null);
   const [applications, setApplications] = useState<TicketApplication[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [missing, setMissing] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (api === null) return;
     let active = true;
+    setMissing(false);
     void Promise.all([api.concert(groupId, concertId), api.ticketApplications(groupId, { concertId })]).then(([result, tickets]) => {
       if (active) { setConcert(result); setApplications(tickets); setLoadError(null); }
-    }).catch((error: unknown) => { if (active) setLoadError(concertErrorText(error)); });
+    }).catch((error: unknown) => {
+      if (!active) return;
+      if (error instanceof RegistrationError && error.status === 404 && error.code === "not_found") {
+        setMissing(true);
+        return;
+      }
+      setLoadError(concertErrorText(error));
+    });
     return () => { active = false; };
   }, [api, groupId, concertId]);
+  useEffect(() => {
+    const changedAt = concert?.changedAt ?? null;
+    if (api === null || changedAt === null) return;
+    const key = `${groupId}:${concertId}:${changedAt}`;
+    if (clearedChangeNotices.current.has(key)) return;
+    clearedChangeNotices.current.add(key);
+    void api.clearChangeNotice(groupId, concertId, changedAt).catch(() => undefined);
+  }, [api, groupId, concertId, concert?.changedAt]);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
   const countdown = concert === null ? null : countdownParts(countdownTarget(concert), now);
+  const tour = concert?.tour ?? null;
+  const merchSalesInfo = tour === null ? null : filled(tour.merchSalesInfo);
+  const tourOfficialUrl = tour === null ? null : filled(tour.officialUrl);
+  const hasTourInformation = tour !== null && (merchSalesInfo !== null || tourOfficialUrl !== null);
+  const changedLabels = concert?.changed?.map((change) => detailChangeLabels[change]) ?? [];
 
+  if (missing) return <MissingConcert groupId={groupId} />;
   return (
     <RegistrationScreen title={concert?.title ?? "公演"} group back>
       <Notice message={loadError} />
@@ -52,7 +87,18 @@ export function ConcertDetail() {
             {Array.from({ length: 7 }, (_, index) => <span key={index} data-countdown-tick="" className={`h-1.5 rounded-full ${index < countdown.ticks ? "bg-accent" : "bg-foreground/20"}`} />)}
           </div>
         </section>}
+        {concert.changed !== null && concert.changed.length > 0 && <section aria-label="変更あり" className="rounded-md bg-accent-soft px-4 py-3 text-accent-ink">
+          <h2 className="text-[15px] font-bold">変更あり</h2>
+          <p className="mt-1 text-[13px]">{changedLabels.join("・")}が変わりました</p>
+        </section>}
         <ConcertTicket concert={concert} seat={account?.account?.kind === "registered" ? selectSeatApplication(applications, account.account.user.userId)?.seatOrEntryNumber ?? null : null} />
+        <section aria-label="公演の操作" className="grid grid-cols-2 gap-px overflow-hidden rounded-md">
+          <Link to="setlist" className="flex min-h-14 items-center justify-between gap-3 bg-card px-4 py-3 focus-visible:outline-2 focus-visible:outline-ring">
+            <span className="font-bold">セトリ</span>
+            {concert.setlistCount > 0 && <span className={detailClass}>{concert.setlistCount}曲</span>}
+          </Link>
+          <Link to="edit" className="flex min-h-14 items-center justify-center bg-card px-4 py-3 font-bold focus-visible:outline-2 focus-visible:outline-ring">編集</Link>
+        </section>
         <section className="space-y-3" aria-labelledby="concert-applications">
           <div className="flex items-center justify-between gap-3">
             <h2 id="concert-applications" className="text-xl font-bold">申込</h2>
@@ -89,10 +135,29 @@ export function ConcertDetail() {
             {concert.doorsOpenAt !== null && <TimeCard label="開場" value={concert.doorsOpenAt} />}
             {concert.startsAt !== null && <TimeCard label="開演" value={concert.startsAt} />}
           </div>
-          {concert.tour?.merchSalesInfo && <p className={detailClass}>グッズ販売: {concert.tour.merchSalesInfo}</p>}
+          {hasTourInformation && tour !== null && <div className="rounded-md bg-card p-4">
+            <p className={detailClass}>ツアー</p>
+            <p className="mt-1 font-bold wrap-anywhere">{tour.name}</p>
+            {merchSalesInfo !== null && <p className="mt-2 text-[13px]">グッズ販売: {merchSalesInfo}</p>}
+            {tourOfficialUrl !== null && <a href={tourOfficialUrl} className="mt-3 block font-bold text-accent-ink focus-visible:outline-2 focus-visible:outline-ring">ツアーの公式サイト</a>}
+          </div>}
           {concert.officialUrl !== null && <a href={concert.officialUrl} className="block rounded-md bg-card px-4 py-3 font-bold text-accent-ink focus-visible:outline-2 focus-visible:outline-ring">公式サイト</a>}
         </section>
       </>}
+    </RegistrationScreen>
+  );
+}
+
+function MissingConcert({ groupId }: { groupId: string }) {
+  const navigate = useNavigate();
+  useEffect(() => {
+    const timer = window.setTimeout(() => void navigate(`/groups/${groupId}/concerts`, { replace: true }), 1200);
+    return () => window.clearTimeout(timer);
+  }, [navigate, groupId]);
+  return (
+    <RegistrationScreen title="公演" group back>
+      <Notice message="公演が見つかりません。すでに消されている可能性があります。公演一覧へ戻ります。" />
+      <Button asChild className="w-full"><Link to={`/groups/${groupId}/concerts`}>公演一覧へ戻る</Link></Button>
     </RegistrationScreen>
   );
 }

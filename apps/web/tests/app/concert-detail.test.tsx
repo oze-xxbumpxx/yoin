@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, screen, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { countdownParts, countdownTarget } from "../../src/app/concert-utils";
-import { concertDetail, renderConcertApp } from "./concert-test-utils";
+import { RegistrationError } from "../../src/app/registration";
+import { concertDetail, concertListItem, renderConcertApp } from "./concert-test-utils";
 
 afterEach(() => {
   cleanup();
@@ -40,6 +41,78 @@ describe("W03 concert detail", () => {
     expect(screen.getByLabelText("公演の券").getAttribute("style")).toContain("--ticket-color: #C2185B");
     expect(screen.queryByText("START")).toBeNull();
     expect(screen.queryByText("OPEN")).toBeNull();
+  });
+
+  it("shows tour information, setlist and edit entries, and the saved song count", async () => {
+    renderConcertApp(`/groups/band/concerts/${concertListItem().id}`, {
+      concert: async () => concertDetail({
+        setlistCount: 3,
+        tour: { id: "tour", name: "NIGHTFALL", merchSalesInfo: "14:00から", officialUrl: "https://example.test/tour" },
+      }),
+    });
+    await screen.findByRole("heading", { name: "Spring Live" });
+    expect(screen.getByText("NIGHTFALL")).toBeTruthy();
+    expect(screen.getByText("グッズ販売: 14:00から")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "ツアーの公式サイト" }).getAttribute("href")).toBe("https://example.test/tour");
+    const setlist = screen.getByRole("link", { name: /セトリ/u });
+    expect(setlist.getAttribute("href")).toBe(`/groups/band/concerts/${concertListItem().id}/setlist`);
+    expect(within(setlist).getByText("3曲")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "編集" }).getAttribute("href")).toBe(`/groups/band/concerts/${concertListItem().id}/edit`);
+  });
+
+  it("hides the tour block when the tour or its information is empty and omits a zero song count", async () => {
+    renderConcertApp("/groups/band/concerts/concert", {
+      concert: async () => concertDetail({
+        setlistCount: 0,
+        tour: { id: "tour", name: "NIGHTFALL", merchSalesInfo: null, officialUrl: null },
+      }),
+    });
+    await screen.findByRole("heading", { name: "Spring Live" });
+    expect(screen.queryByText("NIGHTFALL")).toBeNull();
+    expect(screen.queryByText(/グッズ販売/u)).toBeNull();
+    expect(screen.queryByRole("link", { name: "ツアーの公式サイト" })).toBeNull();
+    const setlist = screen.getByRole("link", { name: "セトリ" });
+    expect(within(setlist).queryByText("0曲")).toBeNull();
+  });
+
+  it("shows changed fields above the ticket and clears the notice once with the received changedAt", async () => {
+    const changedAt = "2027-01-09T12:00:00+09:00";
+    const clearChangeNotice = vi.fn(async () => null);
+    renderConcertApp("/groups/band/concerts/concert", {
+      concert: async () => concertDetail({ changed: ["date", "venue"], changedAt }),
+      clearChangeNotice,
+    });
+    const notice = await screen.findByLabelText("変更あり");
+    expect(within(notice).getByText("変更あり")).toBeTruthy();
+    expect(within(notice).getByText("日付・会場が変わりました")).toBeTruthy();
+    expect(notice.compareDocumentPosition(screen.getByLabelText("公演の券")) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    expect(screen.queryByText(/前の値/u)).toBeNull();
+    await waitFor(() => expect(clearChangeNotice).toHaveBeenCalledTimes(1));
+    expect(clearChangeNotice).toHaveBeenCalledWith("band", "concert", changedAt);
+  });
+
+  it("keeps the concert screen open when clearing the notice fails", async () => {
+    const clearChangeNotice = vi.fn(async () => { throw new RegistrationError(500, "internal"); });
+    renderConcertApp("/groups/band/concerts/concert", {
+      concert: async () => concertDetail({ changed: ["time"], changedAt: "2027-01-09T12:00:00+09:00" }),
+      clearChangeNotice,
+    });
+    expect((await screen.findByLabelText("変更あり"))).toBeTruthy();
+    await waitFor(() => expect(clearChangeNotice).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("heading", { name: "Spring Live" })).toBeTruthy();
+    expect(screen.getByLabelText("公演の券")).toBeTruthy();
+  });
+
+  it("reports a deleted concert and returns to the concert list", async () => {
+    const view = renderConcertApp("/groups/band/concerts/missing", {
+      concert: async () => { throw new RegistrationError(404, "not_found"); },
+      concerts: async () => [concertListItem()],
+      concertDrafts: async () => [],
+    });
+    expect((await screen.findByRole("alert")).textContent).toContain("公演が見つかりません");
+    expect(screen.getByRole("link", { name: "公演一覧へ戻る" })).toBeTruthy();
+    await waitFor(() => expect(view.router.state.location.pathname).toBe("/groups/band/concerts"), { timeout: 2000 });
+    expect((await screen.findByRole("heading", { name: "公演一覧" }))).toBeTruthy();
   });
 
   it("chooses the countdown target in start, open, then concert-date order and stops at exactly seven days", () => {
