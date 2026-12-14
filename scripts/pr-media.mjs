@@ -204,27 +204,38 @@ function pushMedia({ repo, token, folder, dir, names, sha }) {
     "41898282+github-actions[bot]@users.noreply.github.com",
   ]);
   git(["remote", "add", "origin", `https://github.com/${repo}.git`]);
-  try {
-    git(["fetch", "--quiet", "--depth=1", "origin", mediaBranch]);
-    git(["checkout", "--quiet", "-B", mediaBranch, "FETCH_HEAD"]);
-  } catch {
-    git(["checkout", "--quiet", "--orphan", mediaBranch]);
+  // 別のPRの発行と同時にpushすると拒まれる。取り直して積み直す。
+  for (let attempt = 1; ; attempt += 1) {
+    const local = `work-${attempt}`;
+    try {
+      git(["fetch", "--quiet", "--depth=1", "origin", mediaBranch]);
+      git(["checkout", "--quiet", "-f", "-B", local, "FETCH_HEAD"]);
+    } catch {
+      git(["checkout", "--quiet", "-f", "--orphan", local]);
+      git(["rm", "-r", "-q", "--cached", "--ignore-unmatch", "."]);
+    }
+    mkdirSync(join(work, folder), { recursive: true });
+    for (const name of names)
+      copyFileSync(join(dir, name), join(work, folder, name));
+    git(["add", "--", folder]);
+    if (git(["status", "--porcelain", "--", folder]).trim() === "") return;
+    git([
+      "commit",
+      "--quiet",
+      "-m",
+      `PRの画面の記録 ${folder} (${sha.slice(0, 7)})`,
+    ]);
+    try {
+      git(["push", "--quiet", "origin", `HEAD:${mediaBranch}`]);
+      return;
+    } catch (error) {
+      if (attempt >= 5) throw error;
+      execFileSync("sleep", [String(attempt * 2)]);
+    }
   }
-  mkdirSync(join(work, folder), { recursive: true });
-  for (const name of names)
-    copyFileSync(join(dir, name), join(work, folder, name));
-  git(["add", "--", folder]);
-  if (git(["status", "--porcelain"]).trim() === "") return;
-  git([
-    "commit",
-    "--quiet",
-    "-m",
-    `PRの画面の記録 ${folder} (${sha.slice(0, 7)})`,
-  ]);
-  git(["push", "--quiet", "origin", `HEAD:${mediaBranch}`]);
 }
 
-async function upsertComment(repo, number, token, body) {
+async function upsertComment(repo, number, token, body, create = true) {
   for (let page = 1; page <= 30; page += 1) {
     const comments = await github(
       `/repos/${repo}/issues/${number}/comments?per_page=100&page=${page}`,
@@ -244,6 +255,7 @@ async function upsertComment(repo, number, token, body) {
     }
     if (comments.length < 100) break;
   }
+  if (!create) return;
   await github(`/repos/${repo}/issues/${number}/comments`, token, {
     method: "POST",
     body: JSON.stringify({ body }),
@@ -266,6 +278,9 @@ export async function publish({ dir, repo, number, sha, token }) {
     return;
   }
   if (!touchesScreens(await changedFiles(repo, number, token))) {
+    // 前のheadで貼った画像が残らないよう、既にあるコメントだけを書き換える。
+    const body = `${marker} sha=${sha} -->\n## 画面の記録\n\nhead \`${sha.slice(0, 7)}\`は画面とE2Eを触っていないので、画面を撮っていません。`;
+    await upsertComment(repo, number, token, body, false);
     console.log("PR media skipped: the PR does not touch screens or E2E");
     return;
   }

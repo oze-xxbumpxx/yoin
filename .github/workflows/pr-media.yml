@@ -1,6 +1,7 @@
 # CIのE2Eが撮った画面の画像と動画を、PRのコメントに貼る。
 # PRのコードは動かさない。mainのscripts/pr-media.mjsが、成果物の名前・形式・大きさを確かめてから貼る。
 # 画像はpr-mediaブランチのpr-<番号>/<head SHA>/に置く。画面やE2Eを触らないPRには貼らない。
+# 待ちはPRごとに1件にする。別のPRとのpushの競合は、スクリプトが取り直して積み直す。
 name: PR media
 
 on:
@@ -12,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: pr-media
+  group: pr-media-${{ github.event.workflow_run.pull_requests[0].number || github.event.workflow_run.id }}
   cancel-in-progress: false
 
 jobs:
