@@ -178,6 +178,8 @@ export function catalogConcertsModule(options: CatalogServiceOptions) {
     )`, concertId, groupId);
   }
 
+  function artistReferencesGuard(groupId: string, artistIds: string[]) { return query(`INSERT INTO write_guards (ok) SELECT 0 WHERE (SELECT count(*) FROM catalog_artists WHERE group_id = ? AND id IN (${artistIds.map(() => "?").join(", ")})) <> ?`, groupId, ...artistIds, artistIds.length); }
+
   async function concertExists(groupId: string, concertId: string) {
     const row = await query("SELECT id FROM catalog_concerts WHERE id = ? AND group_id = ?", concertId, groupId)
       .first<{ id: string }>();
@@ -267,6 +269,7 @@ export function catalogConcertsModule(options: CatalogServiceOptions) {
     if (isGuardFailure(error)) {
       await checkGuardFailure(error, authUserId, groupId);
       if (!await concertExists(groupId, concertId)) throw new GroupError("not_found");
+      if (!await referencesStillExist(groupId, concertId, patch)) throw new GroupError("not_found");
     }
     if (isForeignKeyFailure(error) && !await referencesStillExist(groupId, concertId, patch)) {
       throw new GroupError("not_found");
@@ -349,6 +352,8 @@ export function catalogConcertsModule(options: CatalogServiceOptions) {
       const nextArtistIds = patch.artists.map((artist) => artist.artistId);
       const keptArtists = nextArtistIds.length === 0 ? "" :
         `AND artist_id NOT IN (${nextArtistIds.map(() => "?").join(", ")})`;
+      if (nextArtistIds.length > 0) statements.push(artistReferencesGuard(groupId, nextArtistIds));
+      statements.push(query(`UPDATE catalog_setlists SET version = version + 1 WHERE concert_id = ? AND EXISTS (SELECT 1 FROM catalog_setlist_items item WHERE item.concert_id = ? AND item.artist_id IN (SELECT artist_id FROM catalog_concert_artists WHERE concert_id = ?) ${keptArtists})`, concertId, concertId, concertId, ...nextArtistIds));
       statements.push(query(`UPDATE catalog_setlist_items SET artist_id = NULL
         WHERE concert_id = ? AND artist_id IN (
           SELECT artist_id FROM catalog_concert_artists WHERE concert_id = ?
