@@ -1,6 +1,41 @@
 import tsParser from "@typescript-eslint/parser";
 import boundaries from "eslint-plugin-boundaries";
 
+export const MAX_SOURCE_LINES = 400;
+
+// 上限を超えている既存ファイル。短くしたら、そのファイルの行を消す。増やさない。
+export const grandfatheredLongFiles = [
+  "apps/web/src/app/concert-draft.tsx",
+  "apps/web/src/app/concert-edit.tsx",
+  "routes/api/_group.ts",
+  "src/contexts/catalog/drafts.ts",
+  "src/contexts/catalog/venues-artists.ts",
+  "src/contexts/group/recovery-maintenance.ts",
+  "src/contexts/ticket/ticket-applications.ts",
+];
+
+const sourceFiles = [
+  "src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}",
+  "apps/**/src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}",
+  "routes/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}",
+  "pages/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}",
+  "crons/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}",
+  "db/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}",
+  "auth.ts",
+  "env.ts",
+  "auth-registration-capture.ts",
+];
+
+const notCountedAsSource = [
+  "**/*.{test,spec}.{ts,tsx,mts,cts,js,jsx,mjs,cjs}",
+  "**/__tests__/**",
+  "**/fixtures/**",
+  "**/__fixtures__/**",
+  "**/generated/**",
+  "**/*.{generated,gen}.{ts,tsx,mts,cts,js,jsx,mjs,cjs}",
+  "db/migrations/**",
+];
+
 export default [
   { ignores: [".claude/**", ".agents/**", "**/dist/**", "playwright-report/**", "test-results/**", ".cloudflare/output/**"] },
   {
@@ -68,6 +103,26 @@ export default [
         default: "allow",
         rules: [{ from: ["domain"], disallow: ["*"] }],
       }],
+    },
+  },
+  {
+    files: sourceFiles,
+    ignores: notCountedAsSource,
+    rules: {
+      "max-lines": [
+        "error",
+        {
+          max: MAX_SOURCE_LINES,
+          skipBlankLines: true,
+          skipComments: true,
+        },
+      ],
+    },
+  },
+  {
+    files: grandfatheredLongFiles,
+    rules: {
+      "max-lines": "off",
     },
   },
 ];
