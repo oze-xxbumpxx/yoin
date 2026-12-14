@@ -72,7 +72,7 @@ HTTP試験は本番と同じ組み立ての`groupRequest`を通す。拒否で�
 | AP-12 | Aの写しの参戦を直接入れる。写しにはアーティスト名とセトリと記録があり、記録にはメンバー1人、名前1件、`hidden_companion_count`が2ある | `/me/attendances/{id}`を読む | 写しの題名、日付、会場、アーティスト名、セトリ、自分の記録が返る。セトリの項目は`title`、`position`、`artistName`、`note`の形になり、`concertId`、`groupId`、`groupName`は`null`で`snapshot`が`true`。記録の`companions`は空で、`companionCount`は4になる | 正常 | P-10、F-22、F-24 |
 | AP-13 | Aが同じアーティストの公演に2回、別のアーティストの公演に1回行った | `/me/artist-summary`を読む | 回数の多い順に返る。同じ回数なら最後に行った日が新しい順。表示名は最後に行った参戦のものになる。日付は新しい順で、写しと通常の参戦が混ざっていても数える | 正常 | P-07、F-25〜F-27 |
 | AP-14 | Aの記録に「母」「父」「母」と別の名前21件が使われ、Bの記録に「弟」がある | `/me/companion-names`を読む | Aには最後に使った順で重複の無い名前が20件まで返る。Bだけが書いた「弟」は返らない | 正常 | F-10 |
-| AP-15 | 参戦1件のある公演と、参戦の無い公演がある | 公演を読み、それぞれを消す | 公演の`blockers.attendances`に件数が出る。参戦のある公演は409 `in_use`で残り、参戦の無い公演は既存の条件を満たせば消せる | 正常 | F-28 |
+| AP-15 | 参戦2件のある公演と、参戦の無い公演がある | 公演を読み、それぞれを消す | 公演の`blockers.attendances`に件数が出る。参戦2件の公演では読み取りと409 `in_use`の`blockers.attendances`が2になる。参戦の無い公演は既存の条件を満たせば消せる | 正常 | F-28 |
 | AP-16 | Aが公演の申込者で、Aの参戦は無い | 申込を当選にし、入金済みにする | 参戦は自動で作られない。公演の参戦一覧ではAの`attendanceId`がnullのまま | 正常 | F-06 |
 | AP-17 | Aの記録にBが入り、Bの参戦は無い | Bが公演の参戦一覧を読む | `invitedBy`にAが1件だけ入り、項目は`userId`と表示名だけになる。A自身の応答では`invitedBy`は空 | 正常 | F-14、F-15 |
 
@@ -156,7 +156,7 @@ fast-checkの失敗例は最小化して残す。日付と現在時刻は固定�
 
 | ID | 前提 | 操作 | 期待結果 | 要件 |
 |---|---|---|---|---|
-| AX-01 | Chromiumのcontextが2つ。AとBが同じグループに入り、今日の公演がある | Aが「行く」を押す。Bが公演の画面を開く。Aが記録にBを入れて保存する。Bが知らせのボタンを押す | Bの画面に最初「1人が行く」が出る。Aの保存後にBへ知らせが出る。Bが押すと「2人が行った」になる。S-07、S-11、S-05の棚、S-18で`capturePrScreen`を呼ぶ。棚は昨日の公演の半券が出た状態でも撮る | AC-05 |
+| AX-01 | Chromiumのcontextが2つ。AとBが同じグループに入り、未来の公演と今日の公演がある | 未来の公演でAが「行く」を押し、Bが公演の画面を開く。今日の公演でAが記録にBを入れて保存する。Bが知らせのボタンを押す | 未来の公演でBの画面に最初「1人が行く」が出る。今日の公演ではAの保存後にBへ知らせが出る。Bが押すと「2人が行った」になる。S-07、S-11、S-05の棚、S-18、S-19、S-09で`capturePrScreen`を呼ぶ。棚は昨日の公演の半券が出た状態でも撮る | AC-05 |
 | AX-02 | 既存のX01とX02が動く環境 | 回帰として実行する | 招待、申込、通知の既存の流れが通る | AC-06 |
 
 ## 本番で人が確かめる項目
@@ -254,7 +254,7 @@ bash .claude/scripts/run-quality-gates.sh
 pnpm build:web
 ```
 
-E2Eは`pnpm exec playwright test tests/e2e/first-slice/attendance.spec.ts tests/e2e/first-slice/two-user.spec.ts`で実行する。Cloudflareのアカウント、本番、結合検証には接続しない。
+E2Eは`pnpm exec playwright test tests/e2e/first-slice/attendance.spec.ts tests/e2e/first-slice/attendance-home-edit.spec.ts tests/e2e/first-slice/attendance-routes.spec.ts tests/e2e/first-slice/two-user.spec.ts`で実行する。Cloudflareのアカウント、本番、結合検証には接続しない。
 
 ## 完了の条件
 

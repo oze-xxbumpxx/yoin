@@ -16,7 +16,7 @@
 
 1. AT01で表と文脈の基礎を作る。以降のタスクはこのPRへ依存する。
 2. AT02〜AT08とAT10を並行で進める。触るファイルを重ねない。AT10はAPIクライアントとメンバーの色だけを扱う。
-3. AT09でAPIへつなぐ。AT11〜AT15で画面を並行して作る。画面の単体試験はAPIを模す。
+3. AT09でAPIへつなぐ。AT11〜AT15で画面を並行して作る。画面の単体試験はAPIを模す。AT11とAT13は到達できる既存画面を変えるので、そのPRで画面の記録を撮る。AT12、AT14、AT15の部品はAT16でルートへつなぐまで利用者が開けないので、画面の記録はAT16とAT17で撮る。
 4. AT16で画面をルートへつなぐ。AT17でE2Eを通す。AT18で`verify-first-slice`へ人が見る手順を追記する。
 5. 各タスクは1PRにする。1PRの差分は新規コード400行までを目安にし、試験と生成されたmigrationは数えない。超えそうならタスクをさらに分ける。
 
@@ -32,14 +32,14 @@
 | AT06 | `my-attendance-detail` | 自分の参戦1件 | medium | AT01 | `src/contexts/attendance/attendance-detail.ts`、`tests/contexts/attendance/attendance-detail.test.ts` |
 | AT07 | `artist-summary-companions` | アーティストごとと名前の候補 | medium | AT01 | `src/contexts/attendance/artist-summary.ts`、`src/contexts/attendance/companion-names.ts`、`tests/contexts/attendance/artist-summary.test.ts` |
 | AT08 | `concert-delete-blocker` | 公演を消せない条件 | high | AT01 | `src/contexts/attendance/concert-counts.ts`、`src/contexts/catalog/concerts.ts`、`src/contexts/catalog/shared.ts`、`tests/contexts/catalog/concerts.test.ts` |
-| AT09 | `api-wiring` | API入力と配線 | high | AT02〜AT08 | `routes/api/_group.ts`、`routes/api/_catalog-input.ts`、`routes/api/groups/`、`routes/api/me/`、`src/contexts/attendance/index.ts`、`tests/contexts/attendance/api.test.ts` |
+| AT09 | `api-wiring` | API入力と配線 | high | AT02〜AT08 | `routes/api/_group.ts`、`routes/api/_catalog-input.ts`、`routes/api/groups/`、`routes/api/me/`、`src/contexts/attendance/index.ts`、`tests/contexts/attendance/api.test.ts`、`tests/contexts/attendance/attendance-property.test.ts` |
 | AT10 | `web-client-member-color` | WebのAPIクライアントとメンバーの色 | medium | なし | `apps/web/src/app/registration.ts`、`apps/web/src/app/member-color.ts`、`apps/web/tests/app/member-color.test.ts` |
 | AT11 | `concert-screen-attendance` | 公演の画面（S-07） | high | AT09、AT10 | `apps/web/src/app/concert-detail.tsx`、`apps/web/tests/app/concert-detail.test.tsx` |
 | AT12 | `record-screen` | 参戦記録の画面（S-11） | high | AT09、AT10 | `apps/web/src/app/attendance-record.tsx`、`apps/web/tests/app/attendance-record.test.tsx` |
-| AT13 | `home-shelf-edit-blocker` | ホームの棚（S-05）と編集の消せない理由（S-09） | high | AT09、AT10 | `apps/web/src/app/home.tsx`、`apps/web/src/app/concert-shelf.tsx`、`apps/web/src/app/concert-edit.tsx`、`apps/web/src/app/members-and-invites.tsx`、`apps/web/tests/ticket-home.test.tsx`、`apps/web/tests/app/concert-edit.test.tsx` |
+| AT13 | `home-shelf-edit-blocker` | ホームの棚（S-05）と編集の消せない理由（S-09） | high | AT09、AT10 | `apps/web/src/app/home.tsx`、`apps/web/src/app/concert-shelf.tsx`、`apps/web/src/app/concert-edit.tsx`、`apps/web/src/app/members-and-invites.tsx`、`apps/web/tests/ticket-home.test.tsx`、`apps/web/tests/app/concert-edit.test.tsx`、`tests/e2e/first-slice/attendance-home-edit.spec.ts` |
 | AT14 | `my-attendance-screen` | 自分の参戦（S-18） | high | AT09、AT10 | `apps/web/src/app/attendance-list.tsx`、`apps/web/tests/app/attendance-list.test.tsx` |
 | AT15 | `artist-summary-screen` | アーティストごと（S-19） | medium | AT09、AT10 | `apps/web/src/app/artist-summary.tsx`、`apps/web/tests/app/artist-summary.test.tsx` |
-| AT16 | `web-routes` | 画面のルート | medium | AT11〜AT15 | `apps/web/src/app/routes.tsx`、`apps/web/tests/app/routes.test.tsx` |
+| AT16 | `web-routes` | 画面のルート | high | AT11〜AT15 | `apps/web/src/app/routes.tsx`、`apps/web/tests/app/routes.test.tsx`、`tests/e2e/first-slice/attendance-routes.spec.ts` |
 | AT17 | `e2e` | E2E | high | AT09、AT16 | `tests/e2e/`、`tests/support/` |
 | AT18 | `verify-first-slice` | `verify-first-slice`への追記 | low | AT17 | `.claude/skills/verify-first-slice/SKILL.md`、`.agents/skills/verify-first-slice/SKILL.md` |
 
@@ -102,6 +102,8 @@ catalogは`countAttendancesByConcert`を注入で受け、attendanceの表やSQL
 | `apps/web/src/app/attendance-record.tsx` | 参戦記録の画面（AT12） |
 | `apps/web/src/app/attendance-list.tsx` | 自分の参戦の画面（AT14） |
 | `apps/web/src/app/artist-summary.tsx` | アーティストごとの画面（AT15） |
+| `tests/e2e/first-slice/attendance-home-edit.spec.ts` | S-05の棚とS-09の消せない理由のE2Eと撮影（AT13） |
+| `tests/e2e/first-slice/attendance-routes.spec.ts` | S-11、S-18、S-19のルートと撮影（AT16） |
 | `tests/e2e/first-slice/attendance.spec.ts` | 参戦と知らせのE2E（AT17） |
 
 ## APIの形
@@ -183,7 +185,7 @@ AT01。
 
 #### テスト
 
-試験計画AP-01、AP-03、AP-04、AE-01、AE-02、AE-09、AF-01、AF-04。
+試験計画AP-01、AP-03、AP-04、AE-01、AE-02、AE-09。
 <!-- /delegation-task -->
 
 <!-- delegation-task:record-save-delete -->
@@ -215,7 +217,7 @@ AT01。
 
 #### テスト
 
-試験計画AP-05、AP-06、AE-03、AE-04、AE-05、AE-09、AB-01、AB-02、AB-03、AB-07、AF-05。
+試験計画AP-05、AP-06、AE-03、AE-04、AE-05、AE-09、AB-01、AB-02、AB-03、AB-07。
 <!-- /delegation-task -->
 
 <!-- delegation-task:concert-attendance-list -->
@@ -391,13 +393,13 @@ AT01。
 - グループ配下の読み書きでは`requireGroup`を通す。`/me`の読み取りでは`requireUser`を通す。`groupHandler`は`param === "groupId"`かどうかを`groupRequest`へ渡し、schemaのあるoperationや書き込みoperationを事前に`requireGroup`へ通す分岐は、そのときだけ動かす。`/me`のクエリにschemaを付けても、空の`id`で`requireGroup`を呼ばないようにする。`groupId`付きの自分の参戦一覧は、AT05の関数が付けたグループのメンバーかを確かめる。
 - 作成の再送は201と200を返す。削除成功は204。参戦をやめるAPIと記録を消すAPIは、既存の削除APIと同じく空の本文だけを受ける。応答の`createdAt`は`+09:00`のISO 8601にする。
 - catalogを作る箇所で`catalogService`の`countAttendances`へAT08の関数を渡し、公演を読む応答と`in_use`に`attendances`を載せる。
-- ルートの試験を`tests/contexts/attendance/api.test.ts`に置き、問題応答の`code`、状態コード、時刻の形を確かめる。
+- ルートの試験を`tests/contexts/attendance/api.test.ts`に置き、問題応答の`code`、状態コード、時刻の形を確かめる。fast-checkはこのタスクの`tests/contexts/attendance/attendance-property.test.ts`にまとめ、AT02とAT03の並行タスクで同じファイルを触らないようにする。
 
 #### 完了条件
 
 - API設計の10本がすべて動き、知らないキーと不正なクエリを422で断る。
 - 別グループ、退会中、解散中の扱いが既存APIと同じになる。
-- `in_use`の応答に`attendances`が入る。
+- `in_use`の応答に`attendances`が入る。参戦が2件ある公演を読むと`blockers.attendances`が2になり、`countAttendances`の配線漏れで0のまま返らないことをAP-15で確かめる。
 
 #### 依存
 
@@ -405,7 +407,7 @@ AT02〜AT08。
 
 #### テスト
 
-試験計画AP-01〜AP-17、AE-01〜AE-09、AB-01〜AB-08のAPI側。複数の公開関数をまたぐ性質はAF-02、AF-03、AF-06を確かめる。
+試験計画AP-01〜AP-17、AE-01〜AE-09、AB-01〜AB-08のAPI側。fast-checkのAF-01〜AF-06はこのタスクにまとめる。
 <!-- /delegation-task -->
 
 <!-- delegation-task:web-client-member-color -->
@@ -467,7 +469,7 @@ AT09、AT10。
 
 #### テスト
 
-試験計画AW-02〜AW-07。
+試験計画AW-02〜AW-07。S-07は既存のX01が`concert-detail`で撮っているので、このタスクでは新しい撮影用specを足さず、CIの画面の記録に差分が出ることを確かめる。
 <!-- /delegation-task -->
 
 <!-- delegation-task:record-screen -->
@@ -517,6 +519,7 @@ AT09、AT10。
 - 棚の右端の「すべての半券」はS-18の「行った」のタブ（`/me/attendances?tab=past`）へ行くリンクに替える。行った公演が無ければ、棚の代わりに短い案内を出す。
 - 既存の`concert-album.tsx`はこの回では使わない。S-18が半券の一覧を受け持つ。削除はせず、参照を外すだけにする。不要になったことが確定したら、別PRで消す。
 - `apps/web/src/app/concert-edit.tsx`の消せない理由に参戦数を足す。`in_use`が返ったら、応答の`blockers.attendances`を使って最新の人数へ直し、「参戦が2人あるので消せません」の形で出す。
+- `tests/e2e/first-slice/attendance-home-edit.spec.ts`を足し、参戦のある公演でS-05の棚とS-09の消せない理由を開き、`capturePrScreen`で撮る。S-09は既存のE2Eが撮っていないので、このタスクで撮影対象へ足す。
 
 #### 完了条件
 
@@ -601,6 +604,7 @@ AT09、AT10。
 - 公演の画面からS-11へ、ホームの「すべての半券」からS-18の「行った」のタブへ、S-18とS-19のあいだを行き来できるようにする。`groups/:groupId`のindexへ置くwrapperで、今のホームのURLに`?stub=<concertId>`が付いているときは、その公演の画面`/groups/:groupId/concerts/:concertId`へ移す。`?album`だけが付いているときは、S-18の「行った」のタブ`/me/attendances?tab=past`へ移す。`q`と`year`は新しい画面へ持ち込まない。
 - 画面の境界では、無い参戦や消えた公演を開いたときに、既存の画面と同じように案内して戻す。
 - ルートの試験で、URLを直接開いたときと戻る操作を確かめる。
+- `tests/e2e/first-slice/attendance-routes.spec.ts`を足し、このタスクで利用者が開けるようになるS-11、S-18、S-19を`capturePrScreen`で撮る。記録を書ける参戦、行った参戦、アーティストごとの集計に出る行を用意して撮る。
 
 #### 完了条件
 
@@ -625,9 +629,9 @@ AT11〜AT15。
 
 #### 変更内容
 
-- `tests/e2e/first-slice/attendance.spec.ts`にAC-05のE2Eを足す。contextを2つ使い、Aが公演に「行く」を押し、Bの公演の画面に「1人が行く」が出ることを確かめる。
-- 公演日を今日にした公演で、Aが記録を保存してBを同行者に入れ、Bに知らせが出て、Bが押すと「2人が行った」になるまでを通す。
-- S-07、S-11、S-05の棚、S-18で`capturePrScreen`を呼ぶ。棚は空の状態だけでなく、昨日の公演へ「行った」を押した半券が出た状態でも撮る。画面の記録が変わったときだけPRへ出る既存の仕組みに乗せる。
+- `tests/e2e/first-slice/attendance.spec.ts`にAC-05のE2Eを足す。contextを2つ使い、未来の公演でAが「行く」を押し、Bの公演の画面に「1人が行く」が出ることを確かめる。
+- 別に用意した今日の公演で、Aが記録を保存してBを同行者に入れ、Bに知らせが出て、Bが押すと「2人が行った」になるまでを通す。
+- S-07、S-11、S-05の棚、S-18、S-19、S-09で`capturePrScreen`を呼ぶ。棚は空の状態だけでなく、昨日の公演へ「行った」を押した半券が出た状態でも撮る。S-09は参戦が残る公演の編集画面で撮り、S-19は行った参戦がある状態で撮る。画面の記録が変わったときだけPRへ出る既存の仕組みに乗せる。
 - 既存のX01とX02を回帰として実行する。招待、申込、通知の流れを壊していないことを確かめる。
 
 #### 完了条件
