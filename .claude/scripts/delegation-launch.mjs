@@ -183,6 +183,17 @@ async function spawnDevin({ args, clone, logFd }) {
 }
 
 export const CMUX_BIN = '/Applications/cmux.app/Contents/Resources/bin/cmux';
+export const CLOSE_ON_MERGE = join(dirname(fileURLToPath(import.meta.url)), 'cmux-close-on-merge.mjs');
+
+/**
+ * cmuxの端末で動かす命令。先にマージの見張り（cmux-close-on-merge.mjs）を裏で動かし、続けて対話のDevinを動かす。
+ * 見張りはPRがマージされたら、このワークスペースを閉じる（2026-12-13 大関さんの依頼）。
+ * 見張りはワークスペースの中で動くので、ワークスペースを手で閉じれば一緒に終わる。
+ */
+export function cmuxCommand({ args, issue, node = process.execPath, closeOnMerge = CLOSE_ON_MERGE }) {
+  const watcher = [node, closeOnMerge, String(issue)].map(shellQuote).join(' ');
+  return `${watcher} </dev/null >/dev/null 2>&1 & ${['devin', ...args].map(shellQuote).join(' ')}`;
+}
 
 /** シェルの1語として渡せるように、単引用符で囲む。 */
 export function shellQuote(value) {
@@ -213,9 +224,9 @@ async function findDevinPid(exportFile, { sleep, tries = 10, run = runFile }) {
  * パスワードはcmuxのCLIが自分で読む。断られたらnullを返し、呼び出し側は裏の起動に切り替える。
  * 断られたように見えても、Devinが起動していれば、二重に起動しないよう起動したものとして返す。
  */
-export async function spawnDevinInCmux({ args, clone, issue, exportFile, sleep, bin = CMUX_BIN, run = runFile }) {
+export async function spawnDevinInCmux({ args, clone, issue, exportFile, sleep, bin = CMUX_BIN, run = runFile, node, closeOnMerge }) {
   if (!existsSync(bin)) return null;
-  const command = ['devin', ...args].map(shellQuote).join(' ');
+  const command = cmuxCommand({ args, issue, node, closeOnMerge });
   const { ok, stdout } = await run(bin, ['new-workspace', '--name', `Devin #${issue}`, '--cwd', clone, '--focus', 'false', '--command', command], { timeout: 10_000, env: { ...process.env, CMUX_QUIET: '1' } });
   const workspace = /\bworkspace:\d+\b/.exec(stdout)?.[0] ?? null;
   const pid = await findDevinPid(exportFile, { sleep, tries: ok ? 10 : 3, run });

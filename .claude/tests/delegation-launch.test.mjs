@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildDevinArgs, launchDelegation, lockNameFor, observeLocalSession, parseLaunchArgs, readExportSessionId, runLaunchCli, sessionIdsIn, shellQuote, spawnDevinInCmux } from '../scripts/delegation-launch.mjs';
+import { CLOSE_ON_MERGE, buildDevinArgs, cmuxCommand, launchDelegation, lockNameFor, observeLocalSession, parseLaunchArgs, readExportSessionId, runLaunchCli, sessionIdsIn, shellQuote, spawnDevinInCmux } from '../scripts/delegation-launch.mjs';
 
 const id = (n) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`;
 const config = JSON.parse(readFileSync(new URL('../config/delegation-review.json', import.meta.url), 'utf8'));
@@ -338,15 +338,21 @@ test('CM-03: cmuxが無ければ何も実行しない。断られても、Devin�
     const refusedButRunning = await spawnDevinInCmux({ args: [], clone: '/c', issue: 1, exportFile: '/e', sleep: async () => {}, bin, run: async (file) => (file === bin ? { ok: false, stdout: '' } : { ok: true, stdout: '6161\n' }) });
     assert.deepEqual([refusedButRunning.surface, refusedButRunning.pid], ['cmux', 6161]);
     let command = null;
-    const started = await spawnDevinInCmux({ args: ['--prompt-file', "/tmp/a b'c"], clone: '/c', issue: 270, exportFile: '/e', sleep: async () => {}, bin, run: async (file, args) => {
+    const started = await spawnDevinInCmux({ args: ['--prompt-file', "/tmp/a b'c"], clone: '/c', issue: 270, exportFile: '/e', sleep: async () => {}, bin, node: '/n/node', closeOnMerge: '/s/close.mjs', run: async (file, args) => {
       if (file === bin) { command = args; return { ok: true, stdout: 'OK workspace:12\n' }; }
       return { ok: true, stdout: '7171\n' };
     } });
     assert.deepEqual([started.workspace, started.pid], ['workspace:12', 7171]);
     assert.equal(command[command.indexOf('--name') + 1], 'Devin #270');
-    assert.equal(command[command.indexOf('--command') + 1], `'devin' '--prompt-file' ${shellQuote("/tmp/a b'c")}`);
+    // マージの見張りを裏で動かしてから、対話のDevinを動かす（2026-12-13 大関さんの依頼）。
+    assert.equal(command[command.indexOf('--command') + 1], `'/n/node' '/s/close.mjs' '270' </dev/null >/dev/null 2>&1 & 'devin' '--prompt-file' ${shellQuote("/tmp/a b'c")}`);
     assert.equal(shellQuote("a'b"), `'a'\\''b'`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('CM-04: 見張りの既定は、このリポジトリのcmux-close-on-merge.mjsを今のnodeで動かす', () => {
+  assert.equal(existsSync(CLOSE_ON_MERGE), true);
+  assert.equal(cmuxCommand({ args: ['-x'], issue: 5 }), `${shellQuote(process.execPath)} ${shellQuote(CLOSE_ON_MERGE)} '5' </dev/null >/dev/null 2>&1 & 'devin' '-x'`);
 });
