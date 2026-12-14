@@ -187,11 +187,11 @@ function singleDraftPayload(input: ReturnType<typeof completeInput>) {
 
 describe("A07 concert draft authorization and idempotent writes", () => {
   it("lets members read catalog data, shows drafts only to the creator, and returns the same 404 for another member's draft and a missing ID", async () => {
-    for (const operation of ["artists", "venues", "listConcertDrafts", "concerts"] as const) {
+    for (const operation of ["artists", "venues", "tours", "listConcertDrafts", "concerts"] as const) {
       const response = await api(operation, { as: null });
       expect(response.status).toBe(401);
     }
-    for (const operation of ["artists", "venues", "listConcertDrafts", "concerts"] as const) {
+    for (const operation of ["artists", "venues", "tours", "listConcertDrafts", "concerts"] as const) {
       const response = await api(operation, { as: "c" });
       expect(response.status).toBe(404);
     }
@@ -248,6 +248,12 @@ describe("A07 concert draft authorization and idempotent writes", () => {
     expect(count("catalog_drafts")).toBe(1);
   });
 
+  it("lists tours through the group API", async () => {
+    const tourId = insertTour("Winter Tour");
+    const response = await api("tours");
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual([{ id: tourId, name: "Winter Tour", merchSalesInfo: null, officialUrl: null }]);
+  });
 
   it("rejects unknown keys and invalid formats, while PATCH preserves omitted fields and clears nulls", async () => {
     const input = completeInput();
