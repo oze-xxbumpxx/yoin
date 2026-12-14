@@ -85,6 +85,7 @@ export function collectMedia(dir) {
 function checkSummary(summary, screens, videos) {
   const valid =
     typeof summary?.baseline === "boolean" &&
+    [undefined, true, false].includes(summary.truncated) &&
     Array.isArray(summary.screens) &&
     summary.screens.every(
       (item) =>
@@ -95,6 +96,7 @@ function checkSummary(summary, screens, videos) {
   if (!valid) throw new Error("unexpected PR media summary");
   return {
     baseline: summary.baseline,
+    truncated: summary.truncated === true,
     screens: summary.screens.map(({ file, status, gif }) => ({
       file,
       status,
@@ -130,6 +132,11 @@ export function buildComment({ repo, sha, folder, screens, videos, summary }) {
       }
       lines.push("");
     }
+    if (summary.truncated)
+      lines.push(
+        `変わった画面が多いので、撮った順に${summary.screens.length}枚だけを載せています。`,
+        "",
+      );
     lines.push("Devinとレビューのボットは、このコメントに反応しません。");
     return lines.join("\n");
   }
@@ -380,6 +387,7 @@ export function prepare(inDir, outDir, baseDir = null) {
       .map((v) => [v.video, v.start]),
   );
   const items = [];
+  let truncated = false;
   for (const { file, key } of screenKeys(listScreens(join(inDir, "screens")))) {
     const screen = join(inDir, "screens", file);
     const baseFile = base.get(key);
@@ -399,7 +407,10 @@ export function prepare(inDir, outDir, baseDir = null) {
       if (box === null) continue;
     }
     // summary.jsonの1件を残し、publishのファイル数の上限に収める。
-    if (items.length >= maxFiles - 1) break;
+    if (items.length >= maxFiles - 1) {
+      truncated = true;
+      break;
+    }
     writeScreen(screen, join(outDir, file), box, size);
     const status = baseFile === undefined ? "new" : "changed";
     items.push({ file, status, gif: null });
@@ -416,7 +427,7 @@ export function prepare(inDir, outDir, baseDir = null) {
   }
   writeFileSync(
     join(outDir, summaryName),
-    JSON.stringify({ baseline: true, screens: items }),
+    JSON.stringify({ baseline: true, truncated, screens: items }),
   );
 }
 

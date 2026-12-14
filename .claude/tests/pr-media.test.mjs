@@ -104,4 +104,7 @@ test("変わった画面が多くても、そろえた結果は公開前の検�
   const { screens, summary } = collectMedia(out);
   assert.equal(screens.length, 39);
   assert.equal(summary.screens.every((item) => item.status === "new"), true);
+  assert.equal(summary.truncated, true);
+  const sha = "0123456789abcdef0123456789abcdef01234567";
+  assert.match(buildComment({ repo: "o/r", sha, folder: "f", screens, videos: [], summary }), /撮った順に39枚だけ/u);
 });
