@@ -1,4 +1,4 @@
-// prepare: CIのQualityで、E2Eが撮った画像をそろえ、動画をGIFにする。
+// prepare: CIのQualityで、E2Eが撮った画像をmainの画像と比べ、変わった画面とその前後の動きのGIFをそろえる。
 // publish: workflow_runの「PR media」で、そろえた画像を検査し、pr-mediaブランチに置いてPRにコメントする。
 import { execFileSync } from "node:child_process";
 import {
@@ -9,6 +9,7 @@ import {
   readdirSync,
   readFileSync,
   statSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -21,6 +22,11 @@ const videoPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*\.gif$/u;
 const maxFiles = 40;
 const maxFileBytes = 10 * 1024 * 1024;
 const maxTotalBytes = 40 * 1024 * 1024;
+const summaryName = "summary.json";
+const statuses = new Set(["changed", "new", "all"]);
+// 文字のふちのにじみは変化に数えない。色の差と画素の数がこれを超えたら、変わった画面とする。
+const colorThreshold = 24;
+const minChangedPixels = 40;
 const screenPrefixes = ["apps/web/", "pages/", "tests/e2e/", "tests/support/"];
 
 const pngMagic = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -39,6 +45,7 @@ export function touchesScreens(files) {
 export function collectMedia(dir) {
   const screens = [];
   const videos = [];
+  let summary = null;
   let total = 0;
   const entries = readdirSync(dir, { withFileTypes: true });
   if (entries.length > maxFiles)
@@ -52,7 +59,12 @@ export function collectMedia(dir) {
       throw new Error(`PR media file is too large: ${entry.name}`);
     total += size;
     const head = readFileSync(path).subarray(0, 8);
-    if (screenPattern.test(entry.name) && head.subarray(0, 8).equals(pngMagic))
+    if (entry.name === summaryName && size <= 64 * 1024)
+      summary = JSON.parse(readFileSync(path, "utf8"));
+    else if (
+      screenPattern.test(entry.name) &&
+      head.subarray(0, 8).equals(pngMagic)
+    )
       screens.push(entry.name);
     else if (
       videoPattern.test(entry.name) &&
@@ -63,20 +75,77 @@ export function collectMedia(dir) {
   }
   if (total > maxTotalBytes)
     throw new Error("PR media files are too large in total");
-  return { screens: screens.sort(), videos: videos.sort() };
+  return {
+    screens: screens.sort(),
+    videos: videos.sort(),
+    summary: summary === null ? null : checkSummary(summary, screens, videos),
+  };
+}
+
+function checkSummary(summary, screens, videos) {
+  const valid =
+    typeof summary?.baseline === "boolean" &&
+    [undefined, true, false].includes(summary.truncated) &&
+    Array.isArray(summary.screens) &&
+    summary.screens.every(
+      (item) =>
+        screens.includes(item?.file) &&
+        statuses.has(item.status) &&
+        (item.gif === null || videos.includes(item.gif)),
+    );
+  if (!valid) throw new Error("unexpected PR media summary");
+  return {
+    baseline: summary.baseline,
+    truncated: summary.truncated === true,
+    screens: summary.screens.map(({ file, status, gif }) => ({
+      file,
+      status,
+      gif,
+    })),
+  };
 }
 
 /** PRに付けるコメントの本文。同じ印のコメントを書き換えて使う。 */
-export function buildComment({ repo, sha, folder, screens, videos }) {
+export function buildComment({ repo, sha, folder, screens, videos, summary }) {
   const base = `https://raw.githubusercontent.com/${repo}/${mediaBranch}/${folder}`;
-  const lines = [
-    `${marker} sha=${sha} -->`,
-    "## 画面の記録",
-    "",
+  const lines = [`${marker} sha=${sha} -->`, "## 画面の記録", ""];
+  if (summary?.baseline === true) {
+    lines.push(
+      `mainとこのPR（head \`${sha.slice(0, 7)}\`）で同じE2E（\`tests/e2e/\`）を動かし、見た目が変わった画面だけを載せます。赤い枠が変わった所です。`,
+      "日付や時刻など、撮るたびに変わる文字は比べていません。pushのたびに撮り直します。",
+      "",
+    );
+    if (summary.screens.length === 0)
+      lines.push("見た目が変わった画面はありません。", "");
+    else {
+      lines.push("| 画面 | そこまでの動き |", "| --- | --- |");
+      for (const { file, status, gif } of summary.screens) {
+        const label = file.replace(/\.png$/u, "");
+        const kind = status === "new" ? "新しい画面" : "変わった画面";
+        const move =
+          gif === null
+            ? "動画なし"
+            : `<img src="${base}/${gif}" width="400" alt="${label}までの動き">`;
+        lines.push(
+          `| <img src="${base}/${file}" width="400" alt="${label}"><br>\`${label}\`（${kind}） | ${move} |`,
+        );
+      }
+      lines.push("");
+    }
+    if (summary.truncated)
+      lines.push(
+        `変わった画面が多いので、撮った順に${summary.screens.length}枚だけを載せています。`,
+        "",
+      );
+    lines.push("Devinとレビューのボットは、このコメントに反応しません。");
+    return lines.join("\n");
+  }
+  lines.push(
     `E2E（\`tests/e2e/\`）がhead \`${sha.slice(0, 7)}\`で撮った画面です。pushのたびに撮り直します。`,
+    "mainの画面と比べられなかったので、撮った画面をすべて載せます。",
     "新しい画面や変えた画面がここに無いときは、E2Eで`capturePrScreen`を呼んでいません。",
     "",
-  ];
+  );
   if (videos.length > 0) {
     lines.push("### 動き", "");
     for (const name of videos) {
@@ -115,24 +184,164 @@ function run(cmd, args, options = {}) {
   });
 }
 
-/** E2Eの出力を、PRに貼る形（PNGとGIFだけの1つのディレクトリ）にそろえる。 */
-export function prepare(inDir, outDir) {
-  mkdirSync(outDir, { recursive: true });
-  const screensDir = join(inDir, "screens");
-  if (existsSync(screensDir)) {
-    for (const name of readdirSync(screensDir)) {
-      if (screenPattern.test(name))
-        copyFileSync(join(screensDir, name), join(outDir, name));
-    }
+const gifFilter =
+  "fps=8,scale=720:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4";
+
+function readJsonLines(path) {
+  if (!existsSync(path)) return [];
+  return readFileSync(path, "utf8")
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => JSON.parse(line));
+}
+
+function listScreens(dir) {
+  return existsSync(dir)
+    ? readdirSync(dir)
+        .filter((name) => screenPattern.test(name))
+        .sort()
+    : [];
+}
+
+/** 通し番号はPRで画面が増えるとずれるので、画面の名前と何回目かで突き合わせる。 */
+export function screenKeys(files) {
+  const seen = new Map();
+  return files.map((file) => {
+    const name = file.replace(/^\d{2}-/u, "").replace(/\.png$/u, "");
+    const count = (seen.get(name) ?? 0) + 1;
+    seen.set(name, count);
+    return { file, key: `${name}#${count}` };
+  });
+}
+
+function readPixels(path) {
+  const [width, height] = run("ffprobe", [
+    "-v",
+    "error",
+    "-select_streams",
+    "v:0",
+    "-show_entries",
+    "stream=width,height",
+    "-of",
+    "csv=p=0",
+    path,
+  ])
+    .trim()
+    .split(",")
+    .map(Number);
+  const data = execFileSync(
+    "ffmpeg",
+    [
+      "-loglevel",
+      "error",
+      "-i",
+      path,
+      "-f",
+      "rawvideo",
+      "-pix_fmt",
+      "rgb24",
+      "-",
+    ],
+    { maxBuffer: 64 * 1024 * 1024 },
+  );
+  return { width, height, data };
+}
+
+/** RGBの画素の並び2つで、違う所を囲む枠を返す。ignoreの四角の中は比べない。違いが小さければnull。 */
+export function changedBox(a, b, ignore = []) {
+  if (a.width !== b.width || a.height !== b.height)
+    return { x: 0, y: 0, width: b.width, height: b.height };
+  const skip = new Uint8Array(a.width * a.height);
+  for (const rect of ignore) {
+    const x0 = Math.max(0, Math.floor(rect.x) - 2);
+    const y0 = Math.max(0, Math.floor(rect.y) - 2);
+    const x1 = Math.min(a.width, Math.ceil(rect.x + rect.width) + 2);
+    const y1 = Math.min(a.height, Math.ceil(rect.y + rect.height) + 2);
+    for (let y = y0; y < y1; y += 1)
+      skip.fill(1, y * a.width + x0, y * a.width + x1);
   }
+  let count = 0;
+  let [left, top, right, bottom] = [a.width, a.height, -1, -1];
+  for (let index = 0; index < a.data.length; index += 3) {
+    const differs = [0, 1, 2].some(
+      (channel) =>
+        Math.abs(a.data[index + channel] - b.data[index + channel]) >
+        colorThreshold,
+    );
+    const pixel = index / 3;
+    if (!differs || skip[pixel] === 1) continue;
+    count += 1;
+    const x = pixel % a.width;
+    const y = (pixel - x) / a.width;
+    [left, top] = [Math.min(left, x), Math.min(top, y)];
+    [right, bottom] = [Math.max(right, x), Math.max(bottom, y)];
+  }
+  if (count < minChangedPixels) return null;
+  return { x: left, y: top, width: right - left + 1, height: bottom - top + 1 };
+}
+
+function writeScreen(from, to, box, size) {
+  if (box === null) return copyFileSync(from, to);
+  const pad = 6;
+  const x = Math.max(0, box.x - pad);
+  const y = Math.max(0, box.y - pad);
+  const width = Math.min(size.width - x, box.width + pad * 2);
+  const height = Math.min(size.height - y, box.height + pad * 2);
+  run("ffmpeg", [
+    "-loglevel",
+    "error",
+    "-y",
+    "-i",
+    from,
+    "-vf",
+    `drawbox=x=${x}:y=${y}:w=${width}:h=${height}:color=red@0.9:t=4`,
+    to,
+  ]);
+}
+
+/** この画面を撮るまでの6秒の動きを、動画から切り出してGIFにする。 */
+function writeClip(inDir, capture, starts, to) {
+  const video = capture?.video;
+  const start = starts.get(video);
+  if (typeof video !== "string" || !/^(?:page@)?[0-9a-f]+\.webm$/u.test(video))
+    return false;
+  const source = join(inDir, "raw-videos", video);
+  if (typeof start !== "number" || !existsSync(source)) return false;
+  // 動画は、記録した始まりより少し前から撮られている。終わりを1秒のばして、撮った画面まで入れる。
+  const end = (capture.at - start) / 1000 + 1;
+  const from = Math.max(0, end - 7);
+  try {
+    run("ffmpeg", [
+      "-loglevel",
+      "error",
+      "-y",
+      "-ss",
+      from.toFixed(2),
+      "-t",
+      (end - from).toFixed(2),
+      "-i",
+      source,
+      "-vf",
+      gifFilter,
+      to,
+    ]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function prepareAll(inDir, outDir) {
+  const screensDir = join(inDir, "screens");
+  const screens = listScreens(screensDir);
+  for (const name of screens)
+    copyFileSync(join(screensDir, name), join(outDir, name));
   const videosDir = join(inDir, "videos");
   if (existsSync(videosDir)) {
     for (const name of readdirSync(videosDir)) {
       const label = name.replace(/\.webm$/u, "");
       if (!name.endsWith(".webm") || !videoPattern.test(`${label}.gif`))
         continue;
-      const filter =
-        "fps=8,scale=720:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4";
       run("ffmpeg", [
         "-loglevel",
         "error",
@@ -140,11 +349,86 @@ export function prepare(inDir, outDir) {
         "-i",
         join(videosDir, name),
         "-vf",
-        filter,
+        gifFilter,
         join(outDir, `${label}.gif`),
       ]);
     }
   }
+  const items = screens.map((file) => ({ file, status: "all", gif: null }));
+  writeFileSync(
+    join(outDir, summaryName),
+    JSON.stringify({ baseline: false, screens: items }),
+  );
+}
+
+/**
+ * E2Eの出力を、PRに貼る形（PNGとGIFとsummary.jsonだけの1つのディレクトリ）にそろえる。
+ * baseDirにmainで撮った画面があれば、変わった画面だけを残す。無ければ全部を残す。
+ */
+export function prepare(inDir, outDir, baseDir = null) {
+  mkdirSync(outDir, { recursive: true });
+  const baseLog = baseDir === null ? null : join(baseDir, "captures.jsonl");
+  if (baseLog === null || !existsSync(baseLog))
+    return prepareAll(inDir, outDir);
+  const masks = (captures) =>
+    new Map(captures.map((c) => [c.file, Array.isArray(c.mask) ? c.mask : []]));
+  const baseMasks = masks(readJsonLines(baseLog));
+  const base = new Map(
+    screenKeys(listScreens(join(baseDir, "screens"))).map(({ file, key }) => [
+      key,
+      file,
+    ]),
+  );
+  const captures = readJsonLines(join(inDir, "captures.jsonl"));
+  const prMasks = masks(captures);
+  const starts = new Map(
+    readJsonLines(join(inDir, "videos.jsonl"))
+      .filter((v) => typeof v.start === "number")
+      .map((v) => [v.video, v.start]),
+  );
+  const items = [];
+  let truncated = false;
+  for (const { file, key } of screenKeys(listScreens(join(inDir, "screens")))) {
+    const screen = join(inDir, "screens", file);
+    const baseFile = base.get(key);
+    let box = null;
+    let size = null;
+    if (baseFile !== undefined) {
+      size = readPixels(screen);
+      const ignore = [
+        ...(baseMasks.get(baseFile) ?? []),
+        ...(prMasks.get(file) ?? []),
+      ];
+      box = changedBox(
+        readPixels(join(baseDir, "screens", baseFile)),
+        size,
+        ignore,
+      );
+      if (box === null) continue;
+    }
+    // summary.jsonの1件を残し、publishのファイル数の上限に収める。
+    if (items.length >= maxFiles - 1) {
+      truncated = true;
+      break;
+    }
+    writeScreen(screen, join(outDir, file), box, size);
+    const status = baseFile === undefined ? "new" : "changed";
+    items.push({ file, status, gif: null });
+  }
+  // GIFは、画像を全部置いたあとで、上限に収まる分だけ作る。
+  let files = items.length + 1;
+  for (const item of items) {
+    if (files >= maxFiles) break;
+    const gif = item.file.replace(/\.png$/u, ".gif");
+    const capture = captures.find((c) => c.file === item.file);
+    if (!writeClip(inDir, capture, starts, join(outDir, gif))) continue;
+    item.gif = gif;
+    files += 1;
+  }
+  writeFileSync(
+    join(outDir, summaryName),
+    JSON.stringify({ baseline: true, truncated, screens: items }),
+  );
 }
 
 async function github(path, token, init = {}) {
@@ -276,9 +560,9 @@ export async function publish({ dir, repo, number, sha, token }) {
     console.log("PR media skipped: the PR does not touch screens or E2E");
     return;
   }
-  const { screens, videos } = existsSync(dir)
+  const { screens, videos, summary } = existsSync(dir)
     ? collectMedia(dir)
-    : { screens: [], videos: [] };
+    : { screens: [], videos: [], summary: null };
   const folder = `pr-${number}/${sha}`;
   if (screens.length + videos.length > 0)
     pushMedia({
@@ -293,7 +577,7 @@ export async function publish({ dir, repo, number, sha, token }) {
     repo,
     number,
     token,
-    buildComment({ repo, sha, folder, screens, videos }),
+    buildComment({ repo, sha, folder, screens, videos, summary }),
   );
   console.log(
     `PR media posted: ${screens.length} screens, ${videos.length} videos`,
@@ -301,8 +585,8 @@ export async function publish({ dir, repo, number, sha, token }) {
 }
 
 async function main([command, ...args], env) {
-  if (command === "prepare" && args.length === 2)
-    return prepare(args[0], args[1]);
+  if (command === "prepare" && (args.length === 2 || args.length === 3))
+    return prepare(args[0], args[1], args[2] ?? null);
   if (command !== "publish" || args.length !== 1) throw new Error("usage");
   const { REPO: repo, PR_NUMBER: number, HEAD_SHA: sha, GH_TOKEN: token } = env;
   await publish({ dir: args[0], repo, number, sha, token });

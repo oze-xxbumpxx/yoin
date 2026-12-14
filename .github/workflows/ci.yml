@@ -104,6 +104,7 @@ jobs:
         run: pnpm build:void
 
       - name: Discover and run Playwright tests
+        id: e2e
         if: steps.available.outputs.playwright == 'true'
         env:
           # PRのときだけ、画面の画像と動画を撮る。PR mediaのworkflowがPRに貼る。
@@ -117,17 +118,43 @@ jobs:
           fi
           pnpm exec playwright test
 
+      # 変わった画面だけをPRに貼るため、mainのコードでも同じE2Eを動かして撮る。
+      - name: Capture the base screens for the pull request
+        id: pr-media-base
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.e2e.outcome == 'success' }}
+        continue-on-error: true
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          YOIN_PR_MEDIA_DIR: ${{ runner.temp }}/pr-media-base
+        run: |
+          git fetch --quiet --no-tags --depth=1 origin "$BASE_SHA"
+          if ! git diff --name-only FETCH_HEAD HEAD | grep -qE '^(apps/web|pages|tests/e2e|tests/support)/'; then
+            echo "The pull request does not touch screens or E2E."
+            exit 0
+          fi
+          git worktree add --detach "$RUNNER_TEMP/base-tree" FETCH_HEAD
+          cd "$RUNNER_TEMP/base-tree"
+          pnpm install --frozen-lockfile
+          pnpm exec playwright test
+
       - name: Prepare screens and videos for the pull request
         id: pr-media
         if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.available.outputs.playwright == 'true' }}
         # 画像と動画はPRの説明を助けるだけなので、ここが失敗してもQualityは落とさない。
         continue-on-error: true
+        env:
+          BASE_CAPTURED: ${{ steps.pr-media-base.outcome }}
         run: |
           if ! command -v ffmpeg >/dev/null; then
             sudo apt-get update -q
             sudo apt-get install -y -q --no-install-recommends ffmpeg
           fi
-          node scripts/pr-media.mjs prepare "$RUNNER_TEMP/pr-media-raw" "$RUNNER_TEMP/pr-media"
+          # mainの撮影が失敗したときは比べず、撮った画面をすべて貼る。
+          if test "$BASE_CAPTURED" = success; then
+            node scripts/pr-media.mjs prepare "$RUNNER_TEMP/pr-media-raw" "$RUNNER_TEMP/pr-media" "$RUNNER_TEMP/pr-media-base"
+          else
+            node scripts/pr-media.mjs prepare "$RUNNER_TEMP/pr-media-raw" "$RUNNER_TEMP/pr-media"
+          fi
 
       - name: Upload screens and videos for the pull request
         if: ${{ !cancelled() && steps.pr-media.outcome == 'success' }}
