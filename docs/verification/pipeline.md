@@ -199,8 +199,7 @@ DevinはPRを作り直すことがある。見るときはPR番号ではなく�
 3. headのリポジトリは`oze-xxbumpxx/yoin`である。forkからはマージしない。
 4. baseは`main`である。マージの直前にもbaseを読み直し、`main`でなければ人に残す。下書きではない。ラベル`no-auto-merge`、`size-exception`、`skip-claude-review`、`skip-merge-evidence`が無い。
 5. 変更したパスが、許可リストだけである。名前を変えたり複写したりしたファイルでは、前のパスも同じリストで見る。
-6. 許可する試験は、`tests/**`、`apps/web/tests/**`、`.claude/tests/**`のうち、拡張子が`.ts`、`.tsx`、`.js`、`.mjs`のもの。`tests/e2e/**`、`tests/support/**`、`tests/ci/**`は除く。
-   自動マージ、レビューの判定、hookを守る試験も除く。具体的には、`scripts/auto-merge-eligibility.mjs`の`GUARDED_TEST_PREFIXES`にある名前で始まる`.claude/tests/`の直下のファイルである。
+6. 許可する試験は、`tests/**`と`apps/web/tests/**`のうち、拡張子が`.ts`、`.tsx`、`.js`、`.mjs`のもの。`tests/e2e/**`、`tests/support/**`、`tests/ci/**`は除く。`.claude/tests/`の新しい試験は人がマージする初期値であり、自動マージするなら`scripts/auto-merge-eligibility.mjs`の許可リストに足す。
 7. 文書は許可しない。`docs/**`は対象外である。
 8. 上以外のファイルが1つでもあれば、対象外である。`docs/**`、`AGENTS.md`、`CLAUDE.md`、`REVIEW.md`、`.github/**`、`.agents/**`、`.claude/**`（試験以外）、`src/**`、`routes/**`、`apps/web/src/**`、`db/**`、`package.json`、lockfileも対象外である。
 9. 追加と削除の合計が400行以下である。lockfileと`db/migrations/meta/`以外は、試験の行も含めて数える。
