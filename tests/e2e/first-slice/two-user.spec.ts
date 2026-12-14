@@ -21,7 +21,7 @@ import {
   startTestPushReceiver,
 } from "../../support/first-slice/push.ts";
 import type { TestPushReceiver } from "../../support/first-slice/push.ts";
-import { savePrVideo } from "../../support/pr-media.ts";
+import { capturePrScreen, savePrVideo } from "../../support/pr-media.ts";
 import { executeD1, sqlText, triggerFirstSliceCron, voidServerInfo } from "../../support/first-slice/void-runtime.ts";
 import { addVirtualAuthenticator, addVirtualCredential, removeVirtualAuthenticator, virtualCredentials } from "../../support/first-slice/webauthn.ts";
 
@@ -123,6 +123,37 @@ test("X01: オーナーと2人目が公演と申込を受取済みまで進め�
   await flow.owner.page.goto(flow.concertUrl);
   await logout(flow.owner.page);
   await loginWithPasskey(flow.owner.page, flow.groupName);
+
+  const concertId = flow.concertUrl.split("/").at(-1);
+  if (concertId === undefined) throw new Error("concert id is missing");
+  const noticeVenueId = "01936a5c-7c00-7000-8000-000000000999";
+  await flow.member.page.evaluate(async ({ groupId, concertId: id, venueId }) => {
+    const created = await fetch(`/api/groups/${groupId}/venues`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id: venueId, name: "E2E変更ホール", nearestStation: null, memo: null }),
+    });
+    if (!created.ok) throw new Error(`venue create failed: ${created.status}`);
+    const patched = await fetch(`/api/groups/${groupId}/concerts/${id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ venueId }),
+    });
+    if (!patched.ok) throw new Error(`concert patch failed: ${patched.status}`);
+  }, { groupId: flow.groupId, concertId, venueId: noticeVenueId });
+
+  await flow.member.page.goto(`${origin}/groups/${flow.groupId}`);
+  await expect(flow.member.page.getByLabel("公演の券").getByText("変更あり")).toHaveCount(0);
+
+  await flow.owner.page.goto(`${origin}/groups/${flow.groupId}`);
+  const homeTicket = flow.owner.page.getByLabel("公演の券");
+  await expect(homeTicket.getByText("変更あり")).toBeVisible();
+  await capturePrScreen(flow.owner.page, "home-change-notice");
+
+  await flow.owner.page.goto(`${origin}/groups/${flow.groupId}/concerts`);
+  const concertLink = flow.owner.page.getByRole("link", { name: new RegExp(flow.concertTitle, "u") });
+  await expect(concertLink.getByText("変更あり")).toBeVisible();
+  await capturePrScreen(flow.owner.page, "concert-list-change-notice");
 });
 
 test("X02: 同じブラウザで人を替え、Bの端末にだけ結果発表を送る", async () => {

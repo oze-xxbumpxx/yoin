@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryRouter, MemoryRouter, Route, RouterProvider, Routes } from "react-router";
 import { AccountProvider } from "../src/app/account-provider";
@@ -295,6 +295,7 @@ describe("W05 home next concerts, next actions and empty states", () => {
     expect(screen.getByLabelText("公演の券").textContent).toContain("NIGHTFALL");
     expect(screen.getByLabelText("公演の券").textContent).toContain("MEMBERS");
     expect(screen.getByLabelText("公演の券").textContent).toContain("1階A12列34・35番");
+    expect(screen.getByLabelText("公演の券").textContent).not.toContain("変更あり");
     expect(screen.getByLabelText("公演まであと17日")).toBeTruthy();
     const actionLinks = screen.getAllByRole("link", { name: /結果発表|入金期限/u });
     expect(actionLinks.length).toBeGreaterThanOrEqual(3);
@@ -305,6 +306,28 @@ describe("W05 home next concerts, next actions and empty states", () => {
     expect((pastTicket as HTMLElement).style.getPropertyValue("--past-ticket-color")).toBe("#0e4583");
     expect((pastTicket as HTMLElement).style.getPropertyValue("--past-ticket-ink")).toBe("#FFFFFF");
     vi.useRealTimers();
+  });
+
+  it("shows only a change badge on the next concert ticket and keeps the link to open it", async () => {
+    const changedConcert = { ...concertListItem, changed: ["venue" as const] };
+    const api = apiFor("user-b", {
+      group: vi.fn(async () => ({ id: "g", name: "いつもの5人", kind: "shared" as const, status: "active" as const, isOwner: false })),
+      members: vi.fn(async () => []),
+      concerts: vi.fn(async (_group: string, when: "upcoming" | "past") => when === "upcoming" ? [changedConcert] : []),
+      concert: vi.fn(async () => ({ ...concertDetail, ...changedConcert })),
+      ticketApplications: vi.fn(async () => []),
+    });
+    const store = createSessionStore();
+    const router = createMemoryRouter(appRoutes, { initialEntries: ["/groups/g"] });
+    render(<AccountProvider store={store} api={api}><SessionProvider store={store}><RouterProvider router={router} /></SessionProvider></AccountProvider>);
+    const ticket = await screen.findByLabelText("公演の券");
+    expect(within(ticket).getByText("変更あり")).toBeTruthy();
+    expect(within(ticket).queryByText("日付")).toBeNull();
+    expect(within(ticket).queryByText("時刻")).toBeNull();
+    expect(within(ticket).queryByText("会場")).toBeNull();
+    fireEvent.click(screen.getByRole("link", { name: "公演の券" }));
+    expect(await screen.findByRole("heading", { name: "NIGHTFALL TOUR 2027 東京公演", level: 1 })).toBeTruthy();
+    expect(router.state.location.pathname).toBe(`/groups/g/concerts/${concert.id}`);
   });
 
   it("shows the designed empty concert and empty action messages", async () => {

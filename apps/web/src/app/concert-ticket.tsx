@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import type { CSSProperties } from "react";
+import { ChangeBadge } from "./change-badge";
 import { concertColor, concertWeekday, formatTicketDate, shade, ticketSerial, ticketTextColor } from "./concert-utils";
-import type { Concert } from "./registration";
+import type { Concert, ConcertChange } from "./registration";
 
 export function usePrefersDark() {
   const [dark, setDark] = useState(true);
@@ -16,7 +17,7 @@ export function usePrefersDark() {
   return dark;
 }
 
-export function ConcertTicket({ concert, seat = null, membersCount = null }: { concert: Concert; seat?: string | null; membersCount?: number | null }) {
+export function ConcertTicket({ concert, seat = null, membersCount = null, changed = null }: { concert: Concert; seat?: string | null; membersCount?: number | null; changed?: readonly ConcertChange[] | null }) {
   const color = concertColor(concert);
   const dark = usePrefersDark();
   const style = {
@@ -26,13 +27,16 @@ export function ConcertTicket({ concert, seat = null, membersCount = null }: { c
   return (
     <section aria-label="公演の券" style={style} className="stage-ticket font-latin">
       <div className="flex min-w-0 flex-col justify-between gap-4 py-5 pr-3 pl-5">
-        <time dateTime={concert.date} className="flex flex-wrap items-center gap-2 text-base leading-5 font-bold tracking-wide">
-          <svg aria-hidden="true" width="19" height="17" viewBox="0 0 19 17" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-            <path d="M1.5 7v3m4-6v9m4-12v15m4-11v7m4-5v3" />
-          </svg>
-          {formatTicketDate(concert.date)}
-          <span className="text-xs tracking-widest">{concertWeekday(concert.date)}</span>
-        </time>
+        <div className="flex items-start justify-between gap-2">
+          <time dateTime={concert.date} className="flex flex-wrap items-center gap-2 text-base leading-5 font-bold tracking-wide">
+            <svg aria-hidden="true" width="19" height="17" viewBox="0 0 19 17" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              <path d="M1.5 7v3m4-6v9m4-12v15m4-11v7m4-5v3" />
+            </svg>
+            {formatTicketDate(concert.date)}
+            <span className="text-xs tracking-widest">{concertWeekday(concert.date)}</span>
+          </time>
+          <ChangeBadge changed={changed} className="mt-0.5 shrink-0" />
+        </div>
         <div className="wrap-anywhere">
           <p className="text-[clamp(19px,6.95cqw,28px)] leading-tight font-extrabold tracking-tight text-balance">{concert.title}</p>
           <p className="mt-1 text-sm font-medium text-balance">{concert.venue.name}</p>

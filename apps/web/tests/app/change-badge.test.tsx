@@ -6,14 +6,15 @@ import { ChangeBadge } from "../../src/app/change-badge";
 afterEach(() => cleanup());
 
 describe("ChangeBadge", () => {
-  it("turns changed fields into Japanese badges and renders nothing without changes", () => {
+  it("shows only that a concert changed and renders nothing without changes", () => {
     const view = render(<ChangeBadge changed={["date", "time", "venue"]} />);
-    expect(screen.getByText("日付")).toBeTruthy();
-    expect(screen.getByText("時刻")).toBeTruthy();
-    expect(screen.getByText("会場")).toBeTruthy();
+    expect(screen.getByText("変更あり")).toBeTruthy();
+    expect(screen.queryByText("日付")).toBeNull();
+    expect(screen.queryByText("時刻")).toBeNull();
+    expect(screen.queryByText("会場")).toBeNull();
     view.rerender(<ChangeBadge changed={null} />);
-    expect(screen.queryByText("日付")).toBeNull();
+    expect(screen.queryByText("変更あり")).toBeNull();
     view.rerender(<ChangeBadge changed={[]} />);
-    expect(screen.queryByText("日付")).toBeNull();
+    expect(screen.queryByText("変更あり")).toBeNull();
   });
 });
