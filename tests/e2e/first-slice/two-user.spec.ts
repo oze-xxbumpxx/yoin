@@ -21,6 +21,7 @@ import {
   startTestPushReceiver,
 } from "../../support/first-slice/push.ts";
 import type { TestPushReceiver } from "../../support/first-slice/push.ts";
+import { savePrVideo } from "../../support/pr-media.ts";
 import { executeD1, sqlText, triggerFirstSliceCron, voidServerInfo } from "../../support/first-slice/void-runtime.ts";
 import { addVirtualAuthenticator, addVirtualCredential, removeVirtualAuthenticator, virtualCredentials } from "../../support/first-slice/webauthn.ts";
 
@@ -74,6 +75,8 @@ test.afterAll(async () => {
   if (current !== null) {
     await current.owner.context.close();
     await current.member.context.close();
+    await savePrVideo(current.owner.page, "owner");
+    await savePrVideo(current.member.page, "member");
     await current.receiver.close();
   }
 });

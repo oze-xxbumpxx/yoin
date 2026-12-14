@@ -1,0 +1,52 @@
+# CIのE2Eが撮った画面の画像と動画を、PRのコメントに貼る。
+# PRのコードは動かさない。mainのscripts/pr-media.mjsが、成果物の名前・形式・大きさを確かめてから貼る。
+# 画像はpr-mediaブランチのpr-<番号>/<head SHA>/に置く。画面やE2Eを触らないPRには貼らない。
+name: PR media
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-media
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: pr-media
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion != 'cancelled' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.pull_requests[0] != null
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - name: Download the screens and videos from CI
+        id: download
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: pr-media
+          path: ${{ runner.temp }}/pr-media
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - name: Post the screens and videos to the pull request
+        if: steps.download.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: node scripts/pr-media.mjs publish "$RUNNER_TEMP/pr-media"
