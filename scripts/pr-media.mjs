@@ -256,7 +256,7 @@ async function upsertComment(repo, number, token, body, create = true) {
 
 /** workflow_runから呼ぶ。PR番号とheadは、PRの今の状態とGitHub APIで突き合わせる。 */
 export async function publish({ dir, repo, number, sha, token }) {
-  if (!/^\d+$/u.test(number) || !/^[0-9a-f]{40}$/u.test(sha))
+  if (!/^\d+$/u.test(number ?? "") || !/^[0-9a-f]{40}$/u.test(sha ?? ""))
     throw new Error("invalid PR number or head SHA");
   const pull = await github(`/repos/${repo}/pulls/${number}`, token);
   if (
@@ -300,23 +300,18 @@ export async function publish({ dir, repo, number, sha, token }) {
   );
 }
 
+async function main([command, ...args], env) {
+  if (command === "prepare" && args.length === 2)
+    return prepare(args[0], args[1]);
+  if (command !== "publish" || args.length !== 1) throw new Error("usage");
+  const { REPO: repo, PR_NUMBER: number, HEAD_SHA: sha, GH_TOKEN: token } = env;
+  await publish({ dir: args[0], repo, number, sha, token });
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  const [command, ...args] = process.argv.slice(2);
-  if (command === "prepare" && args.length === 2) {
-    prepare(args[0], args[1]);
-  } else if (command === "publish" && args.length === 1) {
-    const env = process.env;
-    await publish({
-      dir: args[0],
-      repo: env.REPO ?? "",
-      number: env.PR_NUMBER ?? "",
-      sha: env.HEAD_SHA ?? "",
-      token: env.GH_TOKEN ?? "",
-    });
-  } else {
-    console.error(
-      "usage: node scripts/pr-media.mjs prepare <in> <out> | publish <dir>",
-    );
-    process.exit(2);
-  }
+  // 例外の文にはPRが決めたファイル名やパスが入りうるので、公開ログには出さない。
+  main(process.argv.slice(2), process.env).catch((error) => {
+    console.error(`PR media failed: ${error?.name ?? "unknown"}`);
+    process.exit(1);
+  });
 }
