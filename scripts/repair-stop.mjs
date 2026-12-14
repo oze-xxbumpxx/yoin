@@ -6,7 +6,6 @@ export function repairStop({
   current,
   lines,
   originalLines,
-  newLines = lines,
 }) {
   const reasons = [];
   if (attempts >= 3) reasons.push("attempt-3");
@@ -19,8 +18,7 @@ export function repairStop({
   ) {
     reasons.push("same-failure");
   }
-  // 400行は品質確認と同じく新しく書いた行で、2倍は足した行と消した行の合計で見る。
-  if (newLines > 400) reasons.push("over-400");
+  // 2倍は足した行と消した行の合計で見る。
   if (Number(originalLines) > 0 && lines > originalLines * 2)
     reasons.push("over-double");
   return {

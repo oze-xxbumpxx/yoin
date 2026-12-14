@@ -3,6 +3,7 @@
 - 機能名: diff-size
 - 確認のページ: https://claude.ai/artifact/2DghRBjtjMDzvDDgVSsXEG
 - 進み具合: docs/discussions/diff-size.progress.json
+- 置き換えた論点: ds-count、ds-repair（ds-remove-size-gate）
 
 ## 背景
 
@@ -102,4 +103,31 @@ PR #309（約1,180行）と#310（約1,080行）が、品質確認（Quality）�
 - 理由: ボードの1回目の答えで、推奨どおりAを選んだ（2026-12-14 07:52、大関さん）
 - 選ばなかった理由: Bは表を足す変更と分割が、また1本に混ざりうる
 - 反映先: .claude/skills/create-implementation-plan/SKILL.md
+- 決めた日: 2026-12-14
+
+
+### 品質確認と修復の400行の上限を残すか
+
+<!-- id: ds-remove-size-gate -->
+
+- 工程: 設計
+- 種類: 設計
+- 優先度: 高
+- 状態: 決定
+- 領域: 設計判断
+- なぜ今: PR #337は、`size-exception`が付いていてもQualityの`diff-size`と修復の`over-400`で止まった。例外のラベルを残したままでは、大きいPRを進められない。
+- 根拠: PR #337の`repair-failure-json`と`stop: repair-stop`、このセッションでの大関さんの選択（2026-12-14）
+- 選択肢:
+  - A) CIの`diff-size`と修復の`over-400`を外し、大きいPRでもCIと自動修復を進める
+    - 利点: 大きいPRが行数だけで止まらない。例外のラベルを運用で気にしなくてよい
+    - 欠点: 大きいPRがCIに入るので、レビューと実装計画で分ける運用が重要になる
+  - B) 数え方を直した400行の上限を残す
+    - 利点: 機械が大きいPRを止める
+    - 欠点: 例外のラベルや数え方のずれで、同じ種類の停止が残る
+- 推奨: A（行数で落とさず、1タスク400行の目安とレビューで分ける。自動マージの400行の上限は残す）
+- 決定: A
+- 推奨と同じか: 同じ
+- 理由: このセッションの選択肢で「400行のdiff-size検査とover-400修復停止を削除し、大きいPRでもCIと自動修復を進める」を選んだ（2026-12-14、大関さん）
+- 選ばなかった理由: Bは例外のラベルや数え方のずれで、同じ種類の停止が残る
+- 反映先: scripts/diff-lines.mjs、scripts/repair-stop.mjs、.github/workflows/ci.yml、scripts/pr-labels.mjs、docs/verification/pipeline.md
 - 決めた日: 2026-12-14

@@ -16,7 +16,7 @@ tomotabiでは改善のサイクルを休眠にしたが、yoinでは回す。�
 
 範囲を広げるのは、測る月の条件を満たしたあとだけである。いま自動マージの対象にしている分類は、作者が許可リストにあり、baseが`main`で、同じリポジトリから出た試験だけのPRである。文書と安全を守る試験は対象外である。
 
-ファイルの削除、試験の行を減らす変更、400行を超える変更も対象外である。下書きと、ラベル`no-auto-merge`、`size-exception`、`skip-claude-review`、`skip-merge-evidence`、`repair-stop`があるPRも対象外である。
+ファイルの削除、試験の行を減らす変更、400行を超える変更も対象外である。下書きと、ラベル`no-auto-merge`、`skip-claude-review`、`skip-merge-evidence`、`repair-stop`があるPRも対象外である。
 
 ラベル`automerge-ok`が無いPRも対象外である。リポジトリ変数`AUTO_MERGE_REQUIRE_LABEL`が小文字の`false`のときだけ、この条件を外す。無い、空、`FALSE`、`False`を含むそれ以外では必須のままである。この資料では、その変数も作らない。
 

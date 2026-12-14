@@ -70,26 +70,12 @@ test("skip-claude-reviewとskip-merge-evidenceは人がマージする", () => {
   }
 });
 
-test("size-exceptionは行数にかかわらず人がマージする", () => {
-  const small = planAutoMerge({
-    ...ready,
-    labels: ["automerge-ok", "size-exception"],
-    lines: 400,
-  });
-  assert.equal(small.action, "human");
-  assert.match(small.summary, /ラベルsize-exception/);
-
-  const largeInput = {
-    ...ready,
-    labels: ["automerge-ok", "size-exception"],
-    lines: 401,
-  };
+test("400行を超えるときは人がマージする", () => {
+  const largeInput = { ...ready, lines: 401 };
   const large = planAutoMerge(largeInput);
   assert.equal(judgeEligibility(largeInput).ok, false);
   assert.equal(large.action, "human");
-  assert.match(large.summary, /ラベルsize-exception/);
   assert.match(large.summary, /400行を超える/);
-
   assert.equal(planAutoMerge(ready).action, "merge");
 });
 
@@ -108,11 +94,6 @@ test("書いた人自身の合格、fork、下書き、ラベル、変数なし�
   assert.equal(judgeEligibility({ ...ready, draft: true }).ok, false);
   assert.equal(
     judgeEligibility({ ...ready, labels: ["automerge-ok", "no-auto-merge"] }).ok,
-    false,
-  );
-  assert.equal(
-    judgeEligibility({ ...ready, labels: ["automerge-ok", "size-exception"] })
-      .ok,
     false,
   );
   assert.equal(judgeEligibility({ ...ready, autoMergeEnabled: "" }).ok, false);
@@ -173,7 +154,7 @@ const guardedClaudeTests = [
   ".claude/tests/claude-not-run.test.mjs",
   ".claude/tests/claude-review-completion.test.mjs",
   ".claude/tests/check-merge-evidence.test.mjs",
-  ".claude/tests/check-diff-size.test.mjs",
+  ".claude/tests/diff-lines.test.mjs",
   ".claude/tests/check-secrets.test.mjs",
   ".claude/tests/repair-stop.test.mjs",
   ".claude/tests/run-quality-gates.test.mjs",

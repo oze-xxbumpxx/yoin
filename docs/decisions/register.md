@@ -6,7 +6,7 @@
 
 番号は出典へのリンクで、論点の記録は`<機能名>/<論点のid>`、ADRは`ADR-0008/3`の形。ADRの選んだ案と推奨と同じかは、ADRの本文と論点の記録にある。
 
-## 大関さんの決定（135件）
+## 大関さんの決定（134件）
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
@@ -88,9 +88,8 @@
 | [dev-tools/web-framework](../discussions/dev-tools.md) | 設計判断 | PWAの画面を、何で作るか | A）React＋Vite（PWAのService Workerはvite-plugin-pwaで作る） | 同じ | 2026-11-17 |
 | [dev-tools/small-tools](../discussions/dev-tools.md) | 設計判断 | 細かい道具を、推奨のまま決めてよいか | A）pnpm（workspace）、Vitest、Playwright、ESLintとPrettier、GitHub Actions、LambdaはNode.jsのLTSのうちLambdaで使える最新のもの | 同じ | 2026-11-17 |
 | [dev-tools/foundation-issue-planning-order](../discussions/dev-tools.md) |  | 土台のIssueをいつ作るか | 実装計画と試験計画を先に書き、マージ後に計画から土台のIssueを作り直す。 |  | 2026-11-24 |
-| [diff-size/ds-count](../discussions/diff-size.md) | 設計判断 | 品質確認の400行は、何を数えるか | B）新しく書いた行だけ数える（移した行を外し、消した行も数えない） | 同じ | 2026-12-14 |
-| [diff-size/ds-repair](../discussions/diff-size.md) | 設計判断 | 修復を止める「差分が400行を超える」も、同じ数え方にするか | A）同じ数え方にする（1問目で決めた数え方を、品質確認と修復の止めの両方で使う） | 同じ | 2026-12-14 |
 | [diff-size/ds-plan](../discussions/diff-size.md) | 暗黙知 | 実装計画に、1つのタスクの大きさの目安を書くか | A）書く（新しく書く行は1タスク400行までを目安にし、ファイルを分けるだけの変更は別のタスクにする） | 同じ | 2026-12-14 |
+| [diff-size/ds-remove-size-gate](../discussions/diff-size.md) | 設計判断 | 品質確認と修復の400行の上限を残すか | A）CIの`diff-size`と修復の`over-400`を外し、大きいPRでもCIと自動修復を進める | 同じ | 2026-12-14 |
 | [first-slice-cloudflare/fs-env](../discussions/first-slice-cloudflare.md) | 設計判断 | 結合検証と本番を分けるか | A）本番だけにする。PRごとにCIと手元のD1で確かめ、iPhoneへの通知は本番で確かめる | 同じ | 2026-11-28 |
 | [first-slice-cloudflare/fs-domain](../discussions/first-slice-cloudflare.md) | 設計判断 | あとで替えられないドメインをどれにするか | A）`workers.dev`の名前を使う（例: `yoin.<アカウントの名前>.workers.dev`） | 同じ | 2026-11-28 |
 | [first-slice-cloudflare/fs-owner-setup](../discussions/first-slice-cloudflare.md) | アプリの決まり | 最初のオーナーをどう作るか | A）大関さんがsecretに置いた合言葉で、はじめの画面から1回だけ登録できるようにする | 同じ | 2026-11-28 |
@@ -179,7 +178,7 @@
 | [first-slice/push-redirect-status-retry](../discussions/first-slice.md) | 設計判断 | Pushサービスの3xx応答をどう扱うか | A）一時失敗として送り直す | （推奨で仮に決めた） |  |
 | [first-slice/push-service-ttl](../discussions/first-slice.md) | 設計判断 | Pushサービスに通知をどのくらい預けるか | A）送信を始めた時刻から`recover_until`までの残り秒数を`TTL`にする | （推奨で仮に決めた） |  |
 
-## 置き換えた決定（65件）
+## 置き換えた決定（67件）
 
 あとの決定で置き換えたもの。いまの実装の根拠にしない。
 
@@ -234,6 +233,8 @@
 | [dev-tools/ssm-in-terraform](../discussions/dev-tools.md) | Neonの接続文字列を入れるSSMの置き場所を、Terraformで作るか | A）Terraformでは作らない | ADR-0008 |
 | [dev-tools/production-deploy-serialization](../discussions/dev-tools.md) | 古い本番の承認待ちをどう扱うか | B）本番の変更を1本ずつ進め、古い承認待ちはオーナーが断る。／決定の補足: 本番のジョブにだけ同時実行グループをかけ、進行中の変更は取り消さない。承認後、本番の権限を取る前に、結合検証に最後に配置して成功したSHAと照合し、不一致か取得できない場合は止める。最後に本番に出たSHAより古い場合も止める。承認は成果物がそろった最初の実デプロイで確かめる。 | ADR-0008 |
 | [dev-tools/terraform-bootstrap-state](../discussions/dev-tools.md) | 初回用Terraformの状態をどこに置くか | 初回用Terraformの状態は手元で作り、作成したS3の別のキーへ`terraform init -migrate-state`で移す。 | ADR-0008 |
+| [diff-size/ds-count](../discussions/diff-size.md) | 品質確認の400行は、何を数えるか | B）新しく書いた行だけ数える（移した行を外し、消した行も数えない） | ds-remove-size-gate |
+| [diff-size/ds-repair](../discussions/diff-size.md) | 修復を止める「差分が400行を超える」も、同じ数え方にするか | A）同じ数え方にする（1問目で決めた数え方を、品質確認と修復の止めの両方で使う） | ds-remove-size-gate |
 | [first-slice/login](../discussions/first-slice.md) | ログインの方式と、ログインの画面をどこに置くか | B）メールに届くコード。ログインの画面はyoinの中に自分で作る | ADR-0008とfirst-slice-cloudflare |
 | [first-slice/environments](../discussions/first-slice.md) | 結合検証の環境を、本番と別に作るか | A）結合検証と本番の2つを、同じTerraformで作る。マージしたらまず結合検証に出し、確かめてから本番に出す。NeonはDBのプロジェクトを分ける | ADR-0008とfirst-slice-cloudflare |
 | [first-slice/visual-mood](../discussions/first-slice.md) | 画面の雰囲気と色の方向をどれにするか | 今の音楽系のアプリを参考に、詳しく分析してから決める | この記録のあとの論点 |

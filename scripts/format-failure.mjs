@@ -12,7 +12,6 @@ const CHECKS = [
     /Code style issues|\[warn\] [\w./-]+\.(?:mjs|js|ts|tsx|yml|yaml)/,
   ],
   ["secret", "static", /private-key|github-token|aws-access-key-id/],
-  ["diff-size", "static", /上限400行|差分は\d+行で/],
   ["dependency", "static", /依存の比較に失敗|: license |: high\b|: critical\b/],
 ];
 
@@ -60,7 +59,7 @@ function detectCheck(rows) {
 }
 
 function signal(row) {
-  return /error|FAIL|失敗|Code style issues|\[warn\]|差分は\d+行|github-token|private-key|aws-access-key-id|: license |: high\b|: critical\b/i.test(
+  return /error|FAIL|失敗|Code style issues|\[warn\]|github-token|private-key|aws-access-key-id|: license |: high\b|: critical\b/i.test(
     row.text,
   );
 }
