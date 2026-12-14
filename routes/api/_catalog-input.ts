@@ -31,6 +31,11 @@ function nullableString(refine: (value: string, ctx: z.RefinementCtx) => void) {
 function nullableText(maxLength: number) {
   return nullableString((value, ctx) => lengthIssue(value, maxLength, ctx));
 }
+function nullableValidText(valid: (value: string) => boolean) {
+  return nullableString((value, ctx) => {
+    if (value !== "" && !valid(value)) addIssue(ctx, "invalid");
+  });
+}
 function requiredText(maxLength: number) {
   return z.preprocess(trimInput, z.string().superRefine((value, ctx) => {
     if (value === "") addIssue(ctx, "required");
@@ -44,11 +49,7 @@ function validDateText(value: string) {
   const date = new Date(Date.UTC(year, month - 1, day));
   return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }
-function nullableDate() {
-  return nullableString((value, ctx) => {
-    if (value !== "" && !validDateText(value)) addIssue(ctx, "invalid");
-  });
-}
+const nullableDate = nullableValidText(validDateText);
 function requiredDateWhenPresent() {
   return z.preprocess(trimInput, z.string().superRefine((value, ctx) => {
     if (value === "") addIssue(ctx, "required");
@@ -58,11 +59,7 @@ function requiredDateWhenPresent() {
 function validTimeText(value: string) {
   return /^([01]\d|2[0-3]):[0-5]\d$/u.test(value);
 }
-function nullableTime() {
-  return nullableString((value, ctx) => {
-    if (value !== "" && !validTimeText(value)) addIssue(ctx, "invalid");
-  });
-}
+const nullableTime = nullableValidText(validTimeText);
 function nullableUrl() {
   return nullableString((value, ctx) => {
     if (value === "") return;
@@ -92,7 +89,7 @@ const draftTour = z.union([
   z.strictObject({ name: requiredText(nameMaxLength), merchSalesInfo: nullableText(memoMaxLength), officialUrl: nullableUrl() }),
 ]);
 const draftConcert = z.strictObject({
-  title: nullableText(nameMaxLength), date: nullableDate(), doorsOpenAt: nullableTime(), startsAt: nullableTime(),
+  title: nullableText(nameMaxLength), date: nullableDate, doorsOpenAt: nullableTime, startsAt: nullableTime,
   officialUrl: nullableUrl(), venue: z.union([z.null(), draftVenue]).optional(), artists: z.array(draftArtist).max(artistsMaxLength).optional(),
 });
 
@@ -102,7 +99,7 @@ function draftSchema(create: boolean) {
   return z.strictObject({
     ...(create ? { id: uuid7 } : {}),
     tour: z.union([z.null(), draftTour]).optional(), concerts: z.array(draftConcert).min(1).max(concertsMaxLength).optional(),
-    title: nullableText(nameMaxLength), date: nullableDate(), doorsOpenAt: nullableTime(), startsAt: nullableTime(),
+    title: nullableText(nameMaxLength), date: nullableDate, doorsOpenAt: nullableTime, startsAt: nullableTime,
     officialUrl: nullableUrl(), venue: z.union([z.null(), draftVenue]).optional(), artists: z.array(draftArtist).max(artistsMaxLength).optional(),
   }).superRefine((value, ctx) => {
     const usesNewShape = "tour" in value || "concerts" in value;
@@ -120,7 +117,7 @@ const confirmDraftSchema = z.strictObject({
 });
 const concertsQuerySchema = z.strictObject({ when: z.enum(["upcoming", "past"]).optional(), year: z.string().regex(/^\d{4}$/u).optional() });
 const updateConcertSchema = z.strictObject({
-  date: requiredDateWhenPresent(), doorsOpenAt: nullableTime(), startsAt: nullableTime(), officialUrl: nullableUrl(),
+  date: requiredDateWhenPresent(), doorsOpenAt: nullableTime, startsAt: nullableTime, officialUrl: nullableUrl(),
   title: nullableText(nameMaxLength), venueId: uuid7.optional(), artists: z.array(z.strictObject({ artistId: uuid7 })).max(artistsMaxLength).optional(),
 });
 
