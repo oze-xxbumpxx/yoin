@@ -1,11 +1,24 @@
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import {
+  AUTO_MERGE_CLAUDE_TESTS,
   isAllowedPath,
   judgeEligibility,
   planAutoMerge,
 } from "../../scripts/auto-merge-eligibility.mjs";
+import {
+  PR_LABELS,
+  collectLabelMentions,
+  formatLabelDrift,
+  labelDrift,
+} from "../../scripts/pr-labels.mjs";
+
+const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "../..");
+const LABEL_EFFECTS = new Set(["block", "require", "stamp", "none"]);
 
 const ready = {
   author: "devin-ai-integration[bot]",
@@ -14,7 +27,7 @@ const ready = {
   baseRefName: "main",
   draft: false,
   labels: ["automerge-ok"],
-  paths: [".claude/tests/example.test.mjs"],
+  paths: ["tests/example.test.ts"],
   lines: 20,
   autoMergeEnabled: "true",
   quality: "success",
@@ -146,33 +159,80 @@ test("決まりの文書と、アプリのコードと、400行超と、過去�
   assert.equal(judgeEligibility({ ...ready, quality: "failure" }).ok, false);
 });
 
+const guardedClaudeTests = [
+  ".claude/tests/auto-merge-eligibility.test.mjs",
+  ".claude/tests/request-auto-merge.test.mjs",
+  ".claude/tests/check-claude-review-exemption.test.mjs",
+  ".claude/tests/check-claude-review-exemption-cli.test.mjs",
+  ".claude/tests/verify-claude-review-receipt.test.mjs",
+  ".claude/tests/verify-claude-review-exemption.test.mjs",
+  ".claude/tests/guard-dangerous.test.mjs",
+  ".claude/tests/validate-agent-config.test.mjs",
+  ".claude/tests/mergeability-precheck.test.mjs",
+  ".claude/tests/mergeability-precheck-verify.test.mjs",
+  ".claude/tests/claude-not-run.test.mjs",
+  ".claude/tests/claude-review-completion.test.mjs",
+  ".claude/tests/check-merge-evidence.test.mjs",
+  ".claude/tests/check-diff-size.test.mjs",
+  ".claude/tests/check-secrets.test.mjs",
+  ".claude/tests/repair-stop.test.mjs",
+  ".claude/tests/run-quality-gates.test.mjs",
+  ".claude/tests/review-new-dependencies.test.mjs",
+  ".claude/tests/suggest-pr-watch.test.mjs",
+  ".claude/tests/precompact-context.test.mjs",
+  ".claude/tests/record-activity.test.mjs",
+  ".claude/tests/record-subagent.test.mjs",
+  ".claude/tests/delegation-status.test.mjs",
+];
+
 test("安全を守る試験と、tests/ci は人がマージする", () => {
-  const guarded = [
-    ".claude/tests/auto-merge-eligibility.test.mjs",
-    ".claude/tests/request-auto-merge.test.mjs",
-    ".claude/tests/check-claude-review-exemption.test.mjs",
-    ".claude/tests/verify-claude-review-receipt.test.mjs",
-    ".claude/tests/guard-dangerous.test.mjs",
-    ".claude/tests/validate-agent-config.test.mjs",
-    ".claude/tests/mergeability-precheck.test.mjs",
-    ".claude/tests/claude-not-run.test.mjs",
-    ".claude/tests/claude-review-completion.test.mjs",
-    ".claude/tests/check-merge-evidence.test.mjs",
-    ".claude/tests/check-diff-size.test.mjs",
-    ".claude/tests/check-secrets.test.mjs",
-    ".claude/tests/repair-stop.test.mjs",
-    ".claude/tests/run-quality-gates.test.mjs",
-    ".claude/tests/review-new-dependencies.test.mjs",
-    ".claude/tests/suggest-pr-watch.test.mjs",
-    ".claude/tests/precompact-context.test.mjs",
-    ".claude/tests/record-activity.test.mjs",
-    ".claude/tests/record-subagent.test.mjs",
-    ".claude/tests/delegation-status.test.mjs",
-    "tests/ci/quality-scripts.test.ts",
-  ];
-  for (const path of guarded) assert.equal(isAllowedPath(path), false, path);
-  assert.equal(isAllowedPath(".claude/tests/example.test.mjs"), true);
+  for (const path of guardedClaudeTests) {
+    assert.equal(isAllowedPath(path), false, path);
+  }
+  assert.equal(isAllowedPath("tests/ci/quality-scripts.test.ts"), false);
+  assert.equal(isAllowedPath(".claude/tests/example.test.mjs"), false);
   assert.equal(isAllowedPath("tests/example.test.ts"), true);
+});
+
+test(".claude/testsは許可リストのファイルだけを自動マージする", () => {
+  assert.deepEqual(
+    [...AUTO_MERGE_CLAUDE_TESTS].sort(),
+    ["estimate-session-time.test.mjs", "report-dynamic-gaps.test.mjs"].sort(),
+  );
+  const cases = [
+    {
+      path: ".claude/tests/new-safety-thing.test.mjs",
+      allowed: false,
+      reason: "unlisted-claude-test",
+    },
+    ...AUTO_MERGE_CLAUDE_TESTS.map((name) => ({
+      path: `.claude/tests/${name}`,
+      allowed: true,
+    })),
+    ...guardedClaudeTests.map((path) => ({
+      path,
+      allowed: false,
+      reason: "unlisted-claude-test",
+    })),
+  ];
+  for (const item of cases) {
+    const input = { ...ready, paths: [item.path] };
+    const result = judgeEligibility(input);
+    const plan = planAutoMerge(input);
+    assert.equal(isAllowedPath(item.path), item.allowed, item.path);
+    assert.equal(result.ok, item.allowed, item.path);
+    assert.equal(plan.action, item.allowed ? "merge" : "human", item.path);
+    if (!item.reason) continue;
+    assert.deepEqual(result.reasons, [item.reason], item.path);
+    assert.match(plan.summary, /人がマージする/, item.path);
+    assert.match(
+      plan.summary,
+      /\.claude\/testsの試験が許可リストに無い/,
+      item.path,
+    );
+    assert.equal(plan.summary.includes(item.path), true, item.path);
+    assert.equal(plan.summary.includes(item.reason), false, item.path);
+  }
 });
 
 test("ファイルの削除と、行を減らす試験は人がマージする", () => {
@@ -292,4 +352,100 @@ test("配置のworkflowだけがgateの内側でvoid deployを呼ぶ", () => {
   assert.match(deploy, /DEPLOY_PRODUCTION/);
   assert.match(deploy, /needs: \[gate, credentials\]/);
   assert.match(deploy, /run: pnpm exec void deploy/);
+});
+
+test("登録したラベルは、台帳の効き方どおりに判定する", () => {
+  const names = PR_LABELS.map((label) => label.name);
+  assert.equal(new Set(names).size, names.length);
+  for (const label of PR_LABELS) {
+    assert.match(label.name, /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/, label.name);
+    assert.equal(LABEL_EFFECTS.has(label.autoMerge), true, label.name);
+    if (label.autoMerge === "block") {
+      const input = { ...ready, labels: ["automerge-ok", label.name] };
+      const result = judgeEligibility(input);
+      const plan = planAutoMerge(input);
+      assert.equal(result.ok, false, label.name);
+      assert.equal(result.reasons.includes(label.name), true, label.name);
+      assert.equal(plan.action, "human", label.name);
+      assert.equal(plan.summary.includes(`ラベル${label.name}`), true, label.name);
+    } else if (label.autoMerge === "require") {
+      const present = { ...ready, labels: [label.name] };
+      assert.equal(judgeEligibility(present).ok, true, label.name);
+      assert.equal(planAutoMerge(present).action, "merge", label.name);
+      const missing = { ...ready, labels: [] };
+      const missed = judgeEligibility(missing);
+      assert.equal(missed.ok, false, label.name);
+      assert.equal(missed.reasons.includes(`missing-${label.name}`), true, label.name);
+      assert.equal(
+        planAutoMerge(missing).summary.includes(`ラベル${label.name}が無い`),
+        true,
+        label.name,
+      );
+      const waived = judgeEligibility({
+        ...missing,
+        autoMergeRequireLabel: "false",
+      });
+      assert.equal(waived.reasons.includes(`missing-${label.name}`), false, label.name);
+      assert.equal(waived.ok, true, label.name);
+    } else {
+      const input = { ...ready, labels: ["automerge-ok", label.name] };
+      const result = judgeEligibility(input);
+      assert.equal(result.ok, true, label.name);
+      assert.equal(result.reasons.includes(label.name), false, label.name);
+      assert.equal(planAutoMerge(input).action, "merge", label.name);
+    }
+  }
+});
+
+test("ラベル台帳と、文書・workflow・スクリプトの名前が一致する", () => {
+  const drift = labelDrift(repoRoot);
+  assert.deepEqual(drift, { unregistered: [], unused: [] }, formatLabelDrift(drift));
+});
+
+test("台帳に無いラベルと、台帳だけのラベルは、直し方つきで落ちる", () => {
+  const dir = mkdtempSync(join(tmpdir(), "pr-labels-"));
+  const fromDoc = ["skip", "from-doc"].join("-");
+  const fromWorkflow = ["skip", "from-workflow"].join("-");
+  const fromCode = ["skip", "from-code"].join("-");
+  try {
+    mkdirSync(join(dir, "docs"), { recursive: true });
+    mkdirSync(join(dir, ".github/workflows"), { recursive: true });
+    mkdirSync(join(dir, "scripts"), { recursive: true });
+    writeFileSync(join(dir, "docs/note.md"), `ラベル\`${fromDoc}\`\n`);
+    const notALabel = ["workflow", "dispatch"].join("-");
+    writeFileSync(
+      join(dir, ".github/workflows/demo.yml"),
+      [
+        `if: contains(github.event.pull_request.labels.*.name, '${fromWorkflow}') || contains(github.event.pull_request.labels.*.name, 'skip-claude-review')`,
+        `# PRの対象外: ${notALabel}で起動した実行`,
+        "",
+      ].join("\n"),
+    );
+    writeFileSync(
+      join(dir, "scripts/sample.mjs"),
+      `export function f(labels) {\n  return labels.includes("${fromCode}");\n}\n`,
+    );
+    const drift = labelDrift(dir);
+    const found = new Set(drift.unregistered.map((item) => item.name));
+    assert.equal(found.has(fromDoc), true, formatLabelDrift(drift));
+    assert.equal(found.has(fromWorkflow), true, formatLabelDrift(drift));
+    assert.equal(found.has(fromCode), true, formatLabelDrift(drift));
+    assert.equal(found.has(notALabel), false, formatLabelDrift(drift));
+    const workflowNames = collectLabelMentions(dir)
+      .filter((item) => item.file.endsWith("demo.yml"))
+      .map((item) => item.name);
+    assert.equal(workflowNames.includes(fromWorkflow), true);
+    assert.equal(workflowNames.includes("skip-claude-review"), true);
+    assert.equal(drift.unused.includes("no-auto-merge"), true);
+    const text = formatLabelDrift(drift);
+    assert.match(text, /直し方/);
+    assert.match(text, /PR_LABELS/);
+    assert.match(text, /autoMerge/);
+    assert.match(text, /blockは付いていたら自動マージを止める/);
+    assert.equal(text.includes(fromDoc), true);
+    assert.equal(text.includes("no-auto-merge"), true);
+    assert.match(text, /PR_LABELSからその行を消す/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

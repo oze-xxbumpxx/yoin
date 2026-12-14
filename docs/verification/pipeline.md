@@ -199,8 +199,7 @@ DevinはPRを作り直すことがある。見るときはPR番号ではなく�
 3. headのリポジトリは`oze-xxbumpxx/yoin`である。forkからはマージしない。
 4. baseは`main`である。マージの直前にもbaseを読み直し、`main`でなければ人に残す。下書きではない。ラベル`no-auto-merge`、`size-exception`、`skip-claude-review`、`skip-merge-evidence`が無い。
 5. 変更したパスが、許可リストだけである。名前を変えたり複写したりしたファイルでは、前のパスも同じリストで見る。
-6. 許可する試験は、`tests/**`、`apps/web/tests/**`、`.claude/tests/**`のうち、拡張子が`.ts`、`.tsx`、`.js`、`.mjs`のもの。`tests/e2e/**`、`tests/support/**`、`tests/ci/**`は除く。
-   自動マージ、レビューの判定、hookを守る試験も除く。具体的には、`scripts/auto-merge-eligibility.mjs`の`GUARDED_TEST_PREFIXES`にある名前で始まる`.claude/tests/`の直下のファイルである。
+6. 許可する試験は、`tests/**`と`apps/web/tests/**`のうち、拡張子が`.ts`、`.tsx`、`.js`、`.mjs`のもの。`tests/e2e/**`、`tests/support/**`、`tests/ci/**`は除く。`.claude/tests/`の新しい試験は人がマージする初期値であり、自動マージするなら`scripts/auto-merge-eligibility.mjs`の許可リストに足す。
 7. 文書は許可しない。`docs/**`は対象外である。
 8. 上以外のファイルが1つでもあれば、対象外である。`docs/**`、`AGENTS.md`、`CLAUDE.md`、`REVIEW.md`、`.github/**`、`.agents/**`、`.claude/**`（試験以外）、`src/**`、`routes/**`、`apps/web/src/**`、`db/**`、`package.json`、lockfileも対象外である。
 9. 追加と削除の合計が400行以下である。lockfileと`db/migrations/meta/`以外は、試験の行も含めて数える。
@@ -213,6 +212,8 @@ DevinはPRを作り直すことがある。見るときはPR番号ではなく�
     - Codexは、`chatgpt-codex-connector[bot]`のコメントにある`codex-review-state:v1`だけを見る。`code_review.commit_sha`が今のheadで、`status`が`completed`のときだけ終わったとみなす。`security_review.status`が`running`か`pending`なら拒否する。コメントが無い、JSONが読めない、shaが違うときは拒否する。手元の自動レビューは、実行中かをこのトークンで読めないので、Codexの完了にはしない。
 13. ファイルを1つも消していない。試験ファイルで、削除行が追加行より多いものも無い。どちらかがあれば、人がマージする。
 14. ラベル`automerge-ok`がある。リポジトリ変数`AUTO_MERGE_REQUIRE_LABEL`が小文字の`false`のときだけ、この条件を外す。変数が無い、空、`FALSE`、`False`を含むそれ以外では、ラベルは必須である。
+
+止めるラベルと、必須のラベルの名前は`scripts/pr-labels.mjs`にある。文書やworkflowにだけ足すと、試験が落ちる。
 
 headが変わっていたら、コメントもマージAPIも呼ばない。マージAPIがheadの変化で拒否されたときも、コメントは足さない。それ以外でGitHubがマージを拒否したときは、`自動マージはしなかった。GitHubがマージを拒否した。人がマージする。`を1件だけ残す。
 
