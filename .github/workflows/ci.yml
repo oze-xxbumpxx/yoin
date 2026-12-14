@@ -103,7 +103,7 @@ jobs:
           VOID_REMOTE: "0"
         run: pnpm build:void
 
-      - name: Discover and run the two-user Playwright tests
+      - name: Discover and run Playwright tests
         if: steps.available.outputs.playwright == 'true'
         env:
           # PRのときだけ、画面の画像と動画を撮る。PR mediaのworkflowがPRに貼る。
@@ -111,6 +111,10 @@ jobs:
         run: |
           pnpm exec playwright test --list
           pnpm exec playwright install --with-deps chromium
+          # WebKitは same-origin POST の Origin を見る試験があるときだけ入れる。
+          if pnpm exec playwright test --list --project=webkit >/dev/null; then
+            pnpm exec playwright install --with-deps webkit
+          fi
           pnpm exec playwright test
 
       - name: Prepare screens and videos for the pull request
