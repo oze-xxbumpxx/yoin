@@ -107,7 +107,7 @@ Claudeが実行されなかった印は`claude-review-finished`の`reason=claude
 
 PRでは、Bot以外の仕組みも同じ差分を見る。マージ可判定はこれらの結果を集めて判定するが、各レビューを代替しない。
 
-- Claude Reviewのworkflowは、下書きでないPRの`opened`・`ready_for_review`・`reopened`・`synchronize`で動く。forkと`skip-claude-review`付きのPRは除き、同じheadのレビューが済んでいれば再実行しない。セキュリティ、大きな不具合、承認済み設計との差を見てPRにコメントする。
+- Claude Reviewのworkflowは、下書きでないPRの`opened`・`ready_for_review`・`reopened`・`synchronize`で動く。forkは除く。ラベル`skip-claude-review`は、文書だけの変更のときだけレビューを飛ばす。文書以外を含むときはレビューが動く。同じheadのレビューが済んでいれば再実行しない。セキュリティ、大きな不具合、承認済み設計との差を見てPRにコメントする。
 - CodexはPRを自動でレビューする。レビューは付くとは限らない（best-effort）。付かないことは、マージを止めない。誰も`@codex review`とコメントしない。
 - Devin Reviewは、最近のPR（#261〜#265）にレビューを付けている。
 - GitHubのcheckの`security`と`Quality`は、マージ可判定が見る根拠の1つである。
