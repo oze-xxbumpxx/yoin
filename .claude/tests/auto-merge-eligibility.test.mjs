@@ -1,11 +1,23 @@
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import {
   isAllowedPath,
   judgeEligibility,
   planAutoMerge,
 } from "../../scripts/auto-merge-eligibility.mjs";
+import {
+  PR_LABELS,
+  collectLabelMentions,
+  formatLabelDrift,
+  labelDrift,
+} from "../../scripts/pr-labels.mjs";
+
+const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "../..");
+const LABEL_EFFECTS = new Set(["block", "require", "stamp", "none"]);
 
 const ready = {
   author: "devin-ai-integration[bot]",
@@ -292,4 +304,100 @@ test("配置のworkflowだけがgateの内側でvoid deployを呼ぶ", () => {
   assert.match(deploy, /DEPLOY_PRODUCTION/);
   assert.match(deploy, /needs: \[gate, credentials\]/);
   assert.match(deploy, /run: pnpm exec void deploy/);
+});
+
+test("登録したラベルは、台帳の効き方どおりに判定する", () => {
+  const names = PR_LABELS.map((label) => label.name);
+  assert.equal(new Set(names).size, names.length);
+  for (const label of PR_LABELS) {
+    assert.match(label.name, /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/, label.name);
+    assert.equal(LABEL_EFFECTS.has(label.autoMerge), true, label.name);
+    if (label.autoMerge === "block") {
+      const input = { ...ready, labels: ["automerge-ok", label.name] };
+      const result = judgeEligibility(input);
+      const plan = planAutoMerge(input);
+      assert.equal(result.ok, false, label.name);
+      assert.equal(result.reasons.includes(label.name), true, label.name);
+      assert.equal(plan.action, "human", label.name);
+      assert.equal(plan.summary.includes(`ラベル${label.name}`), true, label.name);
+    } else if (label.autoMerge === "require") {
+      const present = { ...ready, labels: [label.name] };
+      assert.equal(judgeEligibility(present).ok, true, label.name);
+      assert.equal(planAutoMerge(present).action, "merge", label.name);
+      const missing = { ...ready, labels: [] };
+      const missed = judgeEligibility(missing);
+      assert.equal(missed.ok, false, label.name);
+      assert.equal(missed.reasons.includes(`missing-${label.name}`), true, label.name);
+      assert.equal(
+        planAutoMerge(missing).summary.includes(`ラベル${label.name}が無い`),
+        true,
+        label.name,
+      );
+      const waived = judgeEligibility({
+        ...missing,
+        autoMergeRequireLabel: "false",
+      });
+      assert.equal(waived.reasons.includes(`missing-${label.name}`), false, label.name);
+      assert.equal(waived.ok, true, label.name);
+    } else {
+      const input = { ...ready, labels: ["automerge-ok", label.name] };
+      const result = judgeEligibility(input);
+      assert.equal(result.ok, true, label.name);
+      assert.equal(result.reasons.includes(label.name), false, label.name);
+      assert.equal(planAutoMerge(input).action, "merge", label.name);
+    }
+  }
+});
+
+test("ラベル台帳と、文書・workflow・スクリプトの名前が一致する", () => {
+  const drift = labelDrift(repoRoot);
+  assert.deepEqual(drift, { unregistered: [], unused: [] }, formatLabelDrift(drift));
+});
+
+test("台帳に無いラベルと、台帳だけのラベルは、直し方つきで落ちる", () => {
+  const dir = mkdtempSync(join(tmpdir(), "pr-labels-"));
+  const fromDoc = ["skip", "from-doc"].join("-");
+  const fromWorkflow = ["skip", "from-workflow"].join("-");
+  const fromCode = ["skip", "from-code"].join("-");
+  try {
+    mkdirSync(join(dir, "docs"), { recursive: true });
+    mkdirSync(join(dir, ".github/workflows"), { recursive: true });
+    mkdirSync(join(dir, "scripts"), { recursive: true });
+    writeFileSync(join(dir, "docs/note.md"), `ラベル\`${fromDoc}\`\n`);
+    const notALabel = ["workflow", "dispatch"].join("-");
+    writeFileSync(
+      join(dir, ".github/workflows/demo.yml"),
+      [
+        `if: contains(github.event.pull_request.labels.*.name, '${fromWorkflow}') || contains(github.event.pull_request.labels.*.name, 'skip-claude-review')`,
+        `# PRの対象外: ${notALabel}で起動した実行`,
+        "",
+      ].join("\n"),
+    );
+    writeFileSync(
+      join(dir, "scripts/sample.mjs"),
+      `export function f(labels) {\n  return labels.includes("${fromCode}");\n}\n`,
+    );
+    const drift = labelDrift(dir);
+    const found = new Set(drift.unregistered.map((item) => item.name));
+    assert.equal(found.has(fromDoc), true, formatLabelDrift(drift));
+    assert.equal(found.has(fromWorkflow), true, formatLabelDrift(drift));
+    assert.equal(found.has(fromCode), true, formatLabelDrift(drift));
+    assert.equal(found.has(notALabel), false, formatLabelDrift(drift));
+    const workflowNames = collectLabelMentions(dir)
+      .filter((item) => item.file.endsWith("demo.yml"))
+      .map((item) => item.name);
+    assert.equal(workflowNames.includes(fromWorkflow), true);
+    assert.equal(workflowNames.includes("skip-claude-review"), true);
+    assert.equal(drift.unused.includes("no-auto-merge"), true);
+    const text = formatLabelDrift(drift);
+    assert.match(text, /直し方/);
+    assert.match(text, /PR_LABELS/);
+    assert.match(text, /autoMerge/);
+    assert.match(text, /blockは付いていたら自動マージを止める/);
+    assert.equal(text.includes(fromDoc), true);
+    assert.equal(text.includes("no-auto-merge"), true);
+    assert.match(text, /PR_LABELSからその行を消す/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -214,6 +214,8 @@ DevinはPRを作り直すことがある。見るときはPR番号ではなく�
 13. ファイルを1つも消していない。試験ファイルで、削除行が追加行より多いものも無い。どちらかがあれば、人がマージする。
 14. ラベル`automerge-ok`がある。リポジトリ変数`AUTO_MERGE_REQUIRE_LABEL`が小文字の`false`のときだけ、この条件を外す。変数が無い、空、`FALSE`、`False`を含むそれ以外では、ラベルは必須である。
 
+止めるラベルと、必須のラベルの名前は`scripts/pr-labels.mjs`にある。文書やworkflowにだけ足すと、試験が落ちる。
+
 headが変わっていたら、コメントもマージAPIも呼ばない。マージAPIがheadの変化で拒否されたときも、コメントは足さない。それ以外でGitHubがマージを拒否したときは、`自動マージはしなかった。GitHubがマージを拒否した。人がマージする。`を1件だけ残す。
 
 マージに成功したら、`このPRは自動マージした。`を1件だけ残し、ラベル`auto-merged`を付ける。同じworkflowが`merged=true`を見て、`repository_dispatch`の`auto-merge-main`で`main`のCIを起動する。`GITHUB_TOKEN`のmergeではpushのCIが起きないためである。
