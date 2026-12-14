@@ -25,28 +25,26 @@ function labelReasons(labels, autoMergeRequireLabel) {
 
 const TEST_FILE = /^[^/].*\.(ts|tsx|js|mjs)$/;
 
-const GUARDED_TEST_PREFIXES = [
-  "auto-merge-",
-  "request-auto-merge",
-  "check-claude-review-",
-  "verify-claude-review-",
-  "guard-dangerous",
-  "validate-agent-config",
-  "mergeability-",
-  "claude-not-run",
-  "claude-review-completion",
-  "check-merge-evidence",
-  "check-diff-size",
-  "check-secrets",
-  "repair-stop",
-  "run-quality-gates",
-  "review-new-dependencies",
-  "suggest-pr-watch",
-  "precompact-context",
-  "record-activity",
-  "record-subagent",
-  "delegation-status",
+// .claude/tests/ の直下で、自動マージしてよいファイル名。
+// 安全、マージ、レビュー、ハーネスの門に触れない試験だけを入れる。
+// リストに無い試験は、新しく足したものも含めて人がマージする。
+export const AUTO_MERGE_CLAUDE_TESTS = [
+  "estimate-session-time.test.mjs",
+  "report-dynamic-gaps.test.mjs",
 ];
+
+function claudeTestName(filePath) {
+  const root = ".claude/tests/";
+  if (!filePath.startsWith(root)) return null;
+  const name = filePath.slice(root.length);
+  if (!TEST_FILE.test(name)) return null;
+  return name;
+}
+
+function isUnlistedClaudeTest(filePath) {
+  const name = claudeTestName(filePath);
+  return name !== null && !AUTO_MERGE_CLAUDE_TESTS.includes(name);
+}
 
 export function isTestPath(filePath) {
   return (
@@ -58,11 +56,7 @@ export function isTestPath(filePath) {
 
 export function isGuardedTestPath(filePath) {
   if (filePath.startsWith("tests/ci/")) return true;
-  const root = ".claude/tests/";
-  if (!filePath.startsWith(root)) return false;
-  const name = filePath.slice(root.length);
-  if (name.includes("/")) return false;
-  return GUARDED_TEST_PREFIXES.some((prefix) => name.startsWith(prefix));
+  return isUnlistedClaudeTest(filePath);
 }
 
 export function isAllowedPath(filePath) {
@@ -102,8 +96,17 @@ export function judgeEligibility(input) {
   if (input.draft) reasons.push("draft");
   reasons.push(...labelReasons(labels, input.autoMergeRequireLabel));
   const paths = input.paths ?? [];
-  if (paths.length === 0 || paths.some((path) => !isAllowedPath(path)))
+  if (paths.length === 0) {
     reasons.push("path");
+  } else {
+    const bad = paths.filter((path) => !isAllowedPath(path));
+    if (bad.some((path) => isUnlistedClaudeTest(path))) {
+      reasons.push("unlisted-claude-test");
+    }
+    if (bad.some((path) => !isUnlistedClaudeTest(path))) {
+      reasons.push("path");
+    }
+  }
   const files = input.files ?? [];
   if (files.some((file) => file?.status === "removed")) reasons.push("removed");
   if (
@@ -130,6 +133,7 @@ const REASON_TEXT = {
   base: "baseがmainではない",
   draft: "下書き",
   path: "対象外のファイルがある",
+  "unlisted-claude-test": ".claude/testsの試験が許可リストに無い",
   removed: "ファイルを消している",
   shrinking: "試験の削除行が追加行より多い",
   lines: "400行を超える",
@@ -147,25 +151,37 @@ for (const label of REQUIRED_LABELS) {
 
 const PATH_PREVIEW = 3;
 
+function previewList(paths) {
+  const shown = paths.slice(0, PATH_PREVIEW);
+  const rest = paths.length - shown.length;
+  return rest > 0 ? `${shown.join("、")}、ほか${rest}件` : shown.join("、");
+}
+
 export function pathReasonText(paths) {
-  const bad = (paths ?? []).filter((path) => !isAllowedPath(path));
+  const bad = (paths ?? []).filter(
+    (path) => !isAllowedPath(path) && !isUnlistedClaudeTest(path),
+  );
   if (bad.length === 0) return REASON_TEXT.path;
-  const shown = bad.slice(0, PATH_PREVIEW);
-  const rest = bad.length - shown.length;
-  const list =
-    rest > 0 ? `${shown.join("、")}、ほか${rest}件` : shown.join("、");
-  return `${REASON_TEXT.path}: ${list}`;
+  return `${REASON_TEXT.path}: ${previewList(bad)}`;
+}
+
+function unlistedClaudeTestReasonText(paths) {
+  const bad = (paths ?? []).filter((path) => isUnlistedClaudeTest(path));
+  if (bad.length === 0) return REASON_TEXT["unlisted-claude-test"];
+  return `${REASON_TEXT["unlisted-claude-test"]}: ${previewList(bad)}`;
 }
 
 export function planAutoMerge(input) {
   const result = judgeEligibility(input);
   if (result.ok) return { action: "merge", summary: "自動マージする" };
   const why = result.reasons
-    .map((reason) =>
-      reason === "path"
-        ? pathReasonText(input.paths)
-        : REASON_TEXT[reason] || reason,
-    )
+    .map((reason) => {
+      if (reason === "path") return pathReasonText(input.paths);
+      if (reason === "unlisted-claude-test") {
+        return unlistedClaudeTestReasonText(input.paths);
+      }
+      return REASON_TEXT[reason] || reason;
+    })
     .join("、");
   return { action: "human", summary: `人がマージする。${why}` };
 }
