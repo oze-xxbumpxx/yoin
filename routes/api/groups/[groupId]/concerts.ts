@@ -1,2 +1,3 @@
 import { groupHandler } from "../../_group.ts";
-export const GET = groupHandler("concerts", "groupId");
+import { catalogInputSchemas } from "../../_catalog-input.ts";
+export const GET = groupHandler("concerts", "groupId", null, catalogInputSchemas.concerts);
