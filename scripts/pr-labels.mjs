@@ -9,7 +9,8 @@ import { fileURLToPath } from "node:url";
 // none: この判定では見ない。
 export const PR_LABELS = [
   { name: "no-auto-merge", autoMerge: "block" },
-  { name: "size-exception", autoMerge: "block" },
+  // 行数検査は外した。既存PRに残っていても判定では見ない。
+  { name: "size-exception", autoMerge: "none" },
   { name: "skip-claude-review", autoMerge: "block" },
   { name: "skip-merge-evidence", autoMerge: "block" },
   { name: "automerge-ok", autoMerge: "require" },

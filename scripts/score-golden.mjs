@@ -3,7 +3,6 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { judgeDiffSize } from "./check-diff-size.mjs";
 import { secretKinds } from "./check-secrets.mjs";
 import { failureJson } from "./format-failure.mjs";
 import { violations } from "./review-new-dependencies.mjs";
@@ -63,10 +62,6 @@ function nodeTestFails(filePath) {
 export function caseFlagged(item) {
   if (item.kind === "secret") {
     return secretKinds(buildSample(item.build)).length > 0;
-  }
-  if (item.kind === "diff") {
-    const numstat = `${item.added}\t0\t${item.path}`;
-    return !judgeDiffSize({ numstat, labels: "" }).ok;
   }
   if (item.kind === "format") return formatFails();
   if (item.kind === "node-test") return nodeTestFails(item.path);

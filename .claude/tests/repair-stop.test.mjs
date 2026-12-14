@@ -32,17 +32,6 @@ test("同じ失敗が2回続いたら、3回を待たず止まる", () => {
   assert.deepEqual(result.reasons, ["same-failure"]);
 });
 
-test("400行を超えたら止まる。size-exceptionでは免除しない", () => {
-  const result = repairStop({
-    attempts: 1,
-    previous: null,
-    current,
-    lines: 401,
-    originalLines: 401,
-  });
-  assert.deepEqual(result.reasons, ["over-400"]);
-});
-
 test("最初の差分の2倍を超えたら止まる", () => {
   const result = repairStop({
     attempts: 1,
@@ -117,32 +106,29 @@ test("コメントはJSONと、止めた理由だけを書く", () => {
   assert.equal(readRepairComments([text])[0].originalLines, 10);
 });
 
-test("400行は新しく書いた行で見て、2倍は足した行と消した行の合計で見る", () => {
-  const moved = repairStop({
+test("2倍は足した行と消した行の合計で見る。400行だけでは止めない", () => {
+  const unchanged = repairStop({
     attempts: 1,
     previous: null,
     current,
     lines: 1100,
     originalLines: 1100,
-    newLines: 350,
   });
-  assert.deepEqual(moved.reasons, []);
+  assert.deepEqual(unchanged.reasons, []);
   const grown = repairStop({
     attempts: 2,
     previous: null,
     current,
     lines: 85,
     originalLines: 40,
-    newLines: 35,
   });
   assert.deepEqual(grown.reasons, ["over-double"]);
-  const over = repairStop({
+  const large = repairStop({
     attempts: 1,
     previous: null,
     current,
     lines: 401,
     originalLines: 401,
-    newLines: 401,
   });
-  assert.deepEqual(over.reasons, ["over-400"]);
+  assert.deepEqual(large.reasons, []);
 });

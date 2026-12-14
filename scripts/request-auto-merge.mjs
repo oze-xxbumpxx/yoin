@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { isExcludedPath } from "./check-diff-size.mjs";
+import { isExcludedPath } from "./diff-lines.mjs";
 
 const ACTOR = "github-actions[bot]";
 export const AUTO_MERGED_COMMENT = "このPRは自動マージした。";
