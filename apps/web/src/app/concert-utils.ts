@@ -42,8 +42,8 @@ export function formatConcertDate(date: string) {
   return `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))} ${concertWeekday(date)}`;
 }
 
-export function formatCompactDate(date: string) {
-  return `${Number(date.slice(0, 4))}.${Number(date.slice(5, 7))}.${Number(date.slice(8, 10))}`;
+export function formatTicketDate(date: string) {
+  return date.replaceAll("-", ".");
 }
 
 export function ticketSerial(id: string, date: string) {

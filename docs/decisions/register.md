@@ -6,7 +6,7 @@
 
 番号は出典へのリンクで、論点の記録は`<機能名>/<論点のid>`、ADRは`ADR-0008/3`の形。ADRの選んだ案と推奨と同じかは、ADRの本文と論点の記録にある。
 
-## 大関さんの決定（132件）
+## 大関さんの決定（135件）
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
@@ -88,6 +88,9 @@
 | [dev-tools/web-framework](../discussions/dev-tools.md) | 設計判断 | PWAの画面を、何で作るか | A）React＋Vite（PWAのService Workerはvite-plugin-pwaで作る） | 同じ | 2026-11-17 |
 | [dev-tools/small-tools](../discussions/dev-tools.md) | 設計判断 | 細かい道具を、推奨のまま決めてよいか | A）pnpm（workspace）、Vitest、Playwright、ESLintとPrettier、GitHub Actions、LambdaはNode.jsのLTSのうちLambdaで使える最新のもの | 同じ | 2026-11-17 |
 | [dev-tools/foundation-issue-planning-order](../discussions/dev-tools.md) |  | 土台のIssueをいつ作るか | 実装計画と試験計画を先に書き、マージ後に計画から土台のIssueを作り直す。 |  | 2026-11-24 |
+| [diff-size/ds-count](../discussions/diff-size.md) | 設計判断 | 品質確認の400行は、何を数えるか | B）新しく書いた行だけ数える（移した行を外し、消した行も数えない） | 同じ | 2026-12-14 |
+| [diff-size/ds-repair](../discussions/diff-size.md) | 設計判断 | 修復を止める「差分が400行を超える」も、同じ数え方にするか | A）同じ数え方にする（1問目で決めた数え方を、品質確認と修復の止めの両方で使う） | 同じ | 2026-12-14 |
+| [diff-size/ds-plan](../discussions/diff-size.md) | 暗黙知 | 実装計画に、1つのタスクの大きさの目安を書くか | A）書く（新しく書く行は1タスク400行までを目安にし、ファイルを分けるだけの変更は別のタスクにする） | 同じ | 2026-12-14 |
 | [first-slice-cloudflare/fs-env](../discussions/first-slice-cloudflare.md) | 設計判断 | 結合検証と本番を分けるか | A）本番だけにする。PRごとにCIと手元のD1で確かめ、iPhoneへの通知は本番で確かめる | 同じ | 2026-11-28 |
 | [first-slice-cloudflare/fs-domain](../discussions/first-slice-cloudflare.md) | 設計判断 | あとで替えられないドメインをどれにするか | A）`workers.dev`の名前を使う（例: `yoin.<アカウントの名前>.workers.dev`） | 同じ | 2026-11-28 |
 | [first-slice-cloudflare/fs-owner-setup](../discussions/first-slice-cloudflare.md) | アプリの決まり | 最初のオーナーをどう作るか | A）大関さんがsecretに置いた合言葉で、はじめの画面から1回だけ登録できるようにする | 同じ | 2026-11-28 |
@@ -143,7 +146,7 @@
 | [verification-pipeline/count-escapes](../discussions/verification-pipeline.md) | 設計判断 | 見逃しと誤検知を、どう数えるか | A）機械が数える。見逃しの候補は、マージから14日以内の`fix:`、`fix(`、`Revert`、`revert:`で、同じファイルを1つ以上変えたPRである。ラベル`not-escape`が無い限り数える。規則で見えない分は、任意のIssueも数える。誤検知は、同じコミットで`Quality`が失敗したあと再実行で成功したものと、ラベル`false-positive`である。`size-exception`は数えない。広げる月は、見逃し0件、誤検知率20%以下、`Quality`が失敗したPRが5件以上、見本の見逃し0件である。見逃し0件の判定は、測る月が終わってから14日後にする。月の終わりにマージされたPRも、14日を全部数える。広げるかは持ち主が決める。この段階では変数を作らない | 同じ | 2026-12-05 |
 | [verification-pipeline/guard-tests](../discussions/verification-pipeline.md) | 設計判断 | 安全を守る試験と、行を減らす変更を、自動マージするか | A）自動マージ、レビューの判定、hookを守る試験と`tests/ci/`は対象外にする。ファイルの削除と、試験で削除行が追加行より多い変更は、人がマージする | 同じ | 2026-12-07 |
 
-## AIの仮決定（25件）
+## AIの仮決定（26件）
 
 大関さんが異議なしで承認するか、PRのマージで決定に移るまで、決まったこととして扱わない。
 
@@ -151,6 +154,7 @@
 | --- | --- | --- | --- | --- | --- |
 | [codex-review/workflow-exemption-scope](../discussions/codex-review.md) | 設計判断 | Claudeレビュー用workflow変更PRの免除範囲をどう機械判定するか | A）`workflow_run`のguardでtrigger時のベースブランチSHAの判定を動かし、免除対象をClaudeレビューのworkflow・guard・`.github/AGENTS.md`・`.claude/`・`.agents/`・`docs/`・`AGENTS.md`・`CLAUDE.md`・`REVIEW.md`だけに限る。成功だけをheadとbaseの両SHAとrun idつきの`claude-review-done`にし、そのrunが対象PRのものであることと、base SHAを含む証明が完了コメントの投稿後にだけrunのログへ出ることを検証する。skippedとfailureを`claude-review-finished`に分け、ファイル一覧がAPI上限の3000件に達したらfail closedにする | （推奨で仮に決めた） | 2026-12-06 |
 | [codex-review/codex-limit](../discussions/codex-review.md) | 設計判断 | 回数の上限に当たったときにどうするか | A）Codexが上限の返事を返したら、大関さんに一言知らせる。L0 / L1のPRはClaude Codeと`reviewer`のレビューで進める。L2 / L3のPRは、上限が戻ってCodexの自動のレビューが付くまで、マージの判断に渡さない。`@codex review`はコメントしない | （推奨で仮に決めた） |  |
+| [concert-catalog/cc-setlist-conflict-resolution](../discussions/concert-catalog.md) | 画面の体験 | セトリの版が重なったとき、画面でどう解決するか | A）自分の曲目と今の版の曲目を並べ、「自分の曲目を使う」「今の版の曲目を使う」のどちらかを選ぶ。自分の曲目を使うときは今の版番号で保存し直す | （推奨で仮に決めた） |  |
 | [first-slice/onboarding-skip](../discussions/first-slice.md) | 画面の体験 | 初回の案内を、飛ばして先に進めるか | A）飛ばせる。通知先が無いあいだは、グループのホームに帯を出し続ける（N-02） | （推奨で仮に決めた） |  |
 | [first-slice/session-length](../discussions/first-slice.md) | アプリの決まり | ログインをどれだけ続けるか | A）365日 | （推奨で仮に決めた） |  |
 | [first-slice/ui-tone](../discussions/first-slice.md) | 画面の体験 | 画面の文言を、です・ます調にするか | A）案内や結果の文はです・ます調、ボタンは短い動詞（「保存」「参加する」） | （推奨で仮に決めた） |  |

@@ -23,9 +23,15 @@ function AppLayout() {
   const account = useAccount();
   const remoteSignOut = account?.remoteSignOut;
   const main = useRef<HTMLElement>(null);
+  const focusSearch = new URLSearchParams(search);
+  if (focusSearch.has("album")) {
+    focusSearch.delete("q");
+    focusSearch.delete("year");
+  }
+  const focusTarget = focusSearch.toString();
   useEffect(() => {
     main.current?.querySelector("h1")?.focus();
-  }, [pathname, search, remoteSignOut]);
+  }, [pathname, focusTarget, remoteSignOut]);
   return (
     <div className="group/layout mx-auto flex min-h-dvh w-full max-w-lg flex-col px-4 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] has-[[data-registration-screen]]:pt-[max(3.5rem,env(safe-area-inset-top))]">
       <header className="group-has-[[data-group-shell]]/layout:hidden">

@@ -116,3 +116,33 @@ test("コメントはJSONと、止めた理由だけを書く", () => {
   assert.match(text, /reason: same-failure/);
   assert.equal(readRepairComments([text])[0].originalLines, 10);
 });
+
+test("400行は新しく書いた行で見て、2倍は足した行と消した行の合計で見る", () => {
+  const moved = repairStop({
+    attempts: 1,
+    previous: null,
+    current,
+    lines: 1100,
+    originalLines: 1100,
+    newLines: 350,
+  });
+  assert.deepEqual(moved.reasons, []);
+  const grown = repairStop({
+    attempts: 2,
+    previous: null,
+    current,
+    lines: 85,
+    originalLines: 40,
+    newLines: 35,
+  });
+  assert.deepEqual(grown.reasons, ["over-double"]);
+  const over = repairStop({
+    attempts: 1,
+    previous: null,
+    current,
+    lines: 401,
+    originalLines: 401,
+    newLines: 401,
+  });
+  assert.deepEqual(over.reasons, ["over-400"]);
+});

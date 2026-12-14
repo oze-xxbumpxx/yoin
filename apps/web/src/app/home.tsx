@@ -1,13 +1,14 @@
-import { useEffect, useState } from "react";
-import type { CSSProperties } from "react";
-import { Link, useParams } from "react-router";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { Link, useParams, useSearchParams } from "react-router";
 import { Button } from "../components/ui/button";
 import { useAccount } from "./account-provider";
-import { ConcertTicket, usePrefersDark } from "./concert-ticket";
-import { concertColor, formatCompactDate, shade, ticketTextColor } from "./concert-utils";
+import { ConcertShelf } from "./concert-shelf";
+import { ConcertTicket } from "./concert-ticket";
 import type { Concert, Group, Member, PushSubscription, TicketApplication } from "./registration";
 import { detailClass, Notice, RegistrationScreen, registrationMessage } from "./registration-screen";
 import { concertDaysRemaining, formatJapanDateTime, nextTicketActions, selectSeatApplication } from "./ticket-utils";
+
+const ConcertAlbum = lazy(() => import("./concert-album"));
 
 type HomeData = {
   group: Group;
@@ -20,6 +21,11 @@ type HomeData = {
 
 export function GroupHome() {
   const { groupId = "" } = useParams();
+  return <HomeContent key={groupId} groupId={groupId} />;
+}
+
+function HomeContent({ groupId }: { groupId: string }) {
+  const [params] = useSearchParams();
   const account = useAccount();
   const api = account?.api ?? null;
   const [data, setData] = useState<HomeData | null>(null);
@@ -43,7 +49,14 @@ export function GroupHome() {
   }, [api, groupId]);
 
   if (loadError !== null) return <RegistrationScreen title="ホーム" group><Notice message={loadError} /></RegistrationScreen>;
-  if (api === null || data === null) return <RegistrationScreen title="ホーム" group><p className={detailClass}>読み込んでいます。</p></RegistrationScreen>;
+  const loading = <RegistrationScreen title="ホーム" group><p className={detailClass}>読み込んでいます。</p></RegistrationScreen>;
+  if (api === null || data === null) return loading;
+  if (params.has("album") || params.has("stub")) {
+    return <Suspense fallback={loading}>
+      <ConcertAlbum concerts={data.past} applications={data.applications}
+        userId={account?.account?.kind === "registered" ? account.account.user.userId : null} />
+    </Suspense>;
+  }
   const nextConcert = data.upcoming[0] ?? null;
   const actions = nextTicketActions(data.applications, Date.now());
   const seat = nextConcert !== null && account?.account?.kind === "registered"
@@ -52,8 +65,8 @@ export function GroupHome() {
   const today = new Date(Date.now() + 9 * 60 * 60_000);
   const todayText = `${today.getUTCMonth() + 1}月${today.getUTCDate()}日（${["日", "月", "火", "水", "木", "金", "土"][today.getUTCDay()]}）`;
 
-  const header = <div className="flex items-center gap-4">
-    <Link to="members" aria-label={`メンバーと招待（${data.members.length}人）`} className="grid size-12 shrink-0 place-items-center rounded-full p-1 focus-visible:outline-2 focus-visible:outline-ring" style={{ background: "var(--member-count-ring)" }}>
+  const header = <div data-concert-home="" className="flex items-center gap-3">
+    <Link to="members" aria-label={`メンバーと招待（${data.members.length}人）`} className="grid size-11 shrink-0 place-items-center rounded-full p-1 focus-visible:outline-2 focus-visible:outline-ring" style={{ background: "var(--member-count-ring)" }}>
       <span className="grid size-full place-items-center rounded-full bg-background font-latin font-bold">{data.members.length}</span>
     </Link>
     <div className="min-w-0 flex-1">
@@ -72,17 +85,17 @@ export function GroupHome() {
             <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" /><path d="M10 20a2 2 0 0 0 4 0" /></svg>
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block font-bold">通知を受け取れるようにする</span>
+            <span className="block font-bold text-balance">通知を受け取れるようにする</span>
             <span className="block text-[13px] text-muted-foreground">通知先の登録や失敗の確認</span>
           </span>
           <span aria-hidden="true">›</span>
         </Link>
       )}
 
-      <section className="space-y-3" aria-labelledby="home-next-concert">
+      <section className="space-y-2" aria-labelledby="home-next-concert">
         <div className="flex items-baseline justify-between gap-3">
-          <h2 id="home-next-concert" className="text-xl font-bold">次の公演</h2>
-          {nextConcert !== null && <p aria-label={`公演まであと${concertDaysRemaining(nextConcert.date, Date.now())}日`} className="font-latin text-[13px] text-muted-foreground">あと <span className="text-lg font-bold text-foreground">{concertDaysRemaining(nextConcert.date, Date.now())}</span> 日</p>}
+          <h2 id="home-next-concert" className="text-lg font-bold">次の公演</h2>
+          {nextConcert !== null && <p aria-label={`公演まであと${concertDaysRemaining(nextConcert.date, Date.now())}日`} className="font-latin text-[13px] text-muted-foreground">あと <span className="text-lg font-bold text-accent-ink">{concertDaysRemaining(nextConcert.date, Date.now())}</span> 日</p>}
         </div>
         {nextConcert === null ? (
           <div className="rounded-md bg-card p-4">
@@ -96,50 +109,35 @@ export function GroupHome() {
         )}
       </section>
 
-      <section className="space-y-3" aria-labelledby="home-next-actions">
-        <h2 id="home-next-actions" className="text-xl font-bold">次にすること</h2>
+      <section className="space-y-2" aria-labelledby="home-next-actions">
+        <h2 id="home-next-actions" className="text-lg font-bold">次にすること</h2>
         {actions.length === 0 ? <p className="rounded-md bg-card p-4">次にすることはありません。</p> : (
-          <ul className="grid gap-px overflow-hidden rounded-md">
-            {actions.map((action, index) => <li key={`${action.application.id}-${action.kind}`}>
-              <Link to={`ticket-applications/${action.application.id}`} className="flex min-h-16 items-center gap-3 bg-card px-4 py-3 focus-visible:outline-2 focus-visible:outline-ring">
-                <time dateTime={action.at} className={`w-20 shrink-0 font-latin text-lg font-bold tabular-nums ${index === 0 ? "text-accent-ink" : ""}`}>
-                  {formatJapanDateTime(action.at)}
-                </time>
-                <span className="min-w-0 flex-1">
-                  <span className="block font-bold">{action.label}</span>
-                  <span className={`${detailClass} block truncate`}>{action.application.concertTitle}・{action.application.saleName ?? "受付名なし"}・{action.application.quantity}枚</span>
-                </span>
-                <span aria-hidden="true" className="shrink-0">›</span>
-              </Link>
-            </li>)}
+          <ul className="grid grid-cols-1 gap-px overflow-hidden rounded-md">
+            {actions.map((action, index) => {
+              const [date, time] = formatJapanDateTime(action.at).split(" ");
+              return <li className="min-w-0" key={`${action.application.id}-${action.kind}`}>
+                <Link to={`ticket-applications/${action.application.id}`} className="flex min-h-16 items-center gap-2 bg-card px-3 py-2 focus-visible:outline-2 focus-visible:outline-ring">
+                  <time dateTime={action.at} className={`w-[74px] shrink-0 font-latin text-[13px] font-bold tabular-nums ${index === 0 ? "text-accent-ink" : ""}`}>
+                    {date} <span className="block text-lg leading-5">{time}</span>
+                  </time>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center justify-between gap-1">
+                      <span className="font-bold">{action.label}</span>
+                      <span className="text-xs text-muted-foreground">{action.application.quantity}枚</span>
+                    </span>
+                    <span className="line-clamp-2 font-latin text-xs wrap-anywhere text-muted-foreground">
+                      {action.application.concertTitle}・{action.application.saleName ?? "受付名なし"}
+                    </span>
+                  </span>
+                  <span aria-hidden="true" className="shrink-0">›</span>
+                </Link>
+              </li>;
+            })}
           </ul>
         )}
       </section>
 
-      <section className="space-y-3" aria-labelledby="home-past-concerts">
-        <div className="flex items-baseline justify-between gap-3">
-          <h2 id="home-past-concerts" className="text-xl font-bold">行った公演</h2>
-          <p className={detailClass}>半券 {data.past.length} 枚</p>
-        </div>
-        {data.past.length > 0 && <ul className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1">
-          {data.past.map((concert) => <PastConcertTicket key={concert.id} concert={concert} />)}
-        </ul>}
-      </section>
+      <ConcertShelf concerts={data.past} />
     </RegistrationScreen>
   );
-}
-
-function PastConcertTicket({ concert }: { concert: Concert }) {
-  const color = concertColor(concert);
-  const dark = usePrefersDark();
-  const style = {
-    "--past-ticket-color": dark ? shade(color, -0.32) : color,
-    "--past-ticket-ink": ticketTextColor(color, dark),
-  } as CSSProperties;
-  return <li data-past-concert-ticket="" style={style} className="past-concert-ticket w-36 shrink-0 rounded-md p-3">
-    <Link to={`concerts/${concert.id}`} className="block rounded-sm focus-visible:outline-2 focus-visible:outline-ring">
-      <p className="font-latin text-[13px] font-bold">{formatCompactDate(concert.date)}</p>
-      <p className="mt-1 line-clamp-2 font-bold wrap-anywhere">{concert.title}</p>
-    </Link>
-  </li>;
 }
