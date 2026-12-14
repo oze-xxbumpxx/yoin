@@ -9,7 +9,7 @@
       "state": "waiting"
     },
     "design": {
-      "state": "pending"
+      "state": "waiting"
     },
     "plan": {
       "state": "pending"
@@ -27,5 +27,5 @@
       "state": "pending"
     }
   },
-  "updated_at": "2026-12-14T09:16:54.043Z"
+  "updated_at": "2026-12-14T09:23:54.326Z"
 }
