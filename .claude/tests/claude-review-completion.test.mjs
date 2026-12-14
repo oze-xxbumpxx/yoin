@@ -137,6 +137,11 @@ function runCompletionResult({ files, claudeLines = '', actionLines = '', outcom
       BASE_OUTCOME: outcomes.base ?? 'success',
       INPUT_OUTCOME: outcomes.input ?? 'success',
       CLAUDE_OUTCOME: outcomes.claude ?? 'success',
+      CLAUDE_RETRY_OUTCOME: outcomes.retry ?? '',
+      FIRST_NOT_RUN: outcomes.firstNotRun ?? '',
+      FIRST_REASON: outcomes.firstReason ?? '',
+      RETRY_NOT_RUN: outcomes.retryNotRun ?? '',
+      RETRY_REASON: outcomes.retryReason ?? '',
     };
     const output = execFileSync('bash', [script], { cwd: dir, env, encoding: 'utf8' });
     return {
@@ -367,12 +372,75 @@ test('費用0で利用が空なら、未実施として分け、成功にはし�
     const first = result.body.split('\n')[0];
     assert.equal(first, `<!-- claude-review-finished sha=${HEAD} source=actions result=failure reason=claude-not-run run=12345 -->`);
     assert.match(result.body, /未実施（Claudeが動かなかった）/);
+    assert.match(result.body, /理由: zero-cost-error,empty-model-usage/);
     assert.equal(result.body.includes('claude-review-done'), false);
     assert.equal(result.body.includes('result=success'), false);
     assert.equal(result.output.includes('claude-review-receipt'), false);
   } finally {
     rmSync(resultFile, { force: true });
   }
+});
+
+test('再実行が成功したときは、先の未実施の結果ファイルがあっても成功印にする', () => {
+  const resultFile = join(tmpdir(), `claude-retry-ok-${process.pid}.json`);
+  writeFileSync(resultFile, JSON.stringify({
+    type: 'result',
+    is_error: true,
+    num_turns: 1,
+    total_cost_usd: 0,
+    modelUsage: {},
+  }));
+  try {
+    const result = runCompletionResult({
+      files: ['src/app.ts'],
+      claudeLines: `<!-- claude-review round=1 sha=${HEAD} asked=0 source=actions -->`,
+      outcomes: { claude: 'failure', retry: 'success' },
+      resultFile,
+    });
+    assert.equal(
+      result.body.split('\n')[0],
+      `<!-- claude-review-done sha=${HEAD} base=${BASE} source=actions result=success run=12345 -->`,
+    );
+    assert.equal(result.body.includes('未実施'), false);
+    assert.match(result.output, /claude-review-receipt/);
+  } finally {
+    rmSync(resultFile, { force: true });
+  }
+});
+
+test('実行ファイルが無くても、再実行の未実施判定を完了印に使う', () => {
+  const body = runCompletion({
+    files: ['src/app.ts'],
+    outcomes: {
+      claude: 'failure',
+      retry: 'failure',
+      retryNotRun: 'true',
+      retryReason: 'missing-result-file',
+    },
+  });
+  assert.equal(
+    body.split('\n')[0],
+    `<!-- claude-review-finished sha=${HEAD} source=actions result=failure reason=claude-not-run run=12345 -->`,
+  );
+  assert.match(body, /理由: missing-result-file/);
+});
+
+test('再実行が成功したときは、先の未実施判定を完了印にしない', () => {
+  const body = runCompletion({
+    files: ['src/app.ts'],
+    claudeLines: `<!-- claude-review round=1 sha=${HEAD} asked=0 source=actions -->`,
+    outcomes: {
+      claude: 'failure',
+      retry: 'success',
+      firstNotRun: 'true',
+      firstReason: 'missing-result-file',
+    },
+  });
+  assert.equal(
+    body.split('\n')[0],
+    `<!-- claude-review-done sha=${HEAD} base=${BASE} source=actions result=success run=12345 -->`,
+  );
+  assert.equal(body.includes('未実施'), false);
 });
 
 test('費用か利用がある失敗は、いままでどおり失敗にする', () => {
