@@ -38,7 +38,7 @@ export const problems = {
 
 type Operation = "verifySetup" | "completeSetup" | "readInvite" | "restartInvite" | "acceptInvite" | "issueInvite" |
   "me" | "myGroups" | "group" | "members" | "createGroup" | "issueRecoveryLink" | "readRecovery" | "completeRecovery" |
-  "readOwnerRecovery" | "artists" | "venues" | "listConcertDrafts" | "createConcertDraft" | "updateConcertDraft" |
+  "readOwnerRecovery" | "artists" | "venues" | "tours" | "listConcertDrafts" | "createConcertDraft" | "updateConcertDraft" |
   "deleteConcertDraft" | "confirmConcertDraft" | "concerts" | "concert" |
   "pushSubscriptions" | "registerPushSubscription" |
   "ticketApplications" | "createTicketApplication" | "ticketApplication" | "updateTicketApplication" |
@@ -252,6 +252,8 @@ export async function groupRequest(
         return json(await catalog.listArtists(actor, id));
       case "venues":
         return json(await catalog.listVenues(actor, id));
+      case "tours":
+        return json(await catalog.listTours(actor, id));
       case "listConcertDrafts":
         return json((await catalog.listDrafts(actor, id)).map(draftResponse));
       case "createConcertDraft": {
