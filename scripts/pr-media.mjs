@@ -398,12 +398,21 @@ export function prepare(inDir, outDir, baseDir = null) {
       );
       if (box === null) continue;
     }
+    // summary.jsonの1件を残し、publishのファイル数の上限に収める。
+    if (items.length >= maxFiles - 1) break;
     writeScreen(screen, join(outDir, file), box, size);
-    const gif = file.replace(/\.png$/u, ".gif");
-    const capture = captures.find((c) => c.file === file);
-    const clipped = writeClip(inDir, capture, starts, join(outDir, gif));
     const status = baseFile === undefined ? "new" : "changed";
-    items.push({ file, status, gif: clipped ? gif : null });
+    items.push({ file, status, gif: null });
+  }
+  // GIFは、画像を全部置いたあとで、上限に収まる分だけ作る。
+  let files = items.length + 1;
+  for (const item of items) {
+    if (files >= maxFiles) break;
+    const gif = item.file.replace(/\.png$/u, ".gif");
+    const capture = captures.find((c) => c.file === item.file);
+    if (!writeClip(inDir, capture, starts, join(outDir, gif))) continue;
+    item.gif = gif;
+    files += 1;
   }
   writeFileSync(
     join(outDir, summaryName),

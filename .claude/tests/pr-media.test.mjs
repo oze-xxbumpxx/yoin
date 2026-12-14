@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { buildComment, changedBox, collectMedia, marker, screenKeys, touchesScreens } from "../../scripts/pr-media.mjs";
+import { buildComment, changedBox, collectMedia, marker, prepare, screenKeys, touchesScreens } from "../../scripts/pr-media.mjs";
 
 const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]);
 const gif = Buffer.from("GIF89a....");
@@ -90,4 +90,18 @@ test("mainと比べたコメントは、変わった画面と動きだけを載�
   assert.match(body, /08-detail\.png.*`08-detail`（変わった画面） \| <img src=".*08-detail\.gif"/u);
   const none = buildComment({ repo: "o/r", sha, folder, screens: [], videos: [], summary: { baseline: true, screens: [] } });
   assert.match(none, /見た目が変わった画面はありません/u);
+});
+
+test("変わった画面が多くても、そろえた結果は公開前の検査のファイル数に収まる", () => {
+  const raw = mkdtempSync(join(tmpdir(), "pr-media-raw-"));
+  const base = mkdtempSync(join(tmpdir(), "pr-media-base-"));
+  const out = mkdtempSync(join(tmpdir(), "pr-media-out-"));
+  mkdirSync(join(raw, "screens"));
+  mkdirSync(join(base, "screens"));
+  writeFileSync(join(base, "captures.jsonl"), "");
+  for (let index = 1; index <= 45; index += 1) writeFileSync(join(raw, "screens", `${String(index).padStart(2, "0")}-s${index}.png`), png);
+  prepare(raw, out, base);
+  const { screens, summary } = collectMedia(out);
+  assert.equal(screens.length, 39);
+  assert.equal(summary.screens.every((item) => item.status === "new"), true);
 });
