@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryRouter, MemoryRouter, Route, RouterProvider, Routes } from "react-router";
 import { AccountProvider } from "../src/app/account-provider";
@@ -363,14 +363,45 @@ describe("行った公演の半券", () => {
       group: async () => ({ id: "g", name: "テスト", kind: "shared", status: "active", isOwner: false }),
       members: async () => [],
       concerts: async (_, when) => when === "past" ? past : [],
+      concert: async (_, id) => ({ ...concertDetail, ...past.find((item) => item.id === id) }),
       ticketApplications: async () => [
         application({ concertId: "a1", status: "paid", seatOrEntryNumber: "1階12列" }),
         application({ concertId: "a2", status: "picked_up", seatOrEntryNumber: "別の人", applicantUserId: "user-a" }),
         application({ concertId: "a2", status: "won", seatOrEntryNumber: "未入金" }),
       ],
     });
-    renderWithAccount(path, "/groups/:groupId", <GroupHome />, api);
+    const store = createSessionStore();
+    const router = createMemoryRouter(appRoutes, { initialEntries: [path] });
+    render(<AccountProvider store={store} api={api}><SessionProvider store={store}><RouterProvider router={router} /></SessionProvider></AccountProvider>);
+    return router;
   }
+
+  it("公演詳細からブラウザで戻っても検索結果と開き元の履歴を保つ", async () => {
+    const router = renderAlbum();
+    fireEvent.click(await screen.findByRole("link", { name: /すべての半券/u }));
+    fireEvent.change(await screen.findByRole("searchbox"), { target: { value: "ライブ" } });
+    fireEvent.click(screen.getByRole("button", { name: "2026年" }));
+    fireEvent.click(screen.getByRole("link", { name: /夏のライブ/u }));
+    await screen.findByText("1 / 2");
+    fireEvent.click(screen.getByRole("button", { name: "古い公演" }));
+    await screen.findByText("2 / 2");
+    fireEvent.click(screen.getByRole("link", { name: "公演詳細を見る" }));
+    await screen.findByRole("heading", { name: "春のライブ", level: 1 });
+    await act(() => router.navigate(-1));
+    expect(await screen.findByText("2 / 2")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "戻る" }));
+    expect(await screen.findByDisplayValue("ライブ")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "2026年" }).getAttribute("aria-pressed")).toBe("true");
+    await act(() => router.navigate(-1));
+    expect(await screen.findByRole("heading", { name: "次の公演" })).toBeTruthy();
+  });
+
+  it("直接開いた半券から戻ると絞り込んだ一覧を開く", async () => {
+    renderAlbum("/groups/g?album=1&stub=a1&q=Zepp&year=2026");
+    fireEvent.click(await screen.findByRole("link", { name: "戻る" }));
+    expect(await screen.findByDisplayValue("Zepp")).toBeTruthy();
+    expect(screen.getByText("半券 2枚")).toBeTruthy();
+  });
 
   it("検索した年の半券だけをめくり、戻ると検索条件が残る", async () => {
     renderAlbum();
@@ -392,7 +423,7 @@ describe("行った公演の半券", () => {
     expect(await screen.findByText("2 / 2")).toBeTruthy();
     expect(screen.queryByText("座席")).toBeNull();
     expect(screen.getByRole("button", { name: "古い公演" }).hasAttribute("disabled")).toBe(true);
-    fireEvent.click(screen.getByRole("link", { name: "戻る" }));
+    fireEvent.click(screen.getByRole("button", { name: "戻る" }));
     expect(await screen.findByDisplayValue("ｚｅｐｐ")).toBeTruthy();
     expect(screen.getByText("半券 2枚")).toBeTruthy();
   });
@@ -403,7 +434,7 @@ describe("行った公演の半券", () => {
     expect(await screen.findByText("2 / 3")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "新しい公演" }));
     expect(await screen.findByText("1 / 3")).toBeTruthy();
-    fireEvent.click(screen.getByRole("link", { name: "戻る" }));
+    fireEvent.click(screen.getByRole("button", { name: "戻る" }));
     expect(await screen.findByRole("heading", { name: "次の公演" })).toBeTruthy();
   });
 });

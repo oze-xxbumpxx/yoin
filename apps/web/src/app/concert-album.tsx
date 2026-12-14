@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { useRef } from "react";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { Tickets, TicketScene } from "./concert-shelf";
 import { formatTicketDate, ticketSerial } from "./concert-utils";
 import type { Concert, TicketApplication } from "./registration";
@@ -20,27 +20,41 @@ export default function ConcertAlbum({ concerts, applications, userId }: {
   concerts: Concert[]; applications: TicketApplication[]; userId: string | null;
 }) {
   const [params, setParams] = useSearchParams();
-  const [search, setSearch] = useState("");
-  const [year, setYear] = useState("");
+  const navigate = useNavigate();
+  const { state } = useLocation();
+  const search = params.get("q") ?? "";
+  const year = params.get("year") ?? "";
   const start = useRef<{ x: number; y: number } | null>(null);
   const term = search.trim().normalize("NFKC").toLowerCase();
   const stub = params.get("stub");
   const gallery = params.has("album") || !concerts.some((c) => c.id === stub);
-  const visible = !gallery ? concerts : concerts.filter((c) => c.date.startsWith(year) && (!term || matchesConcert(c, term)));
+  const visible = !gallery ? concerts : concerts.filter((c) => (year === "" || c.date.slice(0, 4) === year) && (!term || matchesConcert(c, term)));
   const index = visible.findIndex((c) => c.id === stub);
   const concert = visible[index];
   const title = concert ? "公演の半券" : "行った公演";
+  const listParams = new URLSearchParams(params);
+  listParams.delete("stub");
+  listParams.set("album", "1");
   const header = <div data-concert-home="" className="flex items-center gap-3">
-    <Link to={concert && gallery ? "?album=1" : "."} replace aria-label="戻る" className={circle}>❮</Link>
+    {stub && state?.fromConcertShelf === true
+      ? <button type="button" onClick={() => void navigate(-1)} aria-label="戻る" className={circle}>❮</button>
+      : <Link to={stub && gallery ? `?${listParams}` : "."} replace aria-label="戻る" className={circle}>❮</Link>}
     <h1 tabIndex={-1} className="text-xl font-bold">{title}</h1>
   </div>;
+
+  function updateFilter(key: "q" | "year", value: string) {
+    const target = new URLSearchParams(listParams);
+    if (value) target.set(key, value);
+    else target.delete(key);
+    setParams(target, { replace: true });
+  }
 
   function turn(delta: number) {
     const next = visible[index + delta];
     if (!next) return;
     const target = new URLSearchParams(params);
     target.set("stub", next.id);
-    setParams(target, { replace: true });
+    setParams(target, { replace: true, state });
   }
 
   if (concert) {
@@ -87,18 +101,18 @@ export default function ConcertAlbum({ concerts, applications, userId }: {
       <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round">
         <circle cx="10" cy="10" r="7" /><path d="m16 16 5 5" />
       </svg>
-      <input type="search" value={search} onChange={(event) => setSearch(event.currentTarget.value)} aria-label="公演名・会場・日付で検索"
+      <input type="search" defaultValue={search} onChange={(event) => updateFilter("q", event.currentTarget.value)} aria-label="公演名・会場・日付で検索"
         placeholder="公演名・会場・日付で検索" className="min-h-11 min-w-0 flex-1 text-base text-foreground outline-none placeholder:text-muted-foreground" />
     </label>
     <div className="flex items-center gap-2">
       <div className="flex min-w-0 flex-1 gap-2 overflow-x-auto">
-        {["", ...years].map((value) => <button key={value} type="button" aria-pressed={value === year} onClick={() => setYear(value)}
+        {["", ...years].map((value) => <button key={value} type="button" aria-pressed={value === year} onClick={() => updateFilter("year", value)}
           className="min-h-11 shrink-0 rounded-full bg-secondary px-4 text-sm font-bold aria-pressed:bg-primary aria-pressed:text-primary-foreground">
           {value ? `${value}年` : "すべて"}
         </button>)}
       </div>
       <p aria-live="polite" className={detailClass}>半券 {visible.length}枚</p>
     </div>
-    {visible.length ? <Tickets concerts={visible} /> : <p className={detailClass}>条件に合う公演がありません。</p>}
+    {visible.length ? <Tickets concerts={visible} albumParams={listParams} /> : <p className={detailClass}>条件に合う公演がありません。</p>}
   </RegistrationScreen>;
 }
