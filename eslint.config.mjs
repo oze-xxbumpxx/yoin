@@ -36,7 +36,8 @@ const notCountedAsSource = [
   "db/migrations/**",
 ];
 
-export default [
+export function eslintConfig(listed = grandfatheredLongFiles) {
+  const configs = [
   { ignores: [".claude/**", ".agents/**", "**/dist/**", "playwright-report/**", "test-results/**", ".cloudflare/output/**"] },
   {
     files: ["**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"],
@@ -119,10 +120,16 @@ export default [
       ],
     },
   },
-  {
-    files: grandfatheredLongFiles,
-    rules: {
-      "max-lines": "off",
-    },
-  },
-];
+  ];
+  if (listed.length > 0) {
+    configs.push({
+      files: listed,
+      rules: {
+        "max-lines": "off",
+      },
+    });
+  }
+  return configs;
+}
+
+export default eslintConfig();
