@@ -1,4 +1,27 @@
+import { PR_LABELS } from "./pr-labels.mjs";
+
 export const ALLOWED_AUTHORS = ["oze-xxbumpxx", "devin-ai-integration[bot]"];
+
+// 止めるラベルと必須ラベルの一覧は、scripts/pr-labels.mjsにある。ここに名前を直書きしない。
+const BLOCKING_LABELS = PR_LABELS.filter(
+  (label) => label.autoMerge === "block",
+);
+const REQUIRED_LABELS = PR_LABELS.filter(
+  (label) => label.autoMerge === "require",
+);
+
+function labelReasons(labels, autoMergeRequireLabel) {
+  const reasons = [];
+  for (const label of BLOCKING_LABELS) {
+    if (labels.includes(label.name)) reasons.push(label.name);
+  }
+  if (autoMergeRequireLabel !== "false") {
+    for (const label of REQUIRED_LABELS) {
+      if (!labels.includes(label.name)) reasons.push(`missing-${label.name}`);
+    }
+  }
+  return reasons;
+}
 
 const TEST_FILE = /^[^/].*\.(ts|tsx|js|mjs)$/;
 
@@ -77,17 +100,7 @@ export function judgeEligibility(input) {
   if (input.headRepo !== "oze-xxbumpxx/yoin") reasons.push("fork");
   if (input.baseRefName !== "main") reasons.push("base");
   if (input.draft) reasons.push("draft");
-  if (labels.includes("no-auto-merge")) reasons.push("no-auto-merge");
-  if (labels.includes("size-exception")) reasons.push("size-exception");
-  if (labels.includes("skip-claude-review")) reasons.push("skip-claude-review");
-  if (labels.includes("skip-merge-evidence"))
-    reasons.push("skip-merge-evidence");
-  if (
-    input.autoMergeRequireLabel !== "false" &&
-    !labels.includes("automerge-ok")
-  ) {
-    reasons.push("missing-automerge-ok");
-  }
+  reasons.push(...labelReasons(labels, input.autoMergeRequireLabel));
   const paths = input.paths ?? [];
   if (paths.length === 0 || paths.some((path) => !isAllowedPath(path)))
     reasons.push("path");
@@ -116,11 +129,6 @@ const REASON_TEXT = {
   fork: "forkから",
   base: "baseがmainではない",
   draft: "下書き",
-  "no-auto-merge": "ラベルno-auto-merge",
-  "size-exception": "ラベルsize-exception",
-  "skip-claude-review": "ラベルskip-claude-review",
-  "skip-merge-evidence": "ラベルskip-merge-evidence",
-  "missing-automerge-ok": "ラベルautomerge-okが無い",
   path: "対象外のファイルがある",
   removed: "ファイルを消している",
   shrinking: "試験の削除行が追加行より多い",
@@ -129,6 +137,13 @@ const REASON_TEXT = {
   checks: "必須の検査がまだ成功していない",
   "previous-failure": "過去に検査が落ちている",
 };
+
+for (const label of BLOCKING_LABELS) {
+  REASON_TEXT[label.name] = `ラベル${label.name}`;
+}
+for (const label of REQUIRED_LABELS) {
+  REASON_TEXT[`missing-${label.name}`] = `ラベル${label.name}が無い`;
+}
 
 const PATH_PREVIEW = 3;
 
