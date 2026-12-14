@@ -104,7 +104,7 @@ yoinでは、依頼された検証の設計を4つの段階に分けて足す。
 | 3.層 | lint | ある | `pnpm lint`、`eslint.config.mjs`（文脈の境界を含む）。Qualityが流す |
 | 3.層 | 型 | ある | `pnpm type-check`。Qualityが流す |
 | 3.層 | 整形 | 途中 | スクリプトはprettierを呼べる。依存にprettierが無く、CIは`--format`を付けない。`docs/claude-code/definition-of-done.md`はformatをコマンド無しと書く |
-| 3.層 | 動かさずに危険な書き方を探す検査 | 途中 | ESLintと、Claudeレビューのジョブ`security`（下書きとラベル`skip-claude-review`では動かない。必須ではない）。CodeQLやSemgrepのworkflowは無い |
+| 3.層 | 動かさずに危険な書き方を探す検査 | 途中 | ESLintと、Claudeレビューのジョブ`security`（下書きでは動かない。ラベル`skip-claude-review`は文書だけのときだけ飛ばす。必須ではない）。CodeQLやSemgrepのworkflowは無い |
 | 3.層 | 秘密の値の検査 | 途中 | `.claude/hooks/guard-dangerous.mjs`。成果物の試験用の印は`scripts/check-production.ts`。コミットの中の鍵をCIで探す処理は無い |
 | 3.層 | 依存のライセンスと脆弱性 | 無い | auditもライセンスのworkflowも無い。`.claude/agents/security-reviewer.md`は、コマンドが無ければunknownと書く |
 | 3.層 | 単体試験 | ある | `pnpm test`（Vitest）。`tests/`と`apps/web/tests/`。`.claude/tests/`はハーネス試験としてQualityが流す |
