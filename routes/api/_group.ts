@@ -12,6 +12,8 @@ import {
 } from "../../src/contexts/group/index.ts";
 import type { GroupDatabase, RegistrationSession } from "../../src/contexts/group/index.ts";
 import { maintenanceClosed } from "../../src/maintenance-control.ts";
+import { catalogInputSchemas, zodIssueErrors } from "./_catalog-input.ts";
+import type { OperationInput } from "./_catalog-input.ts";
 
 export const problems = {
   unauthenticated: [401, "Unauthorized"],
@@ -38,8 +40,10 @@ export const problems = {
 
 type Operation = "verifySetup" | "completeSetup" | "readInvite" | "restartInvite" | "acceptInvite" | "issueInvite" |
   "me" | "myGroups" | "group" | "members" | "createGroup" | "issueRecoveryLink" | "readRecovery" | "completeRecovery" |
-  "readOwnerRecovery" | "artists" | "venues" | "tours" | "listConcertDrafts" | "createConcertDraft" | "updateConcertDraft" |
-  "deleteConcertDraft" | "confirmConcertDraft" | "concerts" | "concert" |
+  "readOwnerRecovery" | "artists" | "createArtist" | "updateArtist" | "deleteArtist" | "venues" | "createVenue" | "updateVenue" |
+  "deleteVenue" | "tours" | "updateTour" | "listConcertDrafts" | "createConcertDraft" | "updateConcertDraft" |
+  "deleteConcertDraft" | "confirmConcertDraft" | "concerts" | "concert" | "updateConcert" | "deleteConcert" | "clearChangeNotice" |
+  "setlist" | "saveSetlist" |
   "pushSubscriptions" | "registerPushSubscription" |
   "ticketApplications" | "createTicketApplication" | "ticketApplication" | "updateTicketApplication" |
   "changeTicketApplicationStatus" | "deleteTicketApplication" | "heldReminders" | "decideHeldReminder";
@@ -54,10 +58,14 @@ function problem(error: keyof typeof problems | GroupError) {
   const errors = error instanceof GroupError && error.details.errors !== undefined && error.details.errors.length > 0
     ? error.details.errors : [{ path: "", code: "invalid" }];
   const existingId = error instanceof GroupError ? error.details.existingId : undefined;
+  const blockers = error instanceof GroupError && code === "in_use" ? error.details.blockers : undefined;
+  const current = error instanceof GroupError && code === "stale_version" ? error.details.current : undefined;
   return Response.json({
     type: "about:blank", title, status, code,
     ...(code === "invalid_input" ? { errors } : {}),
     ...(existingId === undefined ? {} : { existingId }),
+    ...(blockers === undefined ? {} : { blockers }),
+    ...(current === undefined ? {} : { current }),
   }, { status, headers: { "Content-Type": "application/problem+json", "Cache-Control": "no-store" } });
 }
 
@@ -130,9 +138,52 @@ function empty(status: number) {
   return new Response(null, { status, headers: { "Cache-Control": "no-store" } });
 }
 
+function concertDetailResponse<T extends { changedAt: number | null }>(concert: T) {
+  return { ...concert, changedAt: optionalJapanTime(concert.changedAt) };
+}
+
+function setlistResponse<T extends { updatedAt: number | null }>(setlist: T) {
+  return { ...setlist, updatedAt: optionalJapanTime(setlist.updatedAt) };
+}
+
+function queryObject(request: Request) {
+  const input: Record<string, string> = {};
+  for (const [key, value] of new URL(request.url).searchParams.entries()) {
+    if (!(key in input)) input[key] = value;
+  }
+  return input;
+}
+
+function parseInput(schema: NonNullable<OperationInput["body"]>, input: unknown, legacyDraftPaths: boolean) {
+  const result = schema.safeParse(input);
+  if (!result.success) throw new GroupError("invalid_input", { errors: zodIssueErrors(result.error, input, legacyDraftPaths) });
+  return result.data;
+}
+
+async function validatedInput(request: Request, schema: OperationInput | undefined) {
+  return {
+    body: schema?.body === undefined ? undefined : parseInput(schema.body, await body(request), schema.legacyDraftPaths === true),
+    query: schema?.query === undefined ? undefined : parseInput(schema.query, queryObject(request), false),
+  };
+}
+
+function optionalQueryString(input: unknown, key: string) {
+  if (input === null || typeof input !== "object" || Array.isArray(input)) throw new Error("Validated query missing");
+  const value = (input as Record<string, unknown>)[key];
+  if (value !== undefined && typeof value !== "string") throw new Error("Validated query type mismatch");
+  return value;
+}
+
+function requiredQueryString(input: unknown, key: string) {
+  const value = optionalQueryString(input, key);
+  if (value === undefined) throw new Error("Validated query type mismatch");
+  return value;
+}
+
 /** The request is handled here so every app endpoint shares the no-store and problem boundaries. */
 export async function groupRequest(
   operation: Operation, request: Request, env: Environment, session: RegistrationSession | null, id: string, resourceId = "",
+  inputSchema?: OperationInput,
 ) {
   try {
     if (env.MAINTENANCE === "1") return problem("maintenance");
@@ -165,6 +216,7 @@ export async function groupRequest(
     if (actor === null && operation !== "verifySetup" && operation !== "readInvite" && operation !== "readRecovery" &&
       operation !== "completeRecovery" && operation !== "readOwnerRecovery") return problem("unauthenticated");
     if (actor !== null && session !== null && !await auth.canUseSession(session)) return problem("recovery_pending");
+    const validated = await validatedInput(request, inputSchema ?? catalogInputSchemas[operation]);
     const ticket = readRegistrationCookie(request.headers);
     switch (operation) {
       case "verifySetup": {
@@ -250,32 +302,69 @@ export async function groupRequest(
       }
       case "artists":
         return json(await catalog.listArtists(actor, id));
+      case "createArtist": {
+        const result = await catalog.createArtist(actor, id, validated.body);
+        return json(result.artist, result.status);
+      }
+      case "updateArtist":
+        return json(await catalog.updateArtist(actor, id, resourceId, validated.body));
+      case "deleteArtist":
+        await emptyBody(request);
+        await catalog.deleteArtist(actor, id, resourceId);
+        return empty(204);
       case "venues":
         return json(await catalog.listVenues(actor, id));
+      case "createVenue": {
+        const result = await catalog.createVenue(actor, id, validated.body);
+        return json(result.venue, result.status);
+      }
+      case "updateVenue":
+        return json(await catalog.updateVenue(actor, id, resourceId, validated.body));
+      case "deleteVenue":
+        await emptyBody(request);
+        await catalog.deleteVenue(actor, id, resourceId);
+        return empty(204);
       case "tours":
         return json(await catalog.listTours(actor, id));
+      case "updateTour":
+        return json(await catalog.updateTour(actor, id, resourceId, validated.body));
       case "listConcertDrafts":
         return json((await catalog.listDrafts(actor, id)).map(draftResponse));
       case "createConcertDraft": {
-        const result = await catalog.createDraft(actor, id, await body(request));
+        const result = await catalog.createDraft(actor, id, validated.body);
         return json(draftResponse(result.draft), result.status);
       }
       case "updateConcertDraft":
-        return json(draftResponse(await catalog.updateDraft(actor, id, resourceId, await body(request))));
+        return json(draftResponse(await catalog.updateDraft(actor, id, resourceId, validated.body)));
       case "deleteConcertDraft":
         await emptyBody(request);
         await catalog.deleteDraft(actor, id, resourceId);
         return empty(204);
       case "confirmConcertDraft": {
-        const result = await catalog.confirmDraft(actor, id, resourceId, await body(request));
+        const result = await catalog.confirmDraft(actor, id, resourceId, validated.body);
         return json({ concertIds: result.concertIds }, result.status);
       }
-      case "concerts": {
-        const search = new URL(request.url).searchParams;
-        return json(await catalog.listConcerts(actor, id, { when: search.get("when"), year: search.get("year") }));
-      }
+      case "concerts":
+        return json(await catalog.listConcerts(actor, id, {
+          when: optionalQueryString(validated.query, "when") ?? null,
+          year: optionalQueryString(validated.query, "year") ?? null,
+        }));
       case "concert":
-        return json(await catalog.readConcert(actor, id, resourceId));
+        return json(concertDetailResponse(await catalog.readConcert(actor, id, resourceId)));
+      case "updateConcert":
+        return json(concertDetailResponse(await catalog.updateConcert(actor, id, resourceId, validated.body)));
+      case "deleteConcert":
+        await emptyBody(request);
+        await catalog.deleteConcert(actor, id, resourceId);
+        return empty(204);
+      case "clearChangeNotice":
+        await emptyBody(request);
+        await catalog.clearChangeNotice(actor, id, resourceId, requiredQueryString(validated.query, "seenAt"));
+        return empty(204);
+      case "setlist":
+        return json(setlistResponse(await catalog.readSetlist(actor, id, resourceId)));
+      case "saveSetlist":
+        return json(setlistResponse(await catalog.saveSetlist(actor, id, resourceId, validated.body)));
       case "ticketApplications": {
         const search = new URL(request.url).searchParams;
         return json((await ticketApplications.listApplications(actor, id, {
@@ -303,7 +392,13 @@ export async function groupRequest(
   }
 }
 
-export function groupHandler(operation: Operation, param: "token" | "groupId" | null = null, resourceParam: "userId" | "draftId" | "concertId" | "applicationId" | "subscriptionId" | "reminderId" | null = null) {
+export function groupHandler(
+  operation: Operation,
+  param: "token" | "groupId" | null = null,
+  resourceParam: "userId" | "draftId" | "concertId" | "applicationId" | "subscriptionId" | "reminderId" |
+    "artistId" | "venueId" | "tourId" | null = null,
+  inputSchema?: OperationInput,
+) {
   return defineHandler((c) => {
     const state = getSession();
     const record = state?.session;
@@ -321,6 +416,6 @@ export function groupHandler(operation: Operation, param: "token" | "groupId" | 
       SEND_LOG_DB: c.env.SEND_LOG_DB as GroupDatabase,
       SETUP_PASSPHRASE: c.env.SETUP_PASSPHRASE as string,
       MAINTENANCE: c.env.MAINTENANCE as string,
-    }, session, param === null ? "" : c.req.param(param) ?? "", resourceParam === null ? "" : c.req.param(resourceParam) ?? "");
+    }, session, param === null ? "" : c.req.param(param) ?? "", resourceParam === null ? "" : c.req.param(resourceParam) ?? "", inputSchema);
   });
 }
