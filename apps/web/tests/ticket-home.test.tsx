@@ -352,6 +352,62 @@ describe("W05 home next concerts, next actions and empty states", () => {
 });
 
 
+describe("行った公演の半券", () => {
+  function renderAlbum(path = "/groups/g") {
+    const past = [
+      { ...concertListItem, id: "a1", date: "2026-08-22", title: "夏のライブ" },
+      { ...concertListItem, id: "a2", date: "2026-04-07", title: "春のライブ" },
+      { ...concertListItem, id: "a3", date: "2025-12-01", title: "冬のライブ" },
+    ];
+    const api = apiFor("user-b", {
+      group: async () => ({ id: "g", name: "テスト", kind: "shared", status: "active", isOwner: false }),
+      members: async () => [],
+      concerts: async (_, when) => when === "past" ? past : [],
+      ticketApplications: async () => [
+        application({ concertId: "a1", status: "paid", seatOrEntryNumber: "1階12列" }),
+        application({ concertId: "a2", status: "picked_up", seatOrEntryNumber: "別の人", applicantUserId: "user-a" }),
+        application({ concertId: "a2", status: "won", seatOrEntryNumber: "未入金" }),
+      ],
+    });
+    renderWithAccount(path, "/groups/:groupId", <GroupHome />, api);
+  }
+
+  it("検索した年の半券だけをめくり、戻ると検索条件が残る", async () => {
+    renderAlbum();
+    fireEvent.click(await screen.findByRole("link", { name: /すべての半券/u }));
+    const search = await screen.findByRole("searchbox");
+    fireEvent.change(search, { target: { value: "該当なし" } });
+    expect(screen.getByText("条件に合う公演がありません。")).toBeTruthy();
+    fireEvent.change(search, { target: { value: "０８／２２" } });
+    expect(screen.getByText("半券 1枚")).toBeTruthy();
+    fireEvent.change(search, { target: { value: "ｚｅｐｐ" } });
+    fireEvent.click(screen.getByRole("button", { name: "2026年" }));
+    expect(screen.getByText("半券 2枚")).toBeTruthy();
+    fireEvent.click(screen.getByRole("link", { name: /夏のライブ/u }));
+    expect(await screen.findByText("1階12列")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "公演詳細を見る" }).getAttribute("href")).toBe("/groups/g/concerts/a1");
+    const stub = screen.getByRole("region", { name: "半券" });
+    fireEvent.touchStart(stub, { touches: [{ clientX: 270, clientY: 100 }] });
+    fireEvent.touchEnd(stub, { changedTouches: [{ clientX: 50, clientY: 105 }] });
+    expect(await screen.findByText("2 / 2")).toBeTruthy();
+    expect(screen.queryByText("座席")).toBeNull();
+    expect(screen.getByRole("button", { name: "古い公演" }).hasAttribute("disabled")).toBe(true);
+    fireEvent.click(screen.getByRole("link", { name: "戻る" }));
+    expect(await screen.findByDisplayValue("ｚｅｐｐ")).toBeTruthy();
+    expect(screen.getByText("半券 2枚")).toBeTruthy();
+  });
+
+  it("ホームから半券を開いた場合は直接ホームへ戻る", async () => {
+    renderAlbum();
+    fireEvent.click(await screen.findByRole("link", { name: /春のライブ/u }));
+    expect(await screen.findByText("2 / 3")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "新しい公演" }));
+    expect(await screen.findByText("1 / 3")).toBeTruthy();
+    fireEvent.click(screen.getByRole("link", { name: "戻る" }));
+    expect(await screen.findByRole("heading", { name: "次の公演" })).toBeTruthy();
+  });
+});
+
 describe("W06 home notification ribbon", () => {
   function homeApi(pushSubscriptions: PushSubscription[]) {
     return apiFor("user-b", {
