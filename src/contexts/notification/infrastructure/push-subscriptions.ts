@@ -57,10 +57,6 @@ function normalizedAllowedPushEndpoint(endpoint: string): string | null {
   return url.href;
 }
 
-export function allowedPushEndpoint(endpoint: string): boolean {
-  return normalizedAllowedPushEndpoint(endpoint) !== null;
-}
-
 async function parseInput(value: unknown): Promise<PushSubscriptionInput> {
   if (value === null || typeof value !== "object" || Array.isArray(value)) invalid();
   const object = value as Record<string, unknown>;
