@@ -244,9 +244,9 @@ APIの名前は、下の「APIの一覧」の表の1列目と同じ。
 | ツアー一覧 | `GET /groups/{g}/tours` |  |
 | ツアーを直す | `PATCH /groups/{g}/tours/{tourId}` | ツアーは下書きの確定で作る |
 | 公演一覧 | `GET /groups/{g}/concerts?when=upcoming\|past&year=` | 確定した公演だけ。日付の順（`past`は新しい順）。今日の公演は`upcoming`に入れる。日付は日本時間で比べる。公演ごとに、題名かツアー名、日付、会場名、開場・開演時刻、出演順のアーティスト名と色、自分の「変更あり」の項目（`changed`） |
-| 公演を見る | `GET /groups/{g}/concerts/{concertId}` | 公演、ツアー（グッズ販売時間を含む）、会場、出演順のアーティスト（色を含む）。曲目の数（`setlistCount`）、消せない理由（`blockers`。申込の数`ticketApplications`と曲目の数`setlistItems`）、自分の「変更あり」の項目（`changed`。無ければ`null`）とその時刻（`changedAt`）も返す（`docs/designs/concert-catalog.md`） |
+| 公演を見る | `GET /groups/{g}/concerts/{concertId}` | 公演、ツアー（グッズ販売時間を含む）、会場、出演順のアーティスト（色を含む）。曲目の数（`setlistCount`）、消せない理由（`blockers`。申込の数`ticketApplications`、曲目の数`setlistItems`、参戦の数`attendances`）、自分の「変更あり」の項目（`changed`。無ければ`null`）とその時刻（`changedAt`）も返す（`docs/designs/concert-catalog.md`） |
 | 公演を直す | `PATCH /groups/{g}/concerts/{concertId}` | 日付・会場・時刻・URL・題名・アーティストの並び。画面は変えた欄だけを送る。アーティストを送るときは並び全体を置き換え、外したアーティストが付いていた曲目のアーティストを空にする。日付、開場・開演時刻、会場が変わったら、直した本人を除くメンバーに「変更あり」の印を足す |
-| 公演を消す | `DELETE /groups/{g}/concerts/{concertId}` | メンバーなら誰でも。申込か曲目が残っていれば`in_use`（応答に`blockers`）。出演者の並び、空のセトリ、印は一緒に消える。無い公演は`not_found`。成功は204 |
+| 公演を消す | `DELETE /groups/{g}/concerts/{concertId}` | メンバーなら誰でも。申込、曲目、参戦のどれかが残っていれば`in_use`（応答に`blockers`）。出演者の並び、空のセトリ、印は一緒に消える。無い公演は`not_found`。成功は204 |
 | 自分の「変更あり」を消す | `DELETE /groups/{g}/concerts/{concertId}/change-notice?seenAt=<changedAt>` | 自分の行のうち、公演を見たときの`changedAt`以前に足された印だけを消す。行が無くても204 |
 | 公演の下書き一覧 | `GET /groups/{g}/concert-drafts` | 自分が作った下書きだけ |
 | 公演の下書きを作る・直す・消す | `POST /groups/{g}/concert-drafts`、`PATCH`・`DELETE /groups/{g}/concert-drafts/{draftId}` | 中身は、ツアー（任意）と公演の配列（`{ tour, concerts }`。公演は1〜50件）。公演の欄がいちばん上にある単発の形は、公演1件として読む。ツアー・会場・アーティストは、登録済みのIDか新しい名前のどちらか。登録済みのツアーを指せば、確定でそのツアーに公演を足す（下書きの`tour`に`{ tourId }`で書く。確定の本文の`tourId`は新しいツアーを作るときだけ使い、登録済みのツアーやツアーの無い下書きでは無視する）。決まっていなくてもよい。直す・消すのは作った人だけ。他人の下書きのIDは、無いIDと同じ`not_found`にする。名前は200字、メモは1000字、URLは2048字まで、出演者は20人まで（超えたら`invalid_input`）。字数は設計書の「入力の境界」のとおりコードポイントで数える（2026-12-04） |
@@ -258,15 +258,16 @@ APIの名前は、下の「APIの一覧」の表の1列目と同じ。
 
 | 名前 | メソッドとパス | 中身と決まり |
 |---|---|---|
-| 公演の参戦一覧 | `GET /groups/{g}/concerts/{concertId}/attendances` | メンバーごとに、表示名、参戦と、あれば参戦記録（座席、同行者、ひとこと、人数に置き換えた同行者の数） |
+| 公演の参戦一覧 | `GET /groups/{g}/concerts/{concertId}/attendances` | メンバーごとに、表示名、参戦と、あれば参戦記録（座席、同行者、ひとこと、人数に置き換えた同行者の数）。`invitedBy`に、呼んだ本人を同行者に入れた記録の書き手（`userId`と表示名）を入れる。本人の参戦がこの公演にあれば空の配列（2026-12-14、参戦記録の設計書） |
 | 参戦する | `POST /groups/{g}/concerts/{concertId}/attendances` | 本文は`{ id }`。自分の参戦を作る。同じ公演に自分の参戦がすでにあれば、IDが同じなら200、違えば`already_exists` |
 | 参戦をやめる | `DELETE /groups/{g}/attendances/{attendanceId}` | 本人だけ。参戦記録も消える |
-| 参戦記録を保存する | `PUT /groups/{g}/attendances/{attendanceId}/record` | 本文は`{ seat, comment, companions }`。同行者は`{ userId }`か`{ name }`の配列で、全体を置き換える。人数に置き換えた同行者の数（`hiddenCompanionCount`）は読むだけで、保存では変えない。一覧と参戦を見るAPIでは、この数も返す。本人だけ。`userId`は同じグループの有効なメンバーだけ（ロックして確かめる。データモデル「書き込みの順番」） |
+| 参戦記録を保存する | `PUT /groups/{g}/attendances/{attendanceId}/record` | 本文は`{ seat, comment, companions }`。同行者は`{ userId }`か`{ name }`の配列で、全体を置き換える。人数に置き換えた同行者の数（`hiddenCompanionCount`）は読むだけで、保存では変えない。一覧と参戦を見るAPIでは、この数も返す。本人だけ。`userId`は同じグループの有効なメンバーで自分以外（`batch()`の確かめの文で確かめる。データモデル「書き込みの順番」）。公演日（日本時間）が今日より後なら`invalid_input`（`path: "concert"`、`reason: "not_started"`）。座席100字、ひとこと1000字、同行者20人、名前50字まで。同じ人・同じ名前は1つにまとめる |
 | 参戦記録を消す | `DELETE /groups/{g}/attendances/{attendanceId}/record` | 本人だけ。参戦は残り、「行く予定」に戻る |
-| 自分の参戦一覧 | `GET /me/attendances?when=upcoming\|past&year=` | グループをまたいだ自分の参戦。解散・抜けたあとの参戦は公演の写しで返し、同行者は人数で返す。`year`は公演日（日本時間）の年で絞る。参戦ごとに、題名、日付、会場名、グループ名（解散・抜けたあとはnull）、参戦記録があるか |
+| 自分の参戦一覧 | `GET /me/attendances?when=upcoming\|past&year=&groupId=` | グループをまたいだ自分の参戦。`groupId`を付けると、そのグループの参戦だけを返し、写しの参戦は返さない（ホームの棚）。解散・抜けたあとの参戦は公演の写しで返し、同行者は人数で返す。`year`は公演日（日本時間）の年で絞る。参戦ごとに、題名、日付、会場名、グループ名（解散・抜けたあとはnull）、参戦記録があるか |
 | 自分の参戦の年 | `GET /me/attendance-years` | 自分の参戦がある年と、年ごとの件数（行った公演と、これからの予定を分けて）。新しい年の順。S-18で年代と年を選ぶ一覧に使う。年代はAPIで返さない |
 | 自分の参戦を見る | `GET /me/attendances/{attendanceId}` | 本人だけ。解散・抜けたあとの参戦は、写しのセトリも返す。解散・抜けたあとの参戦はMVP1では読むだけで、直す・消すAPIは無い（ロックを取るグループが無いため） |
-| アーティストごとの参戦 | `GET /me/artist-summary` | 正規化した名前ごとに、表示名、回数、参戦の日付の一覧。写しの名前も含める |
+| アーティストごとの参戦 | `GET /me/artist-summary` | 正規化した名前ごとに、表示名、回数、参戦の日付の一覧。写しの名前も含める。行った参戦だけを数え、回数の多い順、同じなら最後に行った日の新しい順 |
+| 同行者の名前の候補 | `GET /me/companion-names` | 自分の記録の同行者のうち名前で書いたもの。同じ名前は1つにし、最後に使った記録の新しい順に20件まで（2026-12-14） |
 
 ### チケット（`ticket`）
 

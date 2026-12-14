@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { GUARD_WORKFLOW_PATH, WORKFLOW_PATH } from '../scripts/check-claude-review-exemption.mjs';
+import { CODE_PREFIXES, docsOnlySkip, isDocsOnlyPath } from '../scripts/skip-claude-review-docs.mjs';
 
 const REPO = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -490,4 +491,116 @@ test('同じshaの成功印がある再実行では重複投稿も証明もし�
 test('成功証明は完了コメントを投稿したあとに出す', () => {
   const script = extractCompletionStep();
   assert.ok(script.indexOf('gh pr comment') < script.indexOf('claude-review-receipt'));
+});
+
+test('文書だけなら飛ばせて、コードが混ざると飛ばせない', () => {
+  const pr291 = [
+    'docs/decisions/register.md',
+    'docs/discussions/concert-catalog.progress.json',
+    'docs/requirements/concert-catalog.md',
+  ];
+  const pr345 = ['apps/web/src/app/concert-detail.tsx', 'docs/decisions/register.md'];
+  assert.deepEqual(docsOnlySkip(pr291), { allow: true, reason: 'docs-only' });
+  assert.deepEqual(docsOnlySkip(pr345), { allow: false, reason: 'non-docs' });
+  for (const path of ['AGENTS.md', 'logs/a.md', '.claude/skills/develop-feature/SKILL.md']) {
+    assert.equal(isDocsOnlyPath(path), true, path);
+  }
+  for (const path of ['apps/web/README.md', '.github/workflows/ci.yml', '.claude/settings.json', 'docs/../src/a.ts', '']) {
+    assert.equal(isDocsOnlyPath(path), false, path);
+  }
+  assert.equal(docsOnlySkip([]).reason, 'no-files');
+  assert.equal(docsOnlySkip(pr291, { truncated: true }).reason, 'file-list-truncated');
+  const review = readFileSync(new URL('../../docs/agents/review.md', import.meta.url), 'utf8');
+  for (const prefix of CODE_PREFIXES) assert.equal(review.includes(`\`${prefix}\``), true, prefix);
+});
+
+test('判定スクリプトは文書以外で終了1になる', () => {
+  const file = join(tmpdir(), `skip-docs-${process.pid}.txt`);
+  const script = fileURLToPath(new URL('../scripts/skip-claude-review-docs.mjs', import.meta.url));
+  writeFileSync(file, 'docs/a.md\nsrc/a.ts\n');
+  try {
+    execFileSync(process.execPath, [script, file], { encoding: 'utf8' });
+    assert.fail('refused');
+  } catch (error) {
+    assert.equal(error.status, 1);
+    assert.match(String(error.stdout), /non-docs/);
+  } finally {
+    rmSync(file, { force: true });
+  }
+});
+
+function runSkipLabel(showFail) {
+  const dir = mkdtempSync(join(tmpdir(), 'skip-label-'));
+  const bin = join(dir, 'bin');
+  mkdirSync(bin);
+  const put = (name, body) => {
+    const path = join(bin, name);
+    writeFileSync(path, body);
+    chmodSync(path, 0o755);
+  };
+  put('git', '#!/bin/sh\n[ "$1" = -C ] && shift 2\n[ "$1" = fetch ] && exit 0\n[ "$1" = show ] || exit 1\n[ -n "$FAKE_SHOW_FAIL" ] && exit 1\necho base\n');
+  put('gh', '#!/bin/sh\nprintf "%s\\n" "$FAKE_FILES"\n');
+  put('node', '#!/bin/sh\necho "$*" >> "$NODE_CALLS_FILE"\n[ -n "${GH_TOKEN}${GITHUB_TOKEN}" ] && echo leaked >> "$NODE_CALLS_FILE"\necho docs-only\nexit 0\n');
+  const root = join(dir, 'repo');
+  mkdirSync(join(root, '.claude/scripts'), { recursive: true });
+  writeFileSync(join(root, '.claude/scripts/skip-claude-review-docs.mjs'), 'workspace\n');
+  writeFileSync(join(dir, 'decide.sh'), extractRunStep('Decide whether skip-claude-review applies'));
+  const outputFile = join(dir, 'out.txt');
+  const callsFile = join(dir, 'calls.txt');
+  writeFileSync(callsFile, '');
+  execFileSync('bash', [join(dir, 'decide.sh')], {
+    cwd: dir,
+    env: {
+      ...process.env,
+      PATH: `${bin}:${process.env.PATH}`,
+      FAKE_FILES: 'docs/a.md',
+      FAKE_SHOW_FAIL: showFail ? '1' : '',
+      GH_TOKEN: 'secret',
+      GITHUB_TOKEN: 'secret',
+      REPO: 'oze-xxbumpxx/yoin',
+      PR: '1',
+      BASE_REF: 'main',
+      GITHUB_WORKSPACE: root,
+      GITHUB_OUTPUT: outputFile,
+      GITHUB_STEP_SUMMARY: join(dir, 'summary.md'),
+      RUNNER_TEMP: dir,
+      NODE_CALLS_FILE: callsFile,
+    },
+    encoding: 'utf8',
+  });
+  const result = {
+    output: readFileSync(outputFile, 'utf8'),
+    summary: readFileSync(join(dir, 'summary.md'), 'utf8'),
+    calls: readFileSync(callsFile, 'utf8'),
+  };
+  rmSync(dir, { recursive: true, force: true });
+  return result;
+}
+
+test('ラベルの判定はベースのスクリプトだけを実行する', () => {
+  const allowed = runSkipLabel(false);
+  assert.match(allowed.output, /allow=true/);
+  assert.match(allowed.summary, /レビューを飛ばす/);
+  assert.match(allowed.calls, /skip-claude-review-docs\.mjs/);
+  assert.equal(allowed.calls.includes('.claude/scripts/'), false);
+  assert.equal(allowed.calls.includes('leaked'), false);
+  const refused = runSkipLabel(true);
+  assert.match(refused.output, /allow=false/);
+  assert.match(refused.output, /reason=missing-base-script/);
+  assert.match(refused.summary, /PRの版は実行しない/);
+  assert.equal(refused.calls, '');
+});
+
+test('security は文書だけの allow のときだけ止まり、未実施の再実行は残す', () => {
+  const workflow = readFileSync(new URL('../../.github/workflows/claude-code-review.yml', import.meta.url), 'utf8');
+  const decide = extractRunStep('Decide whether skip-claude-review applies');
+  assert.match(workflow, /needs: skip_label/);
+  assert.match(workflow, /needs\.skip_label\.outputs\.allow != 'true'/);
+  assert.match(workflow, /id: claude_retry/);
+  assert.match(workflow, /claude-not-run\.mjs/);
+  assert.match(decide, /script=""/);
+  assert.match(decide, /previous_filename/);
+  assert.match(decide, /--truncated/);
+  assert.match(decide, /env -u GH_TOKEN -u GITHUB_TOKEN node/);
+  assert.equal(decide.includes('"$root/.claude/scripts/skip-claude-review-docs.mjs"'), false);
 });

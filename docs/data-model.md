@@ -35,7 +35,7 @@
 | 動き | 外部キー |
 |---|---|
 | CASCADE（親に従って消える） | members・invite_links → groups、setlists・concert_artists・concert_change_notices → concerts、setlist_items → setlists、attendance_records・concert_snapshots → attendances、companions → attendance_records、distributions → ticket_applications、buyers・merch_requests → merch_listsとmerch_items、reminder_deliveries → remindersとpush_subscriptions |
-| RESTRICT（使われていれば消せない） | concerts.venue_id、concerts.tour_id、concert_artists.artist_id、groups.owner_user_id、members.user_id（退会ではmembersを消してからusersを消す）、concert_change_notices.user_id・group_id、ticket_applications.concert_id（申込が残る公演は消せない） |
+| RESTRICT（使われていれば消せない） | concerts.venue_id、concerts.tour_id、concert_artists.artist_id、groups.owner_user_id、members.user_id（退会ではmembersを消してからusersを消す）、concert_change_notices.user_id・group_id、ticket_applications.concert_id（申込が残る公演は消せない）、attendances.concert_id（参戦が残る公演は消せない。2026-12-14） |
 | SET NULL | setlist_items.artist_id |
 
 - 同じスキーマの中で別の行を指すときは、`(group_id, venue_id)`のように所属を含む複合外部キーにする。参照される側に`(group_id, id)`の一意制約を付ける。別グループの会場や品目は結べない。

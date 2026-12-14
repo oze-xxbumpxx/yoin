@@ -8,7 +8,8 @@
 # allowed_botsを付けると、このactionはautoモードにしない。
 # プロンプト付きの実行は、claude_argsのallowedToolsに無い道具を拒否する。
 # そのため、差分とレビュー基準を読む道具を許可リストに入れる。
-# 最後に、同じshaの結果コメントが無ければ1件出す。成功だけclaude-review-done、skippedとfailureはclaude-review-finishedにする。下書き、fork、skipラベルではジョブ自体が動かない。
+# 最後に、同じshaの結果コメントが無ければ1件出す。成功だけclaude-review-done、skippedとfailureはclaude-review-finishedにする。下書きとforkではジョブsecurityが動かない。
+# ラベルskip-claude-reviewは、ベースブランチの判定が文書だけのときだけジョブsecurityを動かさない。文書以外があるときと、ベースのスクリプトが取れないときは、レビューを飛ばさない。
 # 実行結果が動いていない形のときだけ、同じジョブでもう一度だけactionを動かす。レビューが動いたあとの失敗は再実行しない。
 # 再実行はworkflowの再送を使わない。既定のGITHUB_TOKENではジョブの再実行ができない。
 name: Claude Review
@@ -22,11 +23,105 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  security:
+  skip_label:
+    name: 文書だけかを見る
     if: |
       github.event.pull_request.draft == false &&
       github.event.pull_request.head.repo.full_name == github.repository &&
-      !contains(github.event.pull_request.labels.*.name, 'skip-claude-review')
+      contains(github.event.pull_request.labels.*.name, 'skip-claude-review')
+    runs-on: ubuntu-latest
+    outputs:
+      allow: ${{ steps.decide.outputs.allow }}
+    permissions:
+      contents: read
+      pull-requests: read
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 1
+      - name: Decide whether skip-claude-review applies
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          root="${GITHUB_WORKSPACE:-.}"
+          git -C "$root" fetch --depth=1 --no-tags --no-recurse-submodules origin \
+            "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
+          # ベースが指定されているときは、PR版のスクリプトを実行しない。
+          script=""
+          trusted="${RUNNER_TEMP:-/tmp}/skip-claude-review-docs.mjs"
+          if [ -n "${BASE_REF:-}" ] && git -C "$root" show "refs/remotes/origin/${BASE_REF}:.claude/scripts/skip-claude-review-docs.mjs" > "$trusted" 2>/dev/null; then
+            script="$trusted"
+          fi
+          allow=false
+          reason="missing-base-script"
+          if [ -n "$script" ] && [ -f "$script" ]; then
+            files="${RUNNER_TEMP:-/tmp}/skip-claude-review-files.txt"
+            : > "$files"
+            count=0
+            payload="$(gh api --paginate "repos/${REPO}/pulls/${PR}/files" \
+              --jq '.[] | (.filename, (.previous_filename // empty)) | select(. != "")')"
+            while IFS= read -r path; do
+              [ -n "$path" ] || continue
+              count=$((count+1))
+              printf '%s\n' "$path" >> "$files"
+            done <<EOF
+          $payload
+          EOF
+            set +e
+            if [ "$count" -ge 3000 ]; then
+              reason="$(env -u GH_TOKEN -u GITHUB_TOKEN node "$script" --truncated "$files")"
+            else
+              reason="$(env -u GH_TOKEN -u GITHUB_TOKEN node "$script" "$files")"
+            fi
+            status=$?
+            set -e
+            if [ "$status" -eq 0 ]; then
+              allow=true
+              reason="${reason:-docs-only}"
+            else
+              allow=false
+              reason="${reason:-non-docs}"
+            fi
+          fi
+          echo "allow=${allow}" >> "$GITHUB_OUTPUT"
+          echo "reason=${reason}" >> "$GITHUB_OUTPUT"
+          case "$reason" in
+            docs-only)
+              message="文書だけの変更なので、ラベル skip-claude-review でレビューを飛ばす"
+              ;;
+            non-docs)
+              message="文書以外のファイルがある。ラベル skip-claude-review ではレビューを飛ばさない"
+              ;;
+            file-list-truncated)
+              message="変更ファイルの一覧が揃わない。ラベルではレビューを飛ばさない"
+              ;;
+            missing-base-script)
+              message="ベースブランチの判定スクリプトが取れない。PRの版は実行しない。レビューを飛ばさない"
+              ;;
+            *)
+              message="文書だけと判定できない。レビューを飛ばさない"
+              ;;
+          esac
+          printf '%s\n' "$message"
+          printf '%s\n' "$message" >> "$GITHUB_STEP_SUMMARY"
+  security:
+    needs: skip_label
+    if: |
+      always() &&
+      !cancelled() &&
+      github.event.pull_request.draft == false &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (
+        !contains(github.event.pull_request.labels.*.name, 'skip-claude-review') ||
+        needs.skip_label.outputs.allow != 'true'
+      )
     runs-on: ubuntu-latest
     permissions:
       contents: read
