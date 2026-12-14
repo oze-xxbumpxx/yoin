@@ -166,6 +166,42 @@ describe("updateConcert", () => {
     ]);
   });
 
+  it("rejects an artist recreated in another group before the write batch", async () => {
+    const service = fixture.service();
+    const originalBatch = fixture.db.batch.bind(fixture.db);
+    fixture.db.batch = async <T,>(statements: GroupStatement[]) => {
+      fixture.sqlite.prepare("DELETE FROM catalog_artists WHERE id = ?").run(fixture.secondArtistId);
+      fixture.sqlite.prepare("INSERT INTO catalog_artists (id, group_id, name, name_key, color) VALUES (?, ?, 'Reused Act', 'reusedact', '#6A1B9A')")
+        .run(fixture.secondArtistId, fixture.otherGroupId);
+      return originalBatch<T>(statements);
+    };
+    try {
+      await expectCode(service.updateConcert(auth("a"), fixture.groupId, fixture.concertId, {
+        artists: [{ artistId: fixture.secondArtistId }],
+      }), "not_found");
+    } finally {
+      fixture.db.batch = originalBatch;
+    }
+    expect(fixture.sqlite.prepare(`SELECT artist_id AS artistId, position FROM catalog_concert_artists
+      WHERE concert_id = ? ORDER BY position`).all(fixture.concertId)).toEqual([
+      expect.objectContaining({ artistId: fixture.artistId, position: 1 }),
+    ]);
+  });
+
+  it("keeps the setlist version when replacing artists clears no setlist item", async () => {
+    const service = fixture.service();
+    fixture.insertSetlist([{ title: "First song", artistId: fixture.artistId }]);
+    await service.updateConcert(auth("a"), fixture.groupId, fixture.concertId, {
+      artists: [{ artistId: fixture.artistId }, { artistId: fixture.secondArtistId }],
+    });
+    await service.updateConcert(auth("a"), fixture.groupId, fixture.concertId, {
+      artists: [{ artistId: fixture.artistId }],
+    });
+
+    expect(fixture.sqlite.prepare("SELECT version FROM catalog_setlists WHERE concert_id = ?")
+      .get(fixture.concertId)).toMatchObject({ version: 1 });
+  });
+
   it("accepts an empty artist list and clears every removed artist from setlist items", async () => {
     fixture.insertSetlist([{ title: "First song", artistId: fixture.artistId }]);
     const result = await fixture.service().updateConcert(auth("a"), fixture.groupId, fixture.concertId, { artists: [] });

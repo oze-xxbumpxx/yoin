@@ -52,6 +52,8 @@ type Environment = {
   RECOVERY_TOKEN_SECRET: string; SETUP_PASSPHRASE: string; MAINTENANCE: string;
 };
 
+const catalogWriteOperations: ReadonlySet<Operation> = new Set(["createArtist", "updateArtist", "deleteArtist", "createVenue", "updateVenue", "deleteVenue", "updateTour", "createConcertDraft", "updateConcertDraft", "deleteConcertDraft", "confirmConcertDraft", "updateConcert", "deleteConcert", "clearChangeNotice", "saveSetlist"]);
+
 function staleVersionCurrent(input: unknown) {
   if (input === null || typeof input !== "object" || Array.isArray(input)) return undefined;
   const current = input as { version?: unknown; items?: unknown };
@@ -222,7 +224,12 @@ export async function groupRequest(
     if (actor === null && operation !== "verifySetup" && operation !== "readInvite" && operation !== "readRecovery" &&
       operation !== "completeRecovery" && operation !== "readOwnerRecovery") return problem("unauthenticated");
     if (actor !== null && session !== null && !await auth.canUseSession(session)) return problem("recovery_pending");
-    const validated = await validatedInput(request, inputSchema ?? catalogInputSchemas[operation]);
+    const schema = inputSchema ?? catalogInputSchemas[operation];
+    if (schema !== undefined || catalogWriteOperations.has(operation)) {
+      const { group } = await access.requireGroup(actor, id);
+      if (catalogWriteOperations.has(operation) && group.status !== "active") throw new GroupError("group_closing");
+    }
+    const validated = await validatedInput(request, schema);
     const ticket = readRegistrationCookie(request.headers);
     switch (operation) {
       case "verifySetup": {

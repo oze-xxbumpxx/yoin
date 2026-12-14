@@ -355,7 +355,7 @@ describe("catalog API wiring", () => {
     expect(afterInvalid.items).toHaveLength(20);
   });
 
-  it("E-10: removing a performer clears only that artist from setlist items", async () => {
+  it("E-10: removing a performer clears only that artist from setlist items and advances the version", async () => {
     const bothPerformers = await api("updateConcert", {
       resourceId: fixture.concertId,
       method: "PATCH",
@@ -384,10 +384,39 @@ describe("catalog API wiring", () => {
     const detail = objectBody(removed.body) as unknown as ConcertDetail;
     expect(detail.artists.map((artist) => artist.id)).toEqual([fixture.secondArtistId]);
     const setlist = objectBody((await api("setlist", { resourceId: fixture.concertId })).body) as unknown as SetlistResponseBody;
+    expect(setlist.version).toBe(2);
     expect(setlist.items.map((item) => [item.title, item.artistId])).toEqual([
       ["First song", null],
       ["Second song", fixture.secondArtistId],
     ]);
+
+    const restored = await api("updateConcert", {
+      resourceId: fixture.concertId,
+      method: "PATCH",
+      input: { artists: [{ artistId: fixture.artistId }, { artistId: fixture.secondArtistId }] },
+    });
+    expect(restored.status).toBe(200);
+    const stale = await api("saveSetlist", {
+      resourceId: fixture.concertId,
+      method: "PUT",
+      input: {
+        version: 1,
+        items: [
+          { title: "First song", artistId: fixture.artistId, note: null },
+          { title: "Second song", artistId: fixture.secondArtistId, note: null },
+        ],
+      },
+    });
+    expect(stale.status).toBe(409);
+    const staleProblem = problemBody(stale.body);
+    expect(staleProblem.code).toBe("stale_version");
+    expect(staleProblem.current).toMatchObject({
+      version: 2,
+      items: [
+        expect.objectContaining({ title: "First song", artistId: null }),
+        expect.objectContaining({ title: "Second song", artistId: fixture.secondArtistId }),
+      ],
+    });
   });
 
   it("P-06/E-03/E-04/E-05: deletes only unblocked concerts and maps deleted concerts to not_found", async () => {
@@ -529,6 +558,7 @@ describe("catalog API wiring", () => {
     for (const response of [
       await api("artists", { as: "x" }),
       await api("createArtist", { as: "x", input: { id: fixture.id(), name: "Nope" } }),
+      await api("createArtist", { as: "x", input: { id: fixture.id(), name: 42 } }),
     ]) {
       expect(response.status).toBe(403);
       expect(problemBody(response.body).code).toBe("not_registered");
@@ -547,7 +577,10 @@ describe("catalog API wiring", () => {
       await api("deleteArtist", { as: "c", resourceId: fixture.artistId, method: "DELETE" }),
       await api("deleteVenue", { as: "c", resourceId: fixture.venueId, method: "DELETE" }),
       await api("updateConcert", { as: "c", resourceId: fixture.concertId, method: "PATCH", input: { title: "Nope" } }),
+      await api("updateConcert", { as: "c", resourceId: fixture.concertId, method: "PATCH", input: { date: "2027-02-30" } }),
+      await api("concerts", { as: "c", query: "?when=all" }),
       await api("deleteConcert", { as: "c", resourceId: fixture.concertId, method: "DELETE" }),
+      await api("deleteConcert", { as: "c", resourceId: fixture.concertId, method: "DELETE", input: { unexpected: true } }),
       await api("clearChangeNotice", {
         as: "c",
         resourceId: fixture.concertId,
@@ -586,6 +619,24 @@ describe("catalog API wiring", () => {
     expect(countInGroup("catalog_concerts")).toBe(1);
     expect(countInGroup("catalog_artists")).toBe(2);
     expect(countInGroup("catalog_venues")).toBe(2);
+  });
+
+  it("checks user state and group state before catalog input validation", async () => {
+    fixture.sqlite.prepare("UPDATE groups_users SET status = 'withdrawing' WHERE id = ?").run(fixture.users.a.user);
+    const closingUser = await api("createArtist", { input: { id: fixture.id(), name: 42 } });
+    expect(closingUser.status).toBe(403);
+    expect(problemBody(closingUser.body).code).toBe("account_closing");
+
+    fixture.sqlite.prepare("UPDATE groups_users SET status = 'active' WHERE id = ?").run(fixture.users.a.user);
+    fixture.sqlite.prepare("UPDATE groups_groups SET status = 'disbanding' WHERE id = ?").run(fixture.groupId);
+    const closingGroup = await api("updateConcert", {
+      as: "b",
+      resourceId: fixture.concertId,
+      method: "PATCH",
+      input: { date: "2027-02-30" },
+    });
+    expect(closingGroup.status).toBe(409);
+    expect(problemBody(closingGroup.body).code).toBe("group_closing");
   });
 
   it("E-02/E-11: returns row paths for incomplete confirms and hides drafts from other members", async () => {
