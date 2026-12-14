@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
-import { capturePrScreen, prMediaContextOptions } from "../pr-media.ts";
+import { capturePrScreen, prMediaContextOptions, startPrVideo } from "../pr-media.ts";
 import { japanDateInput } from "./dates.ts";
 import type { TestPushDevice } from "./push.ts";
 import { installTestPush } from "./push.ts";
@@ -24,6 +24,7 @@ export async function createUserSession(
   const context = await browser.newContext({ userAgent, ...prMediaContextOptions() });
   await installTestPush(context, pushDevice);
   const page = await context.newPage();
+  await startPrVideo(page);
   const authenticator = await addVirtualAuthenticator(page);
   return { context, page, authenticator, pushDevice };
 }
