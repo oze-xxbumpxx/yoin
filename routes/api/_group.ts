@@ -52,6 +52,12 @@ type Environment = {
   RECOVERY_TOKEN_SECRET: string; SETUP_PASSPHRASE: string; MAINTENANCE: string;
 };
 
+function staleVersionCurrent(input: unknown) {
+  if (input === null || typeof input !== "object" || Array.isArray(input)) return undefined;
+  const current = input as { version?: unknown; items?: unknown };
+  return typeof current.version === "number" && Array.isArray(current.items) ? { version: current.version, items: current.items } : undefined;
+}
+
 function problem(error: keyof typeof problems | GroupError) {
   const code = typeof error === "string" ? error : error.code;
   const [status, title] = problems[code];
@@ -59,7 +65,7 @@ function problem(error: keyof typeof problems | GroupError) {
     ? error.details.errors : [{ path: "", code: "invalid" }];
   const existingId = error instanceof GroupError ? error.details.existingId : undefined;
   const blockers = error instanceof GroupError && code === "in_use" ? error.details.blockers : undefined;
-  const current = error instanceof GroupError && code === "stale_version" ? error.details.current : undefined;
+  const current = error instanceof GroupError && code === "stale_version" ? staleVersionCurrent(error.details.current) : undefined;
   return Response.json({
     type: "about:blank", title, status, code,
     ...(code === "invalid_input" ? { errors } : {}),
