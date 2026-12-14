@@ -19,13 +19,21 @@ function lineCount(value) {
   return Number.isFinite(count) ? count : null;
 }
 
-// git diff --numstatの行を、ファイルごとの足した行と消した行に分ける。
-function filesFromNumstat(numstat) {
+// git diff --numstat -zの行を、ファイルごとの足した行と消した行に分ける。
+// renameは「数値2列、空のパス、旧パス、新パス」の並びなので、新パスで判定する。
+function filesFromNumstatZ(numstatZ) {
   const files = [];
-  for (const line of String(numstat).split("\n")) {
-    if (line.trim() === "") continue;
-    const [added, deleted, filePath] = line.split("\t");
-    if (filePath === undefined) continue;
+  const parts = String(numstatZ).split("\0");
+  for (let index = 0; index < parts.length; index += 1) {
+    const header = parts[index];
+    if (header.trim() === "") continue;
+    const [added, deleted, pathInHeader] = header.split("\t");
+    let filePath = pathInHeader;
+    if (pathInHeader === "") {
+      filePath = parts[index + 2] ?? parts[index + 1];
+      index += 2;
+    }
+    if (filePath === undefined || filePath === "") continue;
     const addCount = lineCount(added);
     const deleteCount = lineCount(deleted);
     if (addCount === null || deleteCount === null) continue;
@@ -36,8 +44,8 @@ function filesFromNumstat(numstat) {
 
 // 修復の「最初の2倍」と自動マージが使う、足した行と消した行の合計。
 // ロックファイルとmigrationのsnapshotだけ外す。
-export function changedLines({ numstat }) {
-  return filesFromNumstat(numstat ?? "")
+export function changedLines({ numstatZ }) {
+  return filesFromNumstatZ(numstatZ ?? "")
     .filter((file) => !isExcludedPath(file.path))
     .reduce((sum, file) => sum + file.added + file.deleted, 0);
 }
@@ -56,6 +64,7 @@ export function readPullRequestNumstat(baseRef) {
       "--no-color",
       "--no-ext-diff",
       "--numstat",
+      "-z",
       "FETCH_HEAD",
       "HEAD",
     ],

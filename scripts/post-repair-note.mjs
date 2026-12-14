@@ -31,7 +31,7 @@ function sleep(ms) {
 
 function diffLines(baseRef) {
   if (!baseRef) return 0;
-  return changedLines({ numstat: readPullRequestNumstat(baseRef) });
+  return changedLines({ numstatZ: readPullRequestNumstat(baseRef) });
 }
 
 async function failedLog() {
