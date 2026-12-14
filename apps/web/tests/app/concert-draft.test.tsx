@@ -161,6 +161,34 @@ describe("W03 concert draft", () => {
     expect(payload.concerts.map((concert) => concert.title)).toEqual(displayedTitles);
   });
 
+  it("keeps a tour and every concert when an existing draft is saved", async () => {
+    const draft = concertDraft({
+      id: "draft-tour",
+      tour: { name: "Winter Tour", merchSalesInfo: "16:00から", officialUrl: "https://example.test/tour" },
+      concerts: [
+        emptyConcert({
+          title: "First Day", date: "2027-01-10",
+          venue: { name: "First Hall", nearestStation: "Shibuya", memo: null }, artists: [{ name: "Opening Act" }],
+        }),
+        emptyConcert({ title: "Second Day", date: "2027-01-11" }),
+      ],
+    });
+    const updateConcertDraft = vi.fn(async () => draft);
+    renderConcertApp("/groups/band/concert-drafts/draft-tour", {
+      venues: async () => [], artists: async () => [], tours: async () => [], concertDrafts: async () => [draft], updateConcertDraft,
+    });
+
+    expect(inputValue((await screen.findByLabelText("ツアーの選択")) as HTMLElement)).toBe("new");
+    expect(inputValue(screen.getByLabelText("ツアー名"))).toBe("Winter Tour");
+    expect(inputValue(within(concertRow(1)).getByLabelText("公演名"))).toBe("First Day");
+    expect(inputValue(within(concertRow(2)).getByLabelText("公演名"))).toBe("Second Day");
+    fireEvent.click(screen.getByRole("button", { name: "下書きを保存" }));
+
+    await waitFor(() => expect(updateConcertDraft).toHaveBeenCalledTimes(1));
+    const [, , payload] = updateConcertDraft.mock.calls[0] as unknown as [string, string, ConcertDraftPayload];
+    expect(payload).toEqual({ tour: draft.tour, concerts: draft.concerts });
+  });
+
   it("uses the selected existing tour and accepts a past date with empty times", async () => {
     const createConcertDraft = vi.fn(async () => concertDraft());
     const confirmConcertDraft = vi.fn(async () => ({ concertIds: ["00000000-0000-7000-8000-000000000203"] }));
