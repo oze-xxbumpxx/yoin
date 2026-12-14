@@ -9,7 +9,12 @@ import {
   judgeEligibility,
   planAutoMerge,
 } from "../../scripts/auto-merge-eligibility.mjs";
-import { PR_LABELS, formatLabelDrift, labelDrift } from "../../scripts/pr-labels.mjs";
+import {
+  PR_LABELS,
+  collectLabelMentions,
+  formatLabelDrift,
+  labelDrift,
+} from "../../scripts/pr-labels.mjs";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const LABEL_EFFECTS = new Set(["block", "require", "stamp", "none"]);
@@ -359,9 +364,14 @@ test("台帳に無いラベルと、台帳だけのラベルは、直し方つ�
     mkdirSync(join(dir, ".github/workflows"), { recursive: true });
     mkdirSync(join(dir, "scripts"), { recursive: true });
     writeFileSync(join(dir, "docs/note.md"), `ラベル\`${fromDoc}\`\n`);
+    const notALabel = ["workflow", "dispatch"].join("-");
     writeFileSync(
       join(dir, ".github/workflows/demo.yml"),
-      `if: contains(github.event.pull_request.labels.*.name, '${fromWorkflow}')\n`,
+      [
+        `if: contains(github.event.pull_request.labels.*.name, '${fromWorkflow}') || contains(github.event.pull_request.labels.*.name, 'skip-claude-review')`,
+        `# PRの対象外: ${notALabel}で起動した実行`,
+        "",
+      ].join("\n"),
     );
     writeFileSync(
       join(dir, "scripts/sample.mjs"),
@@ -372,6 +382,12 @@ test("台帳に無いラベルと、台帳だけのラベルは、直し方つ�
     assert.equal(found.has(fromDoc), true, formatLabelDrift(drift));
     assert.equal(found.has(fromWorkflow), true, formatLabelDrift(drift));
     assert.equal(found.has(fromCode), true, formatLabelDrift(drift));
+    assert.equal(found.has(notALabel), false, formatLabelDrift(drift));
+    const workflowNames = collectLabelMentions(dir)
+      .filter((item) => item.file.endsWith("demo.yml"))
+      .map((item) => item.name);
+    assert.equal(workflowNames.includes(fromWorkflow), true);
+    assert.equal(workflowNames.includes("skip-claude-review"), true);
     assert.equal(drift.unused.includes("no-auto-merge"), true);
     const text = formatLabelDrift(drift);
     assert.match(text, /直し方/);

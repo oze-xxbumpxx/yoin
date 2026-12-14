@@ -66,19 +66,6 @@ function namesBeforeLabelWord(line) {
   return namesIn(line, `\`(${WORD})\`ラベル`);
 }
 
-function namesInExcludedComment(line) {
-  if (!line.trimStart().startsWith("#") || !line.includes("対象外")) return [];
-  const names = [];
-  for (const part of line.split("、")) {
-    const found = part.match(new RegExp(HYPHENATED));
-    if (!found) continue;
-    const rest = part.slice(found.index + found[0].length);
-    if (/^[a-z0-9./-]/.test(rest)) continue;
-    names.push(found[0]);
-  }
-  return names;
-}
-
 function nearLabel(lines, index) {
   for (let back = 0; back <= 6 && index - back >= 0; back += 1) {
     if (/\blabels?\b|ラベル|LABEL/.test(lines[index - back])) return true;
@@ -92,13 +79,13 @@ function nearLabel(lines, index) {
   return false;
 }
 
-function mentionsOnLine(line, lines, index, file) {
+function mentionsOnLine(line, lines, index) {
   const names = [
     ...namesAfterLabel(line),
     ...namesBeforeLabelWord(line),
     ...namesIn(
       line,
-      `contains\\([^\\n]*labels[^\\n]*,\\s*['"](${HYPHENATED})['"]`,
+      `contains\\([^()\\n]*labels[^()\\n]*,\\s*['"](${HYPHENATED})['"]`,
     ),
     ...namesIn(line, `--add-label['"]?\\s*,\\s*['"](${HYPHENATED})['"]`),
     ...namesIn(line, `labels\\[\\]=(${HYPHENATED})`),
@@ -119,9 +106,6 @@ function mentionsOnLine(line, lines, index, file) {
     if (/label/i.test(line)) {
       names.push(...namesIn(line, `===?\\s*['"](${HYPHENATED})['"]`));
     }
-  }
-  if (file.startsWith(".github/workflows/")) {
-    names.push(...namesInExcludedComment(line));
   }
   return names;
 }
@@ -166,7 +150,7 @@ export function collectLabelMentions(root = repoRoot()) {
       }
     }
     lines.forEach((line, index) => {
-      const names = mentionsOnLine(line, lines, index, file);
+      const names = mentionsOnLine(line, lines, index);
       if (sections.some(([start, end]) => index >= start && index < end)) {
         names.push(...namesInLabelSection(line));
       }
@@ -222,7 +206,7 @@ export function formatLabelDrift(drift) {
     );
   }
   lines.push(
-    "拾う書き方: 文書の「ラベル`名前`」（ハイフンを含む名前）、`名前`ラベル、workflowの対象外コメント、labelsの比較、labels.includes、LABEL定数。台帳のファイル自身は見ない。",
+    "拾う書き方: 文書の「ラベル`名前`」（ハイフンを含む名前）、`名前`ラベル、workflowのcontains、labelsの比較、labels.includes、LABEL定数。台帳のファイル自身は見ない。",
   );
   return lines.join("\n");
 }
