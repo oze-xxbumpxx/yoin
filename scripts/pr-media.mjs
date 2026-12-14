@@ -1,4 +1,3 @@
-// PRに画面の画像と動画を貼る。
 // prepare: CIのQualityで、E2Eが撮った画像をそろえ、動画をGIFにする。
 // publish: workflow_runの「PR media」で、そろえた画像を検査し、pr-mediaブランチに置いてPRにコメントする。
 import { execFileSync } from "node:child_process";
@@ -24,12 +23,8 @@ const maxFileBytes = 10 * 1024 * 1024;
 const maxTotalBytes = 40 * 1024 * 1024;
 const screenPrefixes = ["apps/web/", "pages/", "tests/e2e/", "tests/support/"];
 
-function startsWithBytes(buffer, bytes) {
-  return bytes.every((byte, index) => buffer[index] === byte);
-}
-
-const pngMagic = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-const gifMagic = [0x47, 0x49, 0x46, 0x38];
+const pngMagic = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const gifMagic = Buffer.from("GIF8");
 
 /** 画面の画像や動作を変えうるファイルを触っていればtrue。 */
 export function touchesScreens(files) {
@@ -40,7 +35,6 @@ export function touchesScreens(files) {
 
 /**
  * PRのコードが作った成果物を信用しないで読む。名前、形式、大きさが外れたら例外にする。
- * @returns {{ screens: string[], videos: string[] }} 並べ替えた名前
  */
 export function collectMedia(dir) {
   const screens = [];
@@ -58,9 +52,12 @@ export function collectMedia(dir) {
       throw new Error(`PR media file is too large: ${entry.name}`);
     total += size;
     const head = readFileSync(path).subarray(0, 8);
-    if (screenPattern.test(entry.name) && startsWithBytes(head, pngMagic))
+    if (screenPattern.test(entry.name) && head.subarray(0, 8).equals(pngMagic))
       screens.push(entry.name);
-    else if (videoPattern.test(entry.name) && startsWithBytes(head, gifMagic))
+    else if (
+      videoPattern.test(entry.name) &&
+      head.subarray(0, 4).equals(gifMagic)
+    )
       videos.push(entry.name);
     else throw new Error(`unexpected PR media file: ${entry.name}`);
   }
@@ -157,9 +154,7 @@ async function github(path, token, init = {}) {
       accept: "application/vnd.github+json",
       authorization: `Bearer ${token}`,
       "x-github-api-version": "2022-11-28",
-      ...(init.body === undefined
-        ? {}
-        : { "content-type": "application/json" }),
+      "content-type": "application/json",
     },
   });
   if (!response.ok)
@@ -176,13 +171,10 @@ async function changedFiles(repo, number, token) {
       `/repos/${repo}/pulls/${number}/files?per_page=100&page=${page}`,
       token,
     );
-    files.push(
-      ...batch.map((file) => file.filename),
-      ...batch.map((file) => file.previous_filename ?? ""),
-    );
+    files.push(...batch.flatMap((f) => [f.filename, f.previous_filename]));
     if (batch.length < 100) break;
   }
-  return files.filter((file) => file !== "");
+  return files.filter((file) => typeof file === "string");
 }
 
 function pushMedia({ repo, token, folder, dir, names, sha }) {
