@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { expect, it, vi } from "vitest";
 import { cron } from "../../crons/first-slice.ts";
@@ -11,6 +11,114 @@ const fixtures = [
   { binding: "SEND_LOG_DB", ledger: "d1_migrations", directory: "send-log",
     file: "0001_send_log_fixture.sql", value: "send log fixture" },
 ];
+
+const voidPackagePath = join("node_modules", "void", "package.json");
+const voidCliPath = join("node_modules", "void", "dist", "cli", "cli.mjs");
+
+type Version = readonly [number, number, number];
+
+type MigrateDecision =
+  | { readonly action: "run" }
+  | { readonly action: "skip" | "fail"; readonly reason: string };
+
+type MigrateInput = {
+  readonly ci: boolean;
+  readonly nodeVersion: string;
+  readonly engines: string | null;
+  readonly cliExists: boolean;
+};
+
+function readVoidNodeEngines(): string | null {
+  if (!existsSync(voidPackagePath)) return null;
+  const parsed: unknown = JSON.parse(readFileSync(voidPackagePath, "utf8"));
+  if (typeof parsed !== "object" || parsed === null || !("engines" in parsed)) return null;
+  const engines: unknown = parsed.engines;
+  if (typeof engines !== "object" || engines === null || !("node" in engines)) return null;
+  const node: unknown = engines.node;
+  return typeof node === "string" && node.length > 0 ? node : null;
+}
+
+function parseVersion(raw: string): Version | null {
+  const match = /^v?(\d+)\.(\d+)\.(\d+)(?:$|[^\d])/u.exec(raw.trim());
+  if (!match) return null;
+  return [Number(match[1]), Number(match[2]), Number(match[3])];
+}
+
+function compareVersion(left: Version, right: Version): number {
+  for (let index = 0; index < 3; index += 1) {
+    if (left[index] !== right[index]) return left[index] - right[index];
+  }
+  return 0;
+}
+
+function satisfiesComparator(version: Version, comparator: string): boolean | null {
+  const caret = /^\^(\d+)\.(\d+)\.(\d+)$/u.exec(comparator);
+  if (caret) {
+    const major = Number(caret[1]);
+    const minor = Number(caret[2]);
+    const patch = Number(caret[3]);
+    if (compareVersion(version, [major, minor, patch]) < 0) return false;
+    if (major > 0) return version[0] === major;
+    if (minor > 0) return version[0] === 0 && version[1] === minor;
+    return version[0] === 0 && version[1] === 0 && version[2] === patch;
+  }
+  const atLeast = /^>=(\d+)\.(\d+)\.(\d+)$/u.exec(comparator);
+  if (!atLeast) return null;
+  return compareVersion(version, [Number(atLeast[1]), Number(atLeast[2]), Number(atLeast[3])]) >= 0;
+}
+
+function nodeSatisfiesEngines(nodeVersion: string, engines: string): boolean | null {
+  const version = parseVersion(nodeVersion);
+  if (!version) return null;
+  const parts = engines.split("||").map((part) => part.trim()).filter((part) => part.length > 0);
+  if (parts.length === 0) return null;
+  let matched = false;
+  for (const part of parts) {
+    const result = satisfiesComparator(version, part);
+    if (result === null) return null;
+    if (result) matched = true;
+  }
+  return matched;
+}
+
+function decideC04Migrate(input: MigrateInput): MigrateDecision {
+  const blocks: string[] = [];
+  if (!input.cliExists) blocks.push(`voidのCLI（${voidCliPath}）が無い`);
+  if (input.engines === null) {
+    blocks.push("voidのpackage.jsonにengines.nodeが無い");
+  } else {
+    const satisfied = nodeSatisfiesEngines(input.nodeVersion, input.engines);
+    if (satisfied === null) {
+      return { action: "fail", reason: `voidのengines.node（${input.engines}）を解釈できない` };
+    }
+    if (!satisfied) {
+      blocks.push(`いまのNode（${input.nodeVersion}）はvoidのengines.node（${input.engines}）を満たさない`);
+    }
+  }
+  if (blocks.length === 0) return { action: "run" };
+  const detail = blocks.join("。");
+  if (input.ci) return { action: "fail", reason: `CIでは前提が欠けていても飛ばさない。${detail}` };
+  return { action: "skip", reason: `${detail}。void db migrateを飛ばす` };
+}
+
+function currentMigrateInput(): MigrateInput {
+  return {
+    ci: process.env.CI !== undefined,
+    nodeVersion: process.version,
+    engines: readVoidNodeEngines(),
+    cliExists: existsSync(voidCliPath),
+  };
+}
+
+const migrateDecision = decideC04Migrate(currentMigrateInput());
+const migrateCase = "C04 applies fixture SQL to two separate local D1s exactly once";
+const migrateTitle = migrateDecision.action === "skip"
+  ? `${migrateCase}（${migrateDecision.reason}）`
+  : migrateCase;
+if (migrateDecision.action === "skip") {
+  // Vitestの既定の表示は、成功したファイルでは飛ばした試験の名前を出さない。pnpm testの出力に理由を残す。
+  process.stdout.write(`${migrateDecision.reason}\n`);
+}
 
 it("C04 configures one Worker, two D1 bindings, one scheduled job and secret names only", async () => {
   expect(config.target).toBe("cloudflare");
@@ -38,7 +146,46 @@ it("C04 configures one Worker, two D1 bindings, one scheduled job and secret nam
   }
 });
 
-it("C04 applies fixture SQL to two separate local D1s exactly once", () => {
+it("C04 fails instead of skipping when CI is set and Void's Node engines are not met", () => {
+  const engines = readVoidNodeEngines();
+  expect(typeof engines).toBe("string");
+  if (typeof engines !== "string") return;
+  expect(decideC04Migrate({
+    ci: false, nodeVersion: "v22.24.0", engines, cliExists: true,
+  })).toEqual({
+    action: "skip",
+    reason: `いまのNode（v22.24.0）はvoidのengines.node（${engines}）を満たさない。void db migrateを飛ばす`,
+  });
+  expect(decideC04Migrate({
+    ci: true, nodeVersion: "v22.24.0", engines, cliExists: true,
+  })).toEqual({
+    action: "fail",
+    reason: `CIでは前提が欠けていても飛ばさない。いまのNode（v22.24.0）はvoidのengines.node（${engines}）を満たさない`,
+  });
+  expect(decideC04Migrate({
+    ci: true, nodeVersion: "v24.22.0", engines, cliExists: true,
+  })).toEqual({ action: "run" });
+  expect(decideC04Migrate({
+    ci: false, nodeVersion: "v26.12.0", engines, cliExists: true,
+  })).toEqual({ action: "run" });
+  expect(decideC04Migrate({
+    ci: true, nodeVersion: "v24.21.9", engines, cliExists: true,
+  }).action).toBe("fail");
+  expect(decideC04Migrate({
+    ci: false, nodeVersion: "v25.0.0", engines, cliExists: true,
+  }).action).toBe("skip");
+  expect(decideC04Migrate({
+    ci: false, nodeVersion: "v24.22.0", engines: "latest", cliExists: true,
+  }).action).toBe("fail");
+  expect(decideC04Migrate({
+    ci: true, nodeVersion: "v24.22.0", engines, cliExists: false,
+  }).action).toBe("fail");
+  expect(existsSync(voidCliPath)).toBe(true);
+  expect(migrateDecision.action === "skip" && process.env.CI !== undefined).toBe(false);
+});
+
+it.skipIf(migrateDecision.action === "skip")(migrateTitle, () => {
+  if (migrateDecision.action === "fail") throw new Error(migrateDecision.reason);
   const project = mkdtempSync(resolve("node_modules", "c04-"));
   const output = join(project, "wrangler-output.json");
   vi.stubEnv("WRANGLER_OUTPUT_FILE_PATH", output);
