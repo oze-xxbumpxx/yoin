@@ -105,10 +105,34 @@ jobs:
 
       - name: Discover and run the two-user Playwright tests
         if: steps.available.outputs.playwright == 'true'
+        env:
+          # PRのときだけ、画面の画像と動画を撮る。PR mediaのworkflowがPRに貼る。
+          YOIN_PR_MEDIA_DIR: ${{ github.event_name == 'pull_request' && format('{0}/pr-media-raw', runner.temp) || '' }}
         run: |
           pnpm exec playwright test --list
           pnpm exec playwright install --with-deps chromium
           pnpm exec playwright test
+
+      - name: Prepare screens and videos for the pull request
+        id: pr-media
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.available.outputs.playwright == 'true' }}
+        # 画像と動画はPRの説明を助けるだけなので、ここが失敗してもQualityは落とさない。
+        continue-on-error: true
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -q
+            sudo apt-get install -y -q --no-install-recommends ffmpeg
+          fi
+          node scripts/pr-media.mjs prepare "$RUNNER_TEMP/pr-media-raw" "$RUNNER_TEMP/pr-media"
+
+      - name: Upload screens and videos for the pull request
+        if: ${{ !cancelled() && steps.pr-media.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: pr-media
+          path: ${{ runner.temp }}/pr-media/
+          if-no-files-found: ignore
+          retention-days: 3
 
       - name: Scan tracked files for secret shapes
         run: node scripts/check-secrets.mjs
