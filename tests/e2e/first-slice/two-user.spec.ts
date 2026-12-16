@@ -129,7 +129,8 @@ test("X01: オーナーと2人目が公演と申込を受取済みまで進め�
   await flow.owner.page.getByRole("button", { name: "この画面に残る" }).click();
   await expect(flow.owner.page).toHaveURL(`${flow.concertUrl}/setlist`);
   await expect(flow.owner.page.getByLabel("1曲目の曲名")).toHaveValue("E2Eの曲");
-  await flow.owner.page.getByRole("link", { name: "戻る" }).click();
+  await flow.owner.page.goBack();
+  await expect(flow.owner.page.getByRole("alertdialog")).toBeVisible();
   await flow.owner.page.getByRole("button", { name: "離れる" }).click();
   await expect(flow.owner.page).toHaveURL(flow.concertUrl);
   await expect(flow.owner.page.getByRole("heading", { name: flow.concertTitle })).toBeVisible();
