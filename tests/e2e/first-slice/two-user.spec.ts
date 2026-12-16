@@ -248,6 +248,9 @@ test("CX-01: ツアーと2公演を確定し、会場の変更ありが開いた
   const memberHomeTicket = flow.member.page.getByLabel("公演の券");
   await expect(memberHomeTicket).toContainText(flow.tourConcertTitle);
   await expect(memberHomeTicket.getByText("変更あり")).toHaveCount(0);
+  await flow.member.page.goto(`${origin}/groups/${flow.groupId}/concerts`);
+  const memberConcertLink = flow.member.page.getByRole("link", { name: new RegExp(flow.tourConcertTitle, "u") });
+  await expect(memberConcertLink.getByText("変更あり")).toHaveCount(0);
 
   await flow.owner.page.goto(`${origin}/groups/${flow.groupId}/concerts`);
   const concertLink = flow.owner.page.getByRole("link", { name: new RegExp(flow.tourConcertTitle, "u") });
@@ -266,6 +269,9 @@ test("CX-01: ツアーと2公演を確定し、会場の変更ありが開いた
   const clearedHomeTicket = flow.owner.page.getByLabel("公演の券");
   await expect(clearedHomeTicket).toContainText(flow.tourConcertTitle);
   await expect(clearedHomeTicket.getByText("変更あり")).toHaveCount(0);
+  await flow.owner.page.goto(`${origin}/groups/${flow.groupId}/concerts`);
+  const clearedConcertLink = flow.owner.page.getByRole("link", { name: new RegExp(flow.tourConcertTitle, "u") });
+  await expect(clearedConcertLink.getByText("変更あり")).toHaveCount(0);
 });
 
 test("CX-02: 2人目が貼ったセトリをオーナーが同じ順序とメモで見る", async () => {
