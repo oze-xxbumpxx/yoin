@@ -187,8 +187,8 @@ export const CLOSE_ON_MERGE = join(dirname(fileURLToPath(import.meta.url)), 'cmu
 
 /**
  * cmuxの端末で動かす命令。先にマージの見張り（cmux-close-on-merge.mjs）を裏で動かし、続けて対話のDevinを動かす。
- * 見張りはPRがマージされたら、このワークスペースを閉じる（2026-12-13 大関さんの依頼）。
- * 見張りはワークスペースの中で動くので、ワークスペースを手で閉じれば一緒に終わる。
+ * 見張りはPRがマージされたら、この端末を閉じてDevinを止める（2026-12-13 大関さんの依頼）。
+ * 見張りは端末の中で動くので、端末を手で閉じれば一緒に終わる。
  */
 export function cmuxCommand({ args, issue, node = process.execPath, closeOnMerge = CLOSE_ON_MERGE }) {
   const watcher = [node, closeOnMerge, String(issue)].map(shellQuote).join(' ');
