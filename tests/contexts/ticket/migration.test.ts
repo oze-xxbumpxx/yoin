@@ -161,11 +161,15 @@ describe("C06 send-log migration", () => {
 });
 
 describe("C07 main database table inventory", () => {
-  it("contains exactly the nineteen business tables and verifies write_guards separately", () => {
+  it("contains exactly the twenty-three business tables and verifies write_guards separately", () => {
     const sqlite = database();
     const tables = sqlite.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
       ORDER BY name`).all().map((row) => String(row.name));
     expect(tables).toEqual([
+      "attendance_attendance_records",
+      "attendance_attendances",
+      "attendance_companions",
+      "attendance_concert_snapshots",
       "auth_account",
       "auth_passkey",
       "auth_session",
@@ -195,6 +199,10 @@ describe("C07 main database table inventory", () => {
     const businessTables = tables.filter((name) =>
       !name.startsWith("auth_") && name !== "write_guards");
     expect(businessTables).toEqual([
+      "attendance_attendance_records",
+      "attendance_attendances",
+      "attendance_companions",
+      "attendance_concert_snapshots",
       "catalog_artists",
       "catalog_concert_artists",
       "catalog_concert_change_notices",
@@ -215,7 +223,7 @@ describe("C07 main database table inventory", () => {
       "notification_reminders",
       "ticket_ticket_applications",
     ]);
-    expect(businessTables).toHaveLength(19);
+    expect(businessTables).toHaveLength(23);
 
     const sendLogSqlite = new DatabaseSync(":memory:");
     for (const file of readdirSync(join(migrationDirectory, "send-log")).filter((name) => name.endsWith(".sql")).sort()) {
