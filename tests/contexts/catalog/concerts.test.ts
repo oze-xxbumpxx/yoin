@@ -3,9 +3,11 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { groupRequest } from "../../../routes/api/_group.ts";
-import { artistColors } from "../../../src/contexts/catalog/index.ts";
+import { artistColors, catalogService } from "../../../src/contexts/catalog/index.ts";
 import { newUuid7 } from "../../../src/contexts/group/index.ts";
 import type { GroupDatabase, GroupStatement, RegistrationSession } from "../../../src/contexts/group/index.ts";
+import { countAttendancesByConcert, createAttendanceFixture, insertConcert } from "../attendance/write-test-utils.ts";
+import type { AttendanceFixture } from "../attendance/write-test-utils.ts";
 
 const migrations = "db/migrations";
 const start = Date.UTC(2027, 0, 1);
@@ -218,7 +220,7 @@ describe("W03 concert list boundaries", () => {
       id: concert,
       changed: ["venue"],
       setlistCount: 0,
-      blockers: { ticketApplications: 1, setlistItems: 0 },
+      blockers: { ticketApplications: 1, setlistItems: 0, attendances: 0 },
     });
   });
 
@@ -239,5 +241,197 @@ describe("W03 concert list boundaries", () => {
     const past = await api("concerts", { query: "?when=past" });
     expect((upcoming.body as { title: string }[]).map((concert) => concert.title)).toEqual(["Today", "Tomorrow"]);
     expect((past.body as { title: string }[]).map((concert) => concert.title)).toEqual(["Yesterday"]);
+  });
+});
+
+
+function attendanceCatalogService(fixture: AttendanceFixture) {
+  return catalogService({
+    db: fixture.db,
+    now: () => fixture.now,
+    countAttendances: (group, concert) => countAttendancesByConcert(fixture.db, group, concert),
+  });
+}
+
+async function settledResult<T>(promise: Promise<T>) {
+  return promise.then(
+    (value) => ({ ok: true as const, value }),
+    (error: unknown) => ({ ok: false as const, error }),
+  );
+}
+
+type AttendanceBatchKind = "create" | "delete" | "other";
+
+function controlAttendanceBatches(fixture: AttendanceFixture) {
+  const entries: { kind: AttendanceBatchKind; release: () => void }[] = [];
+  const originalBatch = fixture.db.batch.bind(fixture.db);
+  let notifyTwo: () => void = () => undefined;
+  const twoBatches = new Promise<void>((resolve) => { notifyTwo = resolve; });
+  fixture.db.batch = async <T,>(statements: GroupStatement[]) => {
+    const sql = statements.map((statement) => (statement as { sql?: string }).sql ?? "");
+    const kind: AttendanceBatchKind = sql.some((text) => text.includes("INSERT INTO attendance_attendances")) ? "create" :
+      sql.some((text) => text.includes("DELETE FROM catalog_concerts")) ? "delete" : "other";
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    entries.push({ kind, release });
+    if (entries.length === 2) notifyTwo();
+    await gate;
+    return originalBatch<T>(statements);
+  };
+  return {
+    twoBatches,
+    release(kind: AttendanceBatchKind) {
+      const entry = entries.find((controlled) => controlled.kind === kind);
+      if (entry === undefined) throw new Error(`${kind} batch missing`);
+      entry.release();
+    },
+  };
+}
+
+describe("AT08 attendance concert blockers", () => {
+  it("counts only attendances for the requested group and concert", async () => {
+    const fixture = createAttendanceFixture();
+    try {
+      fixture.insertNormalAttendance(fixture.id(), "a");
+      fixture.insertNormalAttendance(fixture.id(), "b");
+      const sameGroupOtherConcertId = fixture.id();
+      insertConcert(fixture.sqlite, {
+        id: sameGroupOtherConcertId,
+        groupId: fixture.groupId,
+        venueId: fixture.secondVenueId,
+        date: "2027-01-11",
+      });
+      fixture.insertNormalAttendance(fixture.id(), "a", sameGroupOtherConcertId, fixture.groupId);
+      const otherGroupConcertId = fixture.id();
+      insertConcert(fixture.sqlite, {
+        id: otherGroupConcertId,
+        groupId: fixture.otherGroupId,
+        venueId: fixture.otherVenueId,
+        date: "2027-01-11",
+      });
+      fixture.insertNormalAttendance(fixture.id(), "c", otherGroupConcertId, fixture.otherGroupId);
+      fixture.insertSnapshotAttendance(fixture.id(), "a");
+
+      expect(await countAttendancesByConcert(fixture.db, fixture.groupId, fixture.concertId)).toBe(2);
+      expect(await countAttendancesByConcert(fixture.db, fixture.groupId, sameGroupOtherConcertId)).toBe(1);
+      expect(await countAttendancesByConcert(fixture.db, fixture.otherGroupId, otherGroupConcertId)).toBe(1);
+      expect(await countAttendancesByConcert(fixture.db, fixture.groupId, otherGroupConcertId)).toBe(0);
+      expect(await countAttendancesByConcert(fixture.db, fixture.otherGroupId, fixture.concertId)).toBe(0);
+    } finally {
+      fixture.close();
+    }
+  });
+
+  it("returns attendance blockers when reading and rejecting a concert delete", async () => {
+    const fixture = createAttendanceFixture();
+    try {
+      fixture.insertNormalAttendance(fixture.id(), "a");
+      fixture.insertNormalAttendance(fixture.id(), "b");
+      const service = attendanceCatalogService(fixture);
+
+      const detail = await service.readConcert(fixture.users.a.auth, fixture.groupId, fixture.concertId);
+      expect(detail.blockers).toEqual({ ticketApplications: 0, setlistItems: 0, attendances: 2 });
+      await expect(service.deleteConcert(fixture.users.a.auth, fixture.groupId, fixture.concertId)).rejects.toMatchObject({
+        code: "in_use",
+        details: { blockers: { ticketApplications: 0, setlistItems: 0, attendances: 2 } },
+      });
+      expect(fixture.count("catalog_concerts", `id = '${fixture.concertId}'`)).toBe(1);
+      expect(fixture.count("attendance_attendances", `concert_id = '${fixture.concertId}'`)).toBe(2);
+    } finally {
+      fixture.close();
+    }
+  });
+
+  it("deletes a concert without attendances when the existing blockers are empty", async () => {
+    const fixture = createAttendanceFixture();
+    try {
+      const service = attendanceCatalogService(fixture);
+      const detail = await service.readConcert(fixture.users.a.auth, fixture.groupId, fixture.concertId);
+      expect(detail.blockers).toEqual({ ticketApplications: 0, setlistItems: 0, attendances: 0 });
+
+      await expect(service.deleteConcert(fixture.users.a.auth, fixture.groupId, fixture.concertId)).resolves.toBeUndefined();
+      expect(fixture.count("catalog_concerts", `id = '${fixture.concertId}'`)).toBe(0);
+      expect(fixture.count("attendance_attendances", `concert_id = '${fixture.concertId}'`)).toBe(0);
+    } finally {
+      fixture.close();
+    }
+  });
+
+  it("uses attendance blockers when a setlist guard fails but the setlist is gone on reread", async () => {
+    const fixture = createAttendanceFixture();
+    try {
+      fixture.insertNormalAttendance(fixture.id(), "a");
+      fixture.sqlite.prepare("INSERT INTO catalog_setlists (concert_id, version, updated_by, updated_at) VALUES (?, 1, ?, ?)")
+        .run(fixture.concertId, fixture.users.a.user, fixture.now);
+      fixture.sqlite.prepare(`INSERT INTO catalog_setlist_items (id, concert_id, position, title, artist_id, note)
+        VALUES (?, ?, 1, 'Song', NULL, NULL)`).run(fixture.id(), fixture.concertId);
+      const originalBatch = fixture.db.batch.bind(fixture.db);
+      fixture.db.batch = async <T,>(statements: GroupStatement[]) => {
+        try {
+          return await originalBatch<T>(statements);
+        } catch (error) {
+          fixture.sqlite.prepare("DELETE FROM catalog_setlist_items WHERE concert_id = ?").run(fixture.concertId);
+          fixture.sqlite.prepare("DELETE FROM catalog_setlists WHERE concert_id = ?").run(fixture.concertId);
+          throw error;
+        }
+      };
+      try {
+        await expect(attendanceCatalogService(fixture).deleteConcert(fixture.users.a.auth, fixture.groupId, fixture.concertId))
+          .rejects.toMatchObject({
+            code: "in_use",
+            details: { blockers: { ticketApplications: 0, setlistItems: 0, attendances: 1 } },
+          });
+      } finally {
+        fixture.db.batch = originalBatch;
+      }
+      expect(fixture.count("catalog_concerts", `id = '${fixture.concertId}'`)).toBe(1);
+      expect(fixture.count("attendance_attendances", `concert_id = '${fixture.concertId}'`)).toBe(1);
+    } finally {
+      fixture.close();
+    }
+  });
+
+  it("never leaves an attendance after its concert disappears in either batch order", async () => {
+    for (const first of ["create", "delete"] as const) {
+      const fixture = createAttendanceFixture();
+      try {
+        const controller = controlAttendanceBatches(fixture);
+        const service = attendanceCatalogService(fixture);
+        const attendanceId = fixture.id();
+        const creation = settledResult(fixture.db.batch([
+          fixture.db.prepare(`INSERT INTO attendance_attendances (id, user_id, group_id, concert_id, created_at)
+            VALUES (?, ?, ?, ?, ?)`).bind(attendanceId, fixture.users.a.user, fixture.groupId, fixture.concertId, fixture.now),
+        ]));
+        const deletion = settledResult(service.deleteConcert(fixture.users.a.auth, fixture.groupId, fixture.concertId));
+        await controller.twoBatches;
+        controller.release(first);
+        await Promise.resolve();
+        controller.release(first === "create" ? "delete" : "create");
+        const [created, deleted] = await Promise.all([creation, deletion]);
+        const concerts = fixture.count("catalog_concerts", `id = '${fixture.concertId}'`);
+        const attendances = fixture.count("attendance_attendances", `concert_id = '${fixture.concertId}'`);
+
+        expect(!(concerts === 0 && attendances > 0)).toBe(true);
+        if (first === "create") {
+          expect(created.ok).toBe(true);
+          expect(deleted.ok).toBe(false);
+          if (!deleted.ok) {
+            expect(deleted.error).toMatchObject({
+              code: "in_use",
+              details: { blockers: { ticketApplications: 0, setlistItems: 0, attendances: 1 } },
+            });
+          }
+          expect(concerts).toBe(1);
+          expect(attendances).toBe(1);
+        } else {
+          expect(deleted.ok).toBe(true);
+          expect(created.ok).toBe(false);
+          expect(concerts).toBe(0);
+          expect(attendances).toBe(0);
+        }
+      } finally {
+        fixture.close();
+      }
+    }
   });
 });
