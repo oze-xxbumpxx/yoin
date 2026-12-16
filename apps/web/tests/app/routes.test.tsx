@@ -153,6 +153,25 @@ describe("W01 routes and return paths", () => {
     await screen.findByRole("heading", { name: "ライブの予定を、仲間と。" });
   });
 
+  it.each([
+    ["edit", "Spring Liveの編集"],
+    ["setlist", "Spring Liveのセトリ"],
+  ] as const)("preserves the concert %s destination through the login boundary", async (subpath, heading) => {
+    const concert = concertDetail();
+    const destination = `/groups/band/concerts/${concert.id}/${subpath}?from=detail#form`;
+    const { router, store, initialAccountReady } = renderApp(destination, true, {
+      ...catalogApiOverrides({ concert: async () => concert }),
+      readAccount: undefined,
+    });
+    await initialAccountReady;
+    await screen.findByRole("heading", { name: "ログイン" });
+    await waitFor(() => expect(new URLSearchParams(router.state.location.search).get("returnTo")).toBe(destination));
+    act(() => { store.startSession("member"); });
+    expect((await screen.findByRole("heading", { name: heading }))).toBeTruthy();
+    const { pathname, search, hash } = router.state.location;
+    expect(pathname + search + hash).toBe(destination);
+  });
+
   it("preserves a nested notification destination through the login boundary", async () => {
     const destination = "/groups/shared/ticket-applications/application?from=notification#reminder";
     const { router, store, initialAccountReady } = renderApp(destination, true);

@@ -17,6 +17,15 @@ function readHistoryIndex(): number | null {
   return typeof value === "number" && Number.isInteger(value) ? value : null;
 }
 
+type PopStateInterceptor = () => boolean;
+let popStateInterceptor: PopStateInterceptor | null = null;
+
+if (typeof window !== "undefined") {
+  window.addEventListener("popstate", (event) => {
+    if (popStateInterceptor?.() === true) event.stopImmediatePropagation();
+  });
+}
+
 export function VoidApp() {
   const router = useRouter();
   const [store] = useState(createSessionStore);
@@ -35,6 +44,23 @@ export function VoidApp() {
     historyIndex.current = 0;
     return 0;
   }, []);
+  const goHistory = useCallback((delta: number) => new Promise<void>((resolve) => {
+    let finished = false;
+    function done() {
+      if (finished) return;
+      finished = true;
+      window.clearTimeout(timer);
+      window.removeEventListener("popstate", onDone, true);
+      resolve();
+    }
+    function onDone() {
+      done();
+    }
+    const timer = window.setTimeout(done, 1000);
+    window.addEventListener("popstate", onDone, true);
+    navigationId.current++;
+    window.history.go(delta);
+  }), []);
   const navigator = useMemo<Navigator>(() => {
     async function visit(to: Parameters<Navigator["push"]>[0], state: unknown, replace: boolean) {
       const id = ++navigationId.current;
@@ -48,21 +74,18 @@ export function VoidApp() {
       historyIndex.current = nextIndex;
       refreshHistoryState((revision) => revision + 1);
     }
-    function navigate(navigation: () => void) {
+    function navigate(navigation: () => unknown) {
       if (!navigationBlockers.requestNavigation(navigation)) navigation();
     }
     return {
       createHref,
       go: (delta) => {
-        navigate(() => {
-          navigationId.current++;
-          window.history.go(delta);
-        });
+        navigate(() => goHistory(delta));
       },
-      push: (to, state) => { navigate(() => { void visit(to, state, false); }); },
-      replace: (to, state) => { navigate(() => { void visit(to, state, true); }); },
+      push: (to, state) => { navigate(() => visit(to, state, false)); },
+      replace: (to, state) => { navigate(() => visit(to, state, true)); },
     };
-  }, [router, navigationBlockers, ensureHistoryIndex]);
+  }, [router, navigationBlockers, ensureHistoryIndex, goHistory]);
   const { pathname, search, hash } = router.url;
   useEffect(registerServiceWorker, []);
   useEffect(() => {
@@ -71,19 +94,22 @@ export function VoidApp() {
       navigationId.current++;
       refreshHistoryState((revision) => revision + 1);
       const targetIndex = readHistoryIndex();
-      if (targetIndex === null) return;
+      if (targetIndex === null) return false;
       const currentIndex = ensureHistoryIndex();
       const delta = targetIndex - currentIndex;
-      if (delta === 0) return;
-      if (!navigationBlockers.requestNavigation(() => window.history.go(delta))) {
+      if (delta === 0) return false;
+      if (!navigationBlockers.requestNavigation(() => goHistory(delta))) {
         historyIndex.current = targetIndex;
-        return;
+        return false;
       }
       window.history.go(-delta);
+      return true;
     }
-    window.addEventListener("popstate", onPopState);
-    return () => window.removeEventListener("popstate", onPopState);
-  }, [ensureHistoryIndex, navigationBlockers]);
+    popStateInterceptor = onPopState;
+    return () => {
+      if (popStateInterceptor === onPopState) popStateInterceptor = null;
+    };
+  }, [ensureHistoryIndex, navigationBlockers, goHistory]);
   useEffect(() => {
     const theme = window.matchMedia("(prefers-color-scheme: dark)");
     const setThemeColor = () => {

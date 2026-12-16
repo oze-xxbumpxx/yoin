@@ -118,6 +118,12 @@ test("X01: オーナーと2人目が公演と申込を受取済みまで進め�
   await flow.owner.page.getByRole("link", { name: "セトリ" }).click();
   await flow.owner.page.getByRole("button", { name: "曲を足す" }).click();
   await flow.owner.page.getByLabel("1曲目の曲名").fill("E2Eの曲");
+  const voidPageRequests: string[] = [];
+  await flow.owner.page.route("**/groups/*/concerts/*", async (route) => {
+    const request = route.request();
+    if (request.headers()["x-voidpages"] === "true") voidPageRequests.push(request.url());
+    await route.continue();
+  });
   await flow.owner.page.getByRole("link", { name: "戻る" }).click();
   await expect(flow.owner.page.getByRole("alertdialog")).toBeVisible();
   await expect(flow.owner.page.getByText("この画面を離れると、保存していない曲目は残りません。離れますか。")).toBeVisible();
@@ -126,9 +132,11 @@ test("X01: オーナーと2人目が公演と申込を受取済みまで進め�
   await expect(flow.owner.page.getByLabel("1曲目の曲名")).toHaveValue("E2Eの曲");
   await flow.owner.page.goBack();
   await expect(flow.owner.page.getByRole("alertdialog")).toBeVisible();
+  expect(voidPageRequests).toEqual([]);
   await flow.owner.page.getByRole("button", { name: "この画面に残る" }).click();
   await expect(flow.owner.page).toHaveURL(`${flow.concertUrl}/setlist`);
   await expect(flow.owner.page.getByLabel("1曲目の曲名")).toHaveValue("E2Eの曲");
+  expect(voidPageRequests).toEqual([]);
   await flow.owner.page.goBack();
   await expect(flow.owner.page.getByRole("alertdialog")).toBeVisible();
   await flow.owner.page.getByRole("button", { name: "離れる" }).click();

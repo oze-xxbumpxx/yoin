@@ -50,4 +50,51 @@ describe("CC15 navigation blocker for the Void router", () => {
     expect(blocked).toBe(false);
     expect(screen.getByText("unblocked")).toBeTruthy();
   });
+
+  it("lets only the approved navigation through while proceeding", () => {
+    const registry = createNavigationBlockerRegistry();
+    render(
+      <NavigationBlockerProvider registry={registry}>
+        <NavigationBlocker when>{(blocker) => (
+          <button type="button" onClick={() => blocker.proceed()}>離れる</button>
+        )}</NavigationBlocker>
+      </NavigationBlockerProvider>,
+    );
+    const first = vi.fn();
+
+    act(() => { registry.requestNavigation(first); });
+    fireEvent.click(screen.getByRole("button", { name: "離れる" }));
+    expect(first).toHaveBeenCalledExactlyOnceWith();
+
+    let blocked = true;
+    act(() => { blocked = registry.requestNavigation(vi.fn()); });
+    expect(blocked).toBe(false);
+    act(() => { blocked = registry.requestNavigation(vi.fn()); });
+    expect(blocked).toBe(true);
+  });
+
+  it("blocks again after a promised navigation fails", async () => {
+    const registry = createNavigationBlockerRegistry();
+    render(
+      <NavigationBlockerProvider registry={registry}>
+        <NavigationBlocker when>{(blocker) => (
+          <button type="button" onClick={() => blocker.proceed()}>離れる</button>
+        )}</NavigationBlocker>
+      </NavigationBlockerProvider>,
+    );
+    let rejectNavigation: (reason?: unknown) => void = () => undefined;
+    const completion = new Promise<void>((_resolve, reject) => { rejectNavigation = reject; });
+    const navigation = vi.fn(() => completion);
+
+    act(() => { registry.requestNavigation(navigation); });
+    fireEvent.click(screen.getByRole("button", { name: "離れる" }));
+    expect(navigation).toHaveBeenCalledExactlyOnceWith();
+    act(() => { rejectNavigation(new Error("navigation failed")); });
+    await act(async () => { await Promise.resolve(); });
+
+    let blocked = false;
+    act(() => { blocked = registry.requestNavigation(vi.fn()); });
+    expect(blocked).toBe(true);
+  });
+
 });

@@ -11,10 +11,17 @@ export type LeaveBlocker = {
 type NavigationBlockerRegistry = ReturnType<typeof createNavigationBlockerRegistry>;
 const NavigationBlockerContext = createContext<NavigationBlockerRegistry | null>(null);
 
+type BlockedNavigation = () => unknown;
+
+function isPromiseLike(value: unknown): value is PromiseLike<void> {
+  return typeof value === "object" && value !== null && "then" in value
+    && typeof (value as { then: unknown }).then === "function";
+}
+
 export function createNavigationBlockerRegistry() {
   let active = false;
   let proceeding = false;
-  let pendingNavigation: (() => void) | null = null;
+  let pendingNavigation: BlockedNavigation | null = null;
   const listeners = new Set<() => void>();
   function publish() {
     for (const listener of listeners) listener();
@@ -41,8 +48,12 @@ export function createNavigationBlockerRegistry() {
       clear();
       publish();
     },
-    requestNavigation(navigation: () => void) {
-      if (!active || proceeding) return false;
+    requestNavigation(navigation: BlockedNavigation) {
+      if (!active) return false;
+      if (proceeding) {
+        proceeding = false;
+        return false;
+      }
       pendingNavigation = navigation;
       publish();
       return true;
@@ -58,7 +69,8 @@ export function createNavigationBlockerRegistry() {
       pendingNavigation = null;
       proceeding = true;
       publish();
-      navigation();
+      const completion = navigation();
+      if (isPromiseLike(completion)) completion.then(() => { proceeding = false; }, () => { proceeding = false; });
     },
   };
 }
