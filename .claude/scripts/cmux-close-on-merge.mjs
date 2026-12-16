@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Devinを起動したcmuxの端末で裏に動き、Issueに紐づくPRがマージされたら、その端末を閉じてDevinを止める
+// Devinを起動したcmuxの端末で裏に動き、Issueに紐づくPRがマージされたら、Devinを止めてその端末を閉じる
 // （2026-12-13 大関さんの依頼）。
 //
 // 使い方（delegation-launch.mjsがcmuxの起動の命令に付ける。人が直接動かすことは想定しない）:
@@ -10,7 +10,7 @@
 //   0 … マージを見つけて端末を閉じた（閉じると、このプロセスも一緒に終わる）
 //   2 … 引数の誤り、またはCMUX_SURFACE_IDが無い（cmuxの外で動いた）
 //   3 … 時間切れ
-//   4 … マージを見つけたが、端末が見つからないか、閉じるのをcmuxに断られた
+//   4 … マージを見つけたが、Devinが終わらない、端末が見つからない、閉じるのをcmuxに断られたのどれか
 //
 // 方針:
 // - 閉じるのは、自分が動いている端末（CMUX_SURFACE_ID）だけ。名前や番号で探さない。
@@ -18,7 +18,9 @@
 // - 端末は、人が別のワークスペースへ移せる。起動のときのCMUX_WORKSPACE_IDは使わず、閉じる直前に今の場所を調べる。
 //   ワークスペースごと閉じるのは、中の端末が自分だけのとき（cmuxは最後の端末だけを閉じられない）。
 //   ほかのDevinの端末が同じワークスペースにあるとき、一緒に止めないため。
-// - Devinは作業を終えても動き続けるので、--forceを付ける。付けないとcmuxは必ず断る（2026-12-17に3本で確認）。
+// - Devinは作業を終えても動き続け、動いているあいだはcmuxが閉じるのを断る（2026-12-17に3本で確認）。
+//   先に、見張りと同じシェルから起動したDevinだけをSIGTERMで終わらせる。
+// - --forceは付けない。場所を調べてから閉じるまでに別のDevinの端末が移ってきても、cmuxが断るので止めずに済む。
 // - 「マージされた」は、Issueの作成以降に作られたマージ済みのPRのうち、wait-for-pr.mjsのfindLinkedPrで
 //   ちょうど1つが紐づき、紐づく開いたPRが無いこと。閉じただけ（マージしていない）のPRでは閉じない。
 //   さらに、見張りを起動したあとにマージされたPRだけを数える。
@@ -33,6 +35,7 @@ export const DEFAULT_INTERVAL_SEC = 120;
 export const DEFAULT_TIMEOUT_SEC = 14 * 24 * 60 * 60;
 export const CMUX_BIN = '/Applications/cmux.app/Contents/Resources/bin/cmux';
 const CALL_TIMEOUT_MS = 30_000;
+const STOP_TRIES = 30;
 
 export function parseCloseArgs(argv) {
   const [issueText, ...rest] = argv;
@@ -85,13 +88,39 @@ export function locateSurface(stdout, surface) {
   return null;
 }
 
+/** `ps -axo pid=,ppid=,command=`の出力から、見張りと同じシェルの子のDevinを選ぶ。 */
+export function siblingDevins(stdout, shellPid) {
+  return stdout.split('\n').flatMap((line) => {
+    const match = /^\s*(\d+)\s+(\d+)\s+(?:\S*\/)?devin(?:\s|$)/.exec(line);
+    return match !== null && Number(match[2]) === shellPid ? [Number(match[1])] : [];
+  });
+}
+
+/** 自分の端末のDevinを終わらせる。すでに終わっていればtrue、30秒待っても終わらなければfalse。 */
+async function stopDevin({ run, kill, sleep, shellPid }) {
+  const signaled = new Set();
+  for (let i = 0; i <= STOP_TRIES; i += 1) {
+    const { ok, stdout } = await run('/bin/ps', ['-axo', 'pid=,ppid=,command=']);
+    if (ok) {
+      const pids = siblingDevins(stdout, shellPid);
+      if (pids.length === 0) return true;
+      for (const pid of pids.filter((id) => !signaled.has(id))) {
+        signaled.add(pid);
+        try { kill(pid, 'SIGTERM'); } catch { /* 見つけてから終わったプロセス。次の周期で確かめる。 */ }
+      }
+    }
+    await sleep(1_000);
+  }
+  return false;
+}
+
 async function closeOwnSurface(run, bin, surface) {
   const { ok, stdout } = await run(bin, ['--json', '--id-format', 'uuids', 'tree', '--all']);
   const place = ok ? locateSurface(stdout, surface) : null;
   if (place === null) return false;
   const args = place.alone
-    ? ['close-workspace', '--workspace', place.workspace, '--force']
-    : ['close-surface', '--workspace', place.workspace, '--surface', surface, '--force'];
+    ? ['close-workspace', '--workspace', place.workspace]
+    : ['close-surface', '--workspace', place.workspace, '--surface', surface];
   return (await run(bin, args)).ok;
 }
 
@@ -104,10 +133,10 @@ function runFile(bin, args) {
 }
 
 /**
- * マージを待って自分の端末を閉じる。ghとcmuxの呼び出し、待ち、時刻は差し替えられる（試験のため）。
+ * マージを待って自分の端末を閉じる。外のコマンド、シグナル、待ち、時刻は差し替えられる（試験のため）。
  * @returns {Promise<{exitCode:number, pr?:number}>}
  */
-export async function closeOnMerge(options, { env = process.env, run = runFile, sleep, now = Date.now, bin = CMUX_BIN } = {}) {
+export async function closeOnMerge(options, { env = process.env, run = runFile, sleep, now = Date.now, bin = CMUX_BIN, kill = process.kill, shellPid = process.ppid } = {}) {
   const surface = env.CMUX_SURFACE_ID?.trim() ?? '';
   if (surface === '') return { exitCode: 2 };
   const startedAt = new Date(now()).toISOString();
@@ -124,7 +153,7 @@ export async function closeOnMerge(options, { env = process.env, run = runFile, 
       const open = candidate === null ? null : await listPrs(run, 'open', since);
       const pr = open !== null && !hasOpenLinkedPr(open, options.issue, since) ? candidate : null;
       if (pr !== null) {
-        const closed = await closeOwnSurface(run, bin, surface);
+        const closed = await stopDevin({ run, kill, sleep, shellPid }) && await closeOwnSurface(run, bin, surface);
         return { exitCode: closed ? 0 : 4, pr: pr.number };
       }
     }

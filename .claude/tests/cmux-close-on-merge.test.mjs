@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { closeOnMerge, findMergedPr, locateSurface, parseCloseArgs } from '../scripts/cmux-close-on-merge.mjs';
+import { closeOnMerge, findMergedPr, locateSurface, parseCloseArgs, siblingDevins } from '../scripts/cmux-close-on-merge.mjs';
 
 const SINCE = '2026-12-10T00:00:00Z';
 const merged = (overrides = {}) => ({ number: 330, title: 't', body: 'Closes #321', headRefName: 'devin/x-321', createdAt: '2026-12-11T00:00:00Z', mergedAt: '2026-12-12T00:00:00Z', closingIssuesReferences: [], ...overrides });
@@ -11,9 +11,10 @@ const ENV = { CMUX_WORKSPACE_ID: 'W1', CMUX_SURFACE_ID: 'S1' };
 const closes = (calls) => calls.filter(([bin, sub]) => bin === '/cmux' && sub.startsWith('close-'));
 
 /** ghとcmuxの呼び出しを記録する偽物。ghの答えは呼ばれた順に返す。 */
-function fake(prLists, { closeOk = true, createdAt = SINCE, openPrs = [], layout = tree({ W1: [['S1']] }) } = {}) {
+function fake(prLists, { closeOk = true, createdAt = SINCE, openPrs = [], layout = tree({ W1: [['S1']] }), ps = [''] } = {}) {
   const calls = [];
   let i = 0;
+  let p = 0;
   const run = async (bin, args) => {
     calls.push([bin, ...args]);
     if (bin === 'gh' && args[0] === 'issue') return { ok: true, stdout: `${createdAt}\n` };
@@ -23,6 +24,7 @@ function fake(prLists, { closeOk = true, createdAt = SINCE, openPrs = [], layout
       i += 1;
       return next === null ? { ok: false, stdout: '' } : { ok: true, stdout: JSON.stringify(next) };
     }
+    if (bin === '/bin/ps') return { ok: true, stdout: ps[Math.min(p++, ps.length - 1)] };
     if (args.includes('tree')) return { ok: layout !== null, stdout: layout ?? '' };
     return { ok: closeOk, stdout: 'OK' };
   };
@@ -55,12 +57,12 @@ test('CL-02: マージ済みで、Issueにちょうど1つ紐づくPRだけを�
   assert.equal(findMergedPr([merged()], 321, SINCE, 'x'), null);
 });
 
-test('CL-03: マージを見つけたら、端末が自分だけのワークスペースを、動いているDevinごと閉じる', async () => {
+test('CL-03: マージを見つけたら、端末が自分だけのワークスペースを、閉じる', async () => {
   const { run, calls } = fake([[], null, [merged()]]);
   const c = clock();
   const result = await closeOnMerge({ issue: 321, interval: 10, timeout: 1000 }, { env: ENV, run, bin: '/cmux', ...c });
   assert.deepEqual(result, { exitCode: 0, pr: 330 });
-  assert.deepEqual(closes(calls), [['/cmux', 'close-workspace', '--workspace', 'W1', '--force']]);
+  assert.deepEqual(closes(calls), [['/cmux', 'close-workspace', '--workspace', 'W1']]);
   // ghの失敗（2周目）では止めず、次の周期で確かめ直した。
   assert.equal(calls.filter(([bin, sub, , , state]) => bin === 'gh' && sub === 'pr' && state === 'merged').length, 3);
 });
@@ -109,7 +111,7 @@ test('CL-08: 端末が別のワークスペースへ移されていたら、今�
     const { run, calls } = fake([[merged()]], { layout });
     assert.deepEqual(await closeOnMerge({ issue: 321, interval: 10, timeout: 30 }, { env: ENV, run, bin: '/cmux', ...clock() }), { exitCode: 0, pr: 330 });
     const workspace = layout.includes('W2') ? 'W2' : 'W1';
-    assert.deepEqual(closes(calls), [['/cmux', 'close-surface', '--workspace', workspace, '--surface', 'S1', '--force']]);
+    assert.deepEqual(closes(calls), [['/cmux', 'close-surface', '--workspace', workspace, '--surface', 'S1']]);
   }
 });
 
@@ -122,4 +124,29 @@ test('CL-09: 自分の端末が見つからない、一覧を読めないとき�
   assert.equal(locateSurface('{}', 'S1'), null);
   // 端末のIDが無ければ、ワークスペースのIDだけでは動かない。
   assert.deepEqual(await closeOnMerge({ issue: 321, interval: 10, timeout: 30 }, { env: { CMUX_WORKSPACE_ID: 'W1' }, run: fake([[merged()]]).run, bin: '/cmux', ...clock() }), { exitCode: 2 });
+});
+
+const SHELL = 500;
+const DEVIN = '  601   500 devin --model m --prompt-file p\n';
+const OTHERS = '  600   500 /bin/node cmux-close-on-merge.mjs 321\n  602   601 /opt/homebrew/bin/devin acp\n  701   700 devin --model m\n';
+
+test('CL-10: 同じシェルから起動したDevinだけを選ぶ', () => {
+  assert.deepEqual(siblingDevins(DEVIN + OTHERS, SHELL), [601]);
+  assert.deepEqual(siblingDevins('  601   500 /opt/homebrew/bin/devin --model m\n', SHELL), [601]);
+  assert.deepEqual(siblingDevins('  601   500 node devin-watch.mjs\n  603   500 devin-watch 321\n', SHELL), []);
+});
+
+test('CL-11: 自分のDevinにSIGTERMを1回送り、終わってから強制せずに閉じる', async () => {
+  const { run, calls } = fake([[merged()]], { ps: [DEVIN + OTHERS, DEVIN + OTHERS, OTHERS] });
+  const killed = [];
+  const kill = (pid, signal) => { assert.deepEqual(closes(calls), []); killed.push([pid, signal]); };
+  assert.deepEqual(await closeOnMerge({ issue: 321, interval: 10, timeout: 30 }, { env: ENV, run, kill, shellPid: SHELL, bin: '/cmux', ...clock() }), { exitCode: 0, pr: 330 });
+  assert.deepEqual(killed, [[601, 'SIGTERM']]);
+  assert.deepEqual(closes(calls), [['/cmux', 'close-workspace', '--workspace', 'W1']]);
+});
+
+test('CL-12: Devinが終わらなければ、端末を閉じずに諦める', async () => {
+  const { run, calls } = fake([[merged()]], { ps: [DEVIN] });
+  assert.deepEqual(await closeOnMerge({ issue: 321, interval: 10, timeout: 30 }, { env: ENV, run, kill: () => {}, shellPid: SHELL, bin: '/cmux', ...clock() }), { exitCode: 4, pr: 330 });
+  assert.deepEqual(closes(calls), []);
 });
