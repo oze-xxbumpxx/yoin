@@ -145,12 +145,16 @@ describe("catalog API client", () => {
     const item = { id: "item", position: 1, title: "Song", artistId: null, note: null };
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(Response.json({ code: "in_use", blockers: { ticketApplications: 2, setlistItems: 3 } }, { status: 409 }))
+      .mockResolvedValueOnce(Response.json({ code: "in_use", blockers: { ticketApplications: 2, setlistItems: 3, attendances: 4 } }, { status: 409 }))
       .mockResolvedValueOnce(Response.json({ code: "stale_version", current: { version: 4, items: [item] } }, { status: 409 }))
       .mockResolvedValueOnce(Response.json({ code: "already_exists", existingId: "existing-artist" }, { status: 409 }));
     const api = createRegistrationApi(origin, fetcher);
 
     await expect(api.deleteConcert("group", "concert")).rejects.toMatchObject({
-      code: "in_use", blockers: { ticketApplications: 2, setlistItems: 3 },
+      code: "in_use", blockers: { ticketApplications: 2, setlistItems: 3, attendances: 0 },
+    });
+    await expect(api.deleteConcert("group", "concert")).rejects.toMatchObject({
+      code: "in_use", blockers: { ticketApplications: 2, setlistItems: 3, attendances: 4 },
     });
     await expect(api.saveSetlist("group", "concert", { version: 2, items: [] })).rejects.toMatchObject({
       code: "stale_version", current: { version: 4, items: [item] },
@@ -167,16 +171,20 @@ describe("catalog API client", () => {
     };
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(Response.json([concert]))
-      .mockResolvedValueOnce(Response.json(concert));
+      .mockResolvedValueOnce(Response.json(concert))
+      .mockResolvedValueOnce(Response.json({ ...concert, blockers: { ticketApplications: 1, setlistItems: 2 } }));
     const api = createRegistrationApi(origin, fetcher);
 
     await expect(api.concerts("group", "upcoming")).resolves.toEqual([{ ...concert, changed: null }]);
     await expect(api.concert("group", "concert")).resolves.toEqual({
       ...concert,
       setlistCount: 0,
-      blockers: { ticketApplications: 0, setlistItems: 0 },
+      blockers: { ticketApplications: 0, setlistItems: 0, attendances: 0 },
       changed: null,
       changedAt: null,
+    });
+    await expect(api.concert("group", "concert")).resolves.toMatchObject({
+      blockers: { ticketApplications: 1, setlistItems: 2, attendances: 0 },
     });
   });
 
@@ -245,6 +253,48 @@ describe("catalog API client", () => {
     expect(fetcher).toHaveBeenCalledTimes(5);
   });
 
+});
+
+describe("attendance API client", () => {
+  it("uses the planned attendance URLs, methods, bodies, and query parameters", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+      const request = input as Request;
+      return request.method === "DELETE" ? new Response(null, { status: 204 }) : Response.json({});
+    });
+    const api = createRegistrationApi(origin, fetcher);
+    const record = { seat: "A-1", comment: null, companions: [{ userId: "member" }, { name: "母" }] };
+
+    await api.concertAttendances("group", "concert");
+    await api.createAttendance("group", "concert", { id: "attendance" });
+    await api.cancelAttendance("group", "attendance");
+    await api.saveAttendanceRecord("group", "attendance", record);
+    await api.deleteAttendanceRecord("group", "attendance");
+    await api.myAttendances();
+    await api.myAttendances({ when: "past", year: 2026, groupId: "group" });
+    await api.attendanceYears();
+    await api.myAttendance("attendance");
+    await api.artistSummary();
+    await api.companionNames();
+
+    const requests = fetcher.mock.calls.map(([request]) => request as Request);
+    expect(requests.map(({ url, method }) => [url, method])).toEqual([
+      [origin + "/api/groups/group/concerts/concert/attendances", "GET"],
+      [origin + "/api/groups/group/concerts/concert/attendances", "POST"],
+      [origin + "/api/groups/group/attendances/attendance", "DELETE"],
+      [origin + "/api/groups/group/attendances/attendance/record", "PUT"],
+      [origin + "/api/groups/group/attendances/attendance/record", "DELETE"],
+      [origin + "/api/me/attendances", "GET"],
+      [origin + "/api/me/attendances?when=past&year=2026&groupId=group", "GET"],
+      [origin + "/api/me/attendance-years", "GET"],
+      [origin + "/api/me/attendances/attendance", "GET"],
+      [origin + "/api/me/artist-summary", "GET"],
+      [origin + "/api/me/companion-names", "GET"],
+    ]);
+    expect(await requests[1].json()).toEqual({ id: "attendance" });
+    expect(await requests[3].json()).toEqual(record);
+    expect(requests[2].body).toBeNull();
+    expect(requests[4].body).toBeNull();
+  });
 });
 
 describe("account actions", () => {

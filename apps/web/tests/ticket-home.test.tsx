@@ -31,7 +31,7 @@ const concert: Concert = {
 const concertDetail: ConcertDetail = {
   ...concert,
   setlistCount: 0,
-  blockers: { ticketApplications: 0, setlistItems: 0 },
+  blockers: { ticketApplications: 0, setlistItems: 0, attendances: 0 },
   changed: null,
   changedAt: null,
 };
