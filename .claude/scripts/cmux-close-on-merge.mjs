@@ -1,20 +1,24 @@
 #!/usr/bin/env node
-// Devinを起動したcmuxのワークスペースで裏に動き、Issueに紐づくPRがマージされたら、そのワークスペースを閉じる
+// Devinを起動したcmuxの端末で裏に動き、Issueに紐づくPRがマージされたら、その端末を閉じてDevinを止める
 // （2026-12-13 大関さんの依頼）。
 //
 // 使い方（delegation-launch.mjsがcmuxの起動の命令に付ける。人が直接動かすことは想定しない）:
 //   node .claude/scripts/cmux-close-on-merge.mjs <issue番号> [--interval秒] [--timeout秒]
-//     既定: 120秒ごとに確かめ、14日で諦める。閉じる先は環境変数CMUX_WORKSPACE_ID（cmuxが端末に渡す）。
+//     既定: 120秒ごとに確かめ、14日で諦める。閉じる先は環境変数CMUX_SURFACE_ID（cmuxが端末に渡す）。
 //
 // 終了コード:
-//   0 … マージを見つけてワークスペースを閉じた（閉じると、このプロセスも一緒に終わる）
-//   2 … 引数の誤り、またはCMUX_WORKSPACE_IDが無い（cmuxの外で動いた）
+//   0 … マージを見つけて端末を閉じた（閉じると、このプロセスも一緒に終わる）
+//   2 … 引数の誤り、またはCMUX_SURFACE_IDが無い（cmuxの外で動いた）
 //   3 … 時間切れ
-//   4 … マージを見つけたが、閉じるのをcmuxに断られた
+//   4 … マージを見つけたが、端末が見つからないか、閉じるのをcmuxに断られた
 //
 // 方針:
-// - 閉じるのは、自分が動いているワークスペース（CMUX_WORKSPACE_ID）だけ。名前や番号で探さない。
-//   番号はcmuxを起動し直すと別のワークスペースを指しうるため。
+// - 閉じるのは、自分が動いている端末（CMUX_SURFACE_ID）だけ。名前や番号で探さない。
+//   番号はcmuxを起動し直すと別の端末を指しうるため。
+// - 端末は、人が別のワークスペースへ移せる。起動のときのCMUX_WORKSPACE_IDは使わず、閉じる直前に今の場所を調べる。
+//   ワークスペースごと閉じるのは、中の端末が自分だけのとき（cmuxは最後の端末だけを閉じられない）。
+//   ほかのDevinの端末が同じワークスペースにあるとき、一緒に止めないため。
+// - Devinは作業を終えても動き続けるので、--forceを付ける。付けないとcmuxは必ず断る（2026-12-17に3本で確認）。
 // - 「マージされた」は、Issueの作成以降に作られたマージ済みのPRのうち、wait-for-pr.mjsのfindLinkedPrで
 //   ちょうど1つが紐づき、紐づく開いたPRが無いこと。閉じただけ（マージしていない）のPRでは閉じない。
 //   さらに、見張りを起動したあとにマージされたPRだけを数える。
@@ -67,6 +71,30 @@ async function listPrs(run, state, since) {
   return Array.isArray(prs) && prs.length < 1000 ? prs : null;
 }
 
+/**
+ * `cmux --json --id-format uuids tree --all`の出力から、端末が今あるワークスペースと、そこに端末が1つだけかを返す。
+ * 見つからない・読めないならnull。
+ */
+export function locateSurface(stdout, surface) {
+  let tree;
+  try { tree = JSON.parse(stdout); } catch { return null; }
+  for (const workspace of (tree?.windows ?? []).flatMap((window) => window.workspaces ?? [])) {
+    const surfaces = (workspace.panes ?? []).flatMap((pane) => pane.surface_ids ?? []);
+    if (surfaces.includes(surface)) return { workspace: workspace.id, alone: surfaces.length === 1 };
+  }
+  return null;
+}
+
+async function closeOwnSurface(run, bin, surface) {
+  const { ok, stdout } = await run(bin, ['--json', '--id-format', 'uuids', 'tree', '--all']);
+  const place = ok ? locateSurface(stdout, surface) : null;
+  if (place === null) return false;
+  const args = place.alone
+    ? ['close-workspace', '--workspace', place.workspace, '--force']
+    : ['close-surface', '--workspace', place.workspace, '--surface', surface, '--force'];
+  return (await run(bin, args)).ok;
+}
+
 function runFile(bin, args) {
   return new Promise((resolve) => {
     execFile(bin, args, { timeout: CALL_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, CMUX_QUIET: '1' } }, (error, stdout) => {
@@ -76,12 +104,12 @@ function runFile(bin, args) {
 }
 
 /**
- * マージを待ってワークスペースを閉じる。ghとcmuxの呼び出し、待ち、時刻は差し替えられる（試験のため）。
+ * マージを待って自分の端末を閉じる。ghとcmuxの呼び出し、待ち、時刻は差し替えられる（試験のため）。
  * @returns {Promise<{exitCode:number, pr?:number}>}
  */
 export async function closeOnMerge(options, { env = process.env, run = runFile, sleep, now = Date.now, bin = CMUX_BIN } = {}) {
-  const workspace = env.CMUX_WORKSPACE_ID;
-  if (typeof workspace !== 'string' || workspace.trim() === '') return { exitCode: 2 };
+  const surface = env.CMUX_SURFACE_ID?.trim() ?? '';
+  if (surface === '') return { exitCode: 2 };
   const startedAt = new Date(now()).toISOString();
   const deadline = now() + options.timeout * 1000;
   let since = null;
@@ -96,8 +124,8 @@ export async function closeOnMerge(options, { env = process.env, run = runFile, 
       const open = candidate === null ? null : await listPrs(run, 'open', since);
       const pr = open !== null && !hasOpenLinkedPr(open, options.issue, since) ? candidate : null;
       if (pr !== null) {
-        const closed = await run(bin, ['close-workspace', '--workspace', workspace.trim()]);
-        return { exitCode: closed.ok ? 0 : 4, pr: pr.number };
+        const closed = await closeOwnSurface(run, bin, surface);
+        return { exitCode: closed ? 0 : 4, pr: pr.number };
       }
     }
     if (now() + options.interval * 1000 > deadline) return { exitCode: 3 };
