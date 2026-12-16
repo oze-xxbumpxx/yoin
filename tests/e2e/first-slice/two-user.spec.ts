@@ -4,6 +4,7 @@ import { e2eDay, e2eHour, japanDateInput, japanDateTimeInput, japanMonthDayTime,
 import {
   createConcert,
   createTicketApplication,
+  createTourWithConcerts,
   createUserSession,
   issueInvite,
   joinInvite,
@@ -42,6 +43,10 @@ type SharedFlow = {
   concertUrl: string;
   firstSaleName: string;
   draftTitle: string;
+  tourConcertTitle: string;
+  tourConcertUrl: string;
+  secondTourConcertTitle: string;
+  secondTourConcertUrl: string;
 };
 
 test.describe.configure({ mode: "serial" });
@@ -66,6 +71,10 @@ test.beforeAll(async ({ browser }) => {
     concertUrl: "",
     firstSaleName: "",
     draftTitle: "",
+    tourConcertTitle: "",
+    tourConcertUrl: "",
+    secondTourConcertTitle: "",
+    secondTourConcertUrl: "",
   };
 });
 
@@ -184,37 +193,115 @@ test("X01: オーナーと2人目が公演と申込を受取済みまで進め�
   await flow.owner.page.goto(flow.concertUrl);
   await logout(flow.owner.page);
   await loginWithPasskey(flow.owner.page, flow.groupName);
+});
 
-  const concertId = flow.concertUrl.split("/").at(-1);
-  if (concertId === undefined) throw new Error("concert id is missing");
-  const noticeVenueId = "01936a5c-7c00-7000-8000-000000000999";
-  await flow.member.page.evaluate(async ({ groupId, concertId: id, venueId }) => {
-    const created = await fetch(`/api/groups/${groupId}/venues`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ id: venueId, name: "E2E変更ホール", nearestStation: null, memo: null }),
-    });
-    if (!created.ok) throw new Error(`venue create failed: ${created.status}`);
-    const patched = await fetch(`/api/groups/${groupId}/concerts/${id}`, {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ venueId }),
-    });
-    if (!patched.ok) throw new Error(`concert patch failed: ${patched.status}`);
-  }, { groupId: flow.groupId, concertId, venueId: noticeVenueId });
+test("CX-01: ツアーと2公演を確定し、会場の変更ありが開いたオーナーだけ消える", async () => {
+  const flow = requireShared();
+  const { origin } = voidServerInfo();
+  flow.tourConcertTitle = `E2Eツアー初日 ${japanDateInput(10)}`;
+  flow.secondTourConcertTitle = `E2Eツアー2日目 ${japanDateInput(11)}`;
+  const [firstUrl, secondUrl] = await createTourWithConcerts(flow.owner.page, flow.groupId, {
+    tourName: `E2Eツアー ${japanDateInput(10)}`,
+    merchSalesInfo: "16:00から",
+    firstConcert: {
+      title: flow.tourConcertTitle,
+      date: japanDateInput(10),
+      venueName: "E2Eツアーホール初日",
+      nearestStation: "E2E初日駅",
+      artistName: "E2Eツアーアーティスト初日",
+    },
+    secondConcert: {
+      title: flow.secondTourConcertTitle,
+      date: japanDateInput(11),
+      venueName: "E2Eツアーホール2日目",
+      nearestStation: "E2E2日目駅",
+      artistName: "E2Eツアーアーティスト2日目",
+    },
+  });
+  flow.tourConcertUrl = firstUrl;
+  flow.secondTourConcertUrl = secondUrl;
+  expect(flow.tourConcertUrl).toMatch(/\/concerts\/[0-9a-f-]+$/u);
+  expect(flow.secondTourConcertUrl).toMatch(/\/concerts\/[0-9a-f-]+$/u);
+  expect(flow.secondTourConcertUrl).not.toBe(flow.tourConcertUrl);
 
-  await flow.member.page.goto(`${origin}/groups/${flow.groupId}`);
-  await expect(flow.member.page.getByLabel("公演の券").getByText("変更あり")).toHaveCount(0);
+  await flow.member.page.goto(flow.tourConcertUrl);
+  await expect(flow.member.page.getByRole("heading", { name: flow.tourConcertTitle })).toBeVisible();
+  await flow.member.page.getByRole("link", { name: "編集" }).click();
+  await expect(flow.member.page.getByRole("heading", { name: `${flow.tourConcertTitle}の編集` })).toBeVisible();
+  const concertEditor = flow.member.page.getByRole("region", { name: "公演", exact: true });
+  await concertEditor.getByLabel("会場").selectOption("new");
+  await concertEditor.getByLabel("新しい会場名").fill(`E2E直した会場 ${japanDateInput(0)}`);
+  await concertEditor.getByLabel("最寄り駅").fill("E2E変更駅");
+  const concertSaved = flow.member.page.waitForResponse((response) =>
+    response.request().method() === "PATCH" && response.url().includes("/concerts/") && response.status() === 200
+  );
+  await concertEditor.getByRole("button", { name: "公演を保存" }).click();
+  await concertSaved;
 
   await flow.owner.page.goto(`${origin}/groups/${flow.groupId}`);
-  const homeTicket = flow.owner.page.getByLabel("公演の券");
-  await expect(homeTicket.getByText("変更あり")).toBeVisible();
-  await capturePrScreen(flow.owner.page, "home-change-notice");
+  const ownerHomeTicket = flow.owner.page.getByLabel("公演の券");
+  await expect(ownerHomeTicket).toContainText(flow.tourConcertTitle);
+  await expect(ownerHomeTicket.getByText("変更あり")).toBeVisible();
+  await capturePrScreen(flow.owner.page, "cx01-home-change-notice");
+
+  await flow.member.page.goto(`${origin}/groups/${flow.groupId}`);
+  const memberHomeTicket = flow.member.page.getByLabel("公演の券");
+  await expect(memberHomeTicket).toContainText(flow.tourConcertTitle);
+  await expect(memberHomeTicket.getByText("変更あり")).toHaveCount(0);
 
   await flow.owner.page.goto(`${origin}/groups/${flow.groupId}/concerts`);
-  const concertLink = flow.owner.page.getByRole("link", { name: new RegExp(flow.concertTitle, "u") });
+  const concertLink = flow.owner.page.getByRole("link", { name: new RegExp(flow.tourConcertTitle, "u") });
   await expect(concertLink.getByText("変更あり")).toBeVisible();
-  await capturePrScreen(flow.owner.page, "concert-list-change-notice");
+  await capturePrScreen(flow.owner.page, "cx01-list-change-notice");
+
+  const noticeCleared = flow.owner.page.waitForResponse((response) =>
+    response.request().method() === "DELETE" && response.url().includes("/change-notice?seenAt=") && response.status() === 204
+  );
+  await concertLink.click();
+  await expect(flow.owner.page.getByRole("heading", { name: flow.tourConcertTitle })).toBeVisible();
+  await expect(flow.owner.page.getByLabel("変更あり")).toContainText("会場が変わりました");
+  await noticeCleared;
+
+  await flow.owner.page.goto(`${origin}/groups/${flow.groupId}`);
+  const clearedHomeTicket = flow.owner.page.getByLabel("公演の券");
+  await expect(clearedHomeTicket).toContainText(flow.tourConcertTitle);
+  await expect(clearedHomeTicket.getByText("変更あり")).toHaveCount(0);
+});
+
+test("CX-02: 2人目が貼ったセトリをオーナーが同じ順序とメモで見る", async () => {
+  const flow = requireShared();
+  if (flow.tourConcertUrl === "") throw new Error("CX-01 did not create the tour concert");
+
+  await flow.member.page.goto(flow.tourConcertUrl);
+  await flow.member.page.getByRole("link", { name: /^セトリ/u }).click();
+  await expect(flow.member.page.getByRole("heading", { name: `${flow.tourConcertTitle}のセトリ` })).toBeVisible();
+  await flow.member.page.getByLabel("貼り付け文").fill([
+    "1. E2E開幕の曲",
+    "2. E2E中盤の曲",
+    "EN1 E2E最後の曲",
+  ].join("\n"));
+  await flow.member.page.getByRole("button", { name: "分けて曲目に足す" }).click();
+  await expect(flow.member.page.getByLabel("1曲目の曲名")).toHaveValue("E2E開幕の曲");
+  await expect(flow.member.page.getByLabel("2曲目の曲名")).toHaveValue("E2E中盤の曲");
+  await expect(flow.member.page.getByLabel("3曲目の曲名")).toHaveValue("E2E最後の曲");
+  await expect(flow.member.page.getByLabel("3曲目のメモ")).toHaveValue("アンコール");
+  const setlistSaved = flow.member.page.waitForResponse((response) =>
+    response.request().method() === "PUT" && response.url().endsWith("/setlist") && response.status() === 200
+  );
+  await flow.member.page.getByRole("button", { name: "セトリを保存" }).click();
+  await setlistSaved;
+  await expect(flow.member.page.getByText(new RegExp(`最後に保存: ${flow.memberName}`, "u"))).toBeVisible();
+
+  await flow.owner.page.goto(flow.tourConcertUrl);
+  const setlistLink = flow.owner.page.getByRole("link", { name: /^セトリ/u });
+  await expect(setlistLink).toContainText("3曲");
+  await setlistLink.click();
+  await expect(flow.owner.page.getByRole("heading", { name: `${flow.tourConcertTitle}のセトリ` })).toBeVisible();
+  await expect(flow.owner.page.getByLabel("1曲目の曲名")).toHaveValue("E2E開幕の曲");
+  await expect(flow.owner.page.getByLabel("2曲目の曲名")).toHaveValue("E2E中盤の曲");
+  await expect(flow.owner.page.getByLabel("3曲目の曲名")).toHaveValue("E2E最後の曲");
+  await expect(flow.owner.page.getByLabel("3曲目のメモ")).toHaveValue("アンコール");
+  await capturePrScreen(flow.owner.page, "cx02-owner-setlist");
 });
 
 test("X02: 同じブラウザで人を替え、Bの端末にだけ結果発表を送る", async () => {

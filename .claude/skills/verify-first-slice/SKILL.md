@@ -2,20 +2,23 @@
 name: verify-first-slice
 description: >
   最初の1本を手元のVoidと使い捨てD1で確かめる手順。
-  first sliceの実装や検査を変えたPRを出す前に、X01とX02をPlaywrightで通し、
-  X03の証跡を残すときに使う。Cloudflareのアカウントと本番へは接続しない。
+  first sliceの実装や検査を変えたPRを出す前に、X01・X02と公演カタログの
+  CX-01・CX-02をPlaywrightで通し、X03の証跡を残すときに使う。
+  Cloudflareのアカウントと本番へは接続しない。
 ---
 
 # 最初の1本を手元で確かめる
 
-この手順は、手元のVoidと使い捨てD1だけで、招待から2人目の参加、公演、申込、Push送信までを確かめる。Cloudflareのアカウント、本番、結合検証、AWS、Neon、実際のPush配信先には接続しない。
+この手順は、手元のVoidと使い捨てD1だけで、招待から2人目の参加、公演、申込、Push送信に加えて、ツアーと2公演の確定、公演変更の印、セトリの貼り付けを確かめる。Cloudflareのアカウント、本番、結合検証、AWS、Neon、実際のPush配信先には接続しない。
 
 ## 確かめる観点
 
 | 観点ID | この手順での確かめ方 |
 |---|---|
 | X01 | `tests/e2e/first-slice/two-user.spec.ts`の1件目。2つのbrowser contextで、オーナーの登録、招待、2人目の参加、公演、申込、受取済み、オーナーの読み取り、入り直しを通す |
-| X02 | 同じファイルの2件目。同じブラウザで利用者を替え、Bの端末にだけ結果発表を送る。手元の受け手で回数と本文を確かめる |
+| CX-01 | 同じファイルの2件目。オーナーがツアーと2公演を確定し、2人目が画面から会場を直す。オーナーのホームと一覧に「変更あり」が出て、2人目には出ず、オーナーが公演の画面を開くと消える |
+| CX-02 | 同じファイルの3件目。2人目がセトリを貼って保存し、オーナーが同じ曲名・順序・メモを見る |
+| X02 | 同じファイルの4件目。同じブラウザで利用者を替え、Bの端末にだけ結果発表を送る。手元の受け手で回数と本文を確かめる |
 | X03 | この手順どおりに起動、試験、後片づけを行い、使った観点と結果を`node_modules/.cache/first-slice-verify/`に残す |
 
 先に`pnpm test:integration`を通す。Voidのhandler、手元D1、Cron、WebPushをブラウザなしで確かめ、E2Eが落ちたときに層を分ける。統合試験とE2Eは同時に動かさない。どちらも`.void/dev-trigger-token`と`.void/local-d1.json`を使うため、片方が終わってから次を始める。
@@ -29,6 +32,7 @@ description: >
 | 本体D1と送信記録用D1のmigration | `scripts/test-integration.ts`と`tests/support/first-slice/void-server.ts`が、起動時に両方の手元D1へ適用する |
 | 統合試験のユーザー、購読、予約 | `tests/integration/d1.test.ts`が使い捨てD1へ挿入する |
 | オーナーA、メンバーB、共有グループ、公演、申込 | X01が画面操作で作る。試験用の合言葉と秘密の値は`void-server.ts`が実行ごとに生成する |
+| ツアー、2公演、変更後の会場、貼り付けたセトリ | CX-01とCX-02が画面操作で作る |
 | Bの通知先と結果発表の予約 | X02が画面操作で作る。購読の`endpoint`だけを、使い捨てD1の中で手元のPush受け手へ向け直す |
 | 仮の認証器 | Chromiumのcontextごとに`WebAuthn.addVirtualAuthenticator`で作る。製品コードには入らない |
 
@@ -80,7 +84,7 @@ bash -o pipefail -c 'pnpm test:integration 2>&1 | tee "node_modules/.cache/first
 bash -o pipefail -c 'pnpm exec playwright test tests/e2e/first-slice/two-user.spec.ts 2>&1 | tee "node_modules/.cache/first-slice-verify/${YOIN_VERIFY_RUN_ID}-e2e.log"'
 ```
 
-終了コード0と、Playwrightの`2 passed`を期待する。`X01`と`X02`の両方が通ったことをログで確かめる。
+終了コード0と、Playwrightの`4 passed`を期待する。`X01`、`CX-01`、`CX-02`、`X02`のすべてが通ったことをログで確かめる。
 
 ## 後片づけを確かめる
 
@@ -107,6 +111,6 @@ rm -f node_modules/.cache/void-e2e-server.json
 
 ## 結果を残す場所
 
-実行ログは`node_modules/.cache/first-slice-verify/<実行時刻>-integration.log`、`node_modules/.cache/first-slice-verify/<実行時刻>-e2e.log`、`node_modules/.cache/first-slice-verify/<実行時刻>-cleanup.log`に残る。Playwrightが失敗したときのtraceと画面の証跡は`test-results/`に残る。成功時は`2 passed`を含むE2Eのログが主な証跡である。
+実行ログは`node_modules/.cache/first-slice-verify/<実行時刻>-integration.log`、`node_modules/.cache/first-slice-verify/<実行時刻>-e2e.log`、`node_modules/.cache/first-slice-verify/<実行時刻>-cleanup.log`に残る。Playwrightが失敗したときのtraceと画面の証跡は`test-results/`に残る。成功時は`4 passed`を含むE2Eのログが主な証跡である。
 
 PRや作業報告には、実行したコマンド、終了コード、観点ID、ログの要約を写す。ログの中身を丸ごと公開する前に、合言葉や`dev-trigger`の値が出ていないことを確かめる。秘密の値、名前、メールアドレス、通知の本文は書かない。
