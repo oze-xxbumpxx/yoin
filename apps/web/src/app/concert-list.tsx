@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { Button } from "../components/ui/button";
+import { ChangeBadge } from "./change-badge";
 import { concertColor, formatConcertDate } from "./concert-utils";
 import { concertErrorText, useCatalogApi } from "./concert-screen-utils";
 import type { ConcertDraft, ConcertListItem } from "./registration";
@@ -64,6 +65,7 @@ function ConcertSection({ title, concerts, empty }: { title: string; concerts: C
                   <span className={`${detailClass} mt-1 block`}><time dateTime={concert.date}>{formatConcertDate(concert.date)}</time>・{concert.venue.name}</span>
                   {concert.artists.length > 0 && <span className={`${detailClass} mt-1 block`}>{concert.artists.map((artist) => artist.name).join("・")}</span>}
                 </span>
+                <ChangeBadge changed={concert.changed} className="mt-0.5 shrink-0 self-start" />
               </Link>
             </li>;
           })}

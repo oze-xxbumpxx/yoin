@@ -160,7 +160,7 @@
 | [verification-pipeline/count-escapes](../discussions/verification-pipeline.md) | 設計判断 | 見逃しと誤検知を、どう数えるか | A）機械が数える。見逃しの候補は、マージから14日以内の`fix:`、`fix(`、`Revert`、`revert:`で、同じファイルを1つ以上変えたPRである。ラベル`not-escape`が無い限り数える。規則で見えない分は、任意のIssueも数える。誤検知は、同じコミットで`Quality`が失敗したあと再実行で成功したものと、ラベル`false-positive`である。`size-exception`は数えない。広げる月は、見逃し0件、誤検知率20%以下、`Quality`が失敗したPRが5件以上、見本の見逃し0件である。見逃し0件の判定は、測る月が終わってから14日後にする。月の終わりにマージされたPRも、14日を全部数える。広げるかは持ち主が決める。この段階では変数を作らない | 同じ | 2026-12-05 |
 | [verification-pipeline/guard-tests](../discussions/verification-pipeline.md) | 設計判断 | 安全を守る試験と、行を減らす変更を、自動マージするか | A）自動マージ、レビューの判定、hookを守る試験と`tests/ci/`は対象外にする。ファイルの削除と、試験で削除行が追加行より多い変更は、人がマージする | 同じ | 2026-12-07 |
 
-## AIの仮決定（29件）
+## AIの仮決定（30件）
 
 大関さんが異議なしで承認するか、PRのマージで決定に移るまで、決まったこととして扱わない。
 
@@ -172,6 +172,7 @@
 | [codex-review/codex-limit](../discussions/codex-review.md) | 設計判断 | 回数の上限に当たったときにどうするか | A）Codexが上限の返事を返したら、大関さんに一言知らせる。L0 / L1のPRはClaude Codeと`reviewer`のレビューで進める。L2 / L3のPRは、上限が戻ってCodexの自動のレビューが付くまで、マージの判断に渡さない。`@codex review`はコメントしない | （推奨で仮に決めた） |  |
 | [concert-catalog/cc-setlist-conflict-resolution](../discussions/concert-catalog.md) | 画面の体験 | セトリの版が重なったとき、画面でどう解決するか | A）自分の曲目と今の版の曲目を並べ、「自分の曲目を使う」「今の版の曲目を使う」のどちらかを選ぶ。自分の曲目を使うときは今の版番号で保存し直す | （推奨で仮に決めた） |  |
 | [concert-catalog/cc-detail-layout](../discussions/concert-catalog.md) | 画面の体験 | 公演の画面に足すツアー情報と入口を、どこへ置くか | A）券の下にセトリと編集の入口を2列で並べ、ツアー名・グッズ販売情報・公式URLは会場や時刻と同じ詳細の面に置く | （推奨で仮に決めた） |  |
+| [concert-catalog/cc-home-list-notice-badge](../discussions/concert-catalog.md) | 画面の体験 | ホームと公演一覧の「変更あり」の札を、どこへどう出すか | A）ホームの券では日付の行の右端、公演一覧ではカードの右端に置き、色はお知らせに使う`accent-soft`と`accent-ink`にそろえる | （推奨で仮に決めた） |  |
 | [first-slice/onboarding-skip](../discussions/first-slice.md) | 画面の体験 | 初回の案内を、飛ばして先に進めるか | A）飛ばせる。通知先が無いあいだは、グループのホームに帯を出し続ける（N-02） | （推奨で仮に決めた） |  |
 | [first-slice/session-length](../discussions/first-slice.md) | アプリの決まり | ログインをどれだけ続けるか | A）365日 | （推奨で仮に決めた） |  |
 | [first-slice/ui-tone](../discussions/first-slice.md) | 画面の体験 | 画面の文言を、です・ます調にするか | A）案内や結果の文はです・ます調、ボタンは短い動詞（「保存」「参加する」） | （推奨で仮に決めた） |  |

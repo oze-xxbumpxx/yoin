@@ -4,7 +4,7 @@ import { Button } from "../components/ui/button";
 import { useAccount } from "./account-provider";
 import { ConcertShelf } from "./concert-shelf";
 import { ConcertTicket } from "./concert-ticket";
-import type { Concert, Group, Member, PushSubscription, TicketApplication } from "./registration";
+import type { ConcertListItem, Group, Member, PushSubscription, TicketApplication } from "./registration";
 import { detailClass, Notice, RegistrationScreen, registrationMessage } from "./registration-screen";
 import { concertDaysRemaining, formatJapanDateTime, nextTicketActions, selectSeatApplication } from "./ticket-utils";
 
@@ -13,8 +13,8 @@ const ConcertAlbum = lazy(() => import("./concert-album"));
 type HomeData = {
   group: Group;
   members: Member[];
-  upcoming: Concert[];
-  past: Concert[];
+  upcoming: ConcertListItem[];
+  past: ConcertListItem[];
   applications: TicketApplication[];
   pushSubscriptions: PushSubscription[];
 };
@@ -104,7 +104,7 @@ function HomeContent({ groupId }: { groupId: string }) {
           </div>
         ) : (
           <Link to={`concerts/${nextConcert.id}`} className="block rounded-md focus-visible:outline-2 focus-visible:outline-ring">
-            <ConcertTicket concert={nextConcert} membersCount={data.members.length} seat={seat} />
+            <ConcertTicket concert={nextConcert} membersCount={data.members.length} seat={seat} changed={nextConcert.changed} />
           </Link>
         )}
       </section>
