@@ -143,6 +143,22 @@ test("X01: オーナーと2人目が公演と申込を受取済みまで進め�
   await expect(flow.owner.page).toHaveURL(flow.concertUrl);
   await expect(flow.owner.page.getByRole("heading", { name: flow.concertTitle })).toBeVisible();
 
+  await flow.owner.page.getByRole("link", { name: "セトリ" }).click();
+  await flow.owner.page.getByRole("link", { name: "戻る" }).click();
+  await expect(flow.owner.page).toHaveURL(flow.concertUrl);
+  await flow.owner.page.goBack();
+  await expect(flow.owner.page).toHaveURL(`${flow.concertUrl}/setlist`);
+  await flow.owner.page.getByRole("button", { name: "曲を足す" }).click();
+  await flow.owner.page.getByLabel("1曲目の曲名").fill("E2Eの進む曲");
+  voidPageRequests.length = 0;
+  await flow.owner.page.goForward();
+  await expect(flow.owner.page.getByRole("alertdialog")).toBeVisible();
+  expect(voidPageRequests).toEqual([]);
+  await flow.owner.page.getByRole("button", { name: "この画面に残る" }).click();
+  await expect(flow.owner.page).toHaveURL(`${flow.concertUrl}/setlist`);
+  await expect(flow.owner.page.getByLabel("1曲目の曲名")).toHaveValue("E2Eの進む曲");
+  expect(voidPageRequests).toEqual([]);
+
   const applicationUrl = await createTicketApplication(flow.member.page, flow.concertUrl, {
     saleName: flow.firstSaleName,
     quantity: "2",
