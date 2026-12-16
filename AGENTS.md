@@ -45,6 +45,7 @@ Webアプリのコードは`apps/web/`にある。
 - 画面を足すPRと、画面の見た目や動きを変えるPRは、その画面でE2Eから`capturePrScreen`（`tests/support/pr-media.ts`）を呼ぶ。CIはmainとPRで同じE2Eを動かし、見た目が変わった画面とそこまでの動きのGIFだけを、PRのコメント「画面の記録」に貼る。E2Eで通れない画面は、手で撮った画像か動画をPRの説明の「画面の記録」に貼る。
 - Devinは、PRの説明の「人が重点的に見るべきファイル」を毎回書く。雛形は`.github/pull_request_template.md`。パス、必要なら行、理由1行。危険の高い順。無ければ理由。空欄にしない。
 - Devinは、PRの説明の「マージに必要な証拠」に、Issueの同じ節の各項目を結果つきで書く。Issueにその節が無ければ、`.github/ISSUE_TEMPLATE/devin-task.md`の項目を使う。該当しない項目は「対象外」と理由を書く。空欄にしない。
+- PRを出すエージェントは、コードツアーをそのPRのArtifactsへ載せる。人が先に読むのは「どこを見るか」である。雛形は`docs/agents/code-tour.md`。見出しを埋め、HTMLコメントを消したファイルを、コミットせずに`node scripts/publish-code-tour.mjs <owner/repo> <PR番号> <ファイル>`で公開する。名前は`code-tour`、中身はMarkdown（APIの`type`は`generic`）、今のheadのコミットに紐づける。ファイルが空、またはHTMLコメントが残っているときは終了コード2で、公開しない。プレビューが無効なときなど、載らないときはスクリプトが注記を出して終了コード0で終わる。そのときは同じ中身をPRの説明に書く。載せていても、説明の既存の節は省かない。
 
 ## してはいけないこと
 

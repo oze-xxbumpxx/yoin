@@ -1,0 +1,181 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import {
+  API_VERSION,
+  artifactArgs,
+  httpStatusFromGh,
+  parseArgs,
+  publishCodeTour,
+  tourProblem,
+} from "../../scripts/publish-code-tour.mjs";
+
+const SHA = "a".repeat(40);
+
+test("引数が3つでなければ使い方を返す", () => {
+  const parsed = parseArgs(["oze-xxbumpxx/yoin", "1"]);
+  assert.equal("error" in parsed, true);
+});
+
+test("空と雛形の残りは公開しない", () => {
+  assert.match(tourProblem("  \n"), /空/);
+  assert.match(
+    tourProblem("<!-- yoin-code-tour:unfilled -->\n# 案内"),
+    /HTMLコメント/,
+  );
+  assert.match(
+    tourProblem("# 案内\n\nyoin-code-tour:unfilled\n"),
+    /HTMLコメント/,
+  );
+  assert.equal(tourProblem("# コードツアー\n\n本文。"), null);
+});
+
+test("コードとして書いたコメント記法は公開できる", () => {
+  assert.equal(
+    tourProblem(
+      "# コードツアー\n\n失敗JSONは`<!-- repair-failure-json -->`の次にある。\n",
+    ),
+    null,
+  );
+  assert.equal(
+    tourProblem(
+      "# コードツアー\n\n```md\n<!-- repair-failure-json -->\n```\n\n本文。\n",
+    ),
+    null,
+  );
+  assert.equal(tourProblem("# コードツアー\n\n~~~\n<!-- 例 -->\n~~~\n"), null);
+});
+
+test("コードの外にあるHTMLコメントは公開しない", () => {
+  assert.match(
+    tourProblem("# 案内\n\n`<!-- 例 -->`\n\n<!-- 本物 -->\n"),
+    /HTMLコメント/,
+  );
+  assert.match(
+    tourProblem("# 案内\n\n```md\n例\n\n<!-- 本物 -->\n"),
+    /HTMLコメント/,
+  );
+  assert.match(tourProblem("# 案内\n\n`<!-- 閉じない\n"), /HTMLコメント/);
+});
+
+test("ghの失敗からHTTPステータスを読む", () => {
+  assert.equal(httpStatusFromGh("gh: HTTP 404: Not Found\n", 1), 404);
+  assert.equal(httpStatusFromGh("gh: Not Found (HTTP 404)\n", 1), 404);
+  assert.equal(
+    httpStatusFromGh('{"message":"Not Found","status":"404"}\n', 1),
+    404,
+  );
+  assert.equal(httpStatusFromGh("", 0), 200);
+  assert.equal(httpStatusFromGh("boom", 1), null);
+});
+
+test("公開リクエストは公式のPUTと同じ形", () => {
+  assert.deepEqual(artifactArgs("oze-xxbumpxx/yoin", "12", SHA, "tour.md"), [
+    "api",
+    "--method",
+    "PUT",
+    "--silent",
+    "-H",
+    "Accept: application/vnd.github+json",
+    "-H",
+    `X-GitHub-Api-Version: ${API_VERSION}`,
+    "repos/oze-xxbumpxx/yoin/pulls/12/artifacts/code-tour",
+    "-f",
+    "type=generic",
+    "-f",
+    `commit_oid=${SHA}`,
+    "-F",
+    "body=@tour.md",
+  ]);
+});
+
+test("APIが404なら注記して終了0", () => {
+  const calls = [];
+  const result = publishCodeTour({
+    repo: "oze-xxbumpxx/yoin",
+    number: "12",
+    file: writeTour("変更の案内。"),
+    run(args) {
+      calls.push(args);
+      if (args.includes("--jq")) {
+        return { status: 0, stdout: `${SHA}\n`, stderr: "" };
+      }
+      return { status: 1, stdout: "", stderr: "gh: HTTP 404: Not Found\n" };
+    },
+  });
+  assert.equal(result.code, 0);
+  assert.match(result.message, /載せていない（HTTP 404）/);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1][2], "PUT");
+});
+
+test("ghが無ければ注記して終了0", () => {
+  const result = publishCodeTour({
+    repo: "oze-xxbumpxx/yoin",
+    number: "12",
+    file: writeTour("変更の案内。"),
+    run() {
+      return { status: null, error: new Error("spawn gh ENOENT") };
+    },
+  });
+  assert.equal(result.code, 0);
+  assert.match(result.message, /ghが無い/);
+});
+
+test("コマンドは雛形のままだと終了2で、APIの失敗は終了0", () => {
+  const dir = mkdtempSync(join(tmpdir(), "code-tour-"));
+  const bin = join(dir, "bin");
+  mkdirSync(bin);
+  writeFileSync(
+    join(bin, "gh"),
+    `#!/usr/bin/env node
+const { appendFileSync } = require("node:fs");
+const args = process.argv.slice(2);
+appendFileSync(${JSON.stringify(join(dir, "gh.log"))}, JSON.stringify(args) + "\\n");
+if (args.includes("--jq")) {
+  process.stdout.write("${SHA}\\n");
+  process.exit(0);
+}
+console.error("gh: HTTP 404: Not Found");
+process.exit(1);
+`,
+  );
+  chmodSync(join(bin, "gh"), 0o755);
+
+  const blank = join(dir, "blank.md");
+  writeFileSync(blank, "<!-- yoin-code-tour:unfilled -->\n# コードツアー\n");
+  const blocked = runCli(blank);
+  assert.equal(blocked.status, 2);
+  assert.match(blocked.stderr, /HTMLコメント/);
+
+  const filled = writeTour("変更の案内。", dir);
+  const skipped = runCli(filled, bin);
+  assert.equal(skipped.status, 0);
+  assert.match(skipped.stdout, /載せていない（HTTP 404）/);
+});
+
+function writeTour(body, dir = mkdtempSync(join(tmpdir(), "code-tour-body-"))) {
+  const file = join(dir, "tour.md");
+  writeFileSync(file, `# コードツアー\n\n${body}\n`);
+  return file;
+}
+
+function runCli(file, bin) {
+  const root = fileURLToPath(new URL("../..", import.meta.url));
+  return spawnSync(
+    process.execPath,
+    ["scripts/publish-code-tour.mjs", "oze-xxbumpxx/yoin", "12", file],
+    {
+      encoding: "utf8",
+      cwd: root,
+      env: {
+        ...process.env,
+        PATH: bin ? `${bin}:${process.env.PATH}` : process.env.PATH,
+      },
+    },
+  );
+}
