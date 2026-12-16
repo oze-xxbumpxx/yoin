@@ -1,16 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { closeOnMerge, findMergedPr, parseCloseArgs } from '../scripts/cmux-close-on-merge.mjs';
+import { closeOnMerge, findDevin, findMergedPr, parseCloseArgs, stopDevin } from '../scripts/cmux-close-on-merge.mjs';
 
 const SINCE = '2026-12-10T00:00:00Z';
 const merged = (overrides = {}) => ({ number: 330, title: 't', body: 'Closes #321', headRefName: 'devin/x-321', createdAt: '2026-12-11T00:00:00Z', mergedAt: '2026-12-12T00:00:00Z', closingIssuesReferences: [], ...overrides });
 
 /** ghとcmuxの呼び出しを記録する偽物。ghの答えは呼ばれた順に返す。 */
-function fake(prLists, { closeOk = true, createdAt = SINCE, openPrs = [] } = {}) {
+function fake(prLists, { closeOk = true, createdAt = SINCE, openPrs = [], pgrep = { ok: false, stdout: '' }, pgid = '' } = {}) {
   const calls = [];
   let i = 0;
   const run = async (bin, args) => {
     calls.push([bin, ...args]);
+    if (bin === '/usr/bin/pgrep') return pgrep;
+    if (bin === '/bin/ps') return { ok: true, stdout: pgid };
     if (bin === 'gh' && args[0] === 'issue') return { ok: true, stdout: `${createdAt}\n` };
     if (bin === 'gh' && args.includes('open')) return { ok: true, stdout: JSON.stringify(openPrs) };
     if (bin === 'gh') {
@@ -53,7 +55,7 @@ test('CL-03: マージを見つけたら、自分のワークスペースだけ�
   const { run, calls } = fake([[], null, [merged()]]);
   const c = clock();
   const result = await closeOnMerge({ issue: 321, interval: 10, timeout: 1000 }, { env: { CMUX_WORKSPACE_ID: 'A1B2-uuid' }, run, bin: '/cmux', ...c });
-  assert.deepEqual(result, { exitCode: 0, pr: 330 });
+  assert.deepEqual(result, { exitCode: 0, pr: 330, devin: 'not_asked' });
   const cmuxCalls = calls.filter(([bin]) => bin === '/cmux');
   assert.deepEqual(cmuxCalls, [['/cmux', 'close-workspace', '--workspace', 'A1B2-uuid']]);
   // ghの失敗（2周目）では止めず、次の周期で確かめ直した。
@@ -70,7 +72,7 @@ test('CL-04: cmuxの外、マージ前の時間切れ、閉じるのを断られ
   assert.equal(never.calls.some(([bin]) => bin === '/cmux'), false);
 
   const refused = fake([[merged()]], { closeOk: false });
-  assert.deepEqual(await closeOnMerge({ issue: 321, interval: 10, timeout: 30 }, { env: { CMUX_WORKSPACE_ID: 'w' }, run: refused.run, bin: '/cmux', ...clock() }), { exitCode: 4, pr: 330 });
+  assert.deepEqual(await closeOnMerge({ issue: 321, interval: 10, timeout: 30 }, { env: { CMUX_WORKSPACE_ID: 'w' }, run: refused.run, bin: '/cmux', ...clock() }), { exitCode: 4, pr: 330, devin: 'not_asked' });
 });
 
 test('CL-05: 一覧が上限の1000件に届いたら、全件と言えないので閉じない', async () => {
@@ -95,6 +97,62 @@ test('CL-07: 同じIssueでやり直しを起動したとき、前にマージ�
   const result = await closeOnMerge({ issue: 321, interval: 10, timeout: 100 }, { env: { CMUX_WORKSPACE_ID: 'w' }, run, bin: '/cmux', ...clock() });
   // 1周目は前のPRだけなので閉じない。2周目に、起動のあとにマージされたPRで閉じる。
   // 前のPRは起動より前のマージなので除かれ、紐づくものがちょうど1つになる。
-  assert.deepEqual(result, { exitCode: 0, pr: 345 });
+  assert.deepEqual(result, { exitCode: 0, pr: 345, devin: 'not_asked' });
   assert.equal(calls.filter(([bin]) => bin === '/cmux').length, 1);
+});
+
+const EXPORT = '/state/devin-logs/export-abc.json';
+const ENV = { CMUX_WORKSPACE_ID: 'w', YOIN_DEVIN_EXPORT: EXPORT };
+
+/** 送った合図を記録し、aliveの回数だけ生きているふりをするkillとisAlive。 */
+function processes(aliveChecks) {
+  const signals = [];
+  let left = aliveChecks;
+  return { signals, kill: (pid, signal) => { signals.push([pid, signal]); }, isAlive: () => { left -= 1; return left >= 0; } };
+}
+
+test('CL-08: マージを見つけたら、同じ端末のDevinをグループごと止めてから閉じる（2026-12-17 大関さんの依頼）', async () => {
+  const { run, calls } = fake([[merged()]], { pgrep: { ok: true, stdout: '4242\n' }, pgid: ' 4242\n' });
+  const p = processes(2);
+  const result = await closeOnMerge({ issue: 321, interval: 10, timeout: 100 }, { env: ENV, run, bin: '/cmux', ...clock(), kill: p.kill, isAlive: p.isAlive, parent: 900, self: 901 });
+  assert.deepEqual(result, { exitCode: 0, pr: 330, devin: 'stopped' });
+  assert.deepEqual(p.signals, [[-4242, 'SIGTERM']]);
+  // 探すのは、見張りと同じ親の子で、引数に書き出し先を持つものだけ。
+  assert.deepEqual(calls.find(([bin]) => bin === '/usr/bin/pgrep'), ['/usr/bin/pgrep', '-P', '900', '-f', '--', EXPORT]);
+  // 止めたあとに閉じる。
+  const order = calls.map(([bin]) => bin).filter((bin) => bin !== 'gh');
+  assert.deepEqual(order, ['/usr/bin/pgrep', '/bin/ps', '/cmux']);
+});
+
+test('CL-09: SIGTERMで30秒たっても終わらなければSIGKILL、それでも残れば閉じない', async () => {
+  const c = clock();
+  const killed = processes(31);
+  const ran = fake([], { pgrep: { ok: true, stdout: '4242\n' }, pgid: '100\n' });
+  assert.equal(await stopDevin(EXPORT, { run: ran.run, sleep: c.sleep, kill: killed.kill, isAlive: killed.isAlive, parent: 900, self: 901 }), 'stopped');
+  // グループの先頭でなければ、そのプロセスだけに送る。
+  assert.deepEqual(killed.signals, [[4242, 'SIGTERM'], [4242, 'SIGKILL']]);
+
+  const stuck = processes(Infinity);
+  const { run, calls } = fake([[merged()]], { pgrep: { ok: true, stdout: '4242\n' }, pgid: '4242\n' });
+  const result = await closeOnMerge({ issue: 321, interval: 10, timeout: 100 }, { env: ENV, run, bin: '/cmux', ...clock(), kill: stuck.kill, isAlive: stuck.isAlive, parent: 900, self: 901 });
+  assert.deepEqual(result, { exitCode: 5, pr: 330, devin: 'still_running' });
+  assert.equal(calls.some(([bin]) => bin === '/cmux'), false);
+});
+
+test('CL-10: Devinがもういない、または2つ以上当たるときは、合図を送らずに閉じる', async () => {
+  for (const [pgrep, expected] of [[{ ok: false, stdout: '' }, 'none'], [{ ok: true, stdout: '11\n12\n' }, 'ambiguous']]) {
+    const { run, calls } = fake([[merged()]], { pgrep });
+    const p = processes(0);
+    const result = await closeOnMerge({ issue: 321, interval: 10, timeout: 100 }, { env: ENV, run, bin: '/cmux', ...clock(), kill: p.kill, isAlive: p.isAlive, parent: 900, self: 901 });
+    assert.deepEqual(result, { exitCode: 0, pr: 330, devin: expected });
+    assert.deepEqual(p.signals, []);
+    assert.equal(calls.filter(([bin]) => bin === '/cmux').length, 1);
+  }
+  // 自分自身と、1以下のpidは数えない。
+  const own = fake([], { pgrep: { ok: true, stdout: '901\n1\n' } });
+  assert.deepEqual(await findDevin(own.run, EXPORT, { parent: 900, self: 901 }), { state: 'none' });
+  // 相対パスの書き出し先は使わない。
+  const relative = fake([[merged()]], { pgrep: { ok: true, stdout: '4242\n' } });
+  const result = await closeOnMerge({ issue: 321, interval: 10, timeout: 100 }, { env: { ...ENV, YOIN_DEVIN_EXPORT: 'export.json' }, run: relative.run, bin: '/cmux', ...clock() });
+  assert.equal(result.devin, 'not_asked');
 });

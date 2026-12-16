@@ -187,11 +187,14 @@ export const CLOSE_ON_MERGE = join(dirname(fileURLToPath(import.meta.url)), 'cmu
 
 /**
  * cmuxの端末で動かす命令。先にマージの見張り（cmux-close-on-merge.mjs）を裏で動かし、続けて対話のDevinを動かす。
- * 見張りはPRがマージされたら、このワークスペースを閉じる（2026-12-13 大関さんの依頼）。
+ * 見張りはPRがマージされたら、このDevinを止めてから、このワークスペースを閉じる（2026-12-13、2026-12-17 大関さんの依頼）。
+ * Devinを見分けるのに、Devinの書き出し先（exportFile）を環境変数YOIN_DEVIN_EXPORTで見張りに渡す。
+ * 引数で渡すと、findDevinPidの`pgrep -f`が見張りにも当たり、Devinのpidを決められなくなるため。
  * 見張りはワークスペースの中で動くので、ワークスペースを手で閉じれば一緒に終わる。
  */
-export function cmuxCommand({ args, issue, node = process.execPath, closeOnMerge = CLOSE_ON_MERGE }) {
-  const watcher = [node, closeOnMerge, String(issue)].map(shellQuote).join(' ');
+export function cmuxCommand({ args, issue, exportFile = null, node = process.execPath, closeOnMerge = CLOSE_ON_MERGE }) {
+  const env = exportFile === null ? '' : `YOIN_DEVIN_EXPORT=${shellQuote(exportFile)} `;
+  const watcher = env + [node, closeOnMerge, String(issue)].map(shellQuote).join(' ');
   return `${watcher} </dev/null >/dev/null 2>&1 & ${['devin', ...args].map(shellQuote).join(' ')}`;
 }
 
@@ -226,7 +229,7 @@ async function findDevinPid(exportFile, { sleep, tries = 10, run = runFile }) {
  */
 export async function spawnDevinInCmux({ args, clone, issue, exportFile, sleep, bin = CMUX_BIN, run = runFile, node, closeOnMerge }) {
   if (!existsSync(bin)) return null;
-  const command = cmuxCommand({ args, issue, node, closeOnMerge });
+  const command = cmuxCommand({ args, issue, exportFile, node, closeOnMerge });
   const { ok, stdout } = await run(bin, ['new-workspace', '--name', `Devin #${issue}`, '--cwd', clone, '--focus', 'false', '--command', command], { timeout: 10_000, env: { ...process.env, CMUX_QUIET: '1' } });
   const workspace = /\bworkspace:\d+\b/.exec(stdout)?.[0] ?? null;
   const pid = await findDevinPid(exportFile, { sleep, tries: ok ? 10 : 3, run });

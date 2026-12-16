@@ -345,7 +345,8 @@ test('CM-03: cmuxが無ければ何も実行しない。断られても、Devin�
     assert.deepEqual([started.workspace, started.pid], ['workspace:12', 7171]);
     assert.equal(command[command.indexOf('--name') + 1], 'Devin #270');
     // マージの見張りを裏で動かしてから、対話のDevinを動かす（2026-12-13 大関さんの依頼）。
-    assert.equal(command[command.indexOf('--command') + 1], `'/n/node' '/s/close.mjs' '270' </dev/null >/dev/null 2>&1 & 'devin' '--prompt-file' ${shellQuote("/tmp/a b'c")}`);
+    // 見張りには、閉じる前に止めるDevinの書き出し先を環境変数で渡す（2026-12-17 大関さんの依頼）。
+    assert.equal(command[command.indexOf('--command') + 1], `YOIN_DEVIN_EXPORT='/e' '/n/node' '/s/close.mjs' '270' </dev/null >/dev/null 2>&1 & 'devin' '--prompt-file' ${shellQuote("/tmp/a b'c")}`);
     assert.equal(shellQuote("a'b"), `'a'\\''b'`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -355,4 +356,9 @@ test('CM-03: cmuxが無ければ何も実行しない。断られても、Devin�
 test('CM-04: 見張りの既定は、このリポジトリのcmux-close-on-merge.mjsを今のnodeで動かす', () => {
   assert.equal(existsSync(CLOSE_ON_MERGE), true);
   assert.equal(cmuxCommand({ args: ['-x'], issue: 5 }), `${shellQuote(process.execPath)} ${shellQuote(CLOSE_ON_MERGE)} '5' </dev/null >/dev/null 2>&1 & 'devin' '-x'`);
+  // 書き出し先は見張りの引数に入れない。findDevinPidの`pgrep -f`が見張りに当たらないようにするため。
+  const command = cmuxCommand({ args: ['--export', '/s/export-1.json'], issue: 5, exportFile: '/s/export-1.json', node: '/n', closeOnMerge: '/c.mjs' });
+  const watcher = command.slice(0, command.indexOf(' </dev/null'));
+  assert.equal(watcher, `YOIN_DEVIN_EXPORT='/s/export-1.json' '/n' '/c.mjs' '5'`);
+  assert.equal(watcher.split(' ').slice(1).some((word) => word.includes('export-1')), false);
 });
