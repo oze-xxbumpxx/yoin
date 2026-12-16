@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { useBlocker, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { Button } from "../components/ui/button";
 import { concertErrorText, useCatalogApi } from "./concert-screen-utils";
+import { NavigationBlocker } from "./navigation-blocker";
 import { RegistrationError } from "./registration";
 import type { ConcertDetail, Setlist, SetlistCurrent, SetlistItem, SetlistItemInput } from "./registration";
 import { ActionProgress, detailClass, fieldClass, labelClass, newRequestId, Notice, RegistrationScreen, useAction } from "./registration-screen";
@@ -42,18 +43,41 @@ export function SetlistScreen() {
   const api = useCatalogApi();
   const [data, setData] = useState<LoadedSetlist | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [missing, setMissing] = useState(false);
   useEffect(() => {
     if (api === null) return;
     let active = true;
+    setData(null);
+    setLoadError(null);
+    setMissing(false);
     void Promise.all([api.concert(groupId, concertId), api.setlist(groupId, concertId)]).then(([concert, setlist]) => {
       if (active) { setData({ concert, setlist }); setLoadError(null); }
-    }).catch((error: unknown) => { if (active) setLoadError(concertErrorText(error)); });
+    }).catch((error: unknown) => {
+      if (!active) return;
+      if (error instanceof RegistrationError && error.code === "not_found") setMissing(true);
+      else setLoadError(concertErrorText(error));
+    });
     return () => { active = false; };
   }, [api, groupId, concertId]);
 
+  if (missing) return <MissingConcert groupId={groupId} />;
   if (loadError !== null) return <RegistrationScreen title="セトリ" group back><Notice message={loadError} /></RegistrationScreen>;
   if (api === null || data === null) return <RegistrationScreen title="セトリ" group back><p className={detailClass}>読み込んでいます。</p></RegistrationScreen>;
   return <SetlistForm key={concertId} groupId={groupId} concertId={concertId} data={data} api={api} />;
+}
+
+function MissingConcert({ groupId }: { groupId: string }) {
+  const navigate = useNavigate();
+  useEffect(() => {
+    const timer = window.setTimeout(() => void navigate(`/groups/${groupId}/concerts`, { replace: true }), 1200);
+    return () => window.clearTimeout(timer);
+  }, [navigate, groupId]);
+  return (
+    <RegistrationScreen title="セトリ" group back>
+      <Notice message="公演が見つかりません。すでに消されている可能性があります。公演一覧へ戻ります。" />
+      <Button asChild className="w-full"><Link to={`/groups/${groupId}/concerts`}>公演一覧へ戻る</Link></Button>
+    </RegistrationScreen>
+  );
 }
 
 function SetlistForm({ groupId, concertId, data, api }: {
@@ -71,11 +95,6 @@ function SetlistForm({ groupId, concertId, data, api }: {
   const [conflict, setConflict] = useState<SetlistCurrent | null>(null);
   const action = useAction<"save">();
   const dirty = !sameItems(normalizedItems(rows), savedItems) || pasteText.trim() !== "";
-  const blocker = useBlocker(dirty);
-
-  useEffect(() => {
-    if (!dirty && blocker.state === "blocked") blocker.reset();
-  }, [dirty, blocker]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -166,6 +185,7 @@ function SetlistForm({ groupId, concertId, data, api }: {
   }
 
   return (
+    <NavigationBlocker when={dirty}>{(blocker) => (
     <RegistrationScreen title={`${data.concert.title}のセトリ`} group back>
       <form method="post" className="space-y-4" onSubmit={(event) => {
         event.preventDefault();
@@ -244,6 +264,7 @@ function SetlistForm({ groupId, concertId, data, api }: {
         </Button>
       </form>
     </RegistrationScreen>
+    )}</NavigationBlocker>
   );
 }
 

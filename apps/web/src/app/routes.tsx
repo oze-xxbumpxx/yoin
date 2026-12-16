@@ -7,6 +7,7 @@ import { FirstRun, Join } from "./join";
 import { AccountSettings, Login } from "./login";
 import { ConcertDetail } from "./concert-detail";
 import { ConcertDraftScreen } from "./concert-draft";
+import { ConcertEdit } from "./concert-edit";
 import { ConcertList } from "./concert-list";
 import { GroupHome } from "./home";
 import { PushDevices } from "./push";
@@ -16,6 +17,7 @@ import { HeldReminders } from "./held-reminders";
 import { Recovery } from "./recovery";
 import { safeLoginReturnPath } from "./return-path";
 import { useSession } from "./session-provider";
+import { SetlistScreen } from "./setlist";
 import { Setup } from "./setup";
 
 function AppLayout() {
@@ -120,7 +122,14 @@ export const appRoutes: RouteObject[] = [{
         { path: "members", element: <MembersAndInvites /> },
         { path: "held-reminders", element: <HeldReminders /> },
         { path: "concerts", element: <ConcertList /> },
-        { path: "concerts/:concertId", element: <ConcertDetail /> },
+        {
+          path: "concerts/:concertId",
+          children: [
+            { index: true, element: <ConcertDetail /> },
+            { path: "edit", element: <ConcertEdit /> },
+            { path: "setlist", element: <SetlistScreen /> },
+          ],
+        },
         { path: "ticket-applications/new", element: <NewTicketApplicationScreen /> },
         { path: "ticket-applications/:applicationId", element: <TicketApplicationScreen /> },
         { path: "concert-drafts/new", element: <ConcertDraftScreen /> },

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Router, createPath } from "react-router";
 import type { Navigator } from "react-router";
 import { AccountProvider } from "./account-provider";
+import { NavigationBlockerProvider, createNavigationBlockerRegistry } from "./navigation-blocker";
 import { AppRoutes } from "./routes";
 import { createSessionStore } from "./session";
 import { registerServiceWorker } from "../service-worker-registration";
@@ -14,6 +15,7 @@ const createHref: Navigator["createHref"] = (to) => typeof to === "string" ? to 
 export function VoidApp() {
   const router = useRouter();
   const [store] = useState(createSessionStore);
+  const [navigationBlockers] = useState(createNavigationBlockerRegistry);
   const navigationId = useRef(0);
   const [, refreshHistoryState] = useState(0);
   const navigator = useMemo<Navigator>(() => {
@@ -26,16 +28,21 @@ export function VoidApp() {
       window.history.replaceState({ ...window.history.state, yoinRouteState: state ?? null }, "");
       refreshHistoryState((revision) => revision + 1);
     }
+    function navigate(navigation: () => void) {
+      if (!navigationBlockers.requestNavigation(navigation)) navigation();
+    }
     return {
       createHref,
       go: (delta) => {
-        navigationId.current++;
-        window.history.go(delta);
+        navigate(() => {
+          navigationId.current++;
+          window.history.go(delta);
+        });
       },
-      push: (to, state) => { void visit(to, state, false); },
-      replace: (to, state) => { void visit(to, state, true); },
+      push: (to, state) => { navigate(() => { void visit(to, state, false); }); },
+      replace: (to, state) => { navigate(() => { void visit(to, state, true); }); },
     };
-  }, [router]);
+  }, [router, navigationBlockers]);
   const { pathname, search, hash } = router.url;
   useEffect(registerServiceWorker, []);
   useEffect(() => {
@@ -58,12 +65,14 @@ export function VoidApp() {
   }, [pathname, search]);
   const state = typeof window === "undefined" ? null : window.history.state?.yoinRouteState;
   return (
-    <AccountProvider store={store}>
-      <SessionProvider store={store}>
-        <Router location={{ pathname, search, hash, state }} navigator={navigator} static={typeof window === "undefined"}>
-          <AppRoutes />
-        </Router>
-      </SessionProvider>
-    </AccountProvider>
+    <NavigationBlockerProvider registry={navigationBlockers}>
+      <AccountProvider store={store}>
+        <SessionProvider store={store}>
+          <Router location={{ pathname, search, hash, state }} navigator={navigator} static={typeof window === "undefined"}>
+            <AppRoutes />
+          </Router>
+        </SessionProvider>
+      </AccountProvider>
+    </NavigationBlockerProvider>
   );
 }
