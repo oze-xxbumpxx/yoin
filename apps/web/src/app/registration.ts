@@ -13,7 +13,7 @@ type RecoveryResult = { recovered: boolean };
 export type Artist = { id: string; name: string; color: string; inUse: boolean };
 export type Venue = { id: string; name: string; nearestStation: string | null; memo: string | null; inUse: boolean };
 export type Tour = { id: string; name: string; merchSalesInfo: string | null; officialUrl: string | null };
-export type ConcertBlockers = { ticketApplications: number; setlistItems: number };
+export type ConcertBlockers = { ticketApplications: number; setlistItems: number; attendances: number };
 export type ConcertChange = "date" | "time" | "venue";
 export type VenueInput = { venueId: string } | { name: string; nearestStation: string | null; memo: string | null };
 export type ArtistInput = { artistId: string } | { name: string };
@@ -60,6 +60,30 @@ export type ConcertListItem = Concert & { changed: ConcertChange[] | null };
 export type ConcertDetail = Concert & {
   setlistCount: number; blockers: ConcertBlockers; changed: ConcertChange[] | null; changedAt: string | null;
 };
+export type Attendance = { id: string; userId: string; groupId: string; concertId: string; createdAt: string };
+export type AttendanceCompanionInput = { userId: string } | { name: string };
+export type AttendanceRecordInput = { seat: string | null; comment: string | null; companions: AttendanceCompanionInput[] };
+export type AttendanceCompanion = { userId: string; displayName: string } | { name: string };
+export type AttendanceRecord = {
+  seat: string | null; comment: string | null; hiddenCompanionCount: number; companions: AttendanceCompanion[];
+};
+export type ConcertAttendance = { userId: string; displayName: string; attendanceId: string | null; record: AttendanceRecord | null };
+export type ConcertAttendanceList = {
+  attendances: ConcertAttendance[];
+  invitedBy: { userId: string; displayName: string }[];
+};
+export type MyAttendanceListItem = {
+  attendanceId: string; title: string; date: string; venueName: string; concertId: string | null;
+  groupId: string | null; groupName: string | null; hasRecord: boolean; snapshot: boolean;
+};
+export type AttendanceYear = { year: number; upcomingCount: number; pastCount: number };
+export type AttendanceSnapshotSetlistItem = { title: string; position: number; artistName: string | null; note: string | null };
+export type SnapshotAttendanceRecord = AttendanceRecord & { companionCount: number };
+export type MyAttendance = MyAttendanceListItem & { artistNames: string[] } & (
+  | { snapshot: false; setlist: null; record: AttendanceRecord | null }
+  | { snapshot: true; setlist: AttendanceSnapshotSetlistItem[]; record: SnapshotAttendanceRecord | null }
+);
+export type ArtistSummary = { nameKey: string; displayName: string; count: number; dates: string[] };
 export type ArtistPatch = { name?: string; color?: string };
 export type VenuePatch = { name?: string; nearestStation?: string | null; memo?: string | null };
 export type TourPatch = { name?: string; merchSalesInfo?: string | null; officialUrl?: string | null };
@@ -107,7 +131,10 @@ function normalizeConcertDraft(draft: WireConcertDraft): ConcertDraft {
 }
 
 type WireConcertListItem = Concert & Partial<Pick<ConcertListItem, "changed">>;
-type WireConcertDetail = Concert & Partial<Pick<ConcertDetail, "setlistCount" | "blockers" | "changed" | "changedAt">>;
+type WireConcertBlockers = { ticketApplications: number; setlistItems: number; attendances?: number };
+type WireConcertDetail = Concert & Partial<Pick<ConcertDetail, "setlistCount" | "changed" | "changedAt">> & {
+  blockers?: WireConcertBlockers;
+};
 
 function normalizeConcertListItem(concert: WireConcertListItem): ConcertListItem {
   return { ...concert, changed: concert.changed ?? null };
@@ -117,7 +144,9 @@ function normalizeConcertDetail(concert: WireConcertDetail): ConcertDetail {
   return {
     ...concert,
     setlistCount: concert.setlistCount ?? 0,
-    blockers: concert.blockers ?? { ticketApplications: 0, setlistItems: 0 },
+    blockers: concert.blockers === undefined
+      ? { ticketApplications: 0, setlistItems: 0, attendances: 0 }
+      : { ...concert.blockers, attendances: concert.blockers.attendances ?? 0 },
     changed: concert.changed ?? null,
     changedAt: concert.changedAt ?? null,
   };
@@ -136,8 +165,12 @@ function unknownKeyError(error: unknown) {
 function concertBlockers(value: unknown): ConcertBlockers | null {
   if (value === null || typeof value !== "object") return null;
   const record = value as Record<string, unknown>;
-  return typeof record.ticketApplications === "number" && typeof record.setlistItems === "number"
-    ? { ticketApplications: record.ticketApplications, setlistItems: record.setlistItems } : null;
+  if (typeof record.ticketApplications !== "number" || typeof record.setlistItems !== "number") return null;
+  return {
+    ticketApplications: record.ticketApplications,
+    setlistItems: record.setlistItems,
+    attendances: typeof record.attendances === "number" ? record.attendances : 0,
+  };
 }
 
 function setlistCurrent(value: unknown): SetlistCurrent | null {
@@ -305,6 +338,29 @@ export function createRegistrationApi(baseUrl: string, fetcher: typeof fetch = f
         `/api/groups/${encodeURIComponent(id)}/concerts/${encodeURIComponent(concertId)}/change-notice?seenAt=${encodeURIComponent(seenAt)}`,
         "DELETE",
       ),
+    concertAttendances: (id: string, concertId: string) =>
+      call<ConcertAttendanceList>(`/api/groups/${encodeURIComponent(id)}/concerts/${encodeURIComponent(concertId)}/attendances`, "GET"),
+    createAttendance: (id: string, concertId: string, data: { id: string }) =>
+      call<Attendance>(`/api/groups/${encodeURIComponent(id)}/concerts/${encodeURIComponent(concertId)}/attendances`, "POST", data),
+    cancelAttendance: (id: string, attendanceId: string) =>
+      call<null>(`/api/groups/${encodeURIComponent(id)}/attendances/${encodeURIComponent(attendanceId)}`, "DELETE"),
+    saveAttendanceRecord: (id: string, attendanceId: string, data: AttendanceRecordInput) =>
+      call<AttendanceRecord>(`/api/groups/${encodeURIComponent(id)}/attendances/${encodeURIComponent(attendanceId)}/record`, "PUT", data),
+    deleteAttendanceRecord: (id: string, attendanceId: string) =>
+      call<null>(`/api/groups/${encodeURIComponent(id)}/attendances/${encodeURIComponent(attendanceId)}/record`, "DELETE"),
+    myAttendances: (filter: { when?: "upcoming" | "past"; year?: number; groupId?: string } = {}) => {
+      const search = new URLSearchParams();
+      if (filter.when !== undefined) search.set("when", filter.when);
+      if (filter.year !== undefined) search.set("year", String(filter.year));
+      if (filter.groupId !== undefined) search.set("groupId", filter.groupId);
+      const suffix = search.size === 0 ? "" : `?${search.toString()}`;
+      return call<MyAttendanceListItem[]>(`/api/me/attendances${suffix}`, "GET");
+    },
+    attendanceYears: () => call<AttendanceYear[]>("/api/me/attendance-years", "GET"),
+    myAttendance: (attendanceId: string) =>
+      call<MyAttendance>(`/api/me/attendances/${encodeURIComponent(attendanceId)}`, "GET"),
+    artistSummary: () => call<ArtistSummary[]>("/api/me/artist-summary", "GET"),
+    companionNames: () => call<string[]>("/api/me/companion-names", "GET"),
     setlist: (id: string, concertId: string) =>
       call<Setlist>(`/api/groups/${encodeURIComponent(id)}/concerts/${encodeURIComponent(concertId)}/setlist`, "GET"),
     saveSetlist: (id: string, concertId: string, data: { version: number; items: SetlistItemInput[] }) =>

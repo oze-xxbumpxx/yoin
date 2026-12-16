@@ -400,7 +400,7 @@ describe("concert edit screen", () => {
   });
 
   it("shows counts instead of a delete button when applications or setlist items remain", async () => {
-    renderConcertEdit({ concert: async () => concertDetail({ blockers: { ticketApplications: 2, setlistItems: 3 } }) });
+    renderConcertEdit({ concert: async () => concertDetail({ blockers: { ticketApplications: 2, setlistItems: 3, attendances: 0 } }) });
     await screen.findByRole("heading", { name: "Spring Liveの編集" });
     expect(screen.getByText("申込が2件、セトリの曲目が3件あるので消せません。")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "この公演を消す" })).toBeNull();
@@ -408,7 +408,7 @@ describe("concert edit screen", () => {
 
   it("updates the counts when deleting a concert returns in_use", async () => {
     const deleteConcert = vi.fn(async () => {
-      throw new RegistrationError(409, "in_use", [], { blockers: { ticketApplications: 1, setlistItems: 2 } });
+      throw new RegistrationError(409, "in_use", [], { blockers: { ticketApplications: 1, setlistItems: 2, attendances: 0 } });
     });
     renderConcertEdit({ deleteConcert });
     await screen.findByRole("heading", { name: "Spring Liveの編集" });
