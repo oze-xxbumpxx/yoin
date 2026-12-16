@@ -98,6 +98,67 @@ test("X01: オーナーと2人目が公演と申込を受取済みまで進め�
   expect(await joinInvite(flow.member.page, inviteUrl, flow.memberName, flow.groupName)).toBe(flow.groupId);
 
   flow.concertUrl = await createConcert(flow.owner.page, flow.groupId, flow.concertTitle);
+
+  await flow.owner.page.getByRole("link", { name: "編集" }).click();
+  await expect(flow.owner.page).toHaveURL(`${flow.concertUrl}/edit`);
+  await expect(flow.owner.page.getByRole("heading", { name: `${flow.concertTitle}の編集` })).toBeVisible();
+  await capturePrScreen(flow.owner.page, "concert-edit");
+  await flow.owner.page.getByRole("link", { name: "戻る" }).click();
+  await expect(flow.owner.page).toHaveURL(flow.concertUrl);
+  await expect(flow.owner.page.getByRole("heading", { name: flow.concertTitle })).toBeVisible();
+
+  await flow.owner.page.getByRole("link", { name: "セトリ" }).click();
+  await expect(flow.owner.page).toHaveURL(`${flow.concertUrl}/setlist`);
+  await expect(flow.owner.page.getByRole("heading", { name: `${flow.concertTitle}のセトリ` })).toBeVisible();
+  await capturePrScreen(flow.owner.page, "concert-setlist");
+  await flow.owner.page.getByRole("link", { name: "戻る" }).click();
+  await expect(flow.owner.page).toHaveURL(flow.concertUrl);
+  await expect(flow.owner.page.getByRole("heading", { name: flow.concertTitle })).toBeVisible();
+
+  await flow.owner.page.getByRole("link", { name: "セトリ" }).click();
+  await flow.owner.page.getByRole("button", { name: "曲を足す" }).click();
+  await flow.owner.page.getByLabel("1曲目の曲名").fill("E2Eの曲");
+  const voidPageRequests: string[] = [];
+  await flow.owner.page.route("**/groups/*/concerts/*", async (route) => {
+    const request = route.request();
+    if (request.headers()["x-voidpages"] === "true") voidPageRequests.push(request.url());
+    await route.continue();
+  });
+  await flow.owner.page.getByRole("link", { name: "戻る" }).click();
+  await expect(flow.owner.page.getByRole("alertdialog")).toBeVisible();
+  await expect(flow.owner.page.getByText("この画面を離れると、保存していない曲目は残りません。離れますか。")).toBeVisible();
+  await flow.owner.page.getByRole("button", { name: "この画面に残る" }).click();
+  await expect(flow.owner.page).toHaveURL(`${flow.concertUrl}/setlist`);
+  await expect(flow.owner.page.getByLabel("1曲目の曲名")).toHaveValue("E2Eの曲");
+  await flow.owner.page.goBack();
+  await expect(flow.owner.page.getByRole("alertdialog")).toBeVisible();
+  expect(voidPageRequests).toEqual([]);
+  await flow.owner.page.getByRole("button", { name: "この画面に残る" }).click();
+  await expect(flow.owner.page).toHaveURL(`${flow.concertUrl}/setlist`);
+  await expect(flow.owner.page.getByLabel("1曲目の曲名")).toHaveValue("E2Eの曲");
+  expect(voidPageRequests).toEqual([]);
+  await flow.owner.page.goBack();
+  await expect(flow.owner.page.getByRole("alertdialog")).toBeVisible();
+  await flow.owner.page.getByRole("button", { name: "離れる" }).click();
+  await expect(flow.owner.page).toHaveURL(flow.concertUrl);
+  await expect(flow.owner.page.getByRole("heading", { name: flow.concertTitle })).toBeVisible();
+
+  await flow.owner.page.getByRole("link", { name: "セトリ" }).click();
+  await flow.owner.page.getByRole("link", { name: "戻る" }).click();
+  await expect(flow.owner.page).toHaveURL(flow.concertUrl);
+  await flow.owner.page.goBack();
+  await expect(flow.owner.page).toHaveURL(`${flow.concertUrl}/setlist`);
+  await flow.owner.page.getByRole("button", { name: "曲を足す" }).click();
+  await flow.owner.page.getByLabel("1曲目の曲名").fill("E2Eの進む曲");
+  voidPageRequests.length = 0;
+  await flow.owner.page.goForward();
+  await expect(flow.owner.page.getByRole("alertdialog")).toBeVisible();
+  expect(voidPageRequests).toEqual([]);
+  await flow.owner.page.getByRole("button", { name: "この画面に残る" }).click();
+  await expect(flow.owner.page).toHaveURL(`${flow.concertUrl}/setlist`);
+  await expect(flow.owner.page.getByLabel("1曲目の曲名")).toHaveValue("E2Eの進む曲");
+  expect(voidPageRequests).toEqual([]);
+
   const applicationUrl = await createTicketApplication(flow.member.page, flow.concertUrl, {
     saleName: flow.firstSaleName,
     quantity: "2",
