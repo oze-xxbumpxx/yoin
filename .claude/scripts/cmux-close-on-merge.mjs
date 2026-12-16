@@ -20,6 +20,7 @@
 //   ほかのDevinの端末が同じワークスペースにあるとき、一緒に止めないため。
 // - Devinは作業を終えても動き続け、動いているあいだはcmuxが閉じるのを断る（2026-12-17に3本で確認）。
 //   先に、見張りと同じシェルから起動したDevinだけをSIGTERMで終わらせる。
+//   zshは最後のforegroundの命令をexecするので、その形ではDevinがシェルのPIDそのものに置き換わる。
 // - --forceは付けない。場所を調べてから閉じるまでに別のDevinの端末が移ってきても、cmuxが断るので止めずに済む。
 // - 「マージされた」は、Issueの作成以降に作られたマージ済みのPRのうち、wait-for-pr.mjsのfindLinkedPrで
 //   ちょうど1つが紐づき、紐づく開いたPRが無いこと。閉じただけ（マージしていない）のPRでは閉じない。
@@ -88,11 +89,11 @@ export function locateSurface(stdout, surface) {
   return null;
 }
 
-/** `ps -axo pid=,ppid=,command=`の出力から、見張りと同じシェルの子のDevinを選ぶ。 */
+/** `ps -axo pid=,ppid=,command=`の出力から、見張りと同じシェルで動くDevinを選ぶ。zshがexecした形ではシェルのPIDそのもの。 */
 export function siblingDevins(stdout, shellPid) {
   return stdout.split('\n').flatMap((line) => {
     const match = /^\s*(\d+)\s+(\d+)\s+(?:\S*\/)?devin(?:\s|$)/.exec(line);
-    return match !== null && Number(match[2]) === shellPid ? [Number(match[1])] : [];
+    return match !== null && (Number(match[2]) === shellPid || Number(match[1]) === shellPid) ? [Number(match[1])] : [];
   });
 }
 

@@ -133,6 +133,7 @@ const OTHERS = '  600   500 /bin/node cmux-close-on-merge.mjs 321\n  602   601 /
 test('CL-10: 同じシェルから起動したDevinだけを選ぶ', () => {
   assert.deepEqual(siblingDevins(DEVIN + OTHERS, SHELL), [601]);
   assert.deepEqual(siblingDevins('  601   500 /opt/homebrew/bin/devin --model m\n', SHELL), [601]);
+  assert.deepEqual(siblingDevins('  500   400 devin --model m\n', SHELL), [500]);
   assert.deepEqual(siblingDevins('  601   500 node devin-watch.mjs\n  603   500 devin-watch 321\n', SHELL), []);
 });
 
@@ -149,4 +150,14 @@ test('CL-12: Devinが終わらなければ、端末を閉じずに諦める', as
   const { run, calls } = fake([[merged()]], { ps: [DEVIN] });
   assert.deepEqual(await closeOnMerge({ issue: 321, interval: 10, timeout: 30 }, { env: ENV, run, kill: () => {}, shellPid: SHELL, bin: '/cmux', ...clock() }), { exitCode: 4, pr: 330 });
   assert.deepEqual(closes(calls), []);
+});
+
+test('CL-13: zshが最後のDevinをexecした形でも、そのPIDへSIGTERMを送る', async () => {
+  const running = '  500   400 devin --model m --prompt-file p\n  600   500 /bin/node cmux-close-on-merge.mjs 321\n';
+  const stopped = '  600   500 /bin/node cmux-close-on-merge.mjs 321\n';
+  const { run } = fake([[merged()]], { ps: [running, stopped] });
+  const killed = [];
+  const kill = (pid, signal) => { killed.push([pid, signal]); };
+  assert.deepEqual(await closeOnMerge({ issue: 321, interval: 10, timeout: 30 }, { env: ENV, run, kill, shellPid: SHELL, bin: '/cmux', ...clock() }), { exitCode: 0, pr: 330 });
+  assert.deepEqual(killed, [[500, 'SIGTERM']]);
 });
