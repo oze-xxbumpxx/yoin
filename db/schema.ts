@@ -1,4 +1,7 @@
 export {
+  attendanceAttendances, attendanceAttendanceRecords, attendanceCompanions, attendanceConcertSnapshots,
+} from "../src/contexts/attendance/index.ts";
+export {
   catalogArtists, catalogConcertArtists, catalogConcertChangeNotices, catalogConcerts, catalogDrafts, catalogSetlistItems,
   catalogSetlists, catalogTours, catalogVenues,
 } from "../src/contexts/catalog/index.ts";
