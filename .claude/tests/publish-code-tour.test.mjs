@@ -23,14 +23,52 @@ test("引数が3つでなければ使い方を返す", () => {
 
 test("空と雛形の残りは公開しない", () => {
   assert.match(tourProblem("  \n"), /空/);
-  assert.match(tourProblem("<!-- yoin-code-tour:unfilled -->\n# 案内"), /HTMLコメント/);
+  assert.match(
+    tourProblem("<!-- yoin-code-tour:unfilled -->\n# 案内"),
+    /HTMLコメント/,
+  );
+  assert.match(
+    tourProblem("# 案内\n\nyoin-code-tour:unfilled\n"),
+    /HTMLコメント/,
+  );
   assert.equal(tourProblem("# コードツアー\n\n本文。"), null);
+});
+
+test("コードとして書いたコメント記法は公開できる", () => {
+  assert.equal(
+    tourProblem(
+      "# コードツアー\n\n失敗JSONは`<!-- repair-failure-json -->`の次にある。\n",
+    ),
+    null,
+  );
+  assert.equal(
+    tourProblem(
+      "# コードツアー\n\n```md\n<!-- repair-failure-json -->\n```\n\n本文。\n",
+    ),
+    null,
+  );
+  assert.equal(tourProblem("# コードツアー\n\n~~~\n<!-- 例 -->\n~~~\n"), null);
+});
+
+test("コードの外にあるHTMLコメントは公開しない", () => {
+  assert.match(
+    tourProblem("# 案内\n\n`<!-- 例 -->`\n\n<!-- 本物 -->\n"),
+    /HTMLコメント/,
+  );
+  assert.match(
+    tourProblem("# 案内\n\n```md\n例\n\n<!-- 本物 -->\n"),
+    /HTMLコメント/,
+  );
+  assert.match(tourProblem("# 案内\n\n`<!-- 閉じない\n"), /HTMLコメント/);
 });
 
 test("ghの失敗からHTTPステータスを読む", () => {
   assert.equal(httpStatusFromGh("gh: HTTP 404: Not Found\n", 1), 404);
   assert.equal(httpStatusFromGh("gh: Not Found (HTTP 404)\n", 1), 404);
-  assert.equal(httpStatusFromGh('{"message":"Not Found","status":"404"}\n', 1), 404);
+  assert.equal(
+    httpStatusFromGh('{"message":"Not Found","status":"404"}\n', 1),
+    404,
+  );
   assert.equal(httpStatusFromGh("", 0), 200);
   assert.equal(httpStatusFromGh("boom", 1), null);
 });

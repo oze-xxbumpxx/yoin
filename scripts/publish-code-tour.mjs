@@ -37,6 +37,129 @@ export function parseArgs(argv) {
 }
 
 /**
+ * インラインコードと、閉じたフェンスの中を除く。
+ * 閉じていないフェンスは本文のままにする。本物のHTMLコメントを隠さないため。
+ * @param {string} text
+ * @returns {string}
+ */
+export function outsideMarkdownCode(text) {
+  let out = "";
+  let i = 0;
+  while (i < text.length) {
+    const fenceEnd = closedFenceEnd(text, i);
+    if (fenceEnd !== null) {
+      i = fenceEnd;
+      continue;
+    }
+    const inlineEnd = closedInlineEnd(text, i);
+    if (inlineEnd !== null) {
+      i = inlineEnd;
+      continue;
+    }
+    out += text[i];
+    i += 1;
+  }
+  return out;
+}
+
+/**
+ * @param {string} text
+ * @param {number} index
+ * @returns {boolean}
+ */
+function atLineStart(text, index) {
+  return index === 0 || text[index - 1] === "\n";
+}
+
+/**
+ * @param {string} text
+ * @param {number} index
+ * @returns {boolean}
+ */
+function atLineEnd(text, index) {
+  return (
+    index === text.length ||
+    text[index] === "\n" ||
+    (text[index] === "\r" &&
+      (index + 1 === text.length || text[index + 1] === "\n"))
+  );
+}
+
+/**
+ * @param {string} text
+ * @param {number} index
+ * @returns {number | null}
+ */
+function closedFenceEnd(text, index) {
+  if (!atLineStart(text, index)) return null;
+  let i = index;
+  let spaces = 0;
+  while (text[i] === " ") {
+    spaces += 1;
+    i += 1;
+  }
+  if (spaces > 3) return null;
+  const marker = text[i];
+  if (marker !== "`" && marker !== "~") return null;
+  let length = 0;
+  while (text[i + length] === marker) length += 1;
+  if (length < 3) return null;
+  const lineEnd = text.indexOf("\n", i + length);
+  const info = text.slice(i + length, lineEnd === -1 ? text.length : lineEnd);
+  if (marker === "`" && info.includes("`")) return null;
+  const content = lineEnd === -1 ? text.length : lineEnd + 1;
+  let line = content;
+  while (line < text.length) {
+    let j = line;
+    let indent = 0;
+    while (text[j] === " ") {
+      indent += 1;
+      j += 1;
+    }
+    if (indent <= 3 && text[j] === marker) {
+      let close = 0;
+      while (text[j + close] === marker) close += 1;
+      let after = j + close;
+      if (close >= length) {
+        while (text[after] === " " || text[after] === "\t") after += 1;
+        if (atLineEnd(text, after)) {
+          if (text[after] === "\r") after += 1;
+          if (text[after] === "\n") after += 1;
+          return after;
+        }
+      }
+    }
+    const next = text.indexOf("\n", line);
+    if (next === -1) return null;
+    line = next + 1;
+  }
+  return null;
+}
+
+/**
+ * @param {string} text
+ * @param {number} index
+ * @returns {number | null}
+ */
+function closedInlineEnd(text, index) {
+  if (text[index] !== "`") return null;
+  let length = 0;
+  while (text[index + length] === "`") length += 1;
+  let i = index + length;
+  while (i < text.length) {
+    if (text[i] !== "`") {
+      i += 1;
+      continue;
+    }
+    let run = 0;
+    while (text[i + run] === "`") run += 1;
+    if (run === length) return i + run;
+    i += run;
+  }
+  return null;
+}
+
+/**
  * @param {string} text
  * @returns {string | null}
  */
@@ -44,7 +167,8 @@ export function tourProblem(text) {
   if (text.trim() === "") {
     return "案内のファイルが空。docs/agents/code-tour.mdの見出しを埋める。";
   }
-  if (text.includes("<!--") || text.includes(UNFILLED)) {
+  const prose = outsideMarkdownCode(text);
+  if (prose.includes("<!--") || prose.includes(UNFILLED)) {
     return "雛形の説明が残っている。見出しを埋め、HTMLコメントを消してから公開する。";
   }
   return null;
