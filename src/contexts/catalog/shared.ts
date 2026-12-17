@@ -5,10 +5,12 @@ export type BindValue = string | number | null;
 export type Query = (sql: string, ...values: BindValue[]) => GroupStatement;
 export type LimitValidation = "strict" | "lenient";
 export type CountTicketApplications = (groupId: string, concertId: string) => Promise<number>;
+export type CountAttendances = (groupId: string, concertId: string) => Promise<number>;
 export type CatalogServiceOptions = {
   db: GroupDatabase;
   now?: () => number;
   countTicketApplications?: CountTicketApplications;
+  countAttendances?: CountAttendances;
 };
 
 export const nameMaxLength = 200;

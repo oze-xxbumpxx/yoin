@@ -32,7 +32,7 @@ export type Concert = {
   tour: { id: string; name: string; merchSalesInfo: string | null; officialUrl: string | null } | null;
 };
 export type ConcertChange = "date" | "time" | "venue";
-export type ConcertBlockers = { ticketApplications: number; setlistItems: number };
+export type ConcertBlockers = { ticketApplications: number; setlistItems: number; attendances: number };
 export type ConcertListItem = Concert & { changed: ConcertChange[] | null };
 export type ConcertDetail = Concert & {
   changed: ConcertChange[] | null; changedAt: number | null; setlistCount: number; blockers: ConcertBlockers;
@@ -105,6 +105,7 @@ export function catalogConcertsModule(options: CatalogServiceOptions) {
   const db = options.db;
   const now = options.now ?? Date.now;
   const countTicketApplications = options.countTicketApplications ?? (async () => 0);
+  const countAttendances = options.countAttendances ?? (async () => 0);
   const { access, query, readGroup, checkGuardFailure } = catalogShared({ ...options, now });
 
   async function concertArtists(concertId: string) {
@@ -135,23 +136,30 @@ export function catalogConcertsModule(options: CatalogServiceOptions) {
   }
 
   async function blockers(groupId: string, concertId: string): Promise<ConcertBlockers> {
-    return {
-      ticketApplications: await countTicketApplications(groupId, concertId),
-      setlistItems: await setlistItemCount(concertId),
-    };
+    const [ticketApplicationCount, itemCount, attendanceCount] = await Promise.all([
+      countTicketApplications(groupId, concertId),
+      setlistItemCount(concertId),
+      countAttendances(groupId, concertId),
+    ]);
+    return { ticketApplications: ticketApplicationCount, setlistItems: itemCount, attendances: attendanceCount };
   }
 
   async function detailFrom(row: ConcertRow, artists: ConcertArtist[], notice: NoticeRow | null): Promise<ConcertDetail> {
-    const [itemCount, ticketApplicationCount] = await Promise.all([
+    const [itemCount, ticketApplicationCount, attendanceCount] = await Promise.all([
       setlistItemCount(row.id),
       countTicketApplications(row.groupId, row.id),
+      countAttendances(row.groupId, row.id),
     ]);
     return {
       ...mapConcert(row, artists),
       changed: notice === null ? null : changesFromBits(notice.changed),
       changedAt: notice?.changedAt ?? null,
       setlistCount: itemCount,
-      blockers: { ticketApplications: ticketApplicationCount, setlistItems: itemCount },
+      blockers: {
+        ticketApplications: ticketApplicationCount,
+        setlistItems: itemCount,
+        attendances: attendanceCount,
+      },
     };
   }
 
@@ -375,7 +383,7 @@ export function catalogConcertsModule(options: CatalogServiceOptions) {
       await checkGuardFailure(error, authUserId, groupId);
       if (!await concertExists(groupId, concertId)) throw new GroupError("not_found");
       const counts = await blockers(groupId, concertId);
-      if (counts.setlistItems > 0) throw new GroupError("in_use", { blockers: counts });
+      if (counts.setlistItems > 0 || counts.attendances > 0) throw new GroupError("in_use", { blockers: counts });
     }
     if (isForeignKeyFailure(error)) {
       throw new GroupError("in_use", { blockers: await blockers(groupId, concertId) });

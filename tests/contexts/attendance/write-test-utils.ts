@@ -5,6 +5,7 @@ import { newUuid7 } from "../../../src/contexts/group/index.ts";
 import type { GroupDatabase, GroupStatement } from "../../../src/contexts/group/index.ts";
 import { stringifyJsonArray } from "../../../src/contexts/attendance/shared.ts";
 import type { SnapshotSetlistItem } from "../../../src/contexts/attendance/shared.ts";
+export { countAttendancesByConcert } from "../../../src/contexts/attendance/concert-counts.ts";
 
 const migrations = "db/migrations";
 export const start = Date.UTC(2027, 0, 1);
