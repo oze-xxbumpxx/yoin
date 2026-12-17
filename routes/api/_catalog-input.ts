@@ -167,6 +167,28 @@ const saveSetlistSchema = z.strictObject({
   }),
 });
 
+const createAttendanceSchema = z.strictObject({ id: uuid7 });
+const attendanceCompanionSchema = z.union([
+  z.strictObject({ userId: uuid7 }),
+  z.strictObject({ name: z.string() }),
+]);
+const saveAttendanceRecordSchema = z.strictObject({
+  seat: z.union([z.null(), z.string()]),
+  comment: z.union([z.null(), z.string()]),
+  companions: z.array(attendanceCompanionSchema),
+});
+const myAttendancesQuerySchema = z.strictObject({
+  when: z.enum(["upcoming", "past"]).optional(),
+  year: z.string().regex(/^\d{4}$/u).optional(),
+  groupId: uuid7.optional(),
+});
+
+export const attendanceInputSchemas: Partial<Record<string, OperationInput>> = {
+  createAttendance: { body: createAttendanceSchema },
+  saveAttendanceRecord: { body: saveAttendanceRecordSchema },
+  myAttendances: { query: myAttendancesQuerySchema },
+};
+
 export const catalogInputSchemas: Partial<Record<string, OperationInput>> = {
   createConcertDraft: { body: draftSchema(true), legacyDraftPaths: true },
   updateConcertDraft: { body: draftSchema(false), legacyDraftPaths: true },
