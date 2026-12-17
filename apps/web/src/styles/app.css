@@ -42,10 +42,6 @@
   --input: #967959;
   --ring: #a96d00;
   --radius: 1rem;
-  --ambient-opacity: 0.48;
-  --ambient-accent: rgb(245 184 61 / 11%);
-  --ambient-haze: rgb(104 82 62 / 10%);
-  --ambient-smoke: rgb(255 255 255 / 8%);
   --accent-line: rgb(245 184 61 / 24%);
   --panel-line: rgb(17 20 35 / 8%);
   --panel-shadow: rgb(68 44 12 / 8%);
@@ -65,10 +61,6 @@
     --border: #3a4157;
     --input: #65708a;
     --ring: #f5b83d;
-    --ambient-opacity: 0.62;
-    --ambient-accent: rgb(245 184 61 / 8%);
-    --ambient-haze: rgb(82 65 148 / 14%);
-    --ambient-smoke: rgb(255 255 255 / 9%);
     --panel-line: rgb(255 255 255 / 9%);
     --panel-shadow: rgb(0 0 0 / 24%);
   }
@@ -109,36 +101,7 @@
 
   body {
     @apply bg-background font-sans text-[15px] text-foreground;
-    position: relative;
-    isolation: isolate;
     min-height: 100dvh;
-  }
-
-  body::before,
-  body::after {
-    content: "";
-    position: fixed;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-  }
-
-  body::before {
-    opacity: var(--ambient-opacity);
-    background:
-      radial-gradient(42rem 26rem at 86% -10%, var(--ambient-accent), transparent 66%),
-      radial-gradient(32rem 28rem at -8% 18%, var(--ambient-haze), transparent 70%),
-      linear-gradient(180deg, transparent, rgb(0 0 0 / 3%));
-  }
-
-  body::after {
-    opacity: calc(var(--ambient-opacity) * 0.62);
-    filter: blur(18px);
-    transform: rotate(7deg) scale(1.08);
-    transform-origin: 70% 0;
-    background:
-      radial-gradient(9rem 30rem at 80% -4%, var(--ambient-smoke), transparent 68%),
-      radial-gradient(7rem 25rem at 90% 7%, var(--ambient-accent), transparent 70%);
   }
 
   ::selection {
