@@ -57,7 +57,7 @@ export function newRequestId(now = Date.now()) {
 export const fieldClass = "mt-2 block min-h-12 w-full min-w-0 rounded-2xl border border-input bg-secondary px-4 text-base font-normal shadow-inner focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-invalid:border-destructive";
 export const labelClass = "block min-w-0 text-[13px] font-bold";
 export const detailClass = "text-[13px] text-muted-foreground";
-const headingClass = "font-bold wrap-anywhere focus-visible:outline-none";
+const headingClass = "font-bold text-balance wrap-anywhere [line-break:strict] focus-visible:outline-none";
 
 export function RegistrationScreen({ title, headingRef, eyebrow, description, invitation = false, group = false, back = false, header, children }: {
   title: string; headingRef?: (heading: HTMLHeadingElement | null) => void; eyebrow?: string; description?: string;

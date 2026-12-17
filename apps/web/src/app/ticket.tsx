@@ -286,9 +286,9 @@ function ApplicationTicket({ application, concert }: { application: TicketApplic
           <div className="flex items-center justify-between gap-3 border-b border-current/30 pb-2 text-[11px] font-bold tracking-[0.14em]">
             <span>APPLICATION</span><span>{`${Number(concert.date.slice(5, 7))}/${Number(concert.date.slice(8, 10))} ${concertWeekday(concert.date)}`}</span>
           </div>
-          <p className="mt-3 text-2xl font-bold wrap-anywhere">{application.saleName ?? "受付名なし"}</p>
-          <dl className="mt-4 grid grid-cols-[1.15fr_.45fr_1fr] gap-3 border-t border-current/30 pt-3">
-            <div><dt className="text-[11px] font-bold">申込者</dt><dd className="mt-1 font-bold wrap-anywhere">{application.applicantDisplayName}</dd></div>
+          <p className="mt-3 text-[1.375rem] leading-snug font-bold wrap-anywhere [line-break:strict] [word-break:auto-phrase]">{application.saleName ?? "受付名なし"}</p>
+          <dl className="mt-4 grid grid-cols-[minmax(0,1fr)_auto_auto] gap-3 border-t border-current/30 pt-3">
+            <div><dt className="text-[11px] font-bold">申込者</dt><dd className="mt-1 font-bold wrap-anywhere [line-break:strict] [word-break:auto-phrase]">{application.applicantDisplayName}</dd></div>
             <div><dt className="text-[11px] font-bold">枚数</dt><dd className="mt-1 font-latin text-lg font-extrabold">{application.quantity}</dd></div>
             <div><dt className="text-[11px] font-bold">受取</dt><dd className="mt-1 text-[13px] font-bold whitespace-nowrap">{pickup}</dd></div>
             {application.seatOrEntryNumber !== null && application.seatOrEntryNumber !== "" && <div className="col-span-3 min-w-0 border-t border-current/30 pt-2">
