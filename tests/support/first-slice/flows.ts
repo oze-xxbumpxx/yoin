@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import type { Browser, BrowserContext, Page } from "@playwright/test";
+import type { Browser, BrowserContext, Locator, Page } from "@playwright/test";
 import { capturePrScreen, prMediaContextOptions, startPrVideo } from "../pr-media.ts";
 import { japanDateInput } from "./dates.ts";
 import type { TestPushDevice } from "./push.ts";
@@ -78,25 +78,63 @@ export async function joinInvite(page: Page, inviteUrl: string, displayName: str
   return match[1] as string;
 }
 
-async function fillConcertDraft(page: Page, title: string, date: string, complete: boolean): Promise<void> {
-  await page.getByLabel("公演名").fill(title);
-  await page.getByLabel("公演日").fill(date);
-  await page.getByLabel("開場").fill("17:30");
-  await page.getByLabel("開演").fill("18:00");
+type ConcertRowInput = {
+  title: string;
+  date: string;
+  venueName: string;
+  nearestStation: string;
+  artistName: string;
+};
+
+async function fillConcertRow(row: Locator, input: ConcertRowInput, complete: boolean): Promise<void> {
+  await row.getByLabel("公演名").fill(input.title);
+  await row.getByLabel("公演日").fill(input.date);
+  await row.getByLabel("開場").fill("17:30");
+  await row.getByLabel("開演").fill("18:00");
   if (!complete) return;
-  await page.getByLabel("公式サイトのURL").fill("https://example.invalid/concert");
-  await page.getByLabel("会場の選択").selectOption("new");
-  await page.getByLabel("会場名").fill("E2Eホール");
-  await page.getByLabel("最寄り駅").fill("E2E駅");
-  await page.getByRole("button", { name: "アーティストを足す" }).click();
-  await page.getByLabel("アーティスト名").fill("E2Eアーティスト");
+  await row.getByLabel("公演の公式サイトのURL").fill("https://example.invalid/concert");
+  if ((await row.getByLabel("会場名").count()) === 0) {
+    await row.getByLabel("会場の選択").selectOption("new");
+  }
+  await row.getByLabel("会場名").fill(input.venueName);
+  await row.getByLabel("最寄り駅").fill(input.nearestStation);
+  if ((await row.getByLabel("アーティスト名").count()) === 0) {
+    await row.getByRole("button", { name: "アーティストを足す" }).click();
+  }
+  const inputMethod = row.getByLabel("入力方法");
+  if ((await inputMethod.count()) > 0) {
+    await inputMethod.selectOption("new");
+  }
+  await row.getByLabel("アーティスト名").fill(input.artistName);
 }
 
-export async function createConcert(page: Page, groupId: string, title: string): Promise<string> {
+async function fillConcertDraft(page: Page, title: string, date: string, complete: boolean): Promise<void> {
+  await fillConcertRow(page.getByRole("region", { name: "1行目の公演" }), {
+    title,
+    date,
+    venueName: "E2Eホール",
+    nearestStation: "E2E駅",
+    artistName: "E2Eアーティスト",
+  }, complete);
+}
+
+async function openNewConcertDraft(page: Page): Promise<void> {
   await groupNavigation(page).getByRole("link", { name: "公演" }).click();
   await expect(page.getByRole("heading", { name: "公演一覧" })).toBeVisible();
   await page.getByRole("link", { name: "公演を追加する" }).click();
   await expect(page.getByRole("heading", { name: "公演の下書き" })).toBeVisible();
+}
+
+async function concertUrlFromList(page: Page, title: string): Promise<string> {
+  const link = page.getByRole("link", { name: new RegExp(title, "u") });
+  await expect(link).toBeVisible();
+  const href = await link.getAttribute("href");
+  if (href === null) throw new Error(`concert link has no href: ${title}`);
+  return new URL(href, page.url()).toString();
+}
+
+export async function createConcert(page: Page, groupId: string, title: string): Promise<string> {
+  await openNewConcertDraft(page);
   await fillConcertDraft(page, title, japanDateInput(30), true);
   await capturePrScreen(page, "concert-draft");
   await page.getByRole("button", { name: "公演を確定する" }).click();
@@ -106,10 +144,40 @@ export async function createConcert(page: Page, groupId: string, title: string):
   return page.url();
 }
 
-export async function saveUnfinishedConcertDraft(page: Page, groupId: string, title: string): Promise<void> {
+export async function createTourWithConcerts(page: Page, groupId: string, input: {
+  tourName: string;
+  merchSalesInfo: string;
+  firstConcert: ConcertRowInput;
+  secondConcert: ConcertRowInput;
+}): Promise<[string, string]> {
+  await openNewConcertDraft(page);
+  await page.getByLabel("ツアーの選択").selectOption("new");
+  await page.getByLabel("ツアー名").fill(input.tourName);
+  await page.getByLabel("グッズ販売時間").fill(input.merchSalesInfo);
+  await page.getByLabel("ツアーの公式サイトのURL").fill("https://example.invalid/tour");
+  await fillConcertRow(page.getByRole("region", { name: "1行目の公演" }), input.firstConcert, true);
+  await page.getByRole("button", { name: "公演を足す" }).click();
+  await fillConcertRow(page.getByRole("region", { name: "2行目の公演" }), input.secondConcert, true);
+  await capturePrScreen(page, "concert-tour-draft");
+  await page.getByRole("button", { name: "公演を確定する" }).click();
+  await expect(page).toHaveURL(new RegExp(`/groups/${groupId}/concerts/[0-9a-f-]+$`, "u"), { timeout: passkeyTimeout });
+  await expect(page.getByRole("heading", { name: input.firstConcert.title })).toBeVisible();
+  await expect(page.getByText(input.tourName).first()).toBeVisible();
+  await expect(page.getByText(`グッズ販売: ${input.merchSalesInfo}`)).toBeVisible();
+  await capturePrScreen(page, "tour-concert-detail");
+
   await groupNavigation(page).getByRole("link", { name: "公演" }).click();
   await expect(page.getByRole("heading", { name: "公演一覧" })).toBeVisible();
-  await page.getByRole("link", { name: "公演を追加する" }).click();
+  const firstUrl = await concertUrlFromList(page, input.firstConcert.title);
+  const secondUrl = await concertUrlFromList(page, input.secondConcert.title);
+  await page.goto(secondUrl);
+  await expect(page.getByRole("heading", { name: input.secondConcert.title })).toBeVisible();
+  await expect(page.getByText(input.tourName).first()).toBeVisible();
+  return [firstUrl, secondUrl];
+}
+
+export async function saveUnfinishedConcertDraft(page: Page, groupId: string, title: string): Promise<void> {
+  await openNewConcertDraft(page);
   await fillConcertDraft(page, title, japanDateInput(31), false);
   await page.getByRole("button", { name: "下書きを保存" }).click();
   await expect(page).toHaveURL(new RegExp(`/groups/${groupId}/concert-drafts/[0-9a-f-]+$`, "u"));
