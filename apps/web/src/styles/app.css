@@ -39,8 +39,8 @@
   --accent-foreground: var(--on-accent);
   --destructive: var(--danger);
   --border: #d6caba;
-  --input: #d6caba;
-  --ring: #d99b18;
+  --input: #967959;
+  --ring: #a96d00;
   --radius: 1rem;
   --ambient-opacity: 0.48;
   --ambient-accent: rgb(245 184 61 / 11%);
@@ -63,7 +63,7 @@
     --danger: #f3727f;
     --fade-to: #1d2231;
     --border: #3a4157;
-    --input: #3a4157;
+    --input: #65708a;
     --ring: #f5b83d;
     --ambient-opacity: 0.62;
     --ambient-accent: rgb(245 184 61 / 8%);
