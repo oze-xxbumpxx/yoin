@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { Link, NavLink, useParams } from "react-router";
+import { Link, NavLink, useLocation, useParams } from "react-router";
 import { RegistrationError } from "./registration";
 import { useAccount } from "./account-provider";
 import { formatJapanShortDateTime, nextTicketActions, remainingText } from "./ticket-utils";
@@ -64,10 +64,13 @@ export function RegistrationScreen({ title, headingRef, eyebrow, description, in
   invitation?: boolean; group?: boolean; back?: boolean; header?: ReactNode; children: ReactNode;
 }) {
   const { groupId } = useParams();
+  const { pathname } = useLocation();
   const groupHome = groupId === undefined ? ".." : `/groups/${groupId}`;
+  const groupConcerts = groupId === undefined ? "../concerts" : `/groups/${groupId}/concerts`;
   const groupAccount = groupId === undefined ? "../account" : `/groups/${groupId}/account`;
+  const concertsActive = pathname.includes("/concerts") || pathname.includes("/ticket-applications");
   return (
-    <section data-registration-screen="" data-group-shell={group ? "" : undefined} className="flex w-full flex-col gap-6 [&_[data-slot=button]]:min-h-12 [&_[aria-busy=true]:disabled]:opacity-70">
+    <section data-registration-screen="" data-group-shell={group ? "" : undefined} className={`flex w-full flex-col gap-6 [&_[data-slot=button]]:min-h-12 [&_[aria-busy=true]:disabled]:opacity-70 ${group ? "pb-36" : ""}`}>
       {header ?? <div className={back ? "flex items-center gap-4" : invitation ? "rounded-md bg-card p-4" : undefined}>
         {back && <Link to=".." aria-label="戻る" className="grid size-11 shrink-0 place-items-center rounded-full bg-secondary focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"><span aria-hidden="true">❮</span></Link>}
         <div className="min-w-0">
@@ -77,17 +80,17 @@ export function RegistrationScreen({ title, headingRef, eyebrow, description, in
         </div>
       </div>}
       {children}
-      {group && <div className="mt-auto pt-4">
+      {group && <div className="fixed inset-x-0 bottom-0 z-40 mx-auto w-full max-w-lg px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <DeadlineRibbon groupId={groupId} />
         <nav aria-label="グループのナビゲーション" className="app-bottom-nav flex justify-around text-[13px]">
           <NavLink to={groupHome} end className={({ isActive }) => `flex min-h-11 min-w-16 flex-col items-center justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-ring ${isActive ? "font-bold" : "text-muted-foreground"}`}>
             <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round"><path d="m3 10 9-7 9 7v10h-6v-6H9v6H3z" /></svg>
             ホーム
           </NavLink>
-          <NavLink to={groupId === undefined ? "../concerts" : `/groups/${groupId}/concerts`} className={({ isActive }) => `flex min-h-11 min-w-16 flex-col items-center justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-ring ${isActive ? "font-bold" : "text-muted-foreground"}`}>
+          <Link to={groupConcerts} aria-current={concertsActive ? "page" : undefined} className={`flex min-h-11 min-w-16 flex-col items-center justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-ring ${concertsActive ? "font-bold" : "text-muted-foreground"}`}>
             <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round"><path d="M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4z" /><path d="M13 6v12" strokeDasharray="2 3" /></svg>
             公演
-          </NavLink>
+          </Link>
           <NavLink to={groupAccount} className={({ isActive }) => `flex min-h-11 min-w-16 flex-col items-center justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-ring ${isActive ? "font-bold" : "text-muted-foreground"}`}>
             <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="currentColor"><circle cx="12" cy="7" r="4" /><path d="M4 21a8 8 0 0 1 16 0z" /></svg>
             自分
