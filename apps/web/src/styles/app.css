@@ -189,7 +189,7 @@
   }
 
   .concert-ticket-stub {
-    background: color-mix(in srgb, var(--ticket-color), black 5%);
+    background: var(--ticket-color);
   }
 
   [data-status-stamp] {
