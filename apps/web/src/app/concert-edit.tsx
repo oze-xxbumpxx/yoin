@@ -60,6 +60,7 @@ function blockerText(blockers: ConcertDetail["blockers"]) {
   const parts = [
     blockers.ticketApplications > 0 ? `申込が${blockers.ticketApplications}件` : null,
     blockers.setlistItems > 0 ? `セトリの曲目が${blockers.setlistItems}件` : null,
+    blockers.attendances > 0 ? `参戦が${blockers.attendances}人` : null,
   ].filter((part) => part !== null);
   return `${parts.join("、")}あるので消せません。`;
 }
@@ -356,7 +357,7 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
 
       <section className="space-y-3 rounded-md bg-card p-4" aria-labelledby="delete-concert">
         <h2 id="delete-concert" className="text-xl font-bold">この公演を消す</h2>
-        {blockers.ticketApplications > 0 || blockers.setlistItems > 0 ? (
+        {blockers.ticketApplications > 0 || blockers.setlistItems > 0 || blockers.attendances > 0 ? (
           <p className="rounded-md bg-secondary p-3 text-[13px]">{blockerText(blockers)}</p>
         ) : confirmingConcertDelete ? (
           <div className="space-y-3 rounded-md bg-secondary p-3">

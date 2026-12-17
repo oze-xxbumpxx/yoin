@@ -198,13 +198,13 @@ export function ConcertDetail() {
     <RegistrationScreen title={concert?.title ?? "公演"} group back>
       <Notice message={loadError} />
       {concert !== null && <>
-        {countdown !== null && <section aria-label="開演まで" className="rounded-md bg-accent-soft p-4">
+        {countdown !== null && <section aria-label="開演まで" className="relative overflow-hidden rounded-md bg-accent-soft p-4">
           <div className="flex items-baseline justify-between gap-3">
             <h2 className="text-[15px] font-bold text-accent-ink">{concert.startsAt !== null ? "開演まで" : concert.doorsOpenAt !== null ? "開場まで" : "公演日まで"}</h2>
             <p className="font-latin text-[13px]">{formatConcertDate(concert.date)}{(concert.startsAt ?? concert.doorsOpenAt) !== null ? ` ${concert.startsAt ?? concert.doorsOpenAt}` : ""}</p>
           </div>
           <p className="mt-2 flex items-end gap-2 font-latin font-extrabold">
-            <span className="text-[56px] leading-none text-accent-ink">{countdown.days}</span><span className="pb-1 text-accent-ink">日</span>
+            <span className="text-[64px] leading-none tracking-[-0.05em] text-accent-ink">{countdown.days}</span><span className="pb-1 text-accent-ink">日</span>
             <span className="text-[40px] leading-none tabular-nums">
               {String(countdown.hours).padStart(2, "0")}<span data-countdown-separator="" className="text-accent-ink">:</span>
               {String(countdown.minutes).padStart(2, "0")}<span data-countdown-separator="" className="text-accent-ink">:</span>
@@ -274,12 +274,21 @@ export function ConcertDetail() {
           setCancelConfirmOpen(false);
           if (ownAttendanceId !== null) void attendanceAction.run(() => cancelAttendance(ownAttendanceId));
         }} />
-        <section aria-label="公演の操作" className="grid grid-cols-2 gap-px overflow-hidden rounded-md">
-          <Link to="setlist" className="flex min-h-14 items-center justify-between gap-3 bg-card px-4 py-3 focus-visible:outline-2 focus-visible:outline-ring">
-            <span className="font-bold">セトリ</span>
-            {concert.setlistCount > 0 && <span className={detailClass}>{concert.setlistCount}曲</span>}
+        <section aria-label="公演の操作" className="grid grid-cols-2 gap-2">
+          <Link to="setlist" className="flex min-h-16 items-center justify-between gap-3 rounded-2xl bg-card px-4 py-3 focus-visible:outline-2 focus-visible:outline-ring">
+            <span className="flex min-w-0 items-center gap-3">
+              <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-secondary"><svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M5 8v8m4-11v14m4-10v6m4-9v12m4-7v4" /></svg></span>
+              <span className="font-bold">セトリ</span>
+            </span>
+            {concert.setlistCount > 0 ? <span className={detailClass}>{concert.setlistCount}曲</span> : <span aria-hidden="true" className={detailClass}>›</span>}
           </Link>
-          <Link to="edit" className="flex min-h-14 items-center justify-center bg-card px-4 py-3 font-bold focus-visible:outline-2 focus-visible:outline-ring">編集</Link>
+          <Link to="edit" className="flex min-h-16 items-center justify-between gap-3 rounded-2xl bg-card px-4 py-3 focus-visible:outline-2 focus-visible:outline-ring">
+            <span className="flex min-w-0 items-center gap-3">
+              <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-secondary"><svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m14 5 5 5L8 21H3v-5z" /><path d="m12 7 5 5" /></svg></span>
+              <span className="font-bold">編集</span>
+            </span>
+            <span aria-hidden="true" className={detailClass}>›</span>
+          </Link>
         </section>
         <section className="space-y-3" aria-labelledby="concert-applications">
           <div className="flex items-center justify-between gap-3">
@@ -287,14 +296,14 @@ export function ConcertDetail() {
             <Button asChild variant="outline" className="min-h-9 px-3 text-[13px]"><Link to={`../ticket-applications/new?concertId=${encodeURIComponent(concert.id)}`}>申込を足す</Link></Button>
           </div>
           {applications.length === 0 ? <p className="rounded-md bg-card p-4 text-[13px] text-muted-foreground">申込はまだありません。</p> : (
-            <ul className="grid gap-px overflow-hidden rounded-md">
+            <ul className="grid gap-2">
               {applications.map((application) => <li key={application.id}>
-                <Link to={`../ticket-applications/${application.id}`} className="flex min-h-14 items-center gap-3 bg-card px-4 py-3 focus-visible:outline-2 focus-visible:outline-ring">
+                <Link to={`../ticket-applications/${application.id}`} className="flex min-h-14 items-center gap-3 rounded-2xl bg-card px-4 py-3 focus-visible:outline-2 focus-visible:outline-ring">
                   <span className="min-w-0 flex-1">
-                    <span className="block font-bold wrap-anywhere">{application.saleName ?? "受付名なし"}</span>
+                    <span className="block font-bold wrap-anywhere text-pretty [line-break:strict] [word-break:auto-phrase]">{application.saleName ?? "受付名なし"}</span>
                     <span className={`${detailClass} mt-1 block`}>{application.applicantDisplayName}・{application.quantity}枚</span>
                   </span>
-                  <span className={`shrink-0 rounded-full px-2 py-1 text-[13px] font-bold ${application.displayStatus === "expired" || application.displayStatus === "lost" ? "text-destructive" : "text-accent-ink"}`}>
+                  <span className={`shrink-0 rounded-full px-2.5 py-1 text-[13px] font-bold ${application.displayStatus === "expired" || application.displayStatus === "lost" ? "bg-secondary text-destructive" : "bg-accent-soft text-accent-ink"}`}>
                     {ticketStatusLabels[application.displayStatus]}
                   </span>
                 </Link>
@@ -302,28 +311,28 @@ export function ConcertDetail() {
             </ul>
           )}
         </section>
-        <section className="space-y-3">
+        <section className="space-y-4 rounded-md bg-card p-4">
           <div>
             <p className="font-bold wrap-anywhere">{concert.venue.name}</p>
             {concert.venue.nearestStation !== null && <p className={detailClass}>{concert.venue.nearestStation}</p>}
           </div>
           {concert.artists.length > 0 && <ul className="flex flex-wrap gap-2">
-            {concert.artists.map((artist) => <li key={artist.id} className="flex items-center gap-2 rounded-full bg-card px-3 py-2 text-[13px] font-bold">
+            {concert.artists.map((artist) => <li key={artist.id} className="flex items-center gap-2 rounded-full bg-secondary px-3 py-2 text-[13px] font-bold">
               <span aria-hidden="true" className="size-3 rounded-full" style={{ backgroundColor: artist.color }} />
               {artist.name}
             </li>)}
           </ul>}
-          <div className="grid grid-cols-2 gap-px overflow-hidden rounded-md">
+          <div className="grid grid-cols-2 gap-2">
             {concert.doorsOpenAt !== null && <TimeCard label="開場" value={concert.doorsOpenAt} />}
             {concert.startsAt !== null && <TimeCard label="開演" value={concert.startsAt} />}
           </div>
-          {hasTourInformation && tour !== null && <div className="rounded-md bg-card p-4">
+          {hasTourInformation && tour !== null && <div className="rounded-xl bg-secondary p-4">
             <p className={detailClass}>ツアー</p>
             <p className="mt-1 font-bold wrap-anywhere">{tour.name}</p>
             {merchSalesInfo !== null && <p className="mt-2 text-[13px]">グッズ販売: {merchSalesInfo}</p>}
             {tourOfficialUrl !== null && <a href={tourOfficialUrl} className="mt-3 block font-bold text-accent-ink focus-visible:outline-2 focus-visible:outline-ring">ツアーの公式サイト</a>}
           </div>}
-          {concert.officialUrl !== null && <a href={concert.officialUrl} className="block rounded-md bg-card px-4 py-3 font-bold text-accent-ink focus-visible:outline-2 focus-visible:outline-ring">公式サイト</a>}
+          {concert.officialUrl !== null && <a href={concert.officialUrl} className="block rounded-xl bg-secondary px-4 py-3 font-bold text-accent-ink focus-visible:outline-2 focus-visible:outline-ring">公式サイト</a>}
         </section>
       </>}
     </RegistrationScreen>
@@ -400,5 +409,5 @@ function MissingConcert({ groupId }: { groupId: string }) {
 }
 
 function TimeCard({ label, value }: { label: string; value: string }) {
-  return <div className="bg-card p-3"><p className={detailClass}>{label}</p><p className="font-latin text-xl font-bold tabular-nums">{value}</p></div>;
+  return <div className="rounded-xl bg-secondary p-3"><p className={detailClass}>{label}</p><p className="font-latin text-xl font-bold tabular-nums">{value}</p></div>;
 }

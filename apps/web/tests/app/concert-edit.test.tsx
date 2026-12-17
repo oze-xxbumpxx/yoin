@@ -399,22 +399,22 @@ describe("concert edit screen", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("同じ登録がすでにあります");
   });
 
-  it("shows counts instead of a delete button when applications or setlist items remain", async () => {
-    renderConcertEdit({ concert: async () => concertDetail({ blockers: { ticketApplications: 2, setlistItems: 3, attendances: 0 } }) });
+  it("AW-15 shows counts instead of a delete button when applications, setlist items or attendances remain", async () => {
+    renderConcertEdit({ concert: async () => concertDetail({ blockers: { ticketApplications: 2, setlistItems: 3, attendances: 2 } }) });
     await screen.findByRole("heading", { name: "Spring Liveの編集" });
-    expect(screen.getByText("申込が2件、セトリの曲目が3件あるので消せません。")).toBeTruthy();
+    expect(screen.getByText("申込が2件、セトリの曲目が3件、参戦が2人あるので消せません。")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "この公演を消す" })).toBeNull();
   });
 
   it("updates the counts when deleting a concert returns in_use", async () => {
     const deleteConcert = vi.fn(async () => {
-      throw new RegistrationError(409, "in_use", [], { blockers: { ticketApplications: 1, setlistItems: 2, attendances: 0 } });
+      throw new RegistrationError(409, "in_use", [], { blockers: { ticketApplications: 1, setlistItems: 2, attendances: 3 } });
     });
     renderConcertEdit({ deleteConcert });
     await screen.findByRole("heading", { name: "Spring Liveの編集" });
     fireEvent.click(screen.getByRole("button", { name: "この公演を消す" }));
     fireEvent.click(screen.getByRole("button", { name: "消す" }));
-    expect((await screen.findByText("申込が1件、セトリの曲目が2件あるので消せません。"))).toBeTruthy();
+    expect((await screen.findByText("申込が1件、セトリの曲目が2件、参戦が3人あるので消せません。"))).toBeTruthy();
     expect(screen.queryByRole("button", { name: "この公演を消す" })).toBeNull();
   });
 

@@ -4,9 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryRouter, MemoryRouter, Route, RouterProvider, Routes } from "react-router";
 import { AccountProvider } from "../src/app/account-provider";
 import { ConcertTicket } from "../src/app/concert-ticket";
-import { shade, ticketTextColor } from "../src/app/concert-utils";
+import { contrastRatio, defaultConcertColor, fadedTicketColors, japanDaysSince, shade, ticketTextColor } from "../src/app/concert-utils";
 import { GroupHome } from "../src/app/home";
-import type { Concert, ConcertDetail, ConcertListItem, PushSubscription, TicketApplication } from "../src/app/registration";
+import { memberRingGradient } from "../src/app/member-color";
+import type { Concert, ConcertDetail, ConcertListItem, MyAttendanceListItem, PushSubscription, TicketApplication } from "../src/app/registration";
 import { createRegistrationApi, RegistrationError } from "../src/app/registration";
 import { appRoutes } from "../src/app/routes";
 import { createSessionStore } from "../src/app/session";
@@ -61,6 +62,21 @@ function application(overrides: Partial<TicketApplication> = {}): TicketApplicat
   };
 }
 
+function attendance(overrides: Partial<MyAttendanceListItem> = {}): MyAttendanceListItem {
+  return {
+    attendanceId: "attendance-1",
+    title: "HAZE ワンマン",
+    date: "2026-11-19",
+    venueName: "Zepp Haneda",
+    concertId: "01936a5c-7c00-7000-8000-000000000102",
+    groupId: "g",
+    groupName: "いつもの5人",
+    hasRecord: false,
+    snapshot: false,
+    ...overrides,
+  };
+}
+
 function apiFor(userId: string, values: Partial<Api>): Api {
   return {
     readAccount: vi.fn(async () => ({
@@ -70,6 +86,7 @@ function apiFor(userId: string, values: Partial<Api>): Api {
     signIn: vi.fn(async () => null),
     signOut: vi.fn(async () => undefined),
     ticketApplications: vi.fn(async () => []),
+    myAttendances: vi.fn(async () => []),
     pushSubscriptions: vi.fn(async () => []),
     ...values,
   } as unknown as Api;
@@ -289,6 +306,7 @@ describe("W05 home next concerts, next actions and empty states", () => {
           artists: [{ id: "artist-blue", name: "HAZE", color: "#1565C0", position: 1 }] },
       ]),
       ticketApplications: vi.fn(async () => [second, past, lost, seated, first]),
+      myAttendances: vi.fn(async () => [attendance()]),
     });
     renderWithAccount("/groups/g", "/groups/:groupId", <GroupHome />, api);
     expect(await screen.findByRole("heading", { name: "いつもの5人" })).toBeTruthy();
@@ -303,8 +321,9 @@ describe("W05 home next concerts, next actions and empty states", () => {
     expect(screen.queryByText("1/1 21:00")).toBeNull();
     const pastTicket = screen.getByText("HAZE ワンマン").closest("[data-past-concert-ticket]");
     expect(pastTicket).not.toBeNull();
-    expect((pastTicket as HTMLElement).style.getPropertyValue("--past-ticket-color")).toBe("#0e4583");
-    expect((pastTicket as HTMLElement).style.getPropertyValue("--past-ticket-ink")).toBe("#FFFFFF");
+    const faded = fadedTicketColors("#1565C0", "2026-11-19", true, Date.parse("2027-01-01T00:00:00+09:00"));
+    expect((pastTicket as HTMLElement).style.getPropertyValue("--past-ticket-color")).toBe(faded.background);
+    expect((pastTicket as HTMLElement).style.getPropertyValue("--past-ticket-ink")).toBe(faded.ink);
     vi.useRealTimers();
   });
 
@@ -344,19 +363,49 @@ describe("W05 home next concerts, next actions and empty states", () => {
     expect(screen.queryByLabelText("次の期限")).toBeNull();
   });
 
-  it("links the member count ring to the members and invites screen", async () => {
+  it("links the member count ring to the members and invites screen with member colors", async () => {
+    const firstId = "018f0c1a-0000-7000-8000-000000000001";
+    const secondId = "018f0c1a-0000-7000-8000-000000000002";
+    const members = [
+      { userId: firstId, displayName: "Aya", joinedAt: "2027-01-01T00:00:00.000+09:00", isOwner: true },
+      { userId: secondId, displayName: "Ben", joinedAt: "2027-01-01T00:00:00.000+09:00", isOwner: false },
+    ];
     const api = apiFor("user-b", {
       group: vi.fn(async () => ({ id: "g", name: "いつもの5人", kind: "shared" as const, status: "active" as const, isOwner: true })),
-      members: vi.fn(async () => [
-        { userId: "user-a", displayName: "Aya", joinedAt: "2027-01-01T00:00:00.000+09:00", isOwner: true },
-        { userId: "user-b", displayName: "Ben", joinedAt: "2027-01-01T00:00:00.000+09:00", isOwner: false },
-      ]),
+      members: vi.fn(async () => members),
       concerts: vi.fn(async () => []),
       ticketApplications: vi.fn(async () => []),
     });
     renderWithAccount("/groups/g", "/groups/:groupId", <GroupHome />, api);
     const link = await screen.findByRole("link", { name: "メンバーと招待（2人）" });
     expect(link.getAttribute("href")).toBe("/groups/g/members");
+    const probe = document.createElement("div");
+    probe.style.background = memberRingGradient([firstId, secondId]);
+    expect(link.style.background).toBe(probe.style.background);
+  });
+
+  it("uses the same member colors in the members and invites ring", async () => {
+    const firstId = "018f0c1a-0000-7000-8000-000000000001";
+    const secondId = "018f0c1a-0000-7000-8000-000000000002";
+    const members = [
+      { userId: firstId, displayName: "Aya", joinedAt: "2027-01-01T00:00:00.000+09:00", isOwner: true },
+      { userId: secondId, displayName: "Ben", joinedAt: "2027-01-01T00:00:00.000+09:00", isOwner: false },
+    ];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const path = new URL(input instanceof Request ? input.url : String(input)).pathname;
+      if (path === "/api/groups/g") return Response.json({ id: "g", name: "いつもの5人", kind: "shared", status: "active", isOwner: false });
+      if (path === "/api/groups/g/members") return Response.json(members);
+      return Response.json({ code: "not_found" }, { status: 404 });
+    }));
+    const store = createSessionStore();
+    const api = apiFor("user-b", {});
+    const router = createMemoryRouter(appRoutes, { initialEntries: ["/groups/g/members"] });
+    const view = render(<AccountProvider store={store} api={api}><SessionProvider store={store}><RouterProvider router={router} /></SessionProvider></AccountProvider>);
+    expect(await screen.findByRole("heading", { name: "メンバーと招待" })).toBeTruthy();
+    const ring = view.container.querySelector("span[style*='conic-gradient']");
+    const probe = document.createElement("div");
+    probe.style.background = memberRingGradient([firstId, secondId]);
+    expect((ring as HTMLElement | null)?.style.background).toBe(probe.style.background);
   });
 
   it("nextTicketActions keeps only future deadlines appropriate to the stored status", () => {
@@ -376,91 +425,119 @@ describe("W05 home next concerts, next actions and empty states", () => {
 
 
 describe("行った公演の半券", () => {
-  function renderAlbum(path = "/groups/g") {
-    const past = [
-      { ...concertListItem, id: "a1", date: "2026-08-22", title: "夏のライブ" },
-      { ...concertListItem, id: "a2", date: "2026-04-07", title: "春のライブ" },
-      { ...concertListItem, id: "a3", date: "2025-12-01", title: "冬のライブ" },
-    ];
+  const pastConcert = {
+    ...concertListItem,
+    id: "01936a5c-7c00-7000-8000-000000000102",
+    title: "HAZE ワンマン",
+    date: "2026-11-19",
+    artists: [
+      { id: "artist-blue", name: "HAZE", color: "#1565C0", position: 1 },
+      { id: "artist-orange", name: "ORANGE", color: "#E65100", position: 2 },
+    ],
+  };
+
+  function renderHomeWithAttendances(attendances: MyAttendanceListItem[]) {
+    const myAttendances = vi.fn(async () => attendances);
     const api = apiFor("user-b", {
-      group: async () => ({ id: "g", name: "テスト", kind: "shared", status: "active", isOwner: false }),
-      members: async () => [],
-      concerts: async (_, when) => when === "past" ? past : [],
-      concert: async (_, id) => ({ ...concertDetail, ...past.find((item) => item.id === id) }),
-      ticketApplications: async () => [
-        application({ concertId: "a1", status: "paid", seatOrEntryNumber: "1階12列" }),
-        application({ concertId: "a2", status: "picked_up", seatOrEntryNumber: "別の人", applicantUserId: "user-a" }),
-        application({ concertId: "a2", status: "won", seatOrEntryNumber: "未入金" }),
-      ],
+      group: vi.fn(async () => ({ id: "g", name: "いつもの5人", kind: "shared" as const, status: "active" as const, isOwner: false })),
+      members: vi.fn(async () => []),
+      concerts: vi.fn(async (_group: string, when: "upcoming" | "past") => when === "past" ? [
+        pastConcert,
+        { ...concertListItem, id: "not-attended", title: "行っていない公演", date: "2026-10-01" },
+      ] : []),
+      ticketApplications: vi.fn(async () => []),
+      myAttendances,
     });
-    const store = createSessionStore();
-    const router = createMemoryRouter(appRoutes, { initialEntries: [path] });
-    render(<AccountProvider store={store} api={api}><SessionProvider store={store}><RouterProvider router={router} /></SessionProvider></AccountProvider>);
-    return router;
+    renderWithAccount("/groups/g", "/groups/:groupId", <GroupHome />, api);
+    return { myAttendances };
   }
 
-  it("公演詳細からブラウザで戻っても検索結果と開き元の履歴を保つ", async () => {
-    const router = renderAlbum();
-    fireEvent.click(await screen.findByRole("link", { name: /すべての半券/u }));
-    fireEvent.change(await screen.findByRole("searchbox"), { target: { value: "ライブ" } });
-    fireEvent.click(screen.getByRole("button", { name: "2026年" }));
-    fireEvent.click(screen.getByRole("link", { name: /夏のライブ/u }));
-    await screen.findByText("1 / 2");
-    fireEvent.click(screen.getByRole("button", { name: "古い公演" }));
-    await screen.findByText("2 / 2");
-    fireEvent.click(screen.getByRole("link", { name: "公演詳細を見る" }));
-    await screen.findByRole("heading", { name: "春のライブ", level: 1 });
-    await act(() => router.navigate(-1));
-    expect(await screen.findByText("2 / 2")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "戻る" }));
-    expect(await screen.findByDisplayValue("ライブ")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "2026年" }).getAttribute("aria-pressed")).toBe("true");
-    await act(() => router.navigate(-1));
-    expect(await screen.findByRole("heading", { name: "次の公演" })).toBeTruthy();
+  it("AW-12 shows only the member's attendances in this group, newest first", async () => {
+    const older = attendance({ attendanceId: "attendance-old", title: "古い参戦", date: "2026-10-02", concertId: pastConcert.id });
+    const newer = attendance({ attendanceId: "attendance-new", title: "新しい参戦", date: "2026-12-03", concertId: pastConcert.id });
+    const { myAttendances } = renderHomeWithAttendances([older, newer]);
+    expect(await screen.findByText("新しい参戦")).toBeTruthy();
+    const shelf = screen.getByRole("region", { name: "行った公演" });
+    expect(myAttendances).toHaveBeenCalledExactlyOnceWith({ when: "past", groupId: "g" });
+    expect(within(shelf).getByText("古い参戦")).toBeTruthy();
+    expect(within(shelf).queryByText("行っていない公演")).toBeNull();
+    const newest = within(shelf).getByText("新しい参戦");
+    const oldest = within(shelf).getByText("古い参戦");
+    expect((newest.compareDocumentPosition(oldest) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0).toBe(true);
   });
 
-  it("直接開いた半券から戻ると絞り込んだ一覧を開く", async () => {
-    renderAlbum("/groups/g?album=1&stub=a1&q=Zepp&year=2026");
-    fireEvent.click(await screen.findByRole("link", { name: "戻る" }));
-    expect(await screen.findByDisplayValue("Zepp")).toBeTruthy();
-    expect(screen.getByText("半券 2枚")).toBeTruthy();
+  it("AW-13 uses the first artist color and falls back to the default color", async () => {
+    const now = Date.parse("2027-01-01T00:00:00+09:00");
+    vi.setSystemTime(new Date(now));
+    renderHomeWithAttendances([
+      attendance({ attendanceId: "attendance-colored", title: "色つきの公演", concertId: pastConcert.id }),
+      attendance({ attendanceId: "attendance-missing", title: "色不明の公演", concertId: "missing-concert" }),
+    ]);
+    expect(await screen.findByText("色つきの公演")).toBeTruthy();
+    const colored = screen.getByText("色つきの公演").closest("[data-past-concert-ticket]");
+    const missing = screen.getByText("色不明の公演").closest("[data-past-concert-ticket]");
+    const artistColor = fadedTicketColors("#1565C0", "2026-11-19", true, now);
+    const fallback = fadedTicketColors(defaultConcertColor, "2026-11-19", true, now);
+    expect((colored as HTMLElement | null)?.style.getPropertyValue("--past-ticket-color")).toBe(artistColor.background);
+    expect((missing as HTMLElement | null)?.style.getPropertyValue("--past-ticket-color")).toBe(fallback.background);
+    vi.useRealTimers();
   });
 
-  it("検索した年の半券だけをめくり、戻ると検索条件が残る", async () => {
-    renderAlbum();
-    fireEvent.click(await screen.findByRole("link", { name: /すべての半券/u }));
-    const search = await screen.findByRole("searchbox");
-    fireEvent.change(search, { target: { value: "該当なし" } });
-    expect(screen.getByText("条件に合う公演がありません。")).toBeTruthy();
-    fireEvent.change(search, { target: { value: "０８／２２" } });
-    expect(screen.getByText("半券 1枚")).toBeTruthy();
-    fireEvent.change(search, { target: { value: "ｚｅｐｐ" } });
-    fireEvent.click(screen.getByRole("button", { name: "2026年" }));
-    expect(screen.getByText("半券 2枚")).toBeTruthy();
-    fireEvent.click(screen.getByRole("link", { name: /夏のライブ/u }));
-    expect(await screen.findByText("1階12列")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "公演詳細を見る" }).getAttribute("href")).toBe("/groups/g/concerts/a1");
-    const stub = screen.getByRole("region", { name: "半券" });
-    fireEvent.touchStart(stub, { touches: [{ clientX: 270, clientY: 100 }] });
-    fireEvent.touchEnd(stub, { changedTouches: [{ clientX: 50, clientY: 105 }] });
-    expect(await screen.findByText("2 / 2")).toBeTruthy();
-    expect(screen.queryByText("座席")).toBeNull();
-    expect(screen.getByRole("button", { name: "古い公演" }).hasAttribute("disabled")).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "戻る" }));
-    expect(await screen.findByDisplayValue("ｚｅｐｐ")).toBeTruthy();
-    expect(screen.getByText("半券 2枚")).toBeTruthy();
+  it("AW-14 marks attendances without a record and links tickets to their concerts", async () => {
+    renderHomeWithAttendances([
+      attendance({ attendanceId: "attendance-no-record", title: "記録なしの公演", concertId: pastConcert.id, hasRecord: false }),
+      attendance({ attendanceId: "attendance-recorded", title: "記録ありの公演", date: "2026-10-02", concertId: pastConcert.id, hasRecord: true }),
+    ]);
+    expect(await screen.findByText("記録なしの公演")).toBeTruthy();
+    const shelf = screen.getByRole("region", { name: "行った公演" });
+    const noRecord = within(shelf).getByText("記録なしの公演");
+    expect(within(shelf).getByText("記録を書く")).toBeTruthy();
+    expect(noRecord.closest("a")?.getAttribute("href")).toBe(`/groups/g/concerts/${pastConcert.id}`);
+    expect(within(shelf).getByRole("link", { name: /すべての半券/u }).getAttribute("href")).toBe("/me/attendances?tab=past");
   });
 
-  it("ホームから半券を開いた場合は直接ホームへ戻る", async () => {
-    renderAlbum();
-    fireEvent.click(await screen.findByRole("link", { name: /春のライブ/u }));
-    expect(await screen.findByText("2 / 3")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "新しい公演" }));
-    expect(await screen.findByText("1 / 3")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "戻る" }));
-    expect(await screen.findByRole("heading", { name: "次の公演" })).toBeTruthy();
+  it("AW-14 shows a short guide instead of the shelf when there are no attendances", async () => {
+    renderHomeWithAttendances([]);
+    expect(await screen.findByText("行った公演があると、ここに半券が並びます。")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /すべての半券/u })).toBeNull();
+    expect(screen.queryByText("行っていない公演")).toBeNull();
   });
+
+  it("renders the home content while attendances are still loading", async () => {
+    const finishAttendances: ((items: MyAttendanceListItem[]) => void)[] = [];
+    const api = apiFor("user-b", {
+      group: vi.fn(async () => ({ id: "g", name: "いつもの5人", kind: "shared" as const, status: "active" as const, isOwner: false })),
+      members: vi.fn(async () => []),
+      concerts: vi.fn(async (_group: string, when: "upcoming" | "past") => when === "past" ? [pastConcert] : []),
+      ticketApplications: vi.fn(async () => []),
+      myAttendances: vi.fn(async () => new Promise<MyAttendanceListItem[]>((resolve) => { finishAttendances.push(resolve); })),
+    });
+    renderWithAccount("/groups/g", "/groups/:groupId", <GroupHome />, api);
+    expect(await screen.findByRole("heading", { name: "いつもの5人" })).toBeTruthy();
+    const shelf = screen.getByRole("region", { name: "行った公演" });
+    expect(within(shelf).getByText("読み込んでいます。")).toBeTruthy();
+    const finish = finishAttendances[0] ?? null;
+    if (finish === null) throw new Error("attendance request was not made");
+    finish([attendance({ title: "遅れて読めた公演", concertId: pastConcert.id })]);
+    expect(await within(shelf).findByText("遅れて読めた公演")).toBeTruthy();
+  });
+
+  it("shows an attendance error instead of a false empty shelf", async () => {
+    const api = apiFor("user-b", {
+      group: vi.fn(async () => ({ id: "g", name: "いつもの5人", kind: "shared" as const, status: "active" as const, isOwner: false })),
+      members: vi.fn(async () => []),
+      concerts: vi.fn(async () => []),
+      ticketApplications: vi.fn(async () => []),
+      myAttendances: vi.fn(async () => { throw new RegistrationError(500, "internal"); }),
+    });
+    renderWithAccount("/groups/g", "/groups/:groupId", <GroupHome />, api);
+    expect((await screen.findByRole("alert")).textContent).toContain("行った公演を読み込めませんでした");
+    expect(screen.getByRole("heading", { name: "いつもの5人" })).toBeTruthy();
+    expect(screen.queryByText("行った公演があると、ここに半券が並びます。")).toBeNull();
+  });
+
 });
+
 
 describe("W06 home notification ribbon", () => {
   function homeApi(pushSubscriptions: PushSubscription[]) {
@@ -535,6 +612,39 @@ describe("H11 ticket color contrast follows the device color scheme", () => {
       expect(contrast("#FFFFFF", shade(color, -0.32))).toBeGreaterThanOrEqual(4.5);
       expect(contrast("#FFFFFF", shade(color, -0.18))).toBeGreaterThanOrEqual(4.5);
       expect(contrast(ticketTextColor(color, false), color)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("AW-13 fades attendance tickets toward the scheme color and chooses text by contrast", () => {
+    const now = Date.parse("2027-01-02T12:00:00+09:00");
+    const base = "#1565C0";
+    const cases = [
+      { date: "2027-01-01", light: "#1665c0", dark: "#1565c0", lightInk: "#FFFFFF", darkInk: "#FFFFFF" },
+      { date: "2026-07-06", light: "#7fa6d1", dark: "#18416f", lightInk: "#000000", darkInk: "#FFFFFF" },
+      { date: "2026-01-02", light: "#acc1d9", dark: "#1a324d", lightInk: "#000000", darkInk: "#FFFFFF" },
+      { date: "2025-01-02", light: "#acc1d9", dark: "#1a324d", lightInk: "#000000", darkInk: "#FFFFFF" },
+    ];
+    for (const entry of cases) {
+      expect(fadedTicketColors(base, entry.date, false, now)).toEqual({ background: entry.light, ink: entry.lightInk });
+      expect(fadedTicketColors(base, entry.date, true, now)).toEqual({ background: entry.dark, ink: entry.darkInk });
+    }
+  });
+
+  it("AW-13 counts the fading days in Japan time", () => {
+    expect(japanDaysSince("2027-01-01", Date.parse("2027-01-01T14:59:59.000Z"))).toBe(0);
+    expect(japanDaysSince("2027-01-01", Date.parse("2027-01-01T15:00:00.000Z"))).toBe(1);
+  });
+
+  it("AW-13 keeps attendance ticket text contrast for all artist colors at the tested ages", () => {
+    const now = Date.parse("2027-01-02T12:00:00+09:00");
+    const colors = ["#C2185B", "#1565C0", "#2E7D32", "#6A1B9A", "#E65100", "#00838F", "#AD1457", "#283593", "#558B2F", "#4527A0", "#BF360C", "#00695C"];
+    for (const color of colors) {
+      for (const date of ["2027-01-01", "2026-07-06", "2026-01-02", "2025-01-02"]) {
+        for (const dark of [false, true]) {
+          const ticket = fadedTicketColors(color, date, dark, now);
+          expect(contrastRatio(ticket.ink, ticket.background)).toBeGreaterThanOrEqual(4.5);
+        }
+      }
     }
   });
 

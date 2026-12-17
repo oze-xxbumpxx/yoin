@@ -1,0 +1,315 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { AccountProvider } from "../../src/app/account-provider";
+import { AttendanceRecordScreen } from "../../src/app/attendance-record";
+import { createRegistrationApi, RegistrationError } from "../../src/app/registration";
+import type { AttendanceRecord, AttendanceRecordInput, MyAttendance } from "../../src/app/registration";
+import { createSessionStore } from "../../src/app/session";
+import { SessionProvider } from "../../src/app/session-provider";
+import { concertAccount, concertDetail } from "./concert-test-utils";
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+const selfId = "018f0c1a-0000-7000-8000-000000000001";
+const ayaId = "018f0c1a-0000-7000-8000-000000000002";
+const benId = "018f0c1a-0000-7000-8000-000000000003";
+const attendanceId = "018f0c1a-0000-7000-8000-000000000010";
+const recordPath = `/groups/band/attendances/${attendanceId}/record`;
+
+const membersFixture = [
+  { userId: selfId, displayName: "Me", joinedAt: "2027-01-01T00:00:00+09:00", isOwner: true },
+  { userId: ayaId, displayName: "Aya", joinedAt: "2027-01-01T00:01:00+09:00", isOwner: false },
+  { userId: benId, displayName: "Ben", joinedAt: "2027-01-01T00:02:00+09:00", isOwner: false },
+];
+
+function normalAttendance(record: AttendanceRecord | null = null): MyAttendance {
+  return {
+    attendanceId,
+    title: "Spring Live",
+    date: "2027-01-10",
+    venueName: "Hall",
+    concertId: "concert",
+    groupId: "band",
+    groupName: "Band",
+    hasRecord: record !== null,
+    snapshot: false,
+    artistNames: ["First Act"],
+    setlist: null,
+    record,
+  };
+}
+
+function snapshotAttendance(): MyAttendance {
+  return {
+    attendanceId,
+    title: "Spring Live",
+    date: "2026-12-01",
+    venueName: "Hall",
+    concertId: null,
+    groupId: null,
+    groupName: null,
+    hasRecord: true,
+    snapshot: true,
+    artistNames: ["First Act"],
+    setlist: [],
+    record: { seat: "A-1", comment: null, hiddenCompanionCount: 0, companions: [], companionCount: 1 },
+  };
+}
+
+function recordResponse(input: AttendanceRecordInput): AttendanceRecord {
+  return {
+    seat: input.seat,
+    comment: input.comment,
+    hiddenCompanionCount: 0,
+    companions: input.companions.map((companion) => "userId" in companion
+      ? { userId: companion.userId, displayName: companion.userId === ayaId ? "Aya" : "Ben" }
+      : { name: companion.name }),
+  };
+}
+
+function mockNow(value = "2027-01-10T12:00:00+09:00") {
+  vi.spyOn(Date, "now").mockReturnValue(Date.parse(value));
+}
+
+function renderRecordScreen(overrides: Partial<ReturnType<typeof createRegistrationApi>> = {}, initialEntry = recordPath) {
+  const router = createMemoryRouter([
+    { path: "/groups/:groupId/attendances/:attendanceId/record", element: <AttendanceRecordScreen /> },
+    { path: "/groups/:groupId/concerts/:concertId", element: <p>公演の画面</p> },
+  ], { initialEntries: [initialEntry] });
+  const store = createSessionStore();
+  const api = {
+    ...createRegistrationApi(window.location.origin),
+    readAccount: async () => ({ ...concertAccount, user: { ...concertAccount.user, userId: selfId, displayName: "Me" } }),
+    ticketApplications: async () => [],
+    myAttendance: async () => normalAttendance(),
+    concert: async () => concertDetail({ id: "concert" }),
+    members: async () => membersFixture,
+    companionNames: async () => [],
+    ...overrides,
+  };
+  render(<AccountProvider store={store} api={api}><SessionProvider store={store}><RouterProvider router={router} /></SessionProvider></AccountProvider>);
+  return { router };
+}
+
+describe("AW-08 attendance record screen", () => {
+  it("saves seat, member and named companions, and comment as a full replacement, then returns to the concert", async () => {
+    mockNow();
+    const saveAttendanceRecord = vi.fn(async (_groupId: string, _attendance: string, input: AttendanceRecordInput) => recordResponse(input));
+    const { router } = renderRecordScreen({ saveAttendanceRecord });
+
+    fireEvent.change(await screen.findByLabelText("座席"), { target: { value: "  アリーナA1  " } });
+    fireEvent.click(screen.getByRole("button", { name: "Aya" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ben" }));
+    expect(screen.getByRole("button", { name: "Ben" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Benを外す" }));
+    fireEvent.change(screen.getByLabelText("同行者の名前"), { target: { value: "母" } });
+    fireEvent.click(screen.getByRole("button", { name: "名前を足す" }));
+    fireEvent.change(screen.getByLabelText("ひとこと"), { target: { value: "  最高でした  " } });
+    fireEvent.click(screen.getByRole("button", { name: "記録を保存" }));
+
+    await waitFor(() => expect(saveAttendanceRecord).toHaveBeenCalledTimes(1));
+    expect(saveAttendanceRecord).toHaveBeenCalledWith("band", attendanceId, {
+      seat: "  アリーナA1  ",
+      comment: "  最高でした  ",
+      companions: [{ userId: ayaId }, { name: "母" }],
+    });
+    await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band/concerts/concert"));
+    expect(await screen.findByText("公演の画面")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "記録を消す" })).toBeNull();
+  });
+
+  it("sends null for whitespace-only seat and comment without trimming other values", async () => {
+    mockNow();
+    const saveAttendanceRecord = vi.fn(async (_groupId: string, _attendance: string, input: AttendanceRecordInput) => recordResponse(input));
+    renderRecordScreen({ saveAttendanceRecord });
+
+    fireEvent.change(await screen.findByLabelText("座席"), { target: { value: "   " } });
+    fireEvent.change(screen.getByLabelText("ひとこと"), { target: { value: "\n\t  " } });
+    fireEvent.click(screen.getByRole("button", { name: "記録を保存" }));
+
+    await waitFor(() => expect(saveAttendanceRecord).toHaveBeenCalledTimes(1));
+    expect(saveAttendanceRecord).toHaveBeenCalledWith("band", attendanceId, {
+      seat: null,
+      comment: null,
+      companions: [],
+    });
+  });
+
+  it("does not limit seat, companion names, or comment in UTF-16 units", async () => {
+    mockNow();
+    const saveAttendanceRecord = vi.fn(async (_groupId: string, _attendance: string, input: AttendanceRecordInput) => recordResponse(input));
+    renderRecordScreen({ saveAttendanceRecord });
+
+    const seatInput = await screen.findByLabelText("座席");
+    const companionInput = screen.getByLabelText("同行者の名前");
+    const commentInput = screen.getByLabelText("ひとこと");
+    expect(seatInput.getAttribute("maxlength")).toBeNull();
+    expect(companionInput.getAttribute("maxlength")).toBeNull();
+    expect(commentInput.getAttribute("maxlength")).toBeNull();
+    const seat = "🎵".repeat(100);
+    const companionName = "𠮷".repeat(50);
+    const comment = "🎵".repeat(1000);
+    fireEvent.change(seatInput, { target: { value: seat } });
+    fireEvent.change(companionInput, { target: { value: companionName } });
+    fireEvent.keyDown(companionInput, { key: "Enter" });
+    fireEvent.change(commentInput, { target: { value: comment } });
+    fireEvent.click(screen.getByRole("button", { name: "記録を保存" }));
+
+    await waitFor(() => expect(saveAttendanceRecord).toHaveBeenCalledTimes(1));
+    expect(saveAttendanceRecord).toHaveBeenCalledWith("band", attendanceId, {
+      seat,
+      comment,
+      companions: [{ name: companionName }],
+    });
+  });
+});
+
+describe("AW-09 companion name candidates", () => {
+  it("shows at most twenty candidates in the received order and puts the chosen name into the input", async () => {
+    mockNow();
+    const companionNames = ["母", "父", ...Array.from({ length: 19 }, (_, index) => `名前${index + 1}`)];
+    renderRecordScreen({ companionNames: async () => companionNames });
+
+    const select = await screen.findByLabelText("名前の候補");
+    const options = within(select).getAllByRole("option").map((option) => option.textContent);
+    expect(options).toHaveLength(21);
+    expect(options.slice(0, 3)).toEqual(["選ぶ", "母", "父"]);
+    expect(options).not.toContain("名前19");
+
+    fireEvent.change(select, { target: { value: "母" } });
+    expect((screen.getByLabelText("同行者の名前") as HTMLInputElement).value).toBe("母");
+  });
+});
+
+describe("AW-09 companion name input", () => {
+  it("does not add a companion for an Enter key during IME composition", async () => {
+    mockNow();
+    renderRecordScreen();
+
+    const input = await screen.findByLabelText("同行者の名前");
+    fireEvent.change(input, { target: { value: "山田" } });
+    fireEvent.keyDown(input, { key: "Enter", keyCode: 229, isComposing: true });
+    expect((input as HTMLInputElement).value).toBe("山田");
+    expect(screen.queryByRole("button", { name: "山田を外す" })).toBeNull();
+
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(screen.getByRole("button", { name: "山田を外す" })).toBeTruthy();
+  });
+});
+
+describe("AW-10 attendance record validation errors", () => {
+  it("shows server invalid_input errors under their fields and keeps the input values", async () => {
+    mockNow();
+    const saveAttendanceRecord = vi.fn(async () => {
+      throw new RegistrationError(422, "invalid_input", [
+        { path: "seat", code: "too_big" },
+        { path: "comment", code: "too_big" },
+        { path: "companions", code: "too_big" },
+      ]);
+    });
+    const { router } = renderRecordScreen({ saveAttendanceRecord });
+
+    fireEvent.change(await screen.findByLabelText("座席"), { target: { value: "長い座席" } });
+    fireEvent.change(screen.getByLabelText("ひとこと"), { target: { value: "長いひとこと" } });
+    fireEvent.click(screen.getByRole("button", { name: "記録を保存" }));
+
+    expect((await screen.findByText("座席は100字までです。"))).toBeTruthy();
+    expect(screen.getByText("ひとことは1000字までです。")).toBeTruthy();
+    expect(screen.getByText("同行者は20人までです。")).toBeTruthy();
+    expect((screen.getByLabelText("座席") as HTMLInputElement).value).toBe("長い座席");
+    expect((screen.getByLabelText("ひとこと") as HTMLTextAreaElement).value).toBe("長いひとこと");
+    expect(screen.getByLabelText("座席").getAttribute("aria-invalid")).toBe("true");
+    expect(router.state.location.pathname).toBe(recordPath);
+  });
+
+  it("shows the server's concert not_started error without dropping the input", async () => {
+    mockNow();
+    const saveAttendanceRecord = vi.fn(async () => {
+      throw new RegistrationError(422, "invalid_input", [{ path: "concert", code: "not_started" }]);
+    });
+    renderRecordScreen({ saveAttendanceRecord });
+
+    fireEvent.change(await screen.findByLabelText("座席"), { target: { value: "A-1" } });
+    fireEvent.click(screen.getByRole("button", { name: "記録を保存" }));
+
+    expect((await screen.findByText("公演日の前なので、まだ記録を保存できません。"))).toBeTruthy();
+    expect((screen.getByLabelText("座席") as HTMLInputElement).value).toBe("A-1");
+    expect(saveAttendanceRecord).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not offer the form before the concert date and does not send the record", async () => {
+    mockNow("2027-01-09T23:30:00+09:00");
+    const saveAttendanceRecord = vi.fn(async (_groupId: string, _attendance: string, input: AttendanceRecordInput) => recordResponse(input));
+    renderRecordScreen({ saveAttendanceRecord });
+
+    expect((await screen.findByText("公演日の前なので、記録はまだ書けません。公演日に開いてください。"))).toBeTruthy();
+    expect(screen.queryByLabelText("座席")).toBeNull();
+    expect(screen.queryByRole("button", { name: "記録を保存" })).toBeNull();
+    expect(screen.getByRole("link", { name: "公演の画面へ戻る" }).getAttribute("href")).toBe("/groups/band/concerts/concert");
+    expect(saveAttendanceRecord).not.toHaveBeenCalled();
+  });
+});
+
+describe("AW-11 delete attendance record", () => {
+  it("explains that attendance remains, deletes only the record, and returns to the concert", async () => {
+    mockNow();
+    const initialRecord: AttendanceRecord = {
+      seat: "A-1",
+      comment: "楽しかった",
+      hiddenCompanionCount: 0,
+      companions: [{ userId: ayaId, displayName: "Aya" }, { name: "母" }],
+    };
+    const deleteAttendanceRecord = vi.fn(async () => null);
+    const { router } = renderRecordScreen({
+      myAttendance: async () => normalAttendance(initialRecord),
+      deleteAttendanceRecord,
+    });
+
+    expect((await screen.findByLabelText("座席") as HTMLInputElement).value).toBe("A-1");
+    expect((screen.getByLabelText("ひとこと") as HTMLTextAreaElement).value).toBe("楽しかった");
+    expect(screen.getAllByText("Aya").length).toBeGreaterThan(0);
+    expect(screen.getByText("母")).toBeTruthy();
+    expect(screen.getByText("記録だけが消えます。参戦は残ります。")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "記録を消す" }));
+
+    await waitFor(() => expect(deleteAttendanceRecord).toHaveBeenCalledTimes(1));
+    expect(deleteAttendanceRecord).toHaveBeenCalledWith("band", attendanceId);
+    await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band/concerts/concert"));
+    expect(await screen.findByText("公演の画面")).toBeTruthy();
+  });
+});
+
+describe("attendance record loading boundaries", () => {
+  it("shows a read-only notice for a snapshot attendance and does not read the concert, members, or candidates", async () => {
+    const concert = vi.fn(async () => concertDetail());
+    const members = vi.fn(async () => membersFixture);
+    const companionNames = vi.fn(async () => ["母"]);
+    const saveAttendanceRecord = vi.fn(async (_groupId: string, _attendance: string, input: AttendanceRecordInput) => recordResponse(input));
+    renderRecordScreen({
+      myAttendance: async () => snapshotAttendance(),
+      concert,
+      members,
+      companionNames,
+      saveAttendanceRecord,
+    });
+
+    expect((await screen.findByText("グループを離れたあとの参戦なので、この画面では記録を書き換えられません。"))).toBeTruthy();
+    expect(screen.queryByLabelText("座席")).toBeNull();
+    expect(concert).not.toHaveBeenCalled();
+    expect(members).not.toHaveBeenCalled();
+    expect(companionNames).not.toHaveBeenCalled();
+    expect(saveAttendanceRecord).not.toHaveBeenCalled();
+  });
+
+  it("shows a safe notice when the attendance is missing", async () => {
+    renderRecordScreen({ myAttendance: async () => { throw new RegistrationError(404, "not_found"); } });
+
+    expect((await screen.findByRole("alert")).textContent).toContain("参戦が見つかりません");
+    expect(screen.queryByLabelText("座席")).toBeNull();
+  });
+});
