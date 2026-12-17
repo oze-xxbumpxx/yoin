@@ -19,6 +19,7 @@ import {
   buildGhSection,
   defaultMirrorDir,
   extractPlanTask,
+  checkScreenDesign,
   findTaskIssue,
   openTask,
   taskIssueBody,
@@ -557,10 +558,10 @@ test('I-17: 初回CIの集計からagent-reviewを外す', () => {
 
 test('open-task: 承認済みの計画から区間を取り出し、印つきのIssueを作って記録する', () => {
   const dir = mkdtempSync(join(tmpdir(), 'open-task-'));
-  const plan = '# 計画\n\n<!-- delegation-task:fix-date -->\n## 目的\n\n日付を直す。\n<!-- /delegation-task -->\n';
+  const plan = '# 計画\n\n<!-- delegation-task:fix-date -->\n## 目的\n\n日付を直す。\n\n- 新しい画面: なし\n<!-- /delegation-task -->\n';
   try {
     const { body, digest } = extractPlanTask(plan, 'polish:fix-date');
-    assert.equal(body, '## 目的\n\n日付を直す。');
+    assert.equal(body, '## 目的\n\n日付を直す。\n\n- 新しい画面: なし');
     assert.match(digest, /^[0-9a-f]{64}$/);
     const calls = [];
     const run = (args) => {
@@ -569,14 +570,68 @@ test('open-task: 承認済みの計画から区間を取り出し、印つきの
       assert.match(readFileSync(args[args.indexOf('--body-file') + 1], 'utf8'), new RegExp(`^<!-- delegation-task-key: polish:fix-date digest: ${digest} -->`));
       return 'https://github.com/o/r/issues/123\n';
     };
-    const git = (args) => (args[0] === 'show' ? (assert.equal(args[1], 'origin/main:docs/implementation-plans/polish.md'), plan) : '');
+    const shown = [];
+    const git = (args) => {
+      if (args[0] !== 'show') return '';
+      shown.push(args[1]);
+      return args[1] === 'origin/main:docs/implementation-plans/polish.md' ? plan : REGISTER;
+    };
     const issue = openTask({ planPath: 'docs/implementation-plans/polish.md', taskKey: 'polish:fix-date', title: 'fix(web): 日付', model: 'swe-2-medium' }, { dir, run, git, now: () => '2026-10-25T00:00:00Z' });
     assert.equal(issue, 123);
     const record = readRecord(dir, 123);
     assert.equal(record.task_key, 'polish:fix-date');
     assert.equal(record.model, 'swe-2-medium');
     assert.equal(calls.filter((args) => args[1] === 'create').length, 1);
+    assert.deepEqual(shown, ['origin/main:docs/implementation-plans/polish.md', 'origin/main:docs/decisions/register.md']);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+const REGISTER = [
+  '# 決定の台帳',
+  '',
+  '## 大関さんの決定（2件）',
+  '',
+  '| 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |',
+  '| --- | --- | --- | --- | --- | --- |',
+  '| [attendance/screen-record](../discussions/attendance.md) | 画面の体験 | 参戦記録の画面のデザイン | A | 同じ | 2026-12-17 |',
+  '| [attendance/at-went](../discussions/attendance.md) | アプリの決まり | 行ったとするか | A | 同じ | 2026-12-14 |',
+  '',
+  '## AIの仮決定（1件）',
+  '',
+  '| 番号 | 領域 | 決めたこと | 仮に選んだ案 | 決めた日 |',
+  '| --- | --- | --- | --- | --- |',
+  '| [attendance/screen-list](../discussions/attendance.md) | 画面の体験 | 自分の参戦の画面のデザイン | A | 2026-12-17 |',
+  '',
+].join('\n');
+
+test('新しい画面: 新しい画面が無いタスクは「なし」の1行で通る', () => {
+  assert.deepEqual(checkScreenDesign('## 目的\n\n- 新しい画面: なし', REGISTER), []);
+  assert.deepEqual(checkScreenDesign('- 新しい画面: なし（APIだけ）', REGISTER), []);
+});
+
+test('新しい画面: 大関さんの決定にある画面の体験の合意なら通る', () => {
+  assert.deepEqual(checkScreenDesign('- 新しい画面: 参戦記録の画面（S-11）。デザイン合意: attendance/screen-record', REGISTER), ['attendance/screen-record']);
+});
+
+test('新しい画面: 1行が無い、2行ある、合意の番号が無いタスクは止める', () => {
+  assert.throws(() => checkScreenDesign('## 目的\n\n日付を直す。', REGISTER), /ちょうど1つ/);
+  assert.throws(() => checkScreenDesign('- 新しい画面: なし\n- 新しい画面: なし', REGISTER), /ちょうど1つ/);
+  assert.throws(() => checkScreenDesign('- 新しい画面: 参戦記録の画面（S-11）', REGISTER), /デザイン合意の番号がありません/);
+  assert.throws(() => checkScreenDesign('- 新しい画面: 参戦記録の画面。デザイン合意: S-11', REGISTER), /<機能名>\/screen-/);
+  assert.throws(() => checkScreenDesign('- 新しい画面: 自分の参戦の画面。デザイン合意: attendance/at-shelf', REGISTER), /screen-/);
+});
+
+test('新しい画面: 仮決定のまま、台帳に無い、画面の体験でない合意は止める', () => {
+  assert.throws(() => checkScreenDesign('- 新しい画面: 自分の参戦の画面。デザイン合意: attendance/screen-list', REGISTER), /大関さんの決定」にありません/);
+  assert.throws(() => checkScreenDesign('- 新しい画面: 画面。デザイン合意: attendance/screen-none', REGISTER), /大関さんの決定」にありません/);
+  assert.throws(() => checkScreenDesign('- 新しい画面: 画面。デザイン合意: attendance/screen-went', REGISTER.replace('[attendance/at-went]', '[attendance/screen-went]')), /画面の体験」ではありません/);
+  assert.throws(() => checkScreenDesign('- 新しい画面: 画面。デザイン合意: attendance/screen-record、attendance/screen-list', REGISTER), /screen-list/);
+});
+
+test('新しい画面: 合意の無い新しい画面のタスクからはIssueを作らない', () => {
+  const plan = '<!-- delegation-task:record -->\n- 新しい画面: 自分の参戦の画面。デザイン合意: attendance/screen-list\n<!-- /delegation-task -->\n';
+  const git = (args) => (args[0] !== 'show' ? '' : args[1].endsWith('register.md') ? REGISTER : plan);
+  assert.throws(() => openTask({ planPath: 'docs/implementation-plans/attendance.md', taskKey: 'attendance:record', title: 't', model: 'swe-2-high' }, { run: () => assert.fail('Issueを作った'), git }), /大関さんの決定」にありません/);
 });
 
 test('open-task: 進め方のブランチ名は手順の1行と同じ形', () => {
