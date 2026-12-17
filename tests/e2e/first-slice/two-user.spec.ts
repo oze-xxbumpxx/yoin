@@ -133,21 +133,58 @@ test("X01: オーナーと2人目が公演と申込を受取済みまで進め�
     if (request.headers()["x-voidpages"] === "true") voidPageRequests.push(request.url());
     await route.continue();
   });
-  await flow.owner.page.getByRole("link", { name: "戻る" }).click();
-  await expect(flow.owner.page.getByRole("alertdialog")).toBeVisible();
+  await flow.owner.page.evaluate(() => {
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    window.scrollTo(0, 0);
+  });
+  const backLink = flow.owner.page.getByRole("link", { name: "戻る" });
+  await backLink.focus();
+  await backLink.click();
+  const leaveDialog = flow.owner.page.getByRole("alertdialog");
+  const stayButton = flow.owner.page.getByRole("button", { name: "この画面に残る" });
+  await expect(leaveDialog).toBeVisible();
+  await expect(leaveDialog).toBeInViewport();
   await expect(flow.owner.page.getByText("この画面を離れると、保存していない曲目は残りません。離れますか。")).toBeVisible();
-  await flow.owner.page.getByRole("button", { name: "この画面に残る" }).click();
+  await expect(stayButton).toBeFocused();
+  await capturePrScreen(flow.owner.page, "setlist-leave-confirm");
+  const leaveButton = flow.owner.page.getByRole("button", { name: "離れる" });
+  const originalViewport = flow.owner.page.viewportSize();
+  if (originalViewport === null) throw new Error("owner viewport is missing");
+  for (const width of [390, 375]) {
+    for (const colorScheme of ["light", "dark"] as const) {
+      await flow.owner.page.setViewportSize({ width, height: 720 });
+      await flow.owner.page.emulateMedia({ colorScheme });
+      for (const locator of [leaveDialog, stayButton, leaveButton]) {
+        await expect(locator).toBeVisible();
+        const box = await locator.boundingBox();
+        if (box === null) throw new Error("leave confirmation is not laid out");
+        expect(box.x).toBeGreaterThanOrEqual(-1);
+        expect(box.y).toBeGreaterThanOrEqual(-1);
+        expect(box.x + box.width).toBeLessThanOrEqual(width + 1);
+        expect(box.y + box.height).toBeLessThanOrEqual(721);
+      }
+    }
+  }
+  await flow.owner.page.emulateMedia({ colorScheme: "light" });
+  await flow.owner.page.setViewportSize(originalViewport);
+  await stayButton.click();
   await expect(flow.owner.page).toHaveURL(`${flow.concertUrl}/setlist`);
   await expect(flow.owner.page.getByLabel("1曲目の曲名")).toHaveValue("E2Eの曲");
+  await expect(backLink).toBeFocused();
   await flow.owner.page.goBack();
-  await expect(flow.owner.page.getByRole("alertdialog")).toBeVisible();
+  await expect(leaveDialog).toBeVisible();
+  await expect(leaveDialog).toBeInViewport();
+  await expect(stayButton).toBeFocused();
   expect(voidPageRequests).toEqual([]);
-  await flow.owner.page.getByRole("button", { name: "この画面に残る" }).click();
+  await flow.owner.page.keyboard.press("Escape");
+  await expect(leaveDialog).toHaveCount(0);
   await expect(flow.owner.page).toHaveURL(`${flow.concertUrl}/setlist`);
   await expect(flow.owner.page.getByLabel("1曲目の曲名")).toHaveValue("E2Eの曲");
+  await expect(backLink).toBeFocused();
   expect(voidPageRequests).toEqual([]);
   await flow.owner.page.goBack();
-  await expect(flow.owner.page.getByRole("alertdialog")).toBeVisible();
+  await expect(leaveDialog).toBeVisible();
+  await expect(leaveDialog).toBeInViewport();
   await flow.owner.page.getByRole("button", { name: "離れる" }).click();
   await expect(flow.owner.page).toHaveURL(flow.concertUrl);
   await expect(flow.owner.page.getByRole("heading", { name: flow.concertTitle })).toBeVisible();

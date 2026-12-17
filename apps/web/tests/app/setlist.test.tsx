@@ -237,6 +237,7 @@ describe("CC13 setlist screen", () => {
     const { router } = renderSetlistScreen({});
     fireEvent.click(await screen.findByRole("button", { name: "曲を足す" }));
     fireEvent.change(screen.getByLabelText("1曲目の曲名"), { target: { value: "Unsaved song" } });
+    (screen.getByLabelText("1曲目の曲名") as HTMLInputElement).focus();
     const beforeUnload = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(beforeUnload);
     expect(beforeUnload.defaultPrevented).toBe(true);
@@ -245,15 +246,39 @@ describe("CC13 setlist screen", () => {
     expect(await screen.findByRole("alertdialog")).toBeTruthy();
     expect(screen.getByText("この画面を離れると、保存していない曲目は残りません。離れますか。")).toBeTruthy();
     expect(router.state.location.pathname).toBe("/groups/band/concerts/concert/setlist");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "この画面に残る" }));
 
     fireEvent.click(screen.getByRole("button", { name: "この画面に残る" }));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(router.state.location.pathname).toBe("/groups/band/concerts/concert/setlist");
+    expect(document.activeElement).toBe(screen.getByLabelText("1曲目の曲名"));
+
+    await act(async () => { await router.navigate("/groups/band/concerts/concert"); });
+    const cancelDialog = await screen.findByRole("alertdialog");
+    act(() => { cancelDialog.dispatchEvent(new Event("cancel", { bubbles: true, cancelable: true })); });
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(router.state.location.pathname).toBe("/groups/band/concerts/concert/setlist");
+    expect((screen.getByLabelText("1曲目の曲名") as HTMLInputElement).value).toBe("Unsaved song");
+    expect(document.activeElement).toBe(screen.getByLabelText("1曲目の曲名"));
 
     await act(async () => { await router.navigate("/groups/band/concerts/concert"); });
     fireEvent.click(await screen.findByRole("button", { name: "離れる" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band/concerts/concert"));
   });
+  it("restores focus to the heading when the page body had focus before canceling", async () => {
+    const { router } = renderSetlistScreen({});
+    fireEvent.click(await screen.findByRole("button", { name: "曲を足す" }));
+    fireEvent.change(screen.getByLabelText("1曲目の曲名"), { target: { value: "Unsaved song" } });
+    expect(document.activeElement).toBe(document.body);
+
+    await act(async () => { await router.navigate("/groups/band/concerts/concert"); });
+    const cancelDialog = await screen.findByRole("alertdialog");
+    act(() => { cancelDialog.dispatchEvent(new Event("cancel", { bubbles: true, cancelable: true })); });
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1, name: "Spring Liveのセトリ" }));
+  });
+
   it("confirms before leaving with pasted text that is not added yet", async () => {
     const { router } = renderSetlistScreen({});
     fireEvent.change(await screen.findByLabelText("貼り付け文"), { target: { value: "1. Unsaved song" } });
