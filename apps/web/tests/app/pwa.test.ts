@@ -32,7 +32,7 @@ describe("W01 PWA", () => {
         { rel: "apple-touch-icon", sizes: "180x180", href: "/icons/apple-touch-icon-180.png" },
       ]),
       meta: expect.arrayContaining([
-        { name: "theme-color", content: "#121212" },
+        { name: "theme-color", content: "#090b13" },
       ]),
     });
     for (const link of voidConfig.head?.link ?? []) expect(link.href).toMatch(/^\/[^/]/u);
@@ -76,10 +76,10 @@ describe("W01 PWA", () => {
     const light = css.match(/:root\s*\{([^}]+)/u)?.[1] ?? "";
     const dark = css.match(/@media \(prefers-color-scheme: dark\)\s*\{\s*:root\s*\{([^}]+)/u)?.[1] ?? "";
     const tokens = [
-      ["bg", "f7f5f1", "121212"], ["surface", "ffffff", "1f1f1f"], ["raised", "ece9e3", "2a2a2a"],
-      ["text", "121212", "ffffff"], ["text-sub", "6b6b6b", "b3b3b3"], ["accent", "f5b83d", "f5b83d"],
-      ["accent-ink", "9a6200", "f5b83d"], ["accent-soft", "fff0d1", "3a2a10"], ["danger", "d93a4a", "f3727f"],
-      ["fade-to", "ece9e3", "1c1c1c"],
+      ["bg", "f3eee6", "090b13"], ["surface", "fffaf2", "151927"], ["raised", "e9e1d4", "202638"],
+      ["text", "111423", "f7f8ff"], ["text-sub", "66605a", "a7afc3"], ["accent", "f5b83d", "f5b83d"],
+      ["accent-ink", "8f5a00", "f5b83d"], ["accent-soft", "fff0c7", "392810"], ["danger", "d93a4a", "f3727f"],
+      ["fade-to", "e1d8ca", "1d2231"],
     ];
     for (const [name, lightValue, darkValue] of tokens) {
       expect(light).toContain(`--${name}: #${lightValue};`);

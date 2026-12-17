@@ -48,7 +48,7 @@ export function ConcertTicket({ concert, seat = null, membersCount = null, chang
           {seat && <div className="w-full"><dt>SEAT</dt><dd className="min-w-0 wrap-anywhere">{seat}</dd></div>}
         </dl>
       </div>
-      <div className="flex flex-col items-center justify-between gap-3 bg-black/50 py-4">
+      <div className="stage-ticket-stub flex flex-col items-center justify-between gap-3 py-4">
         <span className="text-[11px] font-semibold tracking-widest [writing-mode:vertical-rl]">No. {ticketSerial(concert.id, concert.date)}</span>
         <span className="font-extrabold tracking-tight">yoin</span>
       </div>

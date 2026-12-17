@@ -54,10 +54,10 @@ export function newRequestId(now = Date.now()) {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-export const fieldClass = "mt-2 block min-h-12 w-full min-w-0 rounded-lg border border-input bg-card px-3 text-base font-normal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-invalid:border-destructive";
+export const fieldClass = "mt-2 block min-h-12 w-full min-w-0 rounded-2xl border border-border/50 bg-secondary/70 px-4 text-base font-normal shadow-inner focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-invalid:border-destructive";
 export const labelClass = "block min-w-0 text-[13px] font-bold";
 export const detailClass = "text-[13px] text-muted-foreground";
-const headingClass = "font-bold wrap-anywhere focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring";
+const headingClass = "font-bold wrap-anywhere focus-visible:outline-none";
 
 export function RegistrationScreen({ title, headingRef, eyebrow, description, invitation = false, group = false, back = false, header, children }: {
   title: string; headingRef?: (heading: HTMLHeadingElement | null) => void; eyebrow?: string; description?: string;
@@ -79,7 +79,7 @@ export function RegistrationScreen({ title, headingRef, eyebrow, description, in
       {children}
       {group && <div className="mt-auto pt-4">
         <DeadlineRibbon groupId={groupId} />
-        <nav aria-label="グループのナビゲーション" className="flex justify-around border-t border-border/20 pt-2 text-[13px]">
+        <nav aria-label="グループのナビゲーション" className="app-bottom-nav flex justify-around text-[13px]">
           <NavLink to={groupHome} end className={({ isActive }) => `flex min-h-11 min-w-16 flex-col items-center justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-ring ${isActive ? "font-bold" : "text-muted-foreground"}`}>
             <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round"><path d="m3 10 9-7 9 7v10h-6v-6H9v6H3z" /></svg>
             ホーム
