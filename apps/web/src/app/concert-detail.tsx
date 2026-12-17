@@ -223,7 +223,7 @@ export function ConcertDetail() {
         <Notice message={attendanceLoadError} />
         {attendanceList !== null && currentUser !== null && daysRemaining !== null && <section aria-label="参戦" className="space-y-3">
           {attendanceList.invitedBy.length > 0 && <section aria-label="同行者に入れられた知らせ" className="rounded-md bg-accent-soft p-4 text-accent-ink">
-            <p className="text-[13px] font-bold">{attendanceList.invitedBy.map((member) => member.displayName).join("、")}さんが同行者に入れました</p>
+            <p className="text-[13px] font-bold wrap-anywhere">{attendanceList.invitedBy.map((member) => member.displayName).join("、")}さんが同行者に入れました</p>
             <Button variant="outline" className="mt-3 w-full" aria-busy={attendanceAction.pending} disabled={attendanceAction.pending} onClick={startCreateAttendance}>
               {attendanceAction.pending ? <ActionProgress>参戦を作っています</ActionProgress> : "行ったにする"}
             </Button>
