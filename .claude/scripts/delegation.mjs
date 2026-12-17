@@ -12,6 +12,8 @@
 //       承認済みの計画（origin/mainにあるもの）から<!-- delegation-task:<タスク名> -->の区間を取り出し、
 //       Issueを作って記録を作る。本文の先頭に印（タスク名と本文のdigest）を入れ、同じ印の開いたIssueが
 //       あれば作らずにその番号を返す（同じタスクを二重に作らない）。digestが違えば止める。
+//       タスクの本文には「- 新しい画面:」の行が1つ要る。新しい画面があれば、そのデザイン合意が
+//       mainの決定の台帳の「大関さんの決定」に載っていなければ止める（docs/agents/screen-design.md）。
 //       Issueの番号を出力する。
 //   node .claude/scripts/delegation.mjs review <issue> --round <n> --sha <sha> --verdict <merge|fix|escalate>
 //     [--posted] [--finding '<must|nit|security|decision>:<category>:<summary>' ...] [--reviewed-at <ISO 8601>]
@@ -668,6 +670,39 @@ export function extractPlanTask(plan, taskKey) {
   return { body, digest: createHash('sha256').update(body).digest('hex') };
 }
 
+const SCREEN_LINE = /^- 新しい画面: (.*)$/gm;
+// 合意は画面1つを論点1つで残し、idは`screen-`で始める。既存の画面の操作の決定を合意として通さないため。
+const DESIGN_ID = /^[a-z0-9-]{1,64}\/screen-[a-z0-9-]{1,57}$/;
+
+/**
+ * タスクの本文の「- 新しい画面:」の1行を読み、新しい画面があれば、そのデザインの合意が
+ * 決定の台帳の「大関さんの決定」に「画面の体験」として載っているかを確かめる（docs/agents/screen-design.md）。
+ * 1行が無い、2行以上ある、合意の番号が無い、台帳に無い、仮決定のままのときは止める。
+ * 返り値は合意の番号の配列（新しい画面が無ければ空）。
+ */
+export function checkScreenDesign(body, register) {
+  const lines = [...body.matchAll(SCREEN_LINE)];
+  if (lines.length !== 1) throw new UsageError(`タスクの本文に「- 新しい画面: なし」か「- 新しい画面: <画面>。デザイン合意: <機能名>/screen-<画面の名前>」の行がちょうど1つありません（${lines.length}行。docs/agents/screen-design.md）`);
+  const value = lines[0][1].trim();
+  if (/^なし(（[^）]*）)?$/.test(value)) return [];
+  const m = /デザイン合意: (.+)$/.exec(value);
+  if (!m) throw new UsageError(`新しい画面があるタスクに、デザイン合意の番号がありません: ${value}（大関さんとデザインを合意してから計画に書く。docs/agents/screen-design.md）`);
+  const ids = m[1].split('、').map((id) => id.trim());
+  for (const id of ids) {
+    if (!DESIGN_ID.test(id)) throw new UsageError(`デザイン合意の番号は <機能名>/screen-<画面の名前> で書く: ${id}`);
+  }
+  const text = (register ?? '').replace(/\r\n?/g, '\n');
+  const from = text.indexOf('\n## 大関さんの決定');
+  const to = from < 0 ? -1 : text.indexOf('\n## ', from + 1);
+  const decided = from < 0 ? '' : text.slice(from, to < 0 ? undefined : to);
+  for (const id of ids) {
+    const row = decided.split('\n').find((line) => line.startsWith(`| [${id}](`));
+    if (!row) throw new UsageError(`デザイン合意 ${id} が決定の台帳の「大関さんの決定」にありません（仮決定のままか、mainに入っていない）`);
+    if (row.split('|')[2]?.trim() !== '画面の体験') throw new UsageError(`デザイン合意 ${id} の領域が「画面の体験」ではありません`);
+  }
+  return ids;
+}
+
 /** Issueの本文。先頭の印で同じタスクのIssueを見分ける。 */
 export function taskIssueBody(taskKey, digest, body) {
   return [
@@ -697,6 +732,8 @@ export function openTask({ planPath, taskKey, title, model, runner = 'local', le
   // 承認済みの計画はmainにマージされたもの。手元の未マージの版からは作らない。
   git(['fetch', '--quiet', 'origin', 'main']);
   const { body, digest } = extractPlanTask(git(['show', `origin/main:${planPath}`]), taskKey);
+  // 新しい画面は、大関さんとデザインを合意してから渡す。台帳もmainにマージされたものを読む。
+  checkScreenDesign(body, git(['show', 'origin/main:docs/decisions/register.md']));
   const open = JSON.parse(run(['issue', 'list', '--state', 'open', '--limit', '200', '--search', `"delegation-task-key: ${taskKey}" in:body`, '--json', 'number,body']));
   const existing = findTaskIssue(open, taskKey, digest);
   if (existing !== null) return existing;
