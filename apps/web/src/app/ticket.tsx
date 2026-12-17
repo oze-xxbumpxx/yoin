@@ -280,7 +280,7 @@ function ApplicationTicket({ application, concert }: { application: TicketApplic
   } as CSSProperties;
   const pickup = application.pickupMethod === "convenience" ? "コンビニ発券" : "スマートチケット";
   return (
-    <section aria-label="申込の券" style={style} className="concert-ticket rounded-md font-latin shadow-lg">
+    <section aria-label="申込の券" style={style} className="concert-ticket rounded-[1.125rem] font-latin shadow-lg">
       <div className="grid min-h-40 grid-cols-[minmax(0,1fr)_var(--ticket-stub-width)]">
         <div className="min-w-0 p-4">
           <div className="flex items-center justify-between gap-3 border-b border-current/30 pb-2 text-[11px] font-bold tracking-[0.14em]">
@@ -292,7 +292,7 @@ function ApplicationTicket({ application, concert }: { application: TicketApplic
             <div><dt className="text-[11px] font-bold">枚数</dt><dd className="mt-1 font-latin text-lg font-extrabold">{application.quantity}</dd></div>
             <div><dt className="text-[11px] font-bold">受取</dt><dd className="mt-1 text-[13px] font-bold whitespace-nowrap">{pickup}</dd></div>
             {application.seatOrEntryNumber !== null && application.seatOrEntryNumber !== "" && <div className="col-span-3 min-w-0 border-t border-current/30 pt-2">
-              <dt className="font-latin text-[11px] font-bold tracking-[0.08em]">SEAT</dt><dd className="mt-1 font-bold wrap-anywhere">{application.seatOrEntryNumber}</dd>
+              <dt className="font-latin text-[11px] font-bold tracking-[0.08em]">SEAT</dt><dd className="mt-1 font-bold wrap-anywhere text-pretty [line-break:strict] [word-break:auto-phrase]">{application.seatOrEntryNumber}</dd>
             </div>}
           </dl>
           <p className="mt-3 font-latin text-[11px] font-bold tracking-[0.08em]">No. {ticketSerial(application.id, concert.date)}</p>

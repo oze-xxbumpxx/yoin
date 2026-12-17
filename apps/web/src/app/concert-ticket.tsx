@@ -45,7 +45,7 @@ export function ConcertTicket({ concert, seat = null, membersCount = null, chang
           {concert.doorsOpenAt !== null && <div><dt>OPEN</dt><dd>{concert.doorsOpenAt}</dd></div>}
           {concert.startsAt !== null && <div><dt>START</dt><dd>{concert.startsAt}</dd></div>}
           {membersCount !== null && <div className="sr-only"><dt>MEMBERS</dt><dd>{membersCount}人</dd></div>}
-          {seat && <div className="w-full"><dt>SEAT</dt><dd className="min-w-0 wrap-anywhere">{seat}</dd></div>}
+          {seat && <div className="w-full"><dt>SEAT</dt><dd className="min-w-0 wrap-anywhere text-pretty [line-break:strict] [word-break:auto-phrase]">{seat}</dd></div>}
         </dl>
       </div>
       <div className="stage-ticket-stub flex flex-col items-center justify-between gap-3 py-4">

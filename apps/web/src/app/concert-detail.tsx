@@ -118,7 +118,7 @@ export function ConcertDetail() {
               {applications.map((application) => <li key={application.id}>
                 <Link to={`../ticket-applications/${application.id}`} className="flex min-h-14 items-center gap-3 rounded-2xl bg-card px-4 py-3 focus-visible:outline-2 focus-visible:outline-ring">
                   <span className="min-w-0 flex-1">
-                    <span className="block font-bold wrap-anywhere">{application.saleName ?? "受付名なし"}</span>
+                    <span className="block font-bold wrap-anywhere text-pretty [line-break:strict] [word-break:auto-phrase]">{application.saleName ?? "受付名なし"}</span>
                     <span className={`${detailClass} mt-1 block`}>{application.applicantDisplayName}・{application.quantity}枚</span>
                   </span>
                   <span className={`shrink-0 rounded-full px-2.5 py-1 text-[13px] font-bold ${application.displayStatus === "expired" || application.displayStatus === "lost" ? "bg-secondary text-destructive" : "bg-accent-soft text-accent-ink"}`}>
