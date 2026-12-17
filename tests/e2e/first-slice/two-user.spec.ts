@@ -1,5 +1,7 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { newUuid7 } from "../../../src/contexts/group/index.ts";
 import { e2eDay, e2eHour, japanDateInput, japanDateTimeInput, japanMonthDayTime, japanTimestampFromInput } from "../../support/first-slice/dates.ts";
 import {
   createConcert,
@@ -93,6 +95,43 @@ test.afterAll(async () => {
 function requireShared(): SharedFlow {
   if (shared === null) throw new Error("shared E2E flow is missing");
   return shared;
+}
+
+async function createPastConcert(page: Page, groupId: string, title: string): Promise<string> {
+  await page.getByRole("navigation", { name: "グループのナビゲーション" }).getByRole("link", { name: "公演" }).click();
+  await expect(page.getByRole("heading", { name: "公演一覧" })).toBeVisible();
+  await page.getByRole("link", { name: "公演を追加する" }).click();
+  await expect(page.getByRole("heading", { name: "公演の下書き" })).toBeVisible();
+  const row = page.getByRole("region", { name: "1行目の公演" });
+  await row.getByLabel("公演名").fill(title);
+  await row.getByLabel("公演日").fill(japanDateInput(-1));
+  await row.getByLabel("開場").fill("17:30");
+  await row.getByLabel("開演").fill("18:00");
+  await row.getByLabel("公演の公式サイトのURL").fill("https://example.invalid/concert");
+  await row.getByLabel("会場の選択").selectOption("new");
+  await row.getByLabel("会場名").fill("E2E参戦ホール");
+  await row.getByLabel("最寄り駅").fill("E2E駅");
+  await row.getByRole("button", { name: "アーティストを足す" }).click();
+  const inputMethod = row.getByLabel("入力方法");
+  if ((await inputMethod.count()) > 0) await inputMethod.selectOption("new");
+  await row.getByLabel("アーティスト名").fill("E2E参戦アーティスト");
+  await page.getByRole("button", { name: "公演を確定する" }).click();
+  await expect(page).toHaveURL(new RegExp(`/groups/${groupId}/concerts/[0-9a-f-]+$`, "u"), { timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  return page.url();
+}
+
+async function createAttendance(page: Page, groupId: string, concertId: string): Promise<void> {
+  const result = await page.evaluate(async ({ path, id }) => {
+    const response = await fetch(path, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id }),
+    });
+    return { status: response.status, body: await response.text() };
+  }, { path: `/api/groups/${encodeURIComponent(groupId)}/concerts/${encodeURIComponent(concertId)}/attendances`, id: newUuid7(Date.now()) });
+  expect(result.status, result.body).toBe(201);
 }
 
 test("X01: オーナーと2人目が公演と申込を受取済みまで進める", async () => {
@@ -345,6 +384,53 @@ test("CX-02: 2人目が貼ったセトリをオーナーが同じ順序とメモ
   await expect(flow.owner.page.getByLabel("3曲目の曲名")).toHaveValue("E2E最後の曲");
   await expect(flow.owner.page.getByLabel("3曲目のメモ")).toHaveValue("アンコール");
   await capturePrScreen(flow.owner.page, "cx02-owner-setlist");
+});
+
+test("AT13: 参戦した昨日の公演がホームの棚に出て、編集では参戦数で消せない", async () => {
+  const flow = requireShared();
+  const { origin } = voidServerInfo();
+  const concertTitle = `E2E昨日の公演 ${japanDateInput(-1)}`;
+
+  const concertUrl = await createPastConcert(flow.owner.page, flow.groupId, concertTitle);
+  const concertId = concertUrl.split("/").at(-1) ?? null;
+  if (concertId === null) throw new Error("concert id is missing");
+  await createAttendance(flow.owner.page, flow.groupId, concertId);
+  await createAttendance(flow.member.page, flow.groupId, concertId);
+
+  await flow.owner.page.goto(`${origin}/groups/${flow.groupId}`);
+  await expect(flow.owner.page.getByRole("heading", { name: flow.groupName })).toBeVisible();
+  const shelf = flow.owner.page.getByRole("region", { name: "行った公演" });
+  await expect(shelf.getByText(concertTitle)).toBeVisible();
+  await expect(shelf.getByText("記録を書く")).toBeVisible();
+  await expect(shelf.getByRole("link", { name: "すべての半券（1）" })).toHaveAttribute("href", "/me/attendances?tab=past");
+
+  const originalViewport = flow.owner.page.viewportSize();
+  if (originalViewport === null) throw new Error("owner viewport is missing");
+  for (const width of [390, 375]) {
+    for (const colorScheme of ["light", "dark"] as const) {
+      await flow.owner.page.setViewportSize({ width, height: 720 });
+      await flow.owner.page.emulateMedia({ colorScheme });
+      await expect(shelf).toBeVisible();
+      await expect(shelf.getByText("記録を書く")).toBeVisible();
+      const overflow = await flow.owner.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      expect(overflow).toBeLessThanOrEqual(1);
+    }
+  }
+  await flow.owner.page.emulateMedia({ colorScheme: "light" });
+  await flow.owner.page.setViewportSize(originalViewport);
+  await capturePrScreen(flow.owner.page, "attendance-home-shelf");
+
+  await shelf.getByRole("link", { name: new RegExp(concertTitle, "u") }).click();
+  await expect(flow.owner.page).toHaveURL(new RegExp(`/groups/${flow.groupId}/concerts/${concertId}$`, "u"));
+
+  await flow.owner.page.goto(`${concertUrl}/edit`);
+  await expect(flow.owner.page.getByRole("heading", { name: `${concertTitle}の編集` })).toBeVisible();
+  const blocker = flow.owner.page.getByText("参戦が2人あるので消せません。");
+  await expect(blocker).toBeVisible();
+  await expect(flow.owner.page.getByRole("button", { name: "この公演を消す" })).toHaveCount(0);
+  await blocker.scrollIntoViewIfNeeded();
+  await expect(blocker).toBeInViewport();
+  await capturePrScreen(flow.owner.page, "attendance-edit-delete-blocker");
 });
 
 test("X02: 同じブラウザで人を替え、Bの端末にだけ結果発表を送る", async () => {
