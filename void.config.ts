@@ -33,7 +33,7 @@ export default defineConfig({
     htmlAttrs: { lang: "ja" },
     meta: [
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
-      { name: "theme-color", content: "#121212" },
+      { name: "theme-color", content: "#090b13" },
       { name: "apple-mobile-web-app-title", content: "yoin" },
     ],
     link: [
