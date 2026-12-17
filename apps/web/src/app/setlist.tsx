@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Button } from "../components/ui/button";
 import { concertErrorText, useCatalogApi } from "./concert-screen-utils";
 import { NavigationBlocker } from "./navigation-blocker";
+import type { LeaveBlocker } from "./navigation-blocker";
 import { RegistrationError } from "./registration";
 import type { ConcertDetail, Setlist, SetlistCurrent, SetlistItem, SetlistItemInput } from "./registration";
 import { ActionProgress, detailClass, fieldClass, labelClass, newRequestId, Notice, RegistrationScreen, useAction } from "./registration-screen";
@@ -94,6 +95,7 @@ function SetlistForm({ groupId, concertId, data, api }: {
   const [pasteMessage, setPasteMessage] = useState<string | null>(null);
   const [conflict, setConflict] = useState<SetlistCurrent | null>(null);
   const action = useAction<"save">();
+  const [heading, setHeading] = useState<HTMLHeadingElement | null>(null);
   const dirty = !sameItems(normalizedItems(rows), savedItems) || pasteText.trim() !== "";
 
   useEffect(() => {
@@ -186,7 +188,7 @@ function SetlistForm({ groupId, concertId, data, api }: {
 
   return (
     <NavigationBlocker when={dirty}>{(blocker) => (
-    <RegistrationScreen title={`${data.concert.title}のセトリ`} group back>
+    <RegistrationScreen title={`${data.concert.title}のセトリ`} headingRef={setHeading} group back>
       <form method="post" className="space-y-4" onSubmit={(event) => {
         event.preventDefault();
         if (conflict !== null) return;
@@ -251,20 +253,64 @@ function SetlistForm({ groupId, concertId, data, api }: {
           {pasteMessage !== null && <p className="rounded-md bg-secondary px-3 py-2 text-[13px]">{pasteMessage}</p>}
         </section>
         <Notice message={action.message} />
-        {blocker.state === "blocked" && <section role="alertdialog" aria-labelledby="setlist-leave" className="space-y-3 rounded-md bg-secondary p-4">
-          <h2 id="setlist-leave" className="font-bold">保存していない曲目は消えます</h2>
-          <p className="text-[13px]">この画面を離れると、保存していない曲目は残りません。離れますか。</p>
-          <div className="grid grid-cols-2 gap-3">
-            <Button variant="outline" onClick={() => blocker.reset()}>この画面に残る</Button>
-            <Button onClick={() => blocker.proceed()}>離れる</Button>
-          </div>
-        </section>}
+        <SetlistLeaveDialog blocker={blocker} fallbackFocus={heading} />
         <Button type="submit" className="w-full" aria-busy={action.pending} disabled={action.pending || conflict !== null}>
           {action.pending ? <ActionProgress>保存しています</ActionProgress> : "セトリを保存"}
         </Button>
       </form>
     </RegistrationScreen>
     )}</NavigationBlocker>
+  );
+}
+
+function SetlistLeaveDialog({ blocker, fallbackFocus }: { blocker: LeaveBlocker; fallbackFocus: HTMLHeadingElement | null }) {
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const stayButtonRef = useRef<HTMLButtonElement | null>(null);
+  const restoreFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (dialog === null) return;
+    if (blocker.state === "blocked") {
+      if (!dialog.open) {
+        const active = document.activeElement;
+        restoreFocusRef.current = active instanceof HTMLElement ? active : null;
+        if (typeof dialog.showModal === "function") dialog.showModal();
+        else dialog.setAttribute("open", "");
+      }
+      stayButtonRef.current?.focus();
+      return;
+    }
+    if (!dialog.open) return;
+    if (typeof dialog.close === "function") dialog.close();
+    else dialog.removeAttribute("open");
+    const restoreFocus = restoreFocusRef.current;
+    restoreFocusRef.current = null;
+    if (restoreFocus !== null && restoreFocus.isConnected) restoreFocus.focus();
+    else fallbackFocus?.focus();
+  }, [blocker.state, fallbackFocus]);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      role="alertdialog"
+      aria-labelledby="setlist-leave"
+      aria-describedby="setlist-leave-description"
+      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-sm overflow-y-auto rounded-lg border-0 bg-card p-4 text-foreground shadow-[0_8px_24px_rgb(0_0_0/0.5)] backdrop:bg-black/60"
+      onCancel={(event) => {
+        event.preventDefault();
+        blocker.reset();
+      }}
+    >
+      <div className="space-y-3">
+        <h2 id="setlist-leave" className="font-bold">保存していない曲目は消えます</h2>
+        <p id="setlist-leave-description" className="text-[13px]">この画面を離れると、保存していない曲目は残りません。離れますか。</p>
+        <div className="grid grid-cols-2 gap-3">
+          <Button ref={stayButtonRef} variant="outline" onClick={() => blocker.reset()}>この画面に残る</Button>
+          <Button onClick={() => blocker.proceed()}>離れる</Button>
+        </div>
+      </div>
+    </dialog>
   );
 }
 
