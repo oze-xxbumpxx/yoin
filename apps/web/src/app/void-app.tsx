@@ -114,7 +114,7 @@ export function VoidApp() {
     const theme = window.matchMedia("(prefers-color-scheme: dark)");
     const setThemeColor = () => {
       document.querySelector('meta[name="theme-color"]')
-        ?.setAttribute("content", theme.matches ? "#121212" : "#f7f5f1");
+        ?.setAttribute("content", theme.matches ? "#090b13" : "#f3eee6");
     };
     setThemeColor();
     theme.addEventListener("change", setThemeColor);

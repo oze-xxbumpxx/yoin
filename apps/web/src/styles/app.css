@@ -21,7 +21,7 @@
   --accent-ink: #8f5a00;
   --accent-soft: #fff0c7;
   --member-count-ring: conic-gradient(#c2185b 0 33%, #1565c0 0 66%, #2e7d32 0);
-  --danger: #d93a4a;
+  --danger: #c92f42;
   --fade-to: #e1d8ca;
   --on-accent: #121212;
   --background: var(--bg);
@@ -87,7 +87,7 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --radius-md: 0.875rem;
+  --radius-md: 1rem;
   --radius-lg: var(--radius);
   --radius-xl: 1.25rem;
   --font-sans: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
@@ -108,6 +108,8 @@
     color: var(--on-accent);
     background: var(--accent);
   }
+
+  input[type="radio"] { accent-color: var(--accent); }
 
   .font-latin {
     font-variant-numeric: tabular-nums;

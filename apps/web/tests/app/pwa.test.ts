@@ -78,7 +78,7 @@ describe("W01 PWA", () => {
     const tokens = [
       ["bg", "f3eee6", "090b13"], ["surface", "fffaf2", "151927"], ["raised", "e9e1d4", "202638"],
       ["text", "111423", "f7f8ff"], ["text-sub", "66605a", "a7afc3"], ["accent", "f5b83d", "f5b83d"],
-      ["accent-ink", "8f5a00", "f5b83d"], ["accent-soft", "fff0c7", "392810"], ["danger", "d93a4a", "f3727f"],
+      ["accent-ink", "8f5a00", "f5b83d"], ["accent-soft", "fff0c7", "392810"], ["danger", "c92f42", "f3727f"],
       ["fade-to", "e1d8ca", "1d2231"],
     ];
     for (const [name, lightValue, darkValue] of tokens) {
