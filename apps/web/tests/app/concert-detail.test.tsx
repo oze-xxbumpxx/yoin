@@ -527,6 +527,47 @@ describe("AW concert attendance", () => {
     expect(await screen.findByRole("link", { name: "記録を書く" })).toBeTruthy();
   });
 
+  it("ignores a stale attendance reload after moving to another concert", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-08T12:00:00+09:00"));
+    const firstReload = deferred<ConcertAttendanceList>();
+    let firstConcertCalls = 0;
+    const otherList = attendanceList([
+      attendanceMember({ attendanceId: "attendance-aya" }),
+      attendanceMember({ userId: userB, displayName: "Ben" }),
+      attendanceMember({ userId: userC, displayName: "Coco", attendanceId: "attendance-coco" }),
+    ]);
+    const concertAttendances = vi.fn((_group: string, concert: string) => {
+      if (concert !== "concert") return Promise.resolve(otherList);
+      firstConcertCalls += 1;
+      return firstConcertCalls === 1 ? Promise.resolve(attendanceList()) : firstReload.promise;
+    });
+    const createAttendance = vi.fn(async (_group: string, _concert: string, data: { id: string }) => attendanceCreated(data.id));
+    const view = renderConcertApp("/groups/band/concerts/concert", {
+      concert: async (_group: string, concert: string) => concertDetail({
+        id: concert,
+        title: concert === "other" ? "Other Live" : "Spring Live",
+      }),
+      readAccount: async () => registeredAccount(userB, "Ben"),
+      concertAttendances,
+      createAttendance,
+    });
+
+    expect(await screen.findByText("0人が行く")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "行く" }));
+    await waitFor(() => expect(createAttendance).toHaveBeenCalledTimes(1));
+    await view.router.navigate("/groups/band/concerts/other");
+    expect(await screen.findByRole("heading", { name: "Other Live" })).toBeTruthy();
+    expect(await screen.findByText("2人が行く")).toBeTruthy();
+
+    firstReload.resolve(attendanceList([
+      attendanceMember(),
+      attendanceMember({ userId: userB, displayName: "Ben", attendanceId: "attendance-ben" }),
+    ]));
+    expect(await screen.findByRole("button", { name: "行く" })).toBeTruthy();
+    expect(screen.getByText("2人が行く")).toBeTruthy();
+    expect(screen.queryByText("1人が行く")).toBeNull();
+  });
+
   it("does not create two attendances when the button is pressed twice before the first request finishes", async () => {
     vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-08T12:00:00+09:00"));
     const request = deferred<ReturnType<typeof attendanceCreated>>();

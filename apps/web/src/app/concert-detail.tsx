@@ -56,6 +56,7 @@ export function ConcertDetail() {
   const clearedChangeNotices = useRef<Set<string>>(new Set());
   const createAttempt = useRef<{ concertId: string; id: string } | null>(null);
   const attendanceBusy = useRef(false);
+  const attendanceViewKey = useRef("");
   const [concert, setConcert] = useState<ConcertDetailResponse | null>(null);
   const [applications, setApplications] = useState<TicketApplication[]>([]);
   const [attendanceList, setAttendanceList] = useState<ConcertAttendanceList | null>(null);
@@ -83,13 +84,15 @@ export function ConcertDetail() {
   }, [api, groupId, concertId]);
   useEffect(() => {
     if (api === null || typeof api.concertAttendances !== "function") return;
+    const viewKey = `${groupId}:${concertId}`;
+    attendanceViewKey.current = viewKey;
     let active = true;
     setAttendanceList(null);
     setAttendanceLoadError(null);
     void api.concertAttendances(groupId, concertId).then((result) => {
-      if (active) { setAttendanceList(result); setAttendanceLoadError(null); }
+      if (active && attendanceViewKey.current === viewKey) { setAttendanceList(result); setAttendanceLoadError(null); }
     }).catch((error: unknown) => {
-      if (active) setAttendanceLoadError(registrationMessage(error));
+      if (active && attendanceViewKey.current === viewKey) setAttendanceLoadError(registrationMessage(error));
     });
     return () => { active = false; };
   }, [api, groupId, concertId]);
@@ -108,11 +111,14 @@ export function ConcertDetail() {
 
   const reloadAttendances = useCallback(async () => {
     if (api === null || typeof api.concertAttendances !== "function") return;
+    const viewKey = `${groupId}:${concertId}`;
     try {
-      setAttendanceList(await api.concertAttendances(groupId, concertId));
+      const result = await api.concertAttendances(groupId, concertId);
+      if (attendanceViewKey.current !== viewKey) return;
+      setAttendanceList(result);
       setAttendanceLoadError(null);
     } catch (error) {
-      setAttendanceLoadError(registrationMessage(error));
+      if (attendanceViewKey.current === viewKey) setAttendanceLoadError(registrationMessage(error));
     }
   }, [api, groupId, concertId]);
 
@@ -120,6 +126,7 @@ export function ConcertDetail() {
     if (api === null || account?.account?.kind !== "registered" || attendanceBusy.current) return;
     attendanceBusy.current = true;
     const user = account.account.user;
+    const viewKey = `${groupId}:${concertId}`;
     const previous = attendanceList;
     if (createAttempt.current?.concertId !== concertId) createAttempt.current = { concertId, id: newRequestId() };
     const attendanceId = createAttempt.current.id;
@@ -129,6 +136,7 @@ export function ConcertDetail() {
       createAttempt.current = null;
       await reloadAttendances();
     } catch (error) {
+      if (attendanceViewKey.current !== viewKey) return;
       setAttendanceList(previous);
       throw error;
     } finally {
@@ -139,6 +147,7 @@ export function ConcertDetail() {
   async function cancelAttendance(attendanceId: string) {
     if (api === null || account?.account?.kind !== "registered" || attendanceBusy.current) return;
     attendanceBusy.current = true;
+    const viewKey = `${groupId}:${concertId}`;
     const previous = attendanceList;
     if (previous !== null) setAttendanceList(withCanceledAttendance(previous, account.account.user.userId));
     try {
@@ -146,6 +155,7 @@ export function ConcertDetail() {
       createAttempt.current = null;
       await reloadAttendances();
     } catch (error) {
+      if (attendanceViewKey.current !== viewKey) return;
       setAttendanceList(previous);
       throw error;
     } finally {
