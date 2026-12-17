@@ -1,20 +1,23 @@
-import { lazy, Suspense, useEffect, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router";
+import { useEffect, useState } from "react";
+import { Link, useParams } from "react-router";
 import { Button } from "../components/ui/button";
 import { useAccount } from "./account-provider";
 import { ConcertShelf } from "./concert-shelf";
 import { ConcertTicket } from "./concert-ticket";
-import type { ConcertListItem, Group, Member, PushSubscription, TicketApplication } from "./registration";
+import { memberRingGradient } from "./member-color";
+import type { ConcertListItem, Group, Member, MyAttendanceListItem, PushSubscription, TicketApplication } from "./registration";
 import { detailClass, Notice, RegistrationScreen, registrationMessage } from "./registration-screen";
 import { concertDaysRemaining, formatJapanDateTime, nextTicketActions, selectSeatApplication } from "./ticket-utils";
 
-const ConcertAlbum = lazy(() => import("./concert-album"));
 
 type HomeData = {
   group: Group;
   members: Member[];
   upcoming: ConcertListItem[];
   past: ConcertListItem[];
+  attendances: MyAttendanceListItem[];
+  attendancesLoaded: boolean;
+  attendancesLoadError: boolean;
   applications: TicketApplication[];
   pushSubscriptions: PushSubscription[];
 };
@@ -25,7 +28,6 @@ export function GroupHome() {
 }
 
 function HomeContent({ groupId }: { groupId: string }) {
-  const [params] = useSearchParams();
   const account = useAccount();
   const api = account?.api ?? null;
   const [data, setData] = useState<HomeData | null>(null);
@@ -41,22 +43,30 @@ function HomeContent({ groupId }: { groupId: string }) {
       api.group(groupId), api.members(groupId), api.concerts(groupId, "upcoming"), api.concerts(groupId, "past"),
       api.ticketApplications(groupId, { applicant: "me" }),
     ]);
+    let myAttendances: MyAttendanceListItem[] = [];
+    let attendancesLoaded = false;
+    let attendancesLoadError = false;
+    const attendancesPast = api.myAttendances({ when: "past", groupId }).then((items) => {
+      myAttendances = items;
+      attendancesLoaded = true;
+    }).catch(() => { attendancesLoaded = true; attendancesLoadError = true; });
     const pushSubscriptions = api.pushSubscriptions().catch(() => [] as PushSubscription[]);
+    const sortedAttendances = () => [...myAttendances].sort((left, right) => right.date.localeCompare(left.date));
     void Promise.all([core, pushSubscriptions]).then(([[group, members, upcoming, past, applications], subscriptions]) => {
-      if (active) { setData({ group, members, upcoming, past, applications, pushSubscriptions: subscriptions }); setLoadError(null); }
+      if (active) {
+        setData({ group, members, upcoming, past, attendances: sortedAttendances(), attendancesLoaded, attendancesLoadError, applications, pushSubscriptions: subscriptions });
+        setLoadError(null);
+      }
     }).catch((error: unknown) => { if (active) setLoadError(registrationMessage(error)); });
+    void attendancesPast.then(() => {
+      if (active) setData((current) => current === null || current.attendancesLoaded ? current : { ...current, attendances: sortedAttendances(), attendancesLoaded, attendancesLoadError });
+    });
     return () => { active = false; };
   }, [api, groupId]);
 
   if (loadError !== null) return <RegistrationScreen title="ホーム" group><Notice message={loadError} /></RegistrationScreen>;
   const loading = <RegistrationScreen title="ホーム" group><p className={detailClass}>読み込んでいます。</p></RegistrationScreen>;
   if (api === null || data === null) return loading;
-  if (params.has("album") || params.has("stub")) {
-    return <Suspense fallback={loading}>
-      <ConcertAlbum concerts={data.past} applications={data.applications}
-        userId={account?.account?.kind === "registered" ? account.account.user.userId : null} />
-    </Suspense>;
-  }
   const nextConcert = data.upcoming[0] ?? null;
   const actions = nextTicketActions(data.applications, Date.now());
   const seat = nextConcert !== null && account?.account?.kind === "registered"
@@ -66,7 +76,7 @@ function HomeContent({ groupId }: { groupId: string }) {
   const todayText = `${today.getUTCMonth() + 1}月${today.getUTCDate()}日（${["日", "月", "火", "水", "木", "金", "土"][today.getUTCDay()]}）`;
 
   const header = <div data-concert-home="" className="flex items-center gap-3">
-    <Link to="members" aria-label={`メンバーと招待（${data.members.length}人）`} className="grid size-11 shrink-0 place-items-center rounded-full p-1 focus-visible:outline-2 focus-visible:outline-ring" style={{ background: "var(--member-count-ring)" }}>
+    <Link to="members" aria-label={`メンバーと招待（${data.members.length}人）`} className="grid size-11 shrink-0 place-items-center rounded-full p-1 focus-visible:outline-2 focus-visible:outline-ring" style={{ background: memberRingGradient(data.members.map((member) => member.userId)) }}>
       <span className="grid size-full place-items-center rounded-full bg-background font-latin font-bold">{data.members.length}</span>
     </Link>
     <div className="min-w-0 flex-1">
@@ -139,7 +149,7 @@ function HomeContent({ groupId }: { groupId: string }) {
         )}
       </section>
 
-      <ConcertShelf concerts={data.past} />
+      <ConcertShelf attendances={data.attendances} concerts={data.past} groupId={groupId} loading={!data.attendancesLoaded} loadError={data.attendancesLoadError} />
     </RegistrationScreen>
   );
 }
