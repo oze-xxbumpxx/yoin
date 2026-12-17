@@ -1,5 +1,5 @@
 import { GroupError, isUuid7 } from "../group/index.ts";
-import { attendanceShared, parseJsonArray } from "./shared.ts";
+import { attendanceShared, parseJsonArray, parseStringJsonArray } from "./shared.ts";
 import type {
   AttendanceServiceOptions,
   CompanionResponse,
@@ -41,10 +41,6 @@ function invalidAttendanceId(): never {
   });
 }
 
-function isStringJsonArrayItem(item: unknown): item is string {
-  return typeof item === "string";
-}
-
 function isSnapshotSetlistItem(item: unknown): item is SnapshotSetlistItem {
   if (item === null || typeof item !== "object" || Array.isArray(item)) {
     return false;
@@ -66,10 +62,6 @@ function snapshotSetlist(value: string): SnapshotSetlistItem[] {
     artistName: item.artistName,
     note: item.note,
   }));
-}
-
-function snapshotArtistNames(value: string): string[] {
-  return parseJsonArray(value, isStringJsonArrayItem);
 }
 
 async function detailRow(
@@ -221,7 +213,7 @@ function snapshotDetail(
     groupName: null,
     hasRecord: row.recordAttendanceId !== null,
     snapshot: true,
-    artistNames: snapshotArtistNames(row.snapshotArtistNames),
+    artistNames: parseStringJsonArray(row.snapshotArtistNames),
     setlist: snapshotSetlist(row.snapshotSetlist),
     record,
   };
