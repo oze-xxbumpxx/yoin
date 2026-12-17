@@ -103,6 +103,11 @@ function renderWithAccount(path: string, route: string, element: React.ReactElem
   );
 }
 
+async function moveTicketFormToReview() {
+  fireEvent.click(await screen.findByRole("button", { name: "次へ" }));
+  fireEvent.click(await screen.findByRole("button", { name: "次へ" }));
+}
+
 beforeEach(() => {
   window.matchMedia = vi.fn().mockImplementation((query: string) => ({
     matches: true,
@@ -146,8 +151,26 @@ describe("W04 ticket application screen privacy and seat selection", () => {
       }),
     });
     renderWithAccount(`/groups/g/ticket-applications/new?concertId=${concert.id}`, "/groups/:groupId/ticket-applications/new", <NewTicketApplicationScreen />, api);
+    await moveTicketFormToReview();
     fireEvent.click(await screen.findByRole("button", { name: "保存" }));
     expect(await screen.findByText("入金期限を確かめてください。")).toBeTruthy();
+  });
+
+  it("moves through three steps while keeping the ticket preview in sync", async () => {
+    const api = apiFor("user-b", {
+      concert: vi.fn(async () => concertDetail),
+      createTicketApplication: vi.fn(async () => application()),
+    });
+    renderWithAccount(`/groups/g/ticket-applications/new?concertId=${concert.id}`, "/groups/:groupId/ticket-applications/new", <NewTicketApplicationScreen />, api);
+    fireEvent.change(await screen.findByLabelText("受付名"), { target: { value: "FC先行" } });
+    expect(within(screen.getByRole("region", { name: "申込の券" })).getByText("FC先行")).toBeTruthy();
+    expect(screen.queryByLabelText("入金期限")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "次へ" }));
+    fireEvent.change(await screen.findByLabelText("入金期限"), { target: { value: "2027-01-10T21:00" } });
+    fireEvent.click(screen.getByRole("button", { name: "次へ" }));
+    expect(await screen.findByText(/1\/10（日） 21:00/u)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("座席・整理番号"), { target: { value: "Aブロック 12番" } });
+    expect(within(screen.getByRole("region", { name: "申込の券" })).getByText("Aブロック 12番")).toBeTruthy();
   });
 
   it("sends the editing version, reloads the application and shows guidance on stale_version", async () => {
@@ -162,6 +185,7 @@ describe("W04 ticket application screen privacy and seat selection", () => {
       updateTicketApplication: update,
     });
     renderWithAccount(`/groups/g/ticket-applications/${own.id}?edit=1`, "/groups/:groupId/ticket-applications/:applicationId", <TicketApplicationScreen />, api);
+    await moveTicketFormToReview();
     fireEvent.click(await screen.findByRole("button", { name: "保存" }));
     expect(await screen.findByText("ほかの画面で申込が変わっています。最新の内容を読み直します。もう一度やり直してください。")).toBeTruthy();
     expect(update).toHaveBeenCalledWith("g", own.id, expect.objectContaining({ updatedAt: own.updatedAt }));
