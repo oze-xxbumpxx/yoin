@@ -139,6 +139,34 @@ describe("AW-08 attendance record screen", () => {
       companions: [],
     });
   });
+
+  it("does not limit seat, companion names, or comment in UTF-16 units", async () => {
+    mockNow();
+    const saveAttendanceRecord = vi.fn(async (_groupId: string, _attendance: string, input: AttendanceRecordInput) => recordResponse(input));
+    renderRecordScreen({ saveAttendanceRecord });
+
+    const seatInput = await screen.findByLabelText("座席");
+    const companionInput = screen.getByLabelText("同行者の名前");
+    const commentInput = screen.getByLabelText("ひとこと");
+    expect(seatInput.getAttribute("maxlength")).toBeNull();
+    expect(companionInput.getAttribute("maxlength")).toBeNull();
+    expect(commentInput.getAttribute("maxlength")).toBeNull();
+    const seat = "🎵".repeat(100);
+    const companionName = "𠮷".repeat(50);
+    const comment = "🎵".repeat(1000);
+    fireEvent.change(seatInput, { target: { value: seat } });
+    fireEvent.change(companionInput, { target: { value: companionName } });
+    fireEvent.keyDown(companionInput, { key: "Enter" });
+    fireEvent.change(commentInput, { target: { value: comment } });
+    fireEvent.click(screen.getByRole("button", { name: "記録を保存" }));
+
+    await waitFor(() => expect(saveAttendanceRecord).toHaveBeenCalledTimes(1));
+    expect(saveAttendanceRecord).toHaveBeenCalledWith("band", attendanceId, {
+      seat,
+      comment,
+      companions: [{ name: companionName }],
+    });
+  });
 });
 
 describe("AW-09 companion name candidates", () => {
@@ -155,6 +183,22 @@ describe("AW-09 companion name candidates", () => {
 
     fireEvent.change(select, { target: { value: "母" } });
     expect((screen.getByLabelText("同行者の名前") as HTMLInputElement).value).toBe("母");
+  });
+});
+
+describe("AW-09 companion name input", () => {
+  it("does not add a companion for an Enter key during IME composition", async () => {
+    mockNow();
+    renderRecordScreen();
+
+    const input = await screen.findByLabelText("同行者の名前");
+    fireEvent.change(input, { target: { value: "山田" } });
+    fireEvent.keyDown(input, { key: "Enter", keyCode: 229, isComposing: true });
+    expect((input as HTMLInputElement).value).toBe("山田");
+    expect(screen.queryByRole("button", { name: "山田を外す" })).toBeNull();
+
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(screen.getByRole("button", { name: "山田を外す" })).toBeTruthy();
   });
 });
 

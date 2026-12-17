@@ -271,7 +271,6 @@ function AttendanceRecordForm({ groupId, attendance, concert, members, companion
             <input
               className={fieldClass}
               value={seat}
-              maxLength={seatMaxLength}
               disabled={action.pending}
               aria-invalid={fieldErrors.seat !== undefined}
               aria-describedby={fieldErrors.seat === undefined ? "seat-help" : "seat-help seat-error"}
@@ -338,13 +337,12 @@ function AttendanceRecordForm({ groupId, attendance, concert, members, companion
               <input
                 className={fieldClass}
                 value={companionName}
-                maxLength={companionNameMaxLength}
                 disabled={action.pending || limitReached}
                 aria-invalid={fieldErrors.companions !== undefined}
                 aria-describedby={fieldErrors.companions === undefined ? "companions-help" : "companions-help companions-error"}
                 onChange={(event) => setCompanionName(event.currentTarget.value)}
                 onKeyDown={(event) => {
-                  if (event.key !== "Enter") return;
+                  if (event.key !== "Enter" || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
                   event.preventDefault();
                   addNamedCompanion();
                 }}
@@ -379,7 +377,6 @@ function AttendanceRecordForm({ groupId, attendance, concert, members, companion
             <textarea
               className={`${fieldClass} min-h-32 py-3`}
               value={comment}
-              maxLength={commentMaxLength}
               disabled={action.pending}
               aria-invalid={fieldErrors.comment !== undefined}
               aria-describedby={fieldErrors.comment === undefined ? "comment-help" : "comment-help comment-error"}
