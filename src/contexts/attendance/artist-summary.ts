@@ -1,0 +1,70 @@
+import { attendanceShared, japanToday } from "./shared.ts";
+import type { ArtistSummaryItem, AttendanceServiceOptions } from "./shared.ts";
+
+type ArtistEventRow = {
+  nameKey: string;
+  displayName: string | null;
+  date: string;
+};
+
+/**
+ * 行った参戦だけを集計する。`dates`は新しい順で、表示名は最後に行った参戦のもの。
+ * @throws {GroupError} `unauthenticated`、`not_registered`、`account_closing`。
+ */
+export async function getArtistSummary(
+  options: AttendanceServiceOptions,
+  authUserId: string | null,
+): Promise<ArtistSummaryItem[]> {
+  const { access, query, now } = attendanceShared(options);
+  const actor = await access.requireUser(authUserId);
+  const today = japanToday(now());
+  const { results } = await query(
+    `SELECT nameKey, displayName, date FROM (
+      SELECT ar.name_key AS nameKey, ar.name AS displayName, c.date AS date
+      FROM attendance_attendances a
+      JOIN catalog_concerts c ON c.id = a.concert_id AND c.group_id = a.group_id
+      JOIN catalog_concert_artists ca ON ca.concert_id = c.id
+      JOIN catalog_artists ar ON ar.id = ca.artist_id
+      WHERE a.user_id = ? AND c.date < ?
+      UNION ALL
+      SELECT keyRows.value AS nameKey,
+        json_extract(s.artist_names, '$[' || keyRows.key || ']') AS displayName,
+        s.date AS date
+      FROM attendance_attendances a
+      JOIN attendance_concert_snapshots s ON s.attendance_id = a.id
+      JOIN json_each(s.artist_name_keys) AS keyRows
+      WHERE a.user_id = ? AND a.concert_id IS NULL AND s.date < ?
+    ) ORDER BY nameKey, date DESC`,
+    actor.id,
+    today,
+    actor.id,
+    today,
+  ).all<ArtistEventRow>();
+
+  const byNameKey = new Map<string, ArtistSummaryItem & { lastDate: string }>();
+  for (const row of results) {
+    if (row.displayName === null)
+      throw new Error("Snapshot artist display name missing");
+    const existing = byNameKey.get(row.nameKey);
+    if (existing === undefined) {
+      byNameKey.set(row.nameKey, {
+        nameKey: row.nameKey,
+        displayName: row.displayName,
+        count: 1,
+        dates: [row.date],
+        lastDate: row.date,
+      });
+    } else {
+      existing.count += 1;
+      existing.dates.push(row.date);
+    }
+  }
+
+  return [...byNameKey.values()]
+    .sort((left, right) =>
+      right.count - left.count ||
+      right.lastDate.localeCompare(left.lastDate) ||
+      left.nameKey.localeCompare(right.nameKey)
+    )
+    .map(({ lastDate: _lastDate, ...item }) => item);
+}
