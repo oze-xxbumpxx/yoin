@@ -225,7 +225,7 @@ function TicketApplicationDetail({ data, reload }: { data: DetailData; reload: (
     <RegistrationScreen title={concert.title} eyebrow="申込" group back>
       <ApplicationTicket application={application} concert={concert} />
       {application.displayStatus !== "lost" && application.displayStatus !== "expired" && <Progress status={application.status} />}
-      {next !== null && <section className="flex items-center gap-4 rounded-md bg-accent-soft p-4" aria-label="次にすること">
+      {next !== null && <section className="relative flex items-center gap-4 overflow-hidden rounded-md bg-accent-soft p-4 shadow-lg shadow-amber-500/10" aria-label="次にすること">
         <div className="min-w-0 flex-1">
           <p className="text-[13px] font-bold text-accent-ink">次にすること</p>
           <p className="mt-1 text-xl font-bold">{next.label} <time dateTime={next.at}>{formatJapanDateTime(next.at)}</time></p>
@@ -260,7 +260,7 @@ function Progress({ status }: { status: TicketApplication["status"] }) {
   ] as const;
   const current = steps.findIndex(([key]) => key === status);
   const next = current + 1;
-  return <ol aria-label="申込の段階" className="flex">
+  return <ol aria-label="申込の段階" className="flex rounded-2xl bg-card px-3 py-4">
     {steps.map(([key, label], index) => <li key={key} className="relative grid flex-1 justify-items-center gap-1 text-center text-[13px]">
       {index > 0 && <span aria-hidden="true" className={`absolute right-1/2 top-3.5 h-0.5 w-full ${index <= next ? "bg-accent" : "bg-secondary"}`} />}
       <span aria-hidden="true" className={`relative z-10 grid size-7 place-items-center rounded-full ${index <= current ? "bg-accent text-accent-foreground" : index === next ? "border-2 border-accent bg-background" : "bg-secondary"}`}>
@@ -280,25 +280,25 @@ function ApplicationTicket({ application, concert }: { application: TicketApplic
   } as CSSProperties;
   const pickup = application.pickupMethod === "convenience" ? "コンビニ発券" : "スマートチケット";
   return (
-    <section aria-label="申込の券" style={style} className="concert-ticket rounded-md font-latin shadow-lg">
+    <section aria-label="申込の券" style={style} className="concert-ticket rounded-[1.125rem] font-latin shadow-lg">
       <div className="grid min-h-40 grid-cols-[minmax(0,1fr)_var(--ticket-stub-width)]">
         <div className="min-w-0 p-4">
           <div className="flex items-center justify-between gap-3 border-b border-current/30 pb-2 text-[11px] font-bold tracking-[0.14em]">
             <span>APPLICATION</span><span>{`${Number(concert.date.slice(5, 7))}/${Number(concert.date.slice(8, 10))} ${concertWeekday(concert.date)}`}</span>
           </div>
-          <p className="mt-3 text-2xl font-bold wrap-anywhere">{application.saleName ?? "受付名なし"}</p>
-          <dl className="mt-4 grid grid-cols-3 gap-3 border-t border-current/30 pt-3">
-            <div><dt className="text-[11px] font-bold">申込者</dt><dd className="mt-1 font-bold wrap-anywhere">{application.applicantDisplayName}</dd></div>
+          <p className="mt-3 text-[1.375rem] leading-snug font-bold wrap-anywhere [line-break:strict] [word-break:auto-phrase]">{application.saleName ?? "受付名なし"}</p>
+          <dl className="mt-4 grid grid-cols-[minmax(0,1fr)_auto_auto] gap-3 border-t border-current/30 pt-3">
+            <div><dt className="text-[11px] font-bold">申込者</dt><dd className="mt-1 font-bold wrap-anywhere [line-break:strict] [word-break:auto-phrase]">{application.applicantDisplayName}</dd></div>
             <div><dt className="text-[11px] font-bold">枚数</dt><dd className="mt-1 font-latin text-lg font-extrabold">{application.quantity}</dd></div>
-            <div><dt className="text-[11px] font-bold">受取</dt><dd className="mt-1 font-bold">{pickup}</dd></div>
+            <div><dt className="text-[11px] font-bold">受取</dt><dd className="mt-1 text-[13px] font-bold whitespace-nowrap">{pickup}</dd></div>
             {application.seatOrEntryNumber !== null && application.seatOrEntryNumber !== "" && <div className="col-span-3 min-w-0 border-t border-current/30 pt-2">
-              <dt className="font-latin text-[11px] font-bold tracking-[0.08em]">SEAT</dt><dd className="mt-1 font-bold wrap-anywhere">{application.seatOrEntryNumber}</dd>
+              <dt className="font-latin text-[11px] font-bold tracking-[0.08em]">SEAT</dt><dd className="mt-1 font-bold wrap-anywhere text-pretty [line-break:strict] [word-break:auto-phrase]">{application.seatOrEntryNumber}</dd>
             </div>}
           </dl>
           <p className="mt-3 font-latin text-[11px] font-bold tracking-[0.08em]">No. {ticketSerial(application.id, concert.date)}</p>
         </div>
         <div className="concert-ticket-stub flex min-w-0 flex-col items-center justify-center gap-2 border-l border-current/60 border-dotted p-2 text-center">
-          <p data-status-stamp="" className={`grid size-16 place-items-center rounded-full border-4 border-accent px-1 text-center text-sm font-bold ${application.displayStatus === "expired" || application.displayStatus === "lost" ? "text-destructive" : ""}`}>
+          <p data-status-stamp="" className={`grid size-16 place-items-center rounded-full border-4 border-accent px-1 text-center text-xs font-bold leading-tight ${application.displayStatus === "expired" || application.displayStatus === "lost" ? "text-destructive" : ""}`}>
             {ticketStatusLabels[application.displayStatus]}
           </p>
           <div aria-hidden="true" className="ticket-barcode h-7 w-14" />
@@ -320,7 +320,7 @@ function DeadlineAndReminders({ application, pushSubscriptions }: {
   ];
   return <section className="space-y-3">
     <h2 className="text-xl font-bold">期限とリマインド</h2>
-    <ul className="grid gap-px overflow-hidden rounded-md">
+    <ul className="grid gap-2">
       {rows.map((row) => {
         const reminders = application.reminders?.filter((reminder) => row.kinds.includes(reminder.kind)) ?? [];
         const stateText = (reminder: NonNullable<TicketApplication["reminders"]>[number]) =>
@@ -353,7 +353,7 @@ function DeadlineAndReminders({ application, pushSubscriptions }: {
               : reminder.status === "canceled" ? "取り消しました。" : "予約してあります。";
           } else reminderText = row.inactive ? "今の状態では予約しません。" : "予約はありません。";
         }
-        return <li key={row.label} className="flex items-start justify-between gap-3 bg-card p-4">
+        return <li key={row.label} className="flex items-start justify-between gap-3 rounded-2xl bg-card p-4">
           <div className="min-w-0">
             <p className="font-bold">{row.label}</p>
             {reminderText !== null && <p className={`mt-1 text-[13px] ${scheduled ? "text-accent-ink" : "text-muted-foreground"}`}>{reminderText}</p>}

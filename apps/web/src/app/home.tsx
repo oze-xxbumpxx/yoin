@@ -74,7 +74,7 @@ function HomeContent({ groupId }: { groupId: string }) {
       <h1 tabIndex={-1} className="truncate text-xl font-bold">{data.group.name}</h1>
     </div>
     {nextConcert !== null && <Link aria-label="申込を足す" to={`ticket-applications/new?concertId=${encodeURIComponent(nextConcert.id)}`}
-      className="grid size-11 shrink-0 place-items-center rounded-full bg-secondary text-2xl focus-visible:outline-2 focus-visible:outline-ring">＋</Link>}
+      className="grid size-11 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground text-2xl shadow-lg shadow-amber-500/20 focus-visible:outline-2 focus-visible:outline-ring">＋</Link>}
   </div>;
 
   return (
@@ -95,11 +95,13 @@ function HomeContent({ groupId }: { groupId: string }) {
       <section className="space-y-2" aria-labelledby="home-next-concert">
         <div className="flex items-baseline justify-between gap-3">
           <h2 id="home-next-concert" className="text-lg font-bold">次の公演</h2>
-          {nextConcert !== null && <p aria-label={`公演まであと${concertDaysRemaining(nextConcert.date, Date.now())}日`} className="font-latin text-[13px] text-muted-foreground">あと <span className="text-lg font-bold text-accent-ink">{concertDaysRemaining(nextConcert.date, Date.now())}</span> 日</p>}
+          {nextConcert !== null && <p aria-label={`公演まであと${concertDaysRemaining(nextConcert.date, Date.now())}日`} className="rounded-full bg-accent-soft px-3 py-1 font-latin text-[13px]">あと <span className="text-lg font-bold text-accent-ink">{concertDaysRemaining(nextConcert.date, Date.now())}</span> 日</p>}
         </div>
         {nextConcert === null ? (
-          <div className="rounded-md bg-card p-4">
-            <p>これからの公演はありません。</p>
+          <div className="rounded-md bg-card p-5 text-center">
+            <div aria-hidden="true" className="mx-auto mb-4 grid h-20 w-32 -rotate-3 place-items-center rounded-xl border border-dashed border-border bg-secondary/55 font-latin text-[10px] font-bold tracking-[0.18em] text-muted-foreground">LIVE TICKET</div>
+            <p className="font-bold">これからの公演はありません。</p>
+            <p className="mt-1 text-[13px] text-muted-foreground">次のライブを券に残しましょう。</p>
             <Button asChild className="mt-4 w-full"><Link to="concert-drafts/new">公演を追加する</Link></Button>
           </div>
         ) : (
@@ -111,14 +113,14 @@ function HomeContent({ groupId }: { groupId: string }) {
 
       <section className="space-y-2" aria-labelledby="home-next-actions">
         <h2 id="home-next-actions" className="text-lg font-bold">次にすること</h2>
-        {actions.length === 0 ? <p className="rounded-md bg-card p-4">次にすることはありません。</p> : (
-          <ul className="grid grid-cols-1 gap-px overflow-hidden rounded-md">
+        {actions.length === 0 ? <p className="rounded-md bg-card p-4 text-muted-foreground">次にすることはありません。</p> : (
+          <ul className="grid grid-cols-1 gap-2">
             {actions.map((action, index) => {
               const [date, time] = formatJapanDateTime(action.at).split(" ");
               return <li className="min-w-0" key={`${action.application.id}-${action.kind}`}>
-                <Link to={`ticket-applications/${action.application.id}`} className="flex min-h-16 items-center gap-2 bg-card px-3 py-2 focus-visible:outline-2 focus-visible:outline-ring">
-                  <time dateTime={action.at} className={`w-[74px] shrink-0 font-latin text-[13px] font-bold tabular-nums ${index === 0 ? "text-accent-ink" : ""}`}>
-                    {date} <span className="block text-lg leading-5">{time}</span>
+                <Link to={`ticket-applications/${action.application.id}`} className="flex min-h-16 items-center gap-3 rounded-2xl bg-card px-3 py-2 focus-visible:outline-2 focus-visible:outline-ring">
+                  <time dateTime={action.at} className={`grid w-[74px] shrink-0 place-items-center rounded-xl px-2 py-2 text-center font-latin text-[13px] font-bold tabular-nums ${index === 0 ? "bg-accent-soft text-accent-ink" : "bg-secondary"}`}>
+                    <span>{date}</span><span className="block text-lg leading-5">{time}</span>
                   </time>
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center justify-between gap-1">
@@ -129,7 +131,7 @@ function HomeContent({ groupId }: { groupId: string }) {
                       {action.application.concertTitle}・{action.application.saleName ?? "受付名なし"}
                     </span>
                   </span>
-                  <span aria-hidden="true" className="shrink-0">›</span>
+                  <span aria-hidden="true" className="shrink-0 text-muted-foreground">›</span>
                 </Link>
               </li>;
             })}
