@@ -445,6 +445,21 @@ describe("W03 concert draft", () => {
     expect(review.textContent).toContain("New Hall");
   });
 
+  it("uses the tour name in the preview and review when the concert title is blank", async () => {
+    renderConcertApp("/groups/band/concert-drafts/new", {
+      venues: async () => [], artists: async () => [], tours: async () => [firstTour],
+    });
+
+    fireEvent.change(await screen.findByLabelText("ツアーの選択"), { target: { value: "new" } });
+    fireEvent.change(screen.getByLabelText("ツアー名"), { target: { value: "Winter Tour" } });
+
+    const preview = screen.getByRole("region", { name: "公演の券の見本" });
+    expect(preview.textContent).toContain("Winter Tour");
+    expect(preview.textContent).not.toContain("公演名未定");
+    const review = screen.getByRole("region", { name: "確認" });
+    expect(within(review).getAllByText("Winter Tour")).toHaveLength(2);
+  });
+
   it("opens the single-concert form when the old backend has no tours endpoint", async () => {
     renderConcertApp("/groups/band/concert-drafts/new", {
       venues: async () => [], artists: async () => [],

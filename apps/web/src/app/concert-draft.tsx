@@ -82,7 +82,11 @@ function previewColorFor(row: ConcertRow, data: DraftData) {
   return data.artists.find((artist) => artist.id === first.artistId)?.color ?? defaultConcertColor;
 }
 
-function DraftTicketPreview({ row, data, rowCount }: { row: ConcertRow; data: DraftData; rowCount: number }) {
+function concertTitleFor(row: ConcertRow, tourName: string | null) {
+  return row.title.trim() === "" ? tourName ?? "公演名未定" : row.title.trim();
+}
+
+function DraftTicketPreview({ row, data, rowCount, tourName }: { row: ConcertRow; data: DraftData; rowCount: number; tourName: string | null }) {
   const color = previewColorFor(row, data);
   const dark = usePrefersDark();
   const style = {
@@ -105,7 +109,7 @@ function DraftTicketPreview({ row, data, rowCount }: { row: ConcertRow; data: Dr
           <span className="rounded-full border border-current/40 px-2 py-0.5 text-[11px] tracking-widest">DRAFT</span>
         </div>
         <div className="wrap-anywhere">
-          <p className="text-[clamp(19px,6.95cqw,28px)] leading-tight font-extrabold tracking-tight text-balance">{row.title.trim() === "" ? "公演名未定" : row.title.trim()}</p>
+          <p className="text-[clamp(19px,6.95cqw,28px)] leading-tight font-extrabold tracking-tight text-balance">{concertTitleFor(row, tourName)}</p>
           <p className="mt-1 text-sm font-medium text-balance">{venueNameFor(row, data)}</p>
           {artists.length > 0 && <p className="mt-1 truncate text-xs font-medium opacity-85">{artists.join("・")}</p>}
         </div>
@@ -298,6 +302,9 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
 
   const orderedConcerts = ordered();
   const previewRow = orderedConcerts[0] ?? rows[0] ?? null;
+  const previewTourName = tourMode === "existing"
+    ? data.tours.find((tour) => tour.id === tourId)?.name ?? null
+    : tourMode === "new" && tourName.trim() !== "" ? tourName.trim() : null;
   const concertStepNumber = data.toursAvailable ? "2" : "1";
   const reviewStepNumber = data.toursAvailable ? "3" : "2";
 
@@ -308,7 +315,7 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
         if (!inputLocked) void action.run(saveAndNavigate, "save", concertErrorText);
       }}>
         {previewRow !== null && <div className="space-y-3">
-          <DraftTicketPreview row={previewRow} data={data} rowCount={rows.length} />
+          <DraftTicketPreview row={previewRow} data={data} rowCount={rows.length} tourName={previewTourName} />
           <p className={`${detailClass} text-center`}>日付がいちばん早い公演が券に出ます</p>
           <nav aria-label="入力の順序" className="flex rounded-2xl bg-card p-1.5 text-[13px] font-bold">
             {data.toursAvailable && <a href="#draft-tour" className="flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"><span aria-hidden="true" className="grid size-5 place-items-center rounded-full bg-secondary font-latin text-[11px]">1</span>ツアー</a>}
@@ -407,7 +414,7 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
             {orderedConcerts.map((row, index) => <li key={row.key} className="flex gap-3 rounded-2xl bg-secondary p-3 text-[13px]">
               <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-full bg-card font-latin text-[11px] font-bold">{index + 1}</span>
               <div className="min-w-0 flex-1">
-                <p className="font-bold wrap-anywhere">{row.title.trim() === "" ? "公演名未定" : row.title.trim()}</p>
+                <p className="font-bold wrap-anywhere">{concertTitleFor(row, previewTourName)}</p>
                 <p className="mt-0.5 text-muted-foreground">{reviewDateFor(row)}・{venueNameFor(row, data)}</p>
               </div>
             </li>)}
