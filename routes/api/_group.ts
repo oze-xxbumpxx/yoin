@@ -1,6 +1,10 @@
 import { defineHandler } from "void";
 import { getSession } from "void/auth";
 import { catalogService } from "../../src/contexts/catalog/index.ts";
+import {
+  attendanceAttendancesModule, countAttendancesByConcert, deleteAttendanceRecord, getArtistSummary, getMyAttendance,
+  listAttendanceYears, listCompanionNames, listConcertAttendances, listMyAttendances, saveAttendanceRecord,
+} from "../../src/contexts/attendance/index.ts";
 import { heldReminderService, pushSubscriptionService } from "../../src/contexts/notification/index.ts";
 import { countTicketApplicationsByConcert, ticketApplicationService } from "../../src/contexts/ticket/index.ts";
 import type { ConcertDraft } from "../../src/contexts/catalog/index.ts";
@@ -46,13 +50,16 @@ type Operation = "verifySetup" | "completeSetup" | "readInvite" | "restartInvite
   "setlist" | "saveSetlist" |
   "pushSubscriptions" | "registerPushSubscription" |
   "ticketApplications" | "createTicketApplication" | "ticketApplication" | "updateTicketApplication" |
-  "changeTicketApplicationStatus" | "deleteTicketApplication" | "heldReminders" | "decideHeldReminder";
+  "changeTicketApplicationStatus" | "deleteTicketApplication" | "heldReminders" | "decideHeldReminder" |
+  "concertAttendances" | "createAttendance" | "cancelAttendance" | "saveAttendanceRecord" | "deleteAttendanceRecord" |
+  "myAttendances" | "attendanceYears" | "myAttendance" | "artistSummary" | "companionNames";
 type Environment = {
   DB: GroupDatabase; SEND_LOG_DB: GroupDatabase; BETTER_AUTH_SECRET: string; INVITE_TOKEN_SECRET: string;
   RECOVERY_TOKEN_SECRET: string; SETUP_PASSPHRASE: string; MAINTENANCE: string;
 };
 
 const catalogWriteOperations: ReadonlySet<Operation> = new Set(["createArtist", "updateArtist", "deleteArtist", "createVenue", "updateVenue", "deleteVenue", "updateTour", "createConcertDraft", "updateConcertDraft", "deleteConcertDraft", "confirmConcertDraft", "updateConcert", "deleteConcert", "clearChangeNotice", "saveSetlist"]);
+const attendanceWriteOperations: ReadonlySet<Operation> = new Set(["createAttendance", "cancelAttendance", "saveAttendanceRecord", "deleteAttendanceRecord"]);
 
 function staleVersionCurrent(input: unknown) {
   if (input === null || typeof input !== "object" || Array.isArray(input)) return undefined;
@@ -192,6 +199,7 @@ function requiredQueryString(input: unknown, key: string) {
 export async function groupRequest(
   operation: Operation, request: Request, env: Environment, session: RegistrationSession | null, id: string, resourceId = "",
   inputSchema?: OperationInput,
+  isGroupRoute = true,
 ) {
   try {
     if (env.MAINTENANCE === "1") return problem("maintenance");
@@ -216,7 +224,9 @@ export async function groupRequest(
     const catalog = catalogService({
       db,
       countTicketApplications: (groupId, concertId) => countTicketApplicationsByConcert(db, groupId, concertId),
+      countAttendances: (groupId, concertId) => countAttendancesByConcert(db, groupId, concertId),
     });
+    const attendances = attendanceAttendancesModule({ db });
     const ticketApplications = ticketApplicationService({ db });
     const pushSubscriptions = pushSubscriptionService({ db });
     const heldReminders = heldReminderService({ db });
@@ -225,9 +235,11 @@ export async function groupRequest(
       operation !== "completeRecovery" && operation !== "readOwnerRecovery") return problem("unauthenticated");
     if (actor !== null && session !== null && !await auth.canUseSession(session)) return problem("recovery_pending");
     const schema = inputSchema ?? catalogInputSchemas[operation];
-    if (schema !== undefined || catalogWriteOperations.has(operation)) {
+    if (isGroupRoute && (schema !== undefined || catalogWriteOperations.has(operation) || attendanceWriteOperations.has(operation))) {
       const { group } = await access.requireGroup(actor, id);
-      if (catalogWriteOperations.has(operation) && group.status !== "active") throw new GroupError("group_closing");
+      if ((catalogWriteOperations.has(operation) || attendanceWriteOperations.has(operation)) && group.status !== "active") {
+        throw new GroupError("group_closing");
+      }
     }
     const validated = await validatedInput(request, schema);
     const ticket = readRegistrationCookie(request.headers);
@@ -378,6 +390,36 @@ export async function groupRequest(
         return json(setlistResponse(await catalog.readSetlist(actor, id, resourceId)));
       case "saveSetlist":
         return json(setlistResponse(await catalog.saveSetlist(actor, id, resourceId, validated.body)));
+      case "concertAttendances":
+        return json(await listConcertAttendances({ db }, actor, id, resourceId));
+      case "createAttendance": {
+        const result = await attendances.createAttendance(actor, id, resourceId, validated.body);
+        return json(result.attendance, result.created ? 201 : 200);
+      }
+      case "cancelAttendance":
+        await emptyBody(request);
+        await attendances.cancelAttendance(actor, id, resourceId);
+        return empty(204);
+      case "saveAttendanceRecord":
+        return json(await saveAttendanceRecord({ db }, actor, id, resourceId, validated.body));
+      case "deleteAttendanceRecord":
+        await emptyBody(request);
+        await deleteAttendanceRecord({ db }, actor, id, resourceId);
+        return empty(204);
+      case "myAttendances":
+        return json(await listMyAttendances({ db }, actor, {
+          when: optionalQueryString(validated.query, "when") ?? null,
+          year: optionalQueryString(validated.query, "year") ?? null,
+          groupId: optionalQueryString(validated.query, "groupId") ?? null,
+        }));
+      case "attendanceYears":
+        return json(await listAttendanceYears({ db }, actor));
+      case "myAttendance":
+        return json(await getMyAttendance({ db }, actor, resourceId));
+      case "artistSummary":
+        return json(await getArtistSummary({ db }, actor));
+      case "companionNames":
+        return json(await listCompanionNames({ db }, actor));
       case "ticketApplications": {
         const search = new URL(request.url).searchParams;
         return json((await ticketApplications.listApplications(actor, id, {
@@ -409,7 +451,7 @@ export function groupHandler(
   operation: Operation,
   param: "token" | "groupId" | null = null,
   resourceParam: "userId" | "draftId" | "concertId" | "applicationId" | "subscriptionId" | "reminderId" |
-    "artistId" | "venueId" | "tourId" | null = null,
+    "artistId" | "venueId" | "tourId" | "attendanceId" | null = null,
   inputSchema?: OperationInput,
 ) {
   return defineHandler((c) => {
@@ -429,6 +471,7 @@ export function groupHandler(
       SEND_LOG_DB: c.env.SEND_LOG_DB as GroupDatabase,
       SETUP_PASSPHRASE: c.env.SETUP_PASSPHRASE as string,
       MAINTENANCE: c.env.MAINTENANCE as string,
-    }, session, param === null ? "" : c.req.param(param) ?? "", resourceParam === null ? "" : c.req.param(resourceParam) ?? "", inputSchema);
+    }, session, param === null ? "" : c.req.param(param) ?? "", resourceParam === null ? "" : c.req.param(resourceParam) ?? "", inputSchema,
+      param === "groupId");
   });
 }

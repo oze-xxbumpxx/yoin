@@ -1,3 +1,13 @@
+export { attendanceAttendancesModule } from "./attendances.ts";
+export { deleteAttendanceRecord, saveAttendanceRecord } from "./records.ts";
+export { listConcertAttendances } from "./concert-attendances.ts";
+export { listAttendanceYears, listMyAttendances } from "./my-attendances.ts";
+export type { MyAttendanceListQuery } from "./my-attendances.ts";
+export { getMyAttendance } from "./attendance-detail.ts";
+export { getArtistSummary } from "./artist-summary.ts";
+export { listCompanionNames } from "./companion-names.ts";
+export { countAttendancesByConcert } from "./concert-counts.ts";
+
 export {
   attendanceAttendances,
   attendanceAttendanceRecords,
