@@ -271,6 +271,46 @@ test("X01: オーナーと2人目が公演と申込を受取済みまで進め�
   await loginWithPasskey(flow.owner.page, flow.groupName);
 });
 
+test("L01: グループ画面ではmainに縦paddingが残らない", async () => {
+  const flow = requireShared();
+  const { origin } = voidServerInfo();
+  const page = flow.owner.page;
+  const originalViewport = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  try {
+    await page.goto(`${origin}/groups/${flow.groupId}/concerts`);
+    await expect(page.getByRole("heading", { name: "公演一覧" })).toBeVisible();
+
+    const metrics = await page.evaluate(() => {
+      const main = document.querySelector("main");
+      const nav = document.querySelector("nav");
+      const shell = document.querySelector("[data-group-shell]");
+      if (main === null || nav === null || shell === null) throw new Error("group layout is missing");
+      const navFrame = nav.parentElement;
+      if (navFrame === null) throw new Error("group navigation frame is missing");
+      const style = getComputedStyle(main);
+      const navFrameStyle = getComputedStyle(navFrame);
+      return {
+        paddingTop: style.paddingTop,
+        paddingBottom: style.paddingBottom,
+        navFramePosition: navFrameStyle.position,
+        navFrameBottom: navFrameStyle.bottom,
+        navBottom: nav.getBoundingClientRect().bottom,
+        shellPaddingBottom: getComputedStyle(shell).paddingBottom,
+        viewportHeight: window.innerHeight,
+      };
+    });
+    expect(metrics.paddingTop).toBe("0px");
+    expect(metrics.paddingBottom).toBe("0px");
+    expect(metrics.navFramePosition).toBe("fixed");
+    expect(metrics.navFrameBottom).toBe("0px");
+    expect(metrics.navBottom).toBeLessThanOrEqual(metrics.viewportHeight);
+    expect(Number.parseFloat(metrics.shellPaddingBottom)).toBeGreaterThanOrEqual(100);
+  } finally {
+    if (originalViewport !== null) await page.setViewportSize(originalViewport);
+  }
+});
+
 test("CX-01: ツアーと2公演を確定し、会場の変更ありが開いたオーナーだけ消える", async () => {
   const flow = requireShared();
   const { origin } = voidServerInfo();
