@@ -6,7 +6,7 @@
 
 番号は出典へのリンクで、論点の記録は`<機能名>/<論点のid>`、ADRは`ADR-0008/3`の形。ADRの選んだ案と推奨と同じかは、ADRの本文と論点の記録にある。
 
-## 大関さんの決定（149件）
+## 大関さんの決定（150件）
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
@@ -58,6 +58,7 @@
 | [attendance/at-limits](../discussions/attendance.md) | アプリの決まり | 参戦記録の入力の上限を、いくつにするか | A）座席100字、ひとこと1000字、同行者20人、同行者の名前50字。字数はコードポイントで数える | 同じ | 2026-12-14 |
 | [attendance/at-nudge](../discussions/attendance.md) | アプリの決まり | 公演のあとに、記録を書くよう知らせるか | A）通知は送らない。棚の半券の「記録を書く」の印だけで促す | 同じ | 2026-12-14 |
 | [attendance/at-artist-order](../discussions/attendance.md) | 画面の体験 | アーティストごとのまとめを、どの順に並べるか | A）行った回数の多い順。同じ回数なら、最後に行った日が新しい順 | 同じ | 2026-12-14 |
+| [attendance/at-ticket-color](../discussions/attendance.md) | 画面の体験 | 自分の参戦の半券を、アーティストの色で塗るか | A）色で塗る（APIに色を足す） | 同じ | 2026-12-18 |
 | [cloudflare-migration/cf-cost](../discussions/cloudflare-migration.md) | 設計判断 | 費用は、月5ドルの有料プランまで払ってよいか | B）0円で動かす（Cloudflareの無料プラン）／決定の補足: （2026-11-27の夜に、Aから変えた） | 違う | 2026-11-27 |
 | [cloudflare-migration/cf-scope](../discussions/cloudflare-migration.md) | 設計判断 | どこまでCloudflareに移し、DBをどうするか | B）DBもD1に替えて、全部Cloudflareにする | 違う | 2026-11-27 |
 | [cloudflare-migration/cf-auth](../discussions/cloudflare-migration.md) | 設計判断 | ログインを何で作るか | A）Better Auth（TypeScriptの認証ライブラリ）をWorkersで動かし、メールのコードでログインする。メールはCloudflareのEmail Serviceで送る。Voidを使うなら、Voidに入っているBetter Authにメールのコードの機能を足す／決定の補足: ただし、メールのコードでなくパスキーでログインする（2026-11-27の夜に変えた） | Better Authは同じ。ログインの方法は、無料プランにしたあとに出し直した決定カードの推奨（パスキー）と同じ | 2026-11-27 |

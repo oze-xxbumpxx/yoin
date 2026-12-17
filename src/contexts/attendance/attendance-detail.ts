@@ -1,5 +1,5 @@
 import { GroupError, isUuid7 } from "../group/index.ts";
-import { attendanceShared, parseJsonArray, parseStringJsonArray } from "./shared.ts";
+import { attendanceShared, firstConcertArtistColorSql, parseJsonArray, parseStringJsonArray } from "./shared.ts";
 import type {
   AttendanceServiceOptions,
   CompanionResponse,
@@ -15,6 +15,7 @@ type DetailRow = {
   concertTitle: string | null;
   concertDate: string | null;
   concertVenueName: string | null;
+  artistColor: string | null;
   tourName: string | null;
   groupName: string | null;
   snapshotAttendanceId: string | null;
@@ -72,6 +73,7 @@ async function detailRow(
   return query(
     `SELECT a.id AS attendanceId, a.group_id AS groupId, a.concert_id AS concertId,
       c.title AS concertTitle, c.date AS concertDate, v.name AS concertVenueName,
+      ${firstConcertArtistColorSql} AS artistColor,
       t.name AS tourName, g.name AS groupName,
       s.attendance_id AS snapshotAttendanceId, s.title AS snapshotTitle,
       s.date AS snapshotDate, s.venue_name AS snapshotVenueName,
@@ -176,6 +178,7 @@ function normalDetail(
     title,
     date: row.concertDate,
     venueName: row.concertVenueName,
+    artistColor: row.artistColor,
     concertId: row.concertId,
     groupId: row.groupId,
     groupName: row.groupName,
@@ -208,6 +211,7 @@ function snapshotDetail(
     title: row.snapshotTitle,
     date: row.snapshotDate,
     venueName: row.snapshotVenueName,
+    artistColor: null,
     concertId: null,
     groupId: null,
     groupName: null,

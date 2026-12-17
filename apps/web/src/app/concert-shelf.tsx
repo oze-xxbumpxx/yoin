@@ -51,23 +51,17 @@ export function Tickets({ concerts, albumParams }: { concerts: Concert[]; albumP
   </ul>;
 }
 
-type ShelfAttendance = Pick<MyAttendanceListItem, "attendanceId" | "title" | "date" | "concertId" | "hasRecord">;
+type ShelfAttendance = Pick<MyAttendanceListItem, "attendanceId" | "title" | "date" | "concertId" | "hasRecord" | "artistColor">;
 
-function attendanceBaseColor(attendance: ShelfAttendance, concerts: readonly Concert[]) {
-  const concert = concerts.find((item) => item.id === attendance.concertId) ?? null;
-  return concert === null ? defaultConcertColor : concertColor(concert);
-}
-
-function AttendanceTickets({ attendances, concerts, groupId }: {
+function AttendanceTickets({ attendances, groupId }: {
   attendances: ShelfAttendance[];
-  concerts: readonly Concert[];
   groupId: string;
 }) {
   const dark = usePrefersDark();
   return <ul className="-mr-4 flex snap-x snap-mandatory gap-3 overflow-x-auto pr-4 [scrollbar-width:none]">
     {attendances.flatMap((attendance) => {
       if (attendance.concertId === null) return [];
-      const baseColor = attendanceBaseColor(attendance, concerts);
+      const baseColor = attendance.artistColor ?? defaultConcertColor;
       const colors = fadedTicketColors(baseColor, attendance.date, dark);
       const style = {
         "--past-ticket-color": colors.background,
@@ -97,7 +91,7 @@ function AttendanceTickets({ attendances, concerts, groupId }: {
   </ul>;
 }
 
-export function ConcertShelf({ attendances, concerts, groupId, loading = false, loadError = false }: {
+export function ConcertShelf({ attendances, groupId, loading = false, loadError = false }: {
   attendances: ShelfAttendance[];
   concerts: readonly Concert[];
   groupId: string;
@@ -117,7 +111,7 @@ export function ConcertShelf({ attendances, concerts, groupId, loading = false, 
       : loadError
         ? <Notice message="行った公演を読み込めませんでした。時間をおいてやり直してください。" />
         : linkedAttendances.length > 0
-          ? <AttendanceTickets attendances={linkedAttendances} concerts={concerts} groupId={groupId} />
+          ? <AttendanceTickets attendances={linkedAttendances} groupId={groupId} />
           : <p className={detailClass}>行った公演があると、ここに半券が並びます。</p>}
   </section>;
 }
