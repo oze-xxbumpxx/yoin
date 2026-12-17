@@ -274,7 +274,7 @@ function SetlistLeaveDialog({ blocker, fallbackFocus }: { blocker: LeaveBlocker;
     if (blocker.state === "blocked") {
       if (!dialog.open) {
         const active = document.activeElement;
-        restoreFocusRef.current = active instanceof HTMLElement ? active : null;
+        restoreFocusRef.current = active instanceof HTMLElement && active !== document.body ? active : null;
         if (typeof dialog.showModal === "function") dialog.showModal();
         else dialog.setAttribute("open", "");
       }
