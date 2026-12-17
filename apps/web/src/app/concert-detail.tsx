@@ -1,14 +1,15 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Button } from "../components/ui/button";
 import { useAccount } from "./account-provider";
 import { ConcertTicket } from "./concert-ticket";
-import { countdownParts, countdownTarget, formatConcertDate } from "./concert-utils";
+import { countdownParts, countdownTarget, formatConcertDate, ticketTextColor } from "./concert-utils";
 import { concertErrorText, useCatalogApi } from "./concert-screen-utils";
+import { memberColor } from "./member-color";
 import { RegistrationError } from "./registration";
-import type { ConcertChange, ConcertDetail as ConcertDetailResponse, TicketApplication } from "./registration";
-import { detailClass, Notice, RegistrationScreen } from "./registration-screen";
-import { selectSeatApplication, ticketStatusLabels } from "./ticket-utils";
+import type { ConcertAttendanceList, ConcertChange, ConcertDetail as ConcertDetailResponse, TicketApplication } from "./registration";
+import { ActionProgress, detailClass, newRequestId, Notice, RegistrationScreen, registrationMessage, useAction } from "./registration-screen";
+import { concertDaysRemaining, selectSeatApplication, ticketStatusLabels } from "./ticket-utils";
 
 const detailChangeLabels: Record<ConcertChange, string> = {
   date: "日付",
@@ -20,16 +21,50 @@ function filled(value: string | null) {
   return value !== null && value.trim() !== "" ? value : null;
 }
 
+function withCreatedAttendance(list: ConcertAttendanceList, userId: string, displayName: string, attendanceId: string): ConcertAttendanceList {
+  let found = false;
+  const attendances = list.attendances.map((member) => {
+    if (member.userId !== userId) return member;
+    found = true;
+    return { ...member, attendanceId, record: null };
+  });
+  if (!found) attendances.push({ userId, displayName, attendanceId, record: null });
+  return { attendances, invitedBy: [] };
+}
+
+function withCanceledAttendance(list: ConcertAttendanceList, userId: string): ConcertAttendanceList {
+  return {
+    ...list,
+    attendances: list.attendances.map((member) => member.userId === userId ? { ...member, attendanceId: null, record: null } : member),
+  };
+}
+
+function firstCharacter(value: string) {
+  return Array.from(value)[0] ?? "";
+}
+
+function companionSummary(record: NonNullable<ConcertAttendanceList["attendances"][number]["record"]>) {
+  const companions = record.companions.map((companion) => "userId" in companion ? companion.displayName : companion.name);
+  if (record.hiddenCompanionCount > 0) companions.push(`ほか${record.hiddenCompanionCount}名`);
+  return companions.join("、");
+}
+
 export function ConcertDetail() {
   const { groupId = "", concertId = "" } = useParams();
   const api = useCatalogApi();
   const account = useAccount();
   const clearedChangeNotices = useRef<Set<string>>(new Set());
+  const createAttempt = useRef<{ concertId: string; id: string } | null>(null);
+  const attendanceBusy = useRef(false);
   const [concert, setConcert] = useState<ConcertDetailResponse | null>(null);
   const [applications, setApplications] = useState<TicketApplication[]>([]);
+  const [attendanceList, setAttendanceList] = useState<ConcertAttendanceList | null>(null);
+  const [attendanceLoadError, setAttendanceLoadError] = useState<string | null>(null);
+  const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [missing, setMissing] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  const attendanceAction = useAction();
   useEffect(() => {
     if (api === null) return;
     let active = true;
@@ -47,6 +82,18 @@ export function ConcertDetail() {
     return () => { active = false; };
   }, [api, groupId, concertId]);
   useEffect(() => {
+    if (api === null || typeof api.concertAttendances !== "function") return;
+    let active = true;
+    setAttendanceList(null);
+    setAttendanceLoadError(null);
+    void api.concertAttendances(groupId, concertId).then((result) => {
+      if (active) { setAttendanceList(result); setAttendanceLoadError(null); }
+    }).catch((error: unknown) => {
+      if (active) setAttendanceLoadError(registrationMessage(error));
+    });
+    return () => { active = false; };
+  }, [api, groupId, concertId]);
+  useEffect(() => {
     const changedAt = concert?.changedAt ?? null;
     if (api === null || changedAt === null) return;
     const key = `${groupId}:${concertId}:${changedAt}`;
@@ -58,12 +105,77 @@ export function ConcertDetail() {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
+
+  const reloadAttendances = useCallback(async () => {
+    if (api === null || typeof api.concertAttendances !== "function") return;
+    try {
+      setAttendanceList(await api.concertAttendances(groupId, concertId));
+      setAttendanceLoadError(null);
+    } catch (error) {
+      setAttendanceLoadError(registrationMessage(error));
+    }
+  }, [api, groupId, concertId]);
+
+  async function createAttendance() {
+    if (api === null || account?.account?.kind !== "registered" || attendanceBusy.current) return;
+    attendanceBusy.current = true;
+    const user = account.account.user;
+    const previous = attendanceList;
+    if (createAttempt.current?.concertId !== concertId) createAttempt.current = { concertId, id: newRequestId() };
+    const attendanceId = createAttempt.current.id;
+    if (previous !== null) setAttendanceList(withCreatedAttendance(previous, user.userId, user.displayName, attendanceId));
+    try {
+      await api.createAttendance(groupId, concertId, { id: attendanceId });
+      createAttempt.current = null;
+      await reloadAttendances();
+    } catch (error) {
+      setAttendanceList(previous);
+      throw error;
+    } finally {
+      attendanceBusy.current = false;
+    }
+  }
+
+  async function cancelAttendance(attendanceId: string) {
+    if (api === null || account?.account?.kind !== "registered" || attendanceBusy.current) return;
+    attendanceBusy.current = true;
+    const previous = attendanceList;
+    if (previous !== null) setAttendanceList(withCanceledAttendance(previous, account.account.user.userId));
+    try {
+      await api.cancelAttendance(groupId, attendanceId);
+      createAttempt.current = null;
+      await reloadAttendances();
+    } catch (error) {
+      setAttendanceList(previous);
+      throw error;
+    } finally {
+      attendanceBusy.current = false;
+    }
+  }
+
   const countdown = concert === null ? null : countdownParts(countdownTarget(concert), now);
   const tour = concert?.tour ?? null;
   const merchSalesInfo = tour === null ? null : filled(tour.merchSalesInfo);
   const tourOfficialUrl = tour === null ? null : filled(tour.officialUrl);
   const hasTourInformation = tour !== null && (merchSalesInfo !== null || tourOfficialUrl !== null);
   const changedLabels = concert?.changed?.map((change) => detailChangeLabels[change]) ?? [];
+  const currentUser = account?.account?.kind === "registered" ? account.account.user : null;
+  const daysRemaining = concert === null ? null : concertDaysRemaining(concert.date, now);
+  const ownAttendance = currentUser === null || attendanceList === null
+    ? null
+    : attendanceList.attendances.find((member) => member.userId === currentUser.userId) ?? null;
+  const ownAttendanceId = ownAttendance?.attendanceId ?? null;
+  const attendingMembers = attendanceList?.attendances.filter((member) => member.attendanceId !== null) ?? [];
+  const attendanceLabel = daysRemaining !== null && daysRemaining > 0 ? "行く" : "行った";
+
+  function pressAttendanceButton() {
+    if (ownAttendanceId !== null) {
+      if (ownAttendance?.record !== null) setCancelConfirmOpen(true);
+      else void attendanceAction.run(() => cancelAttendance(ownAttendanceId));
+      return;
+    }
+    void attendanceAction.run(createAttendance);
+  }
 
   if (missing) return <MissingConcert groupId={groupId} />;
   return (
@@ -92,6 +204,60 @@ export function ConcertDetail() {
           <p className="mt-1 text-[13px]">{changedLabels.join("・")}が変わりました</p>
         </section>}
         <ConcertTicket concert={concert} seat={account?.account?.kind === "registered" ? selectSeatApplication(applications, account.account.user.userId)?.seatOrEntryNumber ?? null : null} />
+        <Notice message={attendanceLoadError} />
+        {attendanceList !== null && currentUser !== null && daysRemaining !== null && <section aria-label="参戦" className="space-y-3">
+          {attendanceList.invitedBy.length > 0 && <section aria-label="同行者に入れられた知らせ" className="rounded-md bg-accent-soft p-4 text-accent-ink">
+            <p className="text-[13px] font-bold">{attendanceList.invitedBy.map((member) => member.displayName).join("、")}さんが同行者に入れました</p>
+            <Button variant="outline" className="mt-3 w-full" aria-busy={attendanceAction.pending} disabled={attendanceAction.pending} onClick={() => void attendanceAction.run(createAttendance)}>
+              {attendanceAction.pending ? <ActionProgress>参戦を作っています</ActionProgress> : "行ったにする"}
+            </Button>
+          </section>}
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex min-w-0 items-center gap-3">
+              {attendingMembers.length > 0 && <div className="flex shrink-0 -space-x-2">
+                {attendingMembers.slice(0, 5).map((member) => {
+                  const color = memberColor(member.userId);
+                  return <span key={member.userId} aria-hidden="true" className="grid size-8 place-items-center rounded-full border-2 border-background text-[13px] font-bold" style={{ backgroundColor: color, color: ticketTextColor(color, false) }}>{firstCharacter(member.displayName)}</span>;
+                })}
+              </div>}
+              <p className="min-w-0 font-bold">{attendingMembers.length}人が{attendanceLabel}</p>
+            </div>
+            <Button aria-pressed={ownAttendanceId !== null} aria-busy={attendanceAction.pending} disabled={attendanceAction.pending} className="size-14 shrink-0 rounded-full px-0 text-[13px]" onClick={pressAttendanceButton}>
+              {attendanceAction.pending
+                ? <ActionProgress><span className="sr-only">送信中</span></ActionProgress>
+                : ownAttendanceId !== null
+                  ? <><svg aria-hidden="true" viewBox="0 0 24 24" className="size-7" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg><span className="sr-only">{attendanceLabel}</span></>
+                  : attendanceLabel}
+            </Button>
+          </div>
+          {daysRemaining <= 0 && ownAttendanceId !== null && !attendanceAction.pending && <Button asChild variant="outline" className="w-full">
+            <Link to={`/groups/${encodeURIComponent(groupId)}/attendances/${encodeURIComponent(ownAttendanceId)}/record`}>{ownAttendance?.record === null ? "記録を書く" : "記録を見る・直す"}</Link>
+          </Button>}
+          {daysRemaining < 0 && attendingMembers.length > 0 && <section aria-labelledby="concert-attendance-records" className="space-y-3 pt-3">
+            <h2 id="concert-attendance-records" className="text-xl font-bold">参戦記録</h2>
+            <ul className="grid gap-px overflow-hidden rounded-md">
+              {attendingMembers.map((member) => {
+                const color = memberColor(member.userId);
+                return <li key={member.userId} className="bg-card px-4 py-3">
+                  <div className="flex items-center gap-2">
+                    <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-full text-xs font-bold" style={{ backgroundColor: color, color: ticketTextColor(color, false) }}>{firstCharacter(member.displayName)}</span>
+                    <p className="min-w-0 font-bold wrap-anywhere">{member.displayName}</p>
+                  </div>
+                  {member.record !== null && <div className="mt-2 space-y-2 text-[13px]">
+                    {member.record.seat !== null && member.record.seat !== "" && <p><span className={detailClass}>座席</span><span className="ml-2 wrap-anywhere">{member.record.seat}</span></p>}
+                    {companionSummary(member.record) !== "" && <p><span className={detailClass}>同行者</span><span className="ml-2 wrap-anywhere">{companionSummary(member.record)}</span></p>}
+                    {member.record.comment !== null && member.record.comment !== "" && <p className="wrap-anywhere whitespace-pre-wrap">{member.record.comment}</p>}
+                  </div>}
+                </li>;
+              })}
+            </ul>
+          </section>}
+          <Notice message={attendanceAction.message} />
+        </section>}
+        <CancelAttendanceDialog open={cancelConfirmOpen} pending={attendanceAction.pending} onClose={() => setCancelConfirmOpen(false)} onConfirm={() => {
+          setCancelConfirmOpen(false);
+          if (ownAttendanceId !== null) void attendanceAction.run(() => cancelAttendance(ownAttendanceId));
+        }} />
         <section aria-label="公演の操作" className="grid grid-cols-2 gap-px overflow-hidden rounded-md">
           <Link to="setlist" className="flex min-h-14 items-center justify-between gap-3 bg-card px-4 py-3 focus-visible:outline-2 focus-visible:outline-ring">
             <span className="font-bold">セトリ</span>
@@ -145,6 +311,61 @@ export function ConcertDetail() {
         </section>
       </>}
     </RegistrationScreen>
+  );
+}
+
+function CancelAttendanceDialog({ open, pending, onClose, onConfirm }: {
+  open: boolean;
+  pending: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const stayButtonRef = useRef<HTMLButtonElement | null>(null);
+  const restoreFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (dialog === null) return;
+    if (open) {
+      if (!dialog.open) {
+        const active = document.activeElement;
+        restoreFocusRef.current = active instanceof HTMLElement && active !== document.body ? active : null;
+        if (typeof dialog.showModal === "function") dialog.showModal();
+        else dialog.setAttribute("open", "");
+      }
+      stayButtonRef.current?.focus();
+      return;
+    }
+    if (!dialog.open) return;
+    if (typeof dialog.close === "function") dialog.close();
+    else dialog.removeAttribute("open");
+    const restoreFocus = restoreFocusRef.current;
+    restoreFocusRef.current = null;
+    if (restoreFocus?.isConnected) restoreFocus.focus();
+  }, [open]);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      role="alertdialog"
+      aria-labelledby="cancel-attendance-title"
+      aria-describedby="cancel-attendance-description"
+      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-sm overflow-y-auto rounded-lg border-0 bg-card p-4 text-foreground shadow-[0_8px_24px_rgb(0_0_0/0.5)] backdrop:bg-black/60"
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+    >
+      <div className="space-y-3">
+        <h2 id="cancel-attendance-title" className="font-bold">書いた記録も消えます</h2>
+        <p id="cancel-attendance-description" className="text-[13px]">参戦をやめると、書いた記録と同行者も消えます。やめますか。</p>
+        <div className="grid grid-cols-2 gap-3">
+          <Button ref={stayButtonRef} variant="outline" disabled={pending} onClick={onClose}>戻る</Button>
+          <Button disabled={pending} onClick={onConfirm}>{pending ? <ActionProgress>消しています</ActionProgress> : "参戦をやめる"}</Button>
+        </div>
+      </div>
+    </dialog>
   );
 }
 

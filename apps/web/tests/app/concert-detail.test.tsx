@@ -1,9 +1,67 @@
 // @vitest-environment jsdom
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { countdownParts, countdownTarget } from "../../src/app/concert-utils";
+import { memberColor } from "../../src/app/member-color";
 import { RegistrationError } from "../../src/app/registration";
+import type { AttendanceRecord, ConcertAttendance, ConcertAttendanceList } from "../../src/app/registration";
 import { concertDetail, concertListItem, renderConcertApp } from "./concert-test-utils";
+
+
+const userA = "018f0c1a-0000-7000-8000-0000000000a1";
+const userB = "018f0c1a-0000-7000-8000-0000000000b2";
+const userC = "018f0c1a-0000-7000-8000-0000000000c3";
+
+function registeredAccount(userId: string, displayName: string) {
+  return {
+    kind: "registered" as const,
+    user: { userId, displayName, personalGroupId: "personal", canIssueRecoveryLinks: false },
+  };
+}
+
+function attendanceMember(overrides: Partial<ConcertAttendance> = {}): ConcertAttendance {
+  return { userId: userA, displayName: "Aya", attendanceId: null, record: null, ...overrides };
+}
+
+function attendanceRecord(overrides: Partial<AttendanceRecord> = {}): AttendanceRecord {
+  return { seat: null, comment: null, hiddenCompanionCount: 0, companions: [], ...overrides };
+}
+
+function attendanceList(
+  attendances: ConcertAttendance[] = [attendanceMember(), attendanceMember({ userId: userB, displayName: "Ben" })],
+  invitedBy: ConcertAttendanceList["invitedBy"] = [],
+): ConcertAttendanceList {
+  return { attendances, invitedBy };
+}
+
+function attendanceOverrides(list: ConcertAttendanceList = attendanceList()) {
+  return { concertAttendances: async () => list };
+}
+
+function attendanceCreated(id: string, userId = userB) {
+  return { id, userId, groupId: "band", concertId: "concert", createdAt: "2027-01-08T12:00:00+09:00" };
+}
+
+function deferred<T>() {
+  let resolve: (value: T) => void = () => undefined;
+  let reject: (error: unknown) => void = () => undefined;
+  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise;
+    reject = rejectPromise;
+  });
+  return { promise, resolve, reject };
+}
+
+function rgb(hex: string) {
+  const value = Number.parseInt(hex.slice(1), 16);
+  return `rgb(${value >> 16}, ${(value >> 8) & 255}, ${value & 255})`;
+}
+
+function memberRow(name: string) {
+  const row = screen.getAllByText(name).map((element) => element.closest("li")).find((element) => element !== null);
+  expect(row).not.toBeNull();
+  return row as HTMLElement;
+}
 
 afterEach(() => {
   cleanup();
@@ -15,6 +73,7 @@ describe("W03 concert detail", () => {
     vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-08T12:00:00+09:00"));
     renderConcertApp("/groups/band/concerts/concert", {
       concert: async () => concertDetail({ doorsOpenAt: null, officialUrl: null, venue: { id: "venue", name: "Hall", nearestStation: null, memo: null } }),
+      ...attendanceOverrides(),
     });
     expect((await screen.findByRole("heading", { name: "Spring Live" }))).toBeTruthy();
     expect(screen.getByLabelText("開演まで")).toBeTruthy();
@@ -33,6 +92,7 @@ describe("W03 concert detail", () => {
     vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-03T00:00:00+09:00"));
     renderConcertApp("/groups/band/concerts/concert", {
       concert: async () => concertDetail({ artists: [], startsAt: null, doorsOpenAt: null }),
+      ...attendanceOverrides(),
     });
     await screen.findByRole("heading", { name: "Spring Live" });
     expect(screen.queryByLabelText("開演まで")).toBeNull();
@@ -49,6 +109,7 @@ describe("W03 concert detail", () => {
         setlistCount: 3,
         tour: { id: "tour", name: "NIGHTFALL", merchSalesInfo: "14:00から", officialUrl: "https://example.test/tour" },
       }),
+      ...attendanceOverrides(),
     });
     await screen.findByRole("heading", { name: "Spring Live" });
     expect(screen.getByText("NIGHTFALL")).toBeTruthy();
@@ -66,6 +127,7 @@ describe("W03 concert detail", () => {
         setlistCount: 0,
         tour: { id: "tour", name: "NIGHTFALL", merchSalesInfo: null, officialUrl: null },
       }),
+      ...attendanceOverrides(),
     });
     await screen.findByRole("heading", { name: "Spring Live" });
     expect(screen.queryByText("NIGHTFALL")).toBeNull();
@@ -81,6 +143,7 @@ describe("W03 concert detail", () => {
     renderConcertApp("/groups/band/concerts/concert", {
       concert: async () => concertDetail({ changed: ["date", "venue"], changedAt }),
       clearChangeNotice,
+      ...attendanceOverrides(),
     });
     const notice = await screen.findByLabelText("変更あり");
     expect(within(notice).getByText("変更あり")).toBeTruthy();
@@ -96,6 +159,7 @@ describe("W03 concert detail", () => {
     renderConcertApp("/groups/band/concerts/concert", {
       concert: async () => concertDetail({ changed: ["time"], changedAt: "2027-01-09T12:00:00+09:00" }),
       clearChangeNotice,
+      ...attendanceOverrides(),
     });
     expect((await screen.findByLabelText("変更あり"))).toBeTruthy();
     await waitFor(() => expect(clearChangeNotice).toHaveBeenCalledTimes(1));
@@ -108,6 +172,7 @@ describe("W03 concert detail", () => {
       concert: async () => { throw new RegistrationError(404, "not_found"); },
       concerts: async () => [concertListItem()],
       concertDrafts: async () => [],
+      ...attendanceOverrides(),
     });
     expect((await screen.findByRole("alert")).textContent).toContain("公演が見つかりません");
     expect(screen.getByRole("link", { name: "公演一覧へ戻る" })).toBeTruthy();
@@ -123,5 +188,370 @@ describe("W03 concert detail", () => {
     const target = Date.parse("2027-01-10T18:00:00+09:00");
     expect(countdownParts(target, target - 7 * 24 * 60 * 60_000)).toBeNull();
     expect(countdownParts(target, target - (7 * 24 * 60 * 60_000 - 1))).toMatchObject({ days: 6, ticks: 6 });
+  });
+});
+
+describe("AW concert attendance", () => {
+  it("AW-02 creates an attendance once from the future concert, shows the member color, and shows it to another member", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-08T12:00:00+09:00"));
+    const initial = attendanceList();
+    const attending = attendanceList([
+      attendanceMember(),
+      attendanceMember({ userId: userB, displayName: "Ben", attendanceId: "attendance-ben" }),
+    ]);
+    const concertAttendances = vi.fn()
+      .mockResolvedValueOnce(initial)
+      .mockResolvedValue(attending);
+    const createAttendance = vi.fn(async (_group: string, _concert: string, data: { id: string }) => attendanceCreated(data.id));
+    renderConcertApp("/groups/band/concerts/concert", {
+      concert: async () => concertDetail(),
+      readAccount: async () => registeredAccount(userB, "Ben"),
+      concertAttendances,
+      createAttendance,
+    });
+
+    expect(await screen.findByText("0人が行く")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "行く" }));
+
+    expect(await screen.findByText("1人が行く")).toBeTruthy();
+    expect(createAttendance).toHaveBeenCalledTimes(1);
+    expect(createAttendance).toHaveBeenCalledWith("band", "concert", { id: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u) });
+    await waitFor(() => expect(concertAttendances).toHaveBeenCalledTimes(2));
+    const firstDot = screen.getByLabelText("参戦").querySelector("span.border-2");
+    expect(firstDot?.getAttribute("style")).toContain(`background-color: ${rgb(memberColor(userB))}`);
+
+    cleanup();
+    renderConcertApp("/groups/band/concerts/concert", {
+      concert: async () => concertDetail(),
+      readAccount: async () => registeredAccount(userC, "Coco"),
+      concertAttendances: async () => attending,
+    });
+    expect(await screen.findByText("1人が行く")).toBeTruthy();
+    const otherMemberDot = screen.getByLabelText("参戦").querySelector("span.border-2");
+    expect(otherMemberDot?.getAttribute("style")).toContain(`background-color: ${rgb(memberColor(userB))}`);
+  });
+
+  it("shows at most five member color dots while counting every attending member", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-08T12:00:00+09:00"));
+    const members = Array.from({ length: 6 }, (_, index) => attendanceMember({
+      userId: `018f0c1a-0000-7000-8000-0000000001${index}${index}`,
+      displayName: `Member ${index + 1}`,
+      attendanceId: `attendance-${index + 1}`,
+    }));
+    renderConcertApp("/groups/band/concerts/concert", {
+      concert: async () => concertDetail(),
+      readAccount: async () => registeredAccount(userC, "Coco"),
+      ...attendanceOverrides(attendanceList(members)),
+    });
+
+    expect(await screen.findByText("6人が行く")).toBeTruthy();
+    expect(screen.getByLabelText("参戦").querySelectorAll("span.border-2")).toHaveLength(5);
+  });
+
+  it("AW-03 cancels an attendance without a record immediately and reloads the list", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-08T12:00:00+09:00"));
+    const initial = attendanceList([
+      attendanceMember(),
+      attendanceMember({ userId: userB, displayName: "Ben", attendanceId: "attendance-ben" }),
+    ]);
+    const after = attendanceList();
+    const concertAttendances = vi.fn()
+      .mockResolvedValueOnce(initial)
+      .mockResolvedValue(after);
+    const cancelAttendance = vi.fn(async () => null);
+    renderConcertApp("/groups/band/concerts/concert", {
+      concert: async () => concertDetail(),
+      readAccount: async () => registeredAccount(userB, "Ben"),
+      concertAttendances,
+      cancelAttendance,
+    });
+
+    expect(await screen.findByText("1人が行く")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "行く" }));
+
+    await waitFor(() => expect(cancelAttendance).toHaveBeenCalledTimes(1));
+    expect(cancelAttendance).toHaveBeenCalledWith("band", "attendance-ben");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(await screen.findByText("0人が行く")).toBeTruthy();
+    expect(concertAttendances).toHaveBeenCalledTimes(2);
+  });
+
+  it("AW-03 confirms before canceling an attendance with a record and only deletes after approval", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-12T12:00:00+09:00"));
+    const initial = attendanceList([
+      attendanceMember(),
+      attendanceMember({
+        userId: userB,
+        displayName: "Ben",
+        attendanceId: "attendance-ben",
+        record: attendanceRecord({ seat: "A-1" }),
+      }),
+    ]);
+    const after = attendanceList();
+    const concertAttendances = vi.fn()
+      .mockResolvedValueOnce(initial)
+      .mockResolvedValue(after);
+    const cancelAttendance = vi.fn(async () => null);
+    renderConcertApp("/groups/band/concerts/concert", {
+      concert: async () => concertDetail(),
+      readAccount: async () => registeredAccount(userB, "Ben"),
+      concertAttendances,
+      cancelAttendance,
+    });
+
+    expect(await screen.findByText("1人が行った")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "行った" }));
+    expect(await screen.findByRole("alertdialog")).toBeTruthy();
+    expect(screen.getByText("書いた記録も消えます")).toBeTruthy();
+    expect(cancelAttendance).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "戻る" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(cancelAttendance).not.toHaveBeenCalled();
+    expect(screen.getByText("1人が行った")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "行った" }));
+    fireEvent.click(await screen.findByRole("button", { name: "参戦をやめる" }));
+    await waitFor(() => expect(cancelAttendance).toHaveBeenCalledTimes(1));
+    expect(cancelAttendance).toHaveBeenCalledWith("band", "attendance-ben");
+    expect(await screen.findByText("0人が行った")).toBeTruthy();
+  });
+
+  it("AW-04 shows past members' seats, companions, hidden companion counts and comments, with names only without records", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-12T12:00:00+09:00"));
+    renderConcertApp("/groups/band/concerts/concert", {
+      concert: async () => concertDetail(),
+      readAccount: async () => registeredAccount(userC, "Coco"),
+      ...attendanceOverrides(attendanceList([
+        attendanceMember({
+          attendanceId: "attendance-aya",
+          record: attendanceRecord({
+            seat: "Cブロック 8列 19番",
+            comment: "また行きたい",
+            hiddenCompanionCount: 2,
+            companions: [{ userId: userB, displayName: "Ben" }, { name: "母" }],
+          }),
+        }),
+        attendanceMember({ userId: userB, displayName: "Ben", attendanceId: "attendance-ben" }),
+      ])),
+    });
+
+    expect(await screen.findByRole("heading", { name: "Spring Live" })).toBeTruthy();
+    const aya = memberRow("Aya");
+    expect(within(aya).getByText("Cブロック 8列 19番")).toBeTruthy();
+    expect(within(aya).getByText("Ben、母、ほか2名")).toBeTruthy();
+    expect(within(aya).getByText("また行きたい")).toBeTruthy();
+    const ben = memberRow("Ben");
+    expect(within(ben).getByText("Ben")).toBeTruthy();
+    expect(within(ben).queryByText(/座席/u)).toBeNull();
+    expect(within(ben).queryByText(/同行者/u)).toBeNull();
+  });
+
+  it("AW-05 shows companion invitations with joined names, creates the attendance, and clears the notice", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-12T12:00:00+09:00"));
+    const initial = attendanceList(
+      [attendanceMember({ attendanceId: "attendance-aya" }), attendanceMember({ userId: userB, displayName: "Ben" })],
+      [
+        { userId: userA, displayName: "Aya" },
+        { userId: userC, displayName: "Coco" },
+      ],
+    );
+    const after = attendanceList([
+      attendanceMember({ attendanceId: "attendance-aya" }),
+      attendanceMember({ userId: userB, displayName: "Ben", attendanceId: "attendance-ben" }),
+    ]);
+    const concertAttendances = vi.fn()
+      .mockResolvedValueOnce(initial)
+      .mockResolvedValue(after);
+    const createAttendance = vi.fn(async (_group: string, _concert: string, data: { id: string }) => attendanceCreated(data.id));
+    renderConcertApp("/groups/band/concerts/concert", {
+      concert: async () => concertDetail(),
+      readAccount: async () => registeredAccount(userB, "Ben"),
+      concertAttendances,
+      createAttendance,
+    });
+
+    const message = "Aya、Cocoさんが同行者に入れました";
+    expect(await screen.findByText(message)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "行ったにする" }));
+
+    await waitFor(() => expect(createAttendance).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText("2人が行った")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText(message)).toBeNull());
+    expect(concertAttendances).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    { now: "2027-01-09T23:59:59+09:00", label: "行く", hasRecordLink: false },
+    { now: "2027-01-10T00:00:00+09:00", label: "行った", hasRecordLink: true },
+  ])("AW-06 uses $label on $now and shows the record link only from the concert day", async ({ now, label, hasRecordLink }) => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse(now));
+    renderConcertApp("/groups/band/concerts/concert", {
+      concert: async () => concertDetail(),
+      readAccount: async () => registeredAccount(userB, "Ben"),
+      ...attendanceOverrides(attendanceList([
+        attendanceMember(),
+        attendanceMember({ userId: userB, displayName: "Ben", attendanceId: "attendance-ben" }),
+      ])),
+    });
+
+    expect(await screen.findByText(`1人が${label}`)).toBeTruthy();
+    expect(screen.getByRole("button", { name: label })).toBeTruthy();
+    const recordLink = screen.queryByRole("link", { name: "記録を書く" });
+    if (hasRecordLink) {
+      expect(recordLink).not.toBeNull();
+      expect(recordLink?.getAttribute("href")).toBe("/groups/band/attendances/attendance-ben/record");
+    } else {
+      expect(recordLink).toBeNull();
+    }
+  });
+
+  it("keeps member records off the concert day and shows them only after the concert day", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-10T23:59:59+09:00"));
+    renderConcertApp("/groups/band/concerts/concert", {
+      concert: async () => concertDetail(),
+      readAccount: async () => registeredAccount(userC, "Coco"),
+      ...attendanceOverrides(attendanceList([
+        attendanceMember({ attendanceId: "attendance-aya", record: attendanceRecord({ seat: "A-1" }) }),
+        attendanceMember({ userId: userB, displayName: "Ben" }),
+      ])),
+    });
+
+    expect(await screen.findByRole("heading", { name: "Spring Live" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "参戦記録" })).toBeNull();
+  });
+
+  it("reuses the same UUIDv7 when creating again after a failed attempt", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-08T12:00:00+09:00"));
+    const first = deferred<ReturnType<typeof attendanceCreated>>();
+    const second = deferred<ReturnType<typeof attendanceCreated>>();
+    const createAttendance = vi.fn()
+      .mockImplementationOnce(() => first.promise)
+      .mockImplementationOnce(() => second.promise);
+    const concertAttendances = vi.fn()
+      .mockResolvedValueOnce(attendanceList())
+      .mockResolvedValue(attendanceList([
+        attendanceMember(),
+        attendanceMember({ userId: userB, displayName: "Ben", attendanceId: "attendance-ben" }),
+      ]));
+    renderConcertApp("/groups/band/concerts/concert", {
+      concert: async () => concertDetail(),
+      readAccount: async () => registeredAccount(userB, "Ben"),
+      concertAttendances,
+      createAttendance,
+    });
+
+    const button = await screen.findByRole("button", { name: "行く" });
+    fireEvent.click(button);
+    first.reject(new RegistrationError(500, "internal"));
+    expect(await screen.findByText("0人が行く")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "行く" }));
+    await waitFor(() => expect(createAttendance).toHaveBeenCalledTimes(2));
+    const firstId = (createAttendance.mock.calls[0]?.[2] as { id: string }).id;
+    const secondId = (createAttendance.mock.calls[1]?.[2] as { id: string }).id;
+    expect(secondId).toBe(firstId);
+    second.resolve(attendanceCreated(secondId));
+    expect(await screen.findByText("1人が行く")).toBeTruthy();
+  });
+
+  it("AW-07 rolls back the optimistic create and shows the problem code message when creating fails", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-08T12:00:00+09:00"));
+    const request = deferred<ReturnType<typeof attendanceCreated>>();
+    const createAttendance = vi.fn(() => request.promise);
+    const concertAttendances = vi.fn(async () => attendanceList());
+    renderConcertApp("/groups/band/concerts/concert", {
+      concert: async () => concertDetail(),
+      readAccount: async () => registeredAccount(userB, "Ben"),
+      concertAttendances,
+      createAttendance,
+    });
+
+    expect(await screen.findByText("0人が行く")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "行く" }));
+    expect(await screen.findByText("1人が行く")).toBeTruthy();
+    request.reject(new RegistrationError(409, "already_exists"));
+
+    expect(await screen.findByText("0人が行く")).toBeTruthy();
+    expect((await screen.findByRole("alert")).textContent).toContain("同じ登録がすでにあります。");
+    expect(concertAttendances).toHaveBeenCalledTimes(1);
+  });
+
+  it("AW-07 rolls back the optimistic cancel and does not expose an exception message", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-08T12:00:00+09:00"));
+    const request = deferred<null>();
+    const cancelAttendance = vi.fn(() => request.promise);
+    renderConcertApp("/groups/band/concerts/concert", {
+      concert: async () => concertDetail(),
+      readAccount: async () => registeredAccount(userB, "Ben"),
+      cancelAttendance,
+      ...attendanceOverrides(attendanceList([
+        attendanceMember(),
+        attendanceMember({ userId: userB, displayName: "Ben", attendanceId: "attendance-ben" }),
+      ])),
+    });
+
+    expect(await screen.findByText("1人が行く")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "行く" }));
+    expect(await screen.findByText("0人が行く")).toBeTruthy();
+    request.reject(new Error("secret database detail"));
+
+    expect(await screen.findByText("1人が行く")).toBeTruthy();
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("時間をおいてやり直してください。");
+    expect(alert.textContent).not.toContain("secret database detail");
+  });
+
+  it("does not open the unsaved record while the create request and reload are still running", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-12T12:00:00+09:00"));
+    const request = deferred<ReturnType<typeof attendanceCreated>>();
+    const createAttendance = vi.fn((_group: string, _concert: string, _data: { id: string }) => request.promise);
+    const concertAttendances = vi.fn()
+      .mockResolvedValueOnce(attendanceList())
+      .mockResolvedValue(attendanceList([
+        attendanceMember(),
+        attendanceMember({ userId: userB, displayName: "Ben", attendanceId: "attendance-ben" }),
+      ]));
+    renderConcertApp("/groups/band/concerts/concert", {
+      concert: async () => concertDetail(),
+      readAccount: async () => registeredAccount(userB, "Ben"),
+      concertAttendances,
+      createAttendance,
+    });
+
+    fireEvent.click(await screen.findByRole("button", { name: "行った" }));
+    expect(await screen.findByText("1人が行った")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "記録を書く" })).toBeNull();
+    const data = createAttendance.mock.calls[0]?.[2] as { id: string };
+    request.resolve(attendanceCreated(data.id));
+    await waitFor(() => expect(concertAttendances).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole("link", { name: "記録を書く" })).toBeTruthy();
+  });
+
+  it("does not create two attendances when the button is pressed twice before the first request finishes", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-08T12:00:00+09:00"));
+    const request = deferred<ReturnType<typeof attendanceCreated>>();
+    const createAttendance = vi.fn((_group: string, _concert: string, _data: { id: string }) => request.promise);
+    const concertAttendances = vi.fn()
+      .mockResolvedValueOnce(attendanceList())
+      .mockResolvedValue(attendanceList([
+        attendanceMember(),
+        attendanceMember({ userId: userB, displayName: "Ben", attendanceId: "attendance-ben" }),
+      ]));
+    renderConcertApp("/groups/band/concerts/concert", {
+      concert: async () => concertDetail(),
+      readAccount: async () => registeredAccount(userB, "Ben"),
+      concertAttendances,
+      createAttendance,
+    });
+
+    const button = await screen.findByRole("button", { name: "行く" });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(createAttendance).toHaveBeenCalledTimes(1);
+    const data = createAttendance.mock.calls[0]?.[2] as { id: string };
+    request.resolve(attendanceCreated(data.id));
+    expect(await screen.findByText("1人が行く")).toBeTruthy();
+    await waitFor(() => expect(concertAttendances).toHaveBeenCalledTimes(2));
+    expect(createAttendance).toHaveBeenCalledTimes(1);
   });
 });
