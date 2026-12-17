@@ -168,13 +168,19 @@ export function ConcertDetail() {
   const attendingMembers = attendanceList?.attendances.filter((member) => member.attendanceId !== null) ?? [];
   const attendanceLabel = daysRemaining !== null && daysRemaining > 0 ? "行く" : "行った";
 
+  function startCreateAttendance() {
+    if (attendanceBusy.current) return;
+    void attendanceAction.run(createAttendance);
+  }
+
   function pressAttendanceButton() {
+    if (attendanceBusy.current) return;
     if (ownAttendanceId !== null) {
       if (ownAttendance?.record !== null) setCancelConfirmOpen(true);
       else void attendanceAction.run(() => cancelAttendance(ownAttendanceId));
       return;
     }
-    void attendanceAction.run(createAttendance);
+    startCreateAttendance();
   }
 
   if (missing) return <MissingConcert groupId={groupId} />;
@@ -208,7 +214,7 @@ export function ConcertDetail() {
         {attendanceList !== null && currentUser !== null && daysRemaining !== null && <section aria-label="参戦" className="space-y-3">
           {attendanceList.invitedBy.length > 0 && <section aria-label="同行者に入れられた知らせ" className="rounded-md bg-accent-soft p-4 text-accent-ink">
             <p className="text-[13px] font-bold">{attendanceList.invitedBy.map((member) => member.displayName).join("、")}さんが同行者に入れました</p>
-            <Button variant="outline" className="mt-3 w-full" aria-busy={attendanceAction.pending} disabled={attendanceAction.pending} onClick={() => void attendanceAction.run(createAttendance)}>
+            <Button variant="outline" className="mt-3 w-full" aria-busy={attendanceAction.pending} disabled={attendanceAction.pending} onClick={startCreateAttendance}>
               {attendanceAction.pending ? <ActionProgress>参戦を作っています</ActionProgress> : "行ったにする"}
             </Button>
           </section>}
