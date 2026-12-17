@@ -420,6 +420,31 @@ describe("W03 concert draft", () => {
     expect(screen.getByText("1行目の会場を確かめてください。")).toBeTruthy();
   });
 
+  it("updates the ticket preview and review summary while typing", async () => {
+    renderConcertApp("/groups/band/concert-drafts/new", {
+      venues: async () => [], artists: async () => [],
+    });
+
+    const preview = await screen.findByRole("region", { name: "公演の券の見本" });
+    expect(preview.textContent).toContain("公演名未定");
+    fireEvent.change(screen.getByLabelText("公演名"), { target: { value: "New Live" } });
+    fireEvent.change(screen.getByLabelText("公演日"), { target: { value: "2027-01-10" } });
+    fireEvent.change(screen.getByLabelText("会場の選択"), { target: { value: "new" } });
+    fireEvent.change(screen.getByLabelText("会場名"), { target: { value: "New Hall" } });
+    fireEvent.click(screen.getByRole("button", { name: "アーティストを足す" }));
+    fireEvent.change(screen.getByLabelText("入力方法"), { target: { value: "new" } });
+    fireEvent.change(screen.getByLabelText("アーティスト名"), { target: { value: "New Act" } });
+
+    expect(preview.textContent).toContain("New Live");
+    expect(preview.textContent).toContain("2027.01.10");
+    expect(preview.textContent).toContain("New Hall");
+    expect(preview.textContent).toContain("New Act");
+    const review = screen.getByRole("region", { name: "確認" });
+    expect(review.textContent).toContain("New Live");
+    expect(review.textContent).toContain("2027.01.10");
+    expect(review.textContent).toContain("New Hall");
+  });
+
   it("opens the single-concert form when the old backend has no tours endpoint", async () => {
     renderConcertApp("/groups/band/concert-drafts/new", {
       venues: async () => [], artists: async () => [],

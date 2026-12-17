@@ -118,6 +118,11 @@ async function fillConcertDraft(page: Page, title: string, date: string, complet
   }, complete);
 }
 
+async function captureConcertDraftTop(page: Page, name: string): Promise<void> {
+  await page.getByRole("heading", { name: /公演の下書き/u }).scrollIntoViewIfNeeded();
+  await capturePrScreen(page, name);
+}
+
 async function openNewConcertDraft(page: Page): Promise<void> {
   await groupNavigation(page).getByRole("link", { name: "公演" }).click();
   await expect(page.getByRole("heading", { name: "公演一覧" })).toBeVisible();
@@ -136,7 +141,7 @@ async function concertUrlFromList(page: Page, title: string): Promise<string> {
 export async function createConcert(page: Page, groupId: string, title: string): Promise<string> {
   await openNewConcertDraft(page);
   await fillConcertDraft(page, title, japanDateInput(30), true);
-  await capturePrScreen(page, "concert-draft");
+  await captureConcertDraftTop(page, "concert-draft");
   await page.getByRole("button", { name: "公演を確定する" }).click();
   await expect(page).toHaveURL(new RegExp(`/groups/${groupId}/concerts/[0-9a-f-]+$`, "u"), { timeout: passkeyTimeout });
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
@@ -158,7 +163,7 @@ export async function createTourWithConcerts(page: Page, groupId: string, input:
   await fillConcertRow(page.getByRole("region", { name: "1行目の公演" }), input.firstConcert, true);
   await page.getByRole("button", { name: "公演を足す" }).click();
   await fillConcertRow(page.getByRole("region", { name: "2行目の公演" }), input.secondConcert, true);
-  await capturePrScreen(page, "concert-tour-draft");
+  await captureConcertDraftTop(page, "concert-tour-draft");
   await page.getByRole("button", { name: "公演を確定する" }).click();
   await expect(page).toHaveURL(new RegExp(`/groups/${groupId}/concerts/[0-9a-f-]+$`, "u"), { timeout: passkeyTimeout });
   await expect(page.getByRole("heading", { name: input.firstConcert.title })).toBeVisible();
