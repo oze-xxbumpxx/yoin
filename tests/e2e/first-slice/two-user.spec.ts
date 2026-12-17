@@ -232,6 +232,36 @@ test("X01: オーナーと2人目が公演と申込を受取済みまで進め�
   await loginWithPasskey(flow.owner.page, flow.groupName);
 });
 
+test("L01: グループ画面ではナビゲーションがmainの下端まで伸びる", async () => {
+  const flow = requireShared();
+  const { origin } = voidServerInfo();
+  const page = flow.owner.page;
+  const originalViewport = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  try {
+    await page.goto(`${origin}/groups/${flow.groupId}/concerts`);
+    await expect(page.getByRole("heading", { name: "公演一覧" })).toBeVisible();
+
+    const metrics = await page.evaluate(() => {
+      const main = document.querySelector("main");
+      const nav = document.querySelector("nav");
+      if (main === null || nav === null) throw new Error("group layout is missing");
+      const style = getComputedStyle(main);
+      return {
+        paddingTop: style.paddingTop,
+        paddingBottom: style.paddingBottom,
+        mainBottom: main.getBoundingClientRect().bottom,
+        navBottom: nav.getBoundingClientRect().bottom,
+      };
+    });
+    expect(metrics.paddingTop).toBe("0px");
+    expect(metrics.paddingBottom).toBe("0px");
+    expect(Math.abs(metrics.navBottom - metrics.mainBottom)).toBeLessThan(1);
+  } finally {
+    if (originalViewport !== null) await page.setViewportSize(originalViewport);
+  }
+});
+
 test("CX-01: ツアーと2公演を確定し、会場の変更ありが開いたオーナーだけ消える", async () => {
   const flow = requireShared();
   const { origin } = voidServerInfo();

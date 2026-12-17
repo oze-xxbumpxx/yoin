@@ -151,7 +151,7 @@
     padding-bottom: max(12px, env(safe-area-inset-bottom));
   }
 
-  .group\/layout > main:has([data-concert-home]) { padding-block: 0; }
+  .group\/layout > main:has([data-group-shell]) { padding-block: 0; }
   [data-concert-home] h1 { outline: none; }
   [data-group-shell]:has([data-concert-home]) { gap: 16px; }
   [data-group-shell]:has([data-concert-home]) > :has(> nav) { padding-top: 4px; }
