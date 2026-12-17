@@ -232,7 +232,7 @@ test("X01: オーナーと2人目が公演と申込を受取済みまで進め�
   await loginWithPasskey(flow.owner.page, flow.groupName);
 });
 
-test("L01: グループ画面ではナビゲーションがmainの下端まで伸びる", async () => {
+test("L01: グループ画面ではmainに縦paddingが残らない", async () => {
   const flow = requireShared();
   const { origin } = voidServerInfo();
   const page = flow.owner.page;
@@ -245,18 +245,28 @@ test("L01: グループ画面ではナビゲーションがmainの下端まで�
     const metrics = await page.evaluate(() => {
       const main = document.querySelector("main");
       const nav = document.querySelector("nav");
-      if (main === null || nav === null) throw new Error("group layout is missing");
+      const shell = document.querySelector("[data-group-shell]");
+      if (main === null || nav === null || shell === null) throw new Error("group layout is missing");
+      const navFrame = nav.parentElement;
+      if (navFrame === null) throw new Error("group navigation frame is missing");
       const style = getComputedStyle(main);
+      const navFrameStyle = getComputedStyle(navFrame);
       return {
         paddingTop: style.paddingTop,
         paddingBottom: style.paddingBottom,
-        mainBottom: main.getBoundingClientRect().bottom,
+        navFramePosition: navFrameStyle.position,
+        navFrameBottom: navFrameStyle.bottom,
         navBottom: nav.getBoundingClientRect().bottom,
+        shellPaddingBottom: getComputedStyle(shell).paddingBottom,
+        viewportHeight: window.innerHeight,
       };
     });
     expect(metrics.paddingTop).toBe("0px");
     expect(metrics.paddingBottom).toBe("0px");
-    expect(Math.abs(metrics.navBottom - metrics.mainBottom)).toBeLessThan(1);
+    expect(metrics.navFramePosition).toBe("fixed");
+    expect(metrics.navFrameBottom).toBe("0px");
+    expect(metrics.navBottom).toBeLessThanOrEqual(metrics.viewportHeight);
+    expect(Number.parseFloat(metrics.shellPaddingBottom)).toBeGreaterThanOrEqual(100);
   } finally {
     if (originalViewport !== null) await page.setViewportSize(originalViewport);
   }
