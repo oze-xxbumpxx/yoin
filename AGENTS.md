@@ -42,7 +42,7 @@ Webアプリのコードは`apps/web/`にある。
 - PRを開く前に、実在する試験を通す。無いゲートはunknownと書く。
 - `main`へ直接コミットしない。`main`へ直接pushしない。マージは人が行う。
 - 秘密の値をコミットしない。VAPIDの秘密鍵、招待トークンを作る値、Better Authの秘密の値は、Workersのsecret（`void secret put`）に置く。CIが使う`CLOUDFLARE_API_TOKEN`はGitHubのSecretsに置く（ADR-0008）。
-- 新しい画面は、大関さんがデザインに合意してから実装に渡す。合意は設計の段階で、見本の絵つきのボードで取り、論点の記録に「決定」で残し、見本の画像を`docs/design-assets/screens/<機能名>/`に置く。実装計画の各タスクと、画面を頼むIssueには「- 新しい画面: なし」か「- 新しい画面: <画面>。デザイン合意: <機能名>/<論点のid>」の1行を書く。合意が無い新しい画面は、Devinは作らずに止まる。手順は`docs/agents/screen-design.md`。
+- 新しい画面は、大関さんがデザインに合意してから実装に渡す。合意は設計の段階で、見本の絵つきのボードで取り、論点の記録に「決定」で残し、見本の画像を`docs/design-assets/screens/<機能名>/`に置く。実装計画の各タスクと、画面を頼むIssueには「- 新しい画面: なし」か「- 新しい画面: <画面>。デザイン合意: <機能名>/screen-<画面の名前>」の1行を書く。合意が無い新しい画面は、Devinは作らずに止まる。手順は`docs/agents/screen-design.md`。
 - 画面を足すPRと、画面の見た目や動きを変えるPRは、その画面でE2Eから`capturePrScreen`（`tests/support/pr-media.ts`）を呼ぶ。CIはmainとPRで同じE2Eを動かし、見た目が変わった画面とそこまでの動きのGIFだけを、PRのコメント「画面の記録」に貼る。E2Eで通れない画面は、手で撮った画像か動画をPRの説明の「画面の記録」に貼る。
 - Devinは、PRの説明の「人が重点的に見るべきファイル」を毎回書く。雛形は`.github/pull_request_template.md`。パス、必要なら行、理由1行。危険の高い順。無ければ理由。空欄にしない。
 - Devinは、PRの説明の「マージに必要な証拠」に、Issueの同じ節の各項目を結果つきで書く。Issueにその節が無ければ、`.github/ISSUE_TEMPLATE/devin-task.md`の項目を使う。該当しない項目は「対象外」と理由を書く。空欄にしない。

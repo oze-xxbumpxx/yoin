@@ -671,7 +671,8 @@ export function extractPlanTask(plan, taskKey) {
 }
 
 const SCREEN_LINE = /^- 新しい画面: (.*)$/gm;
-const DESIGN_ID = /^[a-z0-9-]{1,64}\/[a-z0-9-]{1,64}$/;
+// 合意は画面1つを論点1つで残し、idは`screen-`で始める。既存の画面の操作の決定を合意として通さないため。
+const DESIGN_ID = /^[a-z0-9-]{1,64}\/screen-[a-z0-9-]{1,57}$/;
 
 /**
  * タスクの本文の「- 新しい画面:」の1行を読み、新しい画面があれば、そのデザインの合意が
@@ -681,14 +682,14 @@ const DESIGN_ID = /^[a-z0-9-]{1,64}\/[a-z0-9-]{1,64}$/;
  */
 export function checkScreenDesign(body, register) {
   const lines = [...body.matchAll(SCREEN_LINE)];
-  if (lines.length !== 1) throw new UsageError(`タスクの本文に「- 新しい画面: なし」か「- 新しい画面: <画面>。デザイン合意: <機能名>/<論点のid>」の行がちょうど1つありません（${lines.length}行。docs/agents/screen-design.md）`);
+  if (lines.length !== 1) throw new UsageError(`タスクの本文に「- 新しい画面: なし」か「- 新しい画面: <画面>。デザイン合意: <機能名>/screen-<画面の名前>」の行がちょうど1つありません（${lines.length}行。docs/agents/screen-design.md）`);
   const value = lines[0][1].trim();
   if (/^なし(（[^）]*）)?$/.test(value)) return [];
   const m = /デザイン合意: (.+)$/.exec(value);
   if (!m) throw new UsageError(`新しい画面があるタスクに、デザイン合意の番号がありません: ${value}（大関さんとデザインを合意してから計画に書く。docs/agents/screen-design.md）`);
   const ids = m[1].split('、').map((id) => id.trim());
   for (const id of ids) {
-    if (!DESIGN_ID.test(id)) throw new UsageError(`デザイン合意の番号は <機能名>/<論点のid> で書く: ${id}`);
+    if (!DESIGN_ID.test(id)) throw new UsageError(`デザイン合意の番号は <機能名>/screen-<画面の名前> で書く: ${id}`);
   }
   const text = (register ?? '').replace(/\r\n?/g, '\n');
   const from = text.indexOf('\n## 大関さんの決定');

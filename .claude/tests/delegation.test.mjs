@@ -617,13 +617,14 @@ test('新しい画面: 1行が無い、2行ある、合意の番号が無いタ�
   assert.throws(() => checkScreenDesign('## 目的\n\n日付を直す。', REGISTER), /ちょうど1つ/);
   assert.throws(() => checkScreenDesign('- 新しい画面: なし\n- 新しい画面: なし', REGISTER), /ちょうど1つ/);
   assert.throws(() => checkScreenDesign('- 新しい画面: 参戦記録の画面（S-11）', REGISTER), /デザイン合意の番号がありません/);
-  assert.throws(() => checkScreenDesign('- 新しい画面: 参戦記録の画面。デザイン合意: S-11', REGISTER), /<機能名>\/<論点のid>/);
+  assert.throws(() => checkScreenDesign('- 新しい画面: 参戦記録の画面。デザイン合意: S-11', REGISTER), /<機能名>\/screen-/);
+  assert.throws(() => checkScreenDesign('- 新しい画面: 自分の参戦の画面。デザイン合意: attendance/at-shelf', REGISTER), /screen-/);
 });
 
 test('新しい画面: 仮決定のまま、台帳に無い、画面の体験でない合意は止める', () => {
   assert.throws(() => checkScreenDesign('- 新しい画面: 自分の参戦の画面。デザイン合意: attendance/screen-list', REGISTER), /大関さんの決定」にありません/);
   assert.throws(() => checkScreenDesign('- 新しい画面: 画面。デザイン合意: attendance/screen-none', REGISTER), /大関さんの決定」にありません/);
-  assert.throws(() => checkScreenDesign('- 新しい画面: 画面。デザイン合意: attendance/at-went', REGISTER), /画面の体験」ではありません/);
+  assert.throws(() => checkScreenDesign('- 新しい画面: 画面。デザイン合意: attendance/screen-went', REGISTER.replace('[attendance/at-went]', '[attendance/screen-went]')), /画面の体験」ではありません/);
   assert.throws(() => checkScreenDesign('- 新しい画面: 画面。デザイン合意: attendance/screen-record、attendance/screen-list', REGISTER), /screen-list/);
 });
 

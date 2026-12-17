@@ -47,7 +47,7 @@
 合意の番号は、決定の台帳（`docs/decisions/register.md`）の番号である。新しい画面が2つ以上なら、番号を読点（、）で続ける。
 新しい画面のタスクには、見本の画像のパスも「読む資料」に書く。
 
-`node .claude/scripts/delegation.mjs open-task`は、この1行を読んで確かめる。行が無い、合意の番号が無い、番号がmainの台帳の「大関さんの決定」に無い、領域が「画面の体験」でないときは、Issueを作らずに止まる。
+`node .claude/scripts/delegation.mjs open-task`は、この1行を読んで確かめる。行が無い、合意の番号が無い、番号のidが`screen-`で始まらない、番号がmainの台帳の「大関さんの決定」に無い、領域が「画面の体験」でないときは、Issueを作らずに止まる。
 計画から作らないIssue（L1など）で新しい画面を頼むときも、Issueの本文に同じ1行を書く。
 
 ## Devinが止まるとき
