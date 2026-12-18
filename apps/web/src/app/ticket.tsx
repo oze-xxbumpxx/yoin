@@ -222,7 +222,7 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
           void action.run(save, "save", ticketError);
         }}>
           {step === 0 && <section aria-labelledby="ticket-form-basic" className="space-y-3 rounded-2xl bg-card p-4">
-            <div><h2 ref={stepHeadingRef} tabIndex={-1} id="ticket-form-basic" className="text-xl font-bold focus-visible:outline-none">受付の内容</h2></div>
+            <div><h2 ref={stepHeadingRef} tabIndex={-1} id="ticket-form-basic" className="text-xl font-bold focus-visible:outline-2 focus-visible:outline-ring">受付の内容</h2></div>
             <label className={labelClass}>受付名<input className={fieldClass} value={saleName} maxLength={100} placeholder="例: FC先行" onChange={(event) => setSaleName(event.currentTarget.value)} /></label>
             <label className={labelClass}>枚数<input className={fieldClass} type="number" min={1} max={99} inputMode="numeric" value={quantity} onChange={(event) => setQuantity(event.currentTarget.value)} required /></label>
             <fieldset>
@@ -247,28 +247,28 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
             </fieldset>}
           </section>}
           {step === 1 && <section aria-labelledby="ticket-form-dates" className="space-y-3 rounded-2xl bg-card p-4">
-            <div><h2 ref={stepHeadingRef} tabIndex={-1} id="ticket-form-dates" className="text-xl font-bold focus-visible:outline-none">日付</h2></div>
+            <div><h2 ref={stepHeadingRef} tabIndex={-1} id="ticket-form-dates" className="text-xl font-bold focus-visible:outline-2 focus-visible:outline-ring">日付</h2></div>
             <label className={labelClass}>結果発表日時<input className={fieldClass} type="datetime-local" value={resultAnnouncedAt} onChange={(event) => setResultAnnouncedAt(event.currentTarget.value)} /></label>
             <label className={labelClass}>入金期限<input className={fieldClass} type="datetime-local" value={paymentDeadline} onChange={(event) => setPaymentDeadline(event.currentTarget.value)} /></label>
             <label className={labelClass}>受取開始日時<input className={fieldClass} type="datetime-local" value={pickupStartsAt} onChange={(event) => setPickupStartsAt(event.currentTarget.value)} /></label>
           </section>}
           {step === 2 && <section aria-labelledby="ticket-form-review" className="space-y-3 rounded-2xl bg-card p-4">
-            <div><h2 ref={stepHeadingRef} tabIndex={-1} id="ticket-form-review" className="text-xl font-bold focus-visible:outline-none">確認</h2></div>
+            <div><h2 ref={stepHeadingRef} tabIndex={-1} id="ticket-form-review" className="text-xl font-bold focus-visible:outline-2 focus-visible:outline-ring">確認</h2></div>
+            <label className={labelClass}>座席・整理番号<input className={fieldClass} value={seatOrEntryNumber} maxLength={200} placeholder="分かっていれば入力" onChange={(event) => setSeatOrEntryNumber(event.currentTarget.value)} /></label>
             <dl className="grid gap-2 rounded-2xl bg-secondary p-3 text-[13px]">
               {([
                 ["受付名", saleName.trim() === "" ? "未入力" : saleName.trim()],
-                ["枚数", quantity],
+                ["枚数", quantity.trim() !== "" && Number.isFinite(Number(quantity)) ? String(Number(quantity)) : "未入力"],
                 ["受取方法", pickupMethod === "convenience" ? "コンビニ発券" : "スマートチケット"],
                 ["状態", ticketStatusLabels[previewStatus]],
                 ["座席・整理番号", seatOrEntryNumber.trim() === "" ? "未入力" : seatOrEntryNumber.trim()],
-              ] as const).map(([label, value]) => <div key={label} className="flex justify-between gap-3">
-                <dt className="shrink-0 text-muted-foreground">{label}</dt><dd className="min-w-0 text-right font-bold wrap-anywhere">{value}</dd>
+              ] as const).map(([label, value]) => <div key={label} className="grid gap-0.5">
+                <dt className="text-muted-foreground">{label}</dt><dd className="min-w-0 font-bold wrap-anywhere">{value}</dd>
               </div>)}
               {([["結果発表", resultAnnouncedAt], ["入金期限", paymentDeadline], ["受取開始", pickupStartsAt]] as const).map(([label, value]) => <div key={label} className="flex justify-between gap-3">
                 <dt className="text-muted-foreground">{label}</dt><dd className="font-bold">{reviewDate(value)}</dd>
               </div>)}
             </dl>
-            <label className={labelClass}>座席・整理番号<input className={fieldClass} value={seatOrEntryNumber} maxLength={200} placeholder="分かっていれば入力" onChange={(event) => setSeatOrEntryNumber(event.currentTarget.value)} /></label>
           </section>}
           <Notice message={action.message} />
           <div className="flex gap-3">
@@ -328,11 +328,11 @@ function TicketApplicationLeaveDialog({ blocker, fallbackFocus }: { blocker: Lea
       }}
     >
       <div className="space-y-3">
-        <h2 id="ticket-application-leave" className="font-bold">保存していない申込は消えます</h2>
-        <p id="ticket-application-leave-description" className="text-[13px]">この画面を離れると、入力した申込は残りません。離れますか。</p>
+        <h2 id="ticket-application-leave" className="font-bold">保存していない変更は消えます</h2>
+        <p id="ticket-application-leave-description" className="text-[13px]">この画面を離れると、保存していない変更は残りません。離れますか。</p>
         <div className="grid grid-cols-2 gap-3">
-          <Button ref={stayButtonRef} variant="outline" onClick={() => blocker.reset()}>この画面に残る</Button>
-          <Button onClick={() => blocker.proceed()}>離れる</Button>
+          <Button ref={stayButtonRef} onClick={() => blocker.reset()}>この画面に残る</Button>
+          <Button variant="outline" onClick={() => blocker.proceed()}>離れる</Button>
         </div>
       </div>
     </dialog>

@@ -185,7 +185,7 @@ describe("W04 ticket application screen privacy and seat selection", () => {
     renderWithAccount(`/groups/g/ticket-applications/new?concertId=${concert.id}`, "/groups/:groupId/ticket-applications/new", <NewTicketApplicationScreen />, api);
 
     fireEvent.change(await screen.findByLabelText("受付名"), { target: { value: longSaleName } });
-    fireEvent.change(screen.getByLabelText("枚数"), { target: { value: "99" } });
+    fireEvent.change(screen.getByLabelText("枚数"), { target: { value: "01" } });
     fireEvent.click(screen.getByLabelText("スマートチケット"));
     fireEvent.click(screen.getByLabelText("当選"));
     fireEvent.click(screen.getByRole("button", { name: "次へ" }));
@@ -196,10 +196,14 @@ describe("W04 ticket application screen privacy and seat selection", () => {
 
     const review = screen.getByRole("region", { name: "確認" });
     expect(review.textContent).toContain(longSaleName);
-    expect(review.textContent).toContain("99");
+    expect(within(review).getByText("枚数").parentElement?.textContent).toBe("枚数1");
     expect(review.textContent).toContain("スマートチケット");
     expect(review.textContent).toContain("期限切れ");
     expect(review.textContent).toContain(longSeat);
+    const seatInput = within(review).getByLabelText("座席・整理番号");
+    const reviewList = review.querySelector("dl");
+    expect(reviewList).not.toBeNull();
+    expect((seatInput.compareDocumentPosition(reviewList as HTMLElement) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0).toBe(true);
   });
 
   it("warns before leaving a dirty application form", async () => {
@@ -213,7 +217,7 @@ describe("W04 ticket application screen privacy and seat selection", () => {
     fireEvent.change(await screen.findByLabelText("受付名"), { target: { value: "FC先行" } });
     fireEvent.click(screen.getByRole("link", { name: "ホーム" }));
     expect(await screen.findByRole("alertdialog")).toBeTruthy();
-    expect(screen.getByText("保存していない申込は消えます")).toBeTruthy();
+    expect(screen.getByText("保存していない変更は消えます")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "この画面に残る" }));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(router.state.location.pathname).toBe("/groups/g/ticket-applications/new");
