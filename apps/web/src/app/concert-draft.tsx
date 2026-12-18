@@ -504,11 +504,11 @@ function ConcertDraftLeaveDialog({ blocker, fallbackFocus }: { blocker: LeaveBlo
       }}
     >
       <div className="space-y-3">
-        <h2 id="concert-draft-leave" className="font-bold">保存していない公演は消えます</h2>
-        <p id="concert-draft-leave-description" className="text-[13px]">この画面を離れると、入力した公演は残りません。離れますか。</p>
+        <h2 id="concert-draft-leave" className="font-bold">保存していない変更は消えます</h2>
+        <p id="concert-draft-leave-description" className="text-[13px]">この画面を離れると、保存していない変更は残りません。離れますか。</p>
         <div className="grid grid-cols-2 gap-3">
-          <Button ref={stayButtonRef} variant="outline" onClick={() => blocker.reset()}>この画面に残る</Button>
-          <Button onClick={() => blocker.proceed()}>離れる</Button>
+          <Button ref={stayButtonRef} onClick={() => blocker.reset()}>この画面に残る</Button>
+          <Button variant="outline" onClick={() => blocker.proceed()}>離れる</Button>
         </div>
       </div>
     </dialog>

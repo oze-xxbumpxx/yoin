@@ -477,6 +477,7 @@ describe("W03 concert draft", () => {
     fireEvent.click(screen.getByRole("link", { name: "ホーム" }));
 
     expect(await screen.findByRole("alertdialog")).toBeTruthy();
+    expect(screen.getByText("保存していない変更は消えます")).toBeTruthy();
     expect(router.state.location.pathname).toBe("/groups/band/concert-drafts/new");
     fireEvent.click(screen.getByRole("button", { name: "この画面に残る" }));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
