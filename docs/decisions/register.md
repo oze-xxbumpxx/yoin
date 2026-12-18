@@ -6,7 +6,7 @@
 
 番号は出典へのリンクで、論点の記録は`<機能名>/<論点のid>`、ADRは`ADR-0008/3`の形。ADRの選んだ案と推奨と同じかは、ADRの本文と論点の記録にある。
 
-## 大関さんの決定（157件）
+## 大関さんの決定（163件）
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
@@ -150,6 +150,12 @@
 | [studio-design/studio-logo](../discussions/studio-design.md) | 画面の体験 | 波形のロゴをどこまで使うか | A）ロゴは画面の中だけにする | 同じ | 2026-12-18 |
 | [studio-design/studio-attendance-source](../discussions/studio-design.md) | 画面の体験 | 参戦記録の3画面は、どちらの見本で作るか | A）PDFを見本にする | 同じ | 2026-12-18 |
 | [studio-design/studio-scope](../discussions/studio-design.md) | 画面の体験 | PDFにあって要件に無い欄をどうするか | A）見た目だけ取り込み、その欄は出さない | 同じ | 2026-12-18 |
+| [studio-design/screen-group-switch](../discussions/studio-design.md) | 画面の体験 | グループの切り替え（S-04）の見本をPDFの画面にするか | A）PDFの画面をそのまま合意の見本にする | 同じ | 2026-12-18 |
+| [studio-design/screen-group-settings](../discussions/studio-design.md) | 画面の体験 | グループの設定（S-20）の見本をPDFの画面にするか | A）PDFの画面をそのまま合意の見本にする | 同じ | 2026-12-18 |
+| [studio-design/screen-merch-draft](../discussions/studio-design.md) | 画面の体験 | 品目の下書き（S-14）の見本をPDFの画面にするか | A）PDFの画面をそのまま合意の見本にする | 同じ | 2026-12-18 |
+| [studio-design/screen-merch-list](../discussions/studio-design.md) | 画面の体験 | グッズリスト（S-15）の見本をPDFの画面にするか | A）PDFの画面をそのまま合意の見本にする | 同じ | 2026-12-18 |
+| [studio-design/screen-buy-list](../discussions/studio-design.md) | 画面の体験 | 買う物（S-16）の見本をPDFの画面にするか | A）PDFの画面をそのまま合意の見本にする | 同じ | 2026-12-18 |
+| [studio-design/screen-requested-merch](../discussions/studio-design.md) | 画面の体験 | 頼んだ物（S-17）の見本をPDFの画面にするか | A）PDFの画面をそのまま合意の見本にする | 同じ | 2026-12-18 |
 | [swipe-review/sr-what](../discussions/swipe-review.md) | 設計判断 | 何をスワイプで見るか | C）答えが要る問いはボード、推奨で仮に決めた問いと書き上げた項目はスワイプにする | 同じ | 2026-11-30 |
 | [swipe-review/sr-where](../discussions/swipe-review.md) | 設計判断 | どこで開いて、結果をどう返すか | B）claude.aiの非公開のページにswipe-reviewの画面を載せ、結果をページに保存する。Claudeはボードと同じ道で結果を読む | 同じ | 2026-11-30 |
 | [swipe-review/sr-reasons](../discussions/swipe-review.md) | 画面の体験 | 差し戻しの理由をどう選ぶか | A）バッチごとに理由の一覧を渡せるようにする。要件と設計では「別の案にする」「抜けがある」「ほかと食い違う」「読みにくい」「その他」を使う | 同じ | 2026-11-30 |

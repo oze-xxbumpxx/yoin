@@ -14,7 +14,7 @@ PDFの各画面は、画像にして`docs/design-assets/screens/studio/`に置�
 | 参戦記録 | 参戦記録（S-11）`s11-attendance-record`、自分の参戦（S-18）`s18-my-attendances`、アーティストごと（S-19）`s19-artist-summary` |
 | グッズ | グッズリスト（S-15）`s15-merch-list`、品目の下書き（S-14）`s14-merch-draft`・`s14-merch-draft-error`、買う物（S-16）`s16-buy-list`・`s16-buy-list-empty`、頼んだ物（S-17）`s17-requested` |
 
-まだ作っていない画面（S-04、S-14〜S-17、S-19、S-20）は、この画像があっても、合意の手順（`docs/agents/screen-design.md`）を通してから実装に渡す。
+まだ作っていない画面のうち、S-04、S-20、S-14〜S-17は、この画像を合意の見本にした（`studio-design`の論点 screen-group-switch など6つ）。S-11、S-18、S-19の合意は参戦記録の論点の記録にある。
 
 PDFにある次の2つの欄は、要件に無いので出さない。メンバーと招待の画面の、招待リンクの「参加人数の上限」と、メンバーごとの「管理」の選択である（`studio-design`の論点「PDFにあって要件に無い欄をどうするか」）。
 
