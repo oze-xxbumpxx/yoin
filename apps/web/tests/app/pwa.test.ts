@@ -32,7 +32,7 @@ describe("W01 PWA", () => {
         { rel: "apple-touch-icon", sizes: "180x180", href: "/icons/apple-touch-icon-180.png" },
       ]),
       meta: expect.arrayContaining([
-        { name: "theme-color", content: "#090b13" },
+        { name: "theme-color", content: "#0D0E14" },
       ]),
     });
     for (const link of voidConfig.head?.link ?? []) expect(link.href).toMatch(/^\/[^/]/u);
@@ -71,21 +71,40 @@ describe("W01 PWA", () => {
     }
   });
 
-  it("defines both palettes and uses only the self-hosted Latin Figtree subset", () => {
-    const css = read("src/styles/app.css").toString();
-    const light = css.match(/:root\s*\{([^}]+)/u)?.[1] ?? "";
-    const dark = css.match(/@media \(prefers-color-scheme: dark\)\s*\{\s*:root\s*\{([^}]+)/u)?.[1] ?? "";
-    const tokens = [
-      ["bg", "f3eee6", "090b13"], ["surface", "fffaf2", "151927"], ["raised", "e9e1d4", "202638"],
-      ["text", "111423", "f7f8ff"], ["text-sub", "66605a", "a7afc3"], ["accent", "f5b83d", "f5b83d"],
-      ["accent-ink", "8f5a00", "f5b83d"], ["accent-soft", "fff0c7", "392810"], ["danger", "c92f42", "f3727f"],
-      ["fade-to", "e1d8ca", "1d2231"],
-    ];
-    for (const [name, lightValue, darkValue] of tokens) {
-      expect(light).toContain(`--${name}: #${lightValue};`);
-      const darkOverride = dark.match(new RegExp(`--${name}: (#\\w+);`, "u"))?.[1];
-      expect(darkOverride ?? `#${lightValue}`).toBe(`#${darkValue}`);
+  it("uses one dark MVP1 theme color in the documents and client", () => {
+    const html = read("index.html").toString();
+    expect(html.match(/<meta name="theme-color" content="#0D0E14" \/>/gu)).toHaveLength(1);
+    expect(html).not.toContain('media="(prefers-color-scheme:');
+    const manifest = JSON.parse(read("public/manifest.webmanifest").toString());
+    expect(manifest).toMatchObject({ background_color: "#0D0E14", theme_color: "#0D0E14" });
+    const voidApp = read("src/app/void-app.tsx").toString();
+    expect(voidApp).toContain('setAttribute("content", "#0D0E14")');
+    expect(voidApp).not.toContain("prefers-color-scheme");
+    for (const source of [html, voidApp, read("../../void.config.ts").toString()]) {
+      expect(source).not.toContain("#090b13");
+      expect(source).not.toContain("#f3eee6");
     }
+  });
+
+  it("defines only the dark MVP1 palette and uses the self-hosted Latin Figtree subset", () => {
+    const css = read("src/styles/app.css").toString();
+    const rootBlock = css.match(/:root\s*\{([^}]+)/u)?.[1] ?? "";
+    expect(rootBlock).toContain("color-scheme: dark;");
+    expect(css).not.toContain("@media (prefers-color-scheme:");
+    const tokens = [
+      ["bg", "#0D0E14"], ["surface", "#1B1C24"], ["raised", "#282933"], ["line", "#31323A"],
+      ["text", "#F4F4F7"], ["text-sub", "#A4A6B4"], ["accent", "#FFCB5A"], ["on-accent", "#121212"],
+      ["accent-soft", "#2B2414"], ["danger", "#FF9BAD"], ["danger-soft", "#3A1C24"],
+    ];
+    for (const [name, value] of tokens) expect(rootBlock).toContain(`--${name}: ${value};`);
+    const badgeTokens = [
+      ["status-success", "#92DBBD"], ["status-info", "#A7BAE5"], ["status-neutral", "#A4A6B4"],
+      ["status-danger", "#FF9BAD"], ["status-accent", "#FFCB5A"],
+    ];
+    for (const [name, value] of badgeTokens) expect(rootBlock).toContain(`--${name}: ${value};`);
+    for (const tone of ["success", "info", "neutral", "danger", "accent"] as const) expect(rootBlock).toContain(`--status-${tone}-soft:`);
+    expect(css).toMatch(/\.concert-ticket\s*\{[^}]*color: var\(--text\)/u);
+    expect(css).toContain("color-mix(in srgb, var(--ticket-color) 80%, black)");
     expect(css).toContain("figtree-latin-wght-normal.woff2");
     expect(css).toContain('font-latin: "Figtree Variable"');
     expect(css).toContain('font-sans: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN"');

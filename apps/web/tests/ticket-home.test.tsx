@@ -664,7 +664,7 @@ describe("W06 home notification ribbon", () => {
   });
 });
 
-describe("H11 ticket color contrast follows the device color scheme", () => {
+describe("H11 ticket color contrast", () => {
   function luminance(hex: string) {
     const value = Number.parseInt(hex.slice(1), 16);
     const channels = [value >> 16, (value >> 8) & 255, value & 255].map((channel) => {
@@ -679,14 +679,21 @@ describe("H11 ticket color contrast follows the device color scheme", () => {
     return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
   }
 
-  it("keeps body and stub text at least 4.5:1 for all 12 artist colors in both schemes", () => {
+  it("keeps ticket text at least 4.5:1 for all 12 artist colors", () => {
     const colors = ["#C2185B", "#1565C0", "#2E7D32", "#6A1B9A", "#E65100", "#00838F", "#AD1457", "#283593", "#558B2F", "#4527A0", "#BF360C", "#00695C"];
     for (const color of colors) {
       expect(shade(color, 0.25)).toMatch(/^#[0-9a-f]{6}$/u);
       expect(contrast("#FFFFFF", shade(color, -0.32))).toBeGreaterThanOrEqual(4.5);
       expect(contrast("#FFFFFF", shade(color, -0.18))).toBeGreaterThanOrEqual(4.5);
-      expect(contrast(ticketTextColor(color, false), color)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast("#F4F4F7", shade(color, -0.2))).toBeGreaterThanOrEqual(4.5);
+      expect(contrast("#F4F4F7", shade(color, -0.18))).toBeGreaterThanOrEqual(4.5);
+      expect(contrast("#F4F4F7", shade(color, -0.32))).toBeGreaterThanOrEqual(4.5);
     }
+  });
+
+  it("keeps text on original artist colors at least 4.5:1", () => {
+    const colors = ["#C2185B", "#1565C0", "#2E7D32", "#6A1B9A", "#E65100", "#00838F", "#AD1457", "#283593", "#558B2F", "#4527A0", "#BF360C", "#00695C"];
+    for (const color of colors) expect(contrast(ticketTextColor(color, false), color)).toBeGreaterThanOrEqual(4.5);
   });
 
   it("AW-13 fades attendance tickets toward the scheme color and chooses text by contrast", () => {
