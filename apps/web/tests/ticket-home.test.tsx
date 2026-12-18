@@ -635,6 +635,7 @@ describe("H11 ticket color contrast follows the device color scheme", () => {
       expect(shade(color, 0.25)).toMatch(/^#[0-9a-f]{6}$/u);
       expect(contrast("#FFFFFF", shade(color, -0.32))).toBeGreaterThanOrEqual(4.5);
       expect(contrast("#FFFFFF", shade(color, -0.18))).toBeGreaterThanOrEqual(4.5);
+      expect(contrast("#F4F4F7", shade(color, -0.18))).toBeGreaterThanOrEqual(4.5);
       expect(contrast(ticketTextColor(color, false), color)).toBeGreaterThanOrEqual(4.5);
     }
   });

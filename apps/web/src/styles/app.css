@@ -161,6 +161,7 @@
   }
 
   .concert-ticket-stub {
+    color: var(--text);
     background: var(--ticket-stub);
   }
 

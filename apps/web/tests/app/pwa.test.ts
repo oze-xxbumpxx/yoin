@@ -103,6 +103,7 @@ describe("W01 PWA", () => {
     ];
     for (const [name, value] of badgeTokens) expect(rootBlock).toContain(`--${name}: ${value};`);
     for (const tone of ["success", "info", "neutral", "danger", "accent"] as const) expect(rootBlock).toContain(`--status-${tone}-soft:`);
+    expect(css).toMatch(/\.concert-ticket-stub\s*\{[^}]*color: var\(--text\)/u);
     expect(css).toContain("figtree-latin-wght-normal.woff2");
     expect(css).toContain('font-latin: "Figtree Variable"');
     expect(css).toContain('font-sans: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN"');
