@@ -568,6 +568,11 @@ AT09、AT10。
 <!-- delegation-task:artist-summary-screen -->
 ### AT15 アーティストごと（S-19）（`artist-summary-screen`）
 
+- 新しい画面: アーティストごと（S-19）。デザイン合意: attendance/screen-artist-summary
+
+見本は、大関さんのデザイン（PDF）のアーティストごとの画面。書き出しは`docs/design-assets/screens/studio/s19-artist-summary.jpg`（PR #406）。回数の棒で描き、暗い表示で差し色は #ffcb5a。見た目の決まりは`docs/ui-guidelines.md`の書き直しに従う。
+
+
 #### 目的
 
 行った参戦をアーティストごとの回数と日付で見られるようにする。
@@ -593,6 +598,9 @@ AT09、AT10。
 
 <!-- delegation-task:web-routes -->
 ### AT16 画面のルート（`web-routes`）
+
+- 新しい画面: なし
+
 
 #### 目的
 
@@ -623,6 +631,9 @@ AT11〜AT15。
 <!-- delegation-task:e2e -->
 ### AT17 E2E（`e2e`）
 
+- 新しい画面: なし
+
+
 #### 目的
 
 2人の利用者で参戦と知らせの流れを通し、画面の記録を残す。
@@ -650,6 +661,9 @@ AT09、AT16。
 
 <!-- delegation-task:verify-first-slice -->
 ### AT18 `verify-first-slice`への追記（`verify-first-slice`）
+
+- 新しい画面: なし
+
 
 #### 目的
 
