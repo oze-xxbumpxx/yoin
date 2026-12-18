@@ -635,6 +635,7 @@ describe("H11 ticket color contrast", () => {
       expect(shade(color, 0.25)).toMatch(/^#[0-9a-f]{6}$/u);
       expect(contrast("#FFFFFF", shade(color, -0.32))).toBeGreaterThanOrEqual(4.5);
       expect(contrast("#FFFFFF", shade(color, -0.18))).toBeGreaterThanOrEqual(4.5);
+      expect(contrast("#F4F4F7", shade(color, -0.2))).toBeGreaterThanOrEqual(4.5);
       expect(contrast("#F4F4F7", shade(color, -0.18))).toBeGreaterThanOrEqual(4.5);
       expect(contrast("#F4F4F7", shade(color, -0.32))).toBeGreaterThanOrEqual(4.5);
     }
