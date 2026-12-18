@@ -408,7 +408,7 @@
 - 優先度: 高
 - 状態: 決定
 - なぜ今: 新しい画面は、デザインに合意してから実装に渡す（2026-12-17 大関さんの決定、`docs/agents/screen-design.md`）。S-11は新しい画面である。
-- 根拠: 大関さんが作ったMVP1のデザイン（PDF、26画面）のS-11（PDFの9ページの1つ目）。高解像度の書き出しは`docs/design-assets/screens/studio/`（スレッド「大関さんのデザインを全画面に反映する」のPR）。前のキャンバス https://claude.ai/artifact/NGJANLKhvhZaNHJN72J2iy は見本にしない
+- 根拠: 大関さんが作ったMVP1のデザイン（PDF、26画面）のS-11（PDFの9ページの1つ目）。書き出しは`docs/design-assets/screens/studio/s11-attendance-record.jpg`（PR #406）。前のキャンバス https://claude.ai/artifact/NGJANLKhvhZaNHJN72J2iy は見本にしない
 - 選択肢:
   - A) 大関さんのデザイン（PDF）の画面を見本にする
     - 利点: 全画面を同じ見た目の決まり（暗い表示、差し色 #ffcb5a）でそろえられる
@@ -434,7 +434,7 @@
 - 優先度: 高
 - 状態: 決定
 - なぜ今: 新しい画面は、デザインに合意してから実装に渡す（2026-12-17 大関さんの決定、`docs/agents/screen-design.md`）。S-18は新しい画面である。
-- 根拠: 大関さんが作ったMVP1のデザイン（PDF、26画面）のS-18（PDFの9ページの2つ目）。高解像度の書き出しは`docs/design-assets/screens/studio/`（スレッド「大関さんのデザインを全画面に反映する」のPR）。前のキャンバス https://claude.ai/artifact/NGJANLKhvhZaNHJN72J2iy は見本にしない
+- 根拠: 大関さんが作ったMVP1のデザイン（PDF、26画面）のS-18（PDFの9ページの2つ目）。書き出しは`docs/design-assets/screens/studio/s18-my-attendances.jpg`（PR #406）。前のキャンバス https://claude.ai/artifact/NGJANLKhvhZaNHJN72J2iy は見本にしない
 - 選択肢:
   - A) 大関さんのデザイン（PDF）の画面を見本にする
     - 利点: 全画面を同じ見た目の決まり（暗い表示、差し色 #ffcb5a）でそろえられる
@@ -460,7 +460,7 @@
 - 優先度: 高
 - 状態: 決定
 - なぜ今: 新しい画面は、デザインに合意してから実装に渡す（2026-12-17 大関さんの決定、`docs/agents/screen-design.md`）。S-19は新しい画面である。
-- 根拠: 大関さんが作ったMVP1のデザイン（PDF、26画面）のS-19（PDFの9ページの3つ目）。高解像度の書き出しは`docs/design-assets/screens/studio/`（スレッド「大関さんのデザインを全画面に反映する」のPR）。前のキャンバス https://claude.ai/artifact/NGJANLKhvhZaNHJN72J2iy は見本にしない
+- 根拠: 大関さんが作ったMVP1のデザイン（PDF、26画面）のS-19（PDFの9ページの3つ目）。書き出しは`docs/design-assets/screens/studio/s19-artist-summary.jpg`（PR #406）。前のキャンバス https://claude.ai/artifact/NGJANLKhvhZaNHJN72J2iy は見本にしない
 - 選択肢:
   - A) 大関さんのデザイン（PDF）の画面を見本にする
     - 利点: 全画面を同じ見た目の決まり（暗い表示、差し色 #ffcb5a）でそろえられる
