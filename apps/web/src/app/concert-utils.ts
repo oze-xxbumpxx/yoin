@@ -1,7 +1,21 @@
 import type { Concert } from "./registration";
 
 export const defaultConcertColor = "#C2185B";
+const concertArtistColors = [
+  "#C2185B", "#1565C0", "#2E7D32", "#6A1B9A", "#E65100", "#00838F",
+  "#AD1457", "#283593", "#558B2F", "#4527A0", "#BF360C", "#00695C",
+] as const;
 const blackTextColors = new Set(["#E65100", "#00838F", "#558B2F"]);
+
+export function artistColorForName(name: string) {
+  const key = name.normalize("NFKC").toLowerCase().replace(/\s+/gu, "");
+  let hash = 0x811c9dc5;
+  for (const character of key) {
+    hash ^= character.codePointAt(0) ?? 0;
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return concertArtistColors[(hash >>> 0) % concertArtistColors.length] ?? defaultConcertColor;
+}
 const second = 1000;
 const minute = 60 * second;
 const hour = 60 * minute;

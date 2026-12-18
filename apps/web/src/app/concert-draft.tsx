@@ -8,8 +8,10 @@ import type {
 } from "./registration";
 import { concertErrorText, concertRowFieldLabel, concertRowFieldPath, useCatalogApi } from "./concert-screen-utils";
 import type { ConcertRowField } from "./concert-screen-utils";
+import { NavigationBlocker } from "./navigation-blocker";
+import type { LeaveBlocker } from "./navigation-blocker";
 import { usePrefersDark } from "./concert-ticket";
-import { concertWeekday, defaultConcertColor, formatTicketDate, shade, ticketTextColor } from "./concert-utils";
+import { artistColorForName, concertWeekday, defaultConcertColor, formatTicketDate, shade, ticketTextColor } from "./concert-utils";
 import { ActionProgress, detailClass, fieldClass, labelClass, newRequestId, Notice, RegistrationScreen, useAction } from "./registration-screen";
 
 type DraftData = { venues: Venue[]; artists: Artist[]; tours: Tour[]; toursAvailable: boolean; draft: ConcertDraft | null };
@@ -26,6 +28,10 @@ type RowErrors = Record<string, Partial<Record<ConcertRowField, true>>>;
 type PreparedPayload = { value: ConcertDraftPayload; rowKeys: string[]; concertIds: string[] };
 
 const concertLimit = 50;
+
+function payloadFingerprint(value: ConcertDraftPayload) {
+  return JSON.stringify(value);
+}
 
 export function ConcertDraftScreen() {
   const { groupId = "", draftId = "new" } = useParams();
@@ -78,7 +84,7 @@ function artistNamesFor(row: ConcertRow, data: DraftData) {
 
 function previewColorFor(row: ConcertRow, data: DraftData) {
   const first = row.artistEntries[0];
-  if (first?.existing !== true) return defaultConcertColor;
+  if (first?.existing !== true) return first === undefined || first.name.trim() === "" ? defaultConcertColor : artistColorForName(first.name.trim());
   return data.artists.find((artist) => artist.id === first.artistId)?.color ?? defaultConcertColor;
 }
 
@@ -91,13 +97,13 @@ function DraftTicketPreview({ row, data, rowCount, tourName }: { row: ConcertRow
   const dark = usePrefersDark();
   const style = {
     "--ticket-light": shade(color, 0.25), "--ticket-color": color, "--ticket-dark": shade(color, -0.32),
-    "--ticket-stub": shade(color, -0.18), "--ticket-ink": ticketTextColor(color, dark),
+    "--ticket-stub": shade(color, -0.18), "--ticket-ink": ticketTextColor(color, dark), minHeight: "8rem",
   } as CSSProperties;
   const validDate = validDateInput(row.date);
   const artists = artistNamesFor(row, data);
   return (
     <section aria-label="公演の券の見本" style={style} className="stage-ticket font-latin">
-      <div className="flex min-w-0 flex-col justify-between gap-4 py-5 pr-3 pl-5">
+      <div className="flex min-w-0 flex-col justify-between gap-2.5 py-3.5 pr-3 pl-4">
         <div className="flex items-center justify-between gap-2 text-base leading-5 font-bold tracking-wide">
           <time dateTime={validDate ? row.date : undefined} className="flex flex-wrap items-center gap-2">
             <svg aria-hidden="true" width="19" height="17" viewBox="0 0 19 17" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
@@ -109,8 +115,8 @@ function DraftTicketPreview({ row, data, rowCount, tourName }: { row: ConcertRow
           <span className="rounded-full border border-current/40 px-2 py-0.5 text-[11px] tracking-widest">DRAFT</span>
         </div>
         <div className="wrap-anywhere">
-          <p className="text-[clamp(19px,6.95cqw,28px)] leading-tight font-extrabold tracking-tight text-balance">{concertTitleFor(row, tourName)}</p>
-          <p className="mt-1 text-sm font-medium text-balance">{venueNameFor(row, data)}</p>
+          <p className="line-clamp-2 text-[clamp(19px,6.95cqw,28px)] leading-tight font-extrabold tracking-tight text-balance">{concertTitleFor(row, tourName)}</p>
+          <p className="mt-1 line-clamp-1 text-sm font-medium text-balance">{venueNameFor(row, data)}</p>
           {artists.length > 0 && <p className="mt-1 truncate text-xs font-medium opacity-85">{artists.join("・")}</p>}
         </div>
         <dl className="flex flex-wrap gap-x-5 gap-y-2 text-base leading-5 font-bold empty:hidden">
@@ -119,7 +125,7 @@ function DraftTicketPreview({ row, data, rowCount, tourName }: { row: ConcertRow
           {rowCount > 1 && <div><dt>DATES</dt><dd>{rowCount}公演</dd></div>}
         </dl>
       </div>
-      <div className="stage-ticket-stub flex flex-col items-center justify-between gap-3 py-4">
+      <div className="stage-ticket-stub flex flex-col items-center justify-between gap-2 py-3">
         <span className="text-[11px] font-semibold tracking-widest [writing-mode:vertical-rl]">PREVIEW</span>
         <span className="font-extrabold tracking-tight">yoin</span>
       </div>
@@ -129,6 +135,12 @@ function DraftTicketPreview({ row, data, rowCount, tourName }: { row: ConcertRow
 
 function reviewDateFor(row: ConcertRow) {
   return validDateInput(row.date) ? `${formatTicketDate(row.date)} ${concertWeekday(row.date)}` : "日付未定";
+}
+
+function reviewTimeFor(row: ConcertRow) {
+  const parts = [row.doorsOpenAt === "" ? null : `${row.doorsOpenAt}開場`, row.startsAt === "" ? null : `${row.startsAt}開演`]
+    .filter((part) => part !== null);
+  return parts.length === 0 ? "時刻未入力" : parts.join("・");
 }
 
 function ConcertDraftForm({ groupId, data, api, navigate }: {
@@ -150,6 +162,8 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
   const draftAttempt = useRef<string | null>(null);
   const savedDraftId = useRef(draft?.id ?? null);
   const tourAttempt = useRef<string | null>(null);
+  const cleanPayload = useRef<string | null>(null);
+  const [heading, setHeading] = useState<HTMLHeadingElement | null>(null);
 
   function ordered() {
     return orderedRows(rows);
@@ -242,19 +256,23 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
   }
 
   async function save(prepared: PreparedPayload) {
-    if (savedDraftId.current !== null) return api.updateConcertDraft(groupId, savedDraftId.current, prepared.value);
-    draftAttempt.current ??= newRequestId();
-    const draftId = draftAttempt.current;
-    let created: ConcertDraft;
-    try {
-      created = await api.createConcertDraft(groupId, { id: draftId, ...prepared.value });
-    } catch (error) {
-      if (!(error instanceof RegistrationError) || error.status !== 409 || error.code !== "id_conflict") throw error;
-      created = await api.updateConcertDraft(groupId, draftId, prepared.value);
+    let saved: ConcertDraft;
+    if (savedDraftId.current !== null) {
+      saved = await api.updateConcertDraft(groupId, savedDraftId.current, prepared.value);
+    } else {
+      draftAttempt.current ??= newRequestId();
+      const draftId = draftAttempt.current;
+      try {
+        saved = await api.createConcertDraft(groupId, { id: draftId, ...prepared.value });
+      } catch (error) {
+        if (!(error instanceof RegistrationError) || error.status !== 409 || error.code !== "id_conflict") throw error;
+        saved = await api.updateConcertDraft(groupId, draftId, prepared.value);
+      }
     }
-    savedDraftId.current = created.id;
-    setDeletableDraftId(created.id);
-    return created;
+    savedDraftId.current = saved.id;
+    cleanPayload.current = payloadFingerprint(prepared.value);
+    setDeletableDraftId(saved.id);
+    return saved;
   }
 
   async function saveAndNavigate() {
@@ -307,26 +325,29 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
     : tourMode === "new" && tourName.trim() !== "" ? tourName.trim() : null;
   const concertStepNumber = data.toursAvailable ? "2" : "1";
   const reviewStepNumber = data.toursAvailable ? "3" : "2";
+  const currentFingerprint = payloadFingerprint(buildPayload().value);
+  cleanPayload.current ??= currentFingerprint;
+  const dirty = currentFingerprint !== cleanPayload.current;
 
   return (
-    <RegistrationScreen title={draft === null ? "公演の下書き" : "公演の下書きを直す"} group back>
-      <form method="post" className="space-y-4" onSubmit={(event) => {
+    <NavigationBlocker when={dirty && !action.pending}>{(blocker) => (
+    <RegistrationScreen title={draft === null ? "公演の下書き" : "公演の下書きを直す"} headingRef={setHeading} group back>
+      <form method="post" className="space-y-3" onSubmit={(event) => {
         event.preventDefault();
         if (!inputLocked) void action.run(saveAndNavigate, "save", concertErrorText);
       }}>
-        {previewRow !== null && <div className="space-y-3">
+        {previewRow !== null && <div className="space-y-2">
           <DraftTicketPreview row={previewRow} data={data} rowCount={rows.length} tourName={previewTourName} />
-          <p className={`${detailClass} text-center`}>日付がいちばん早い公演が券に出ます</p>
           <nav aria-label="入力の順序" className="flex rounded-2xl bg-card p-1.5 text-[13px] font-bold">
-            {data.toursAvailable && <a href="#draft-tour" className="flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"><span aria-hidden="true" className="grid size-5 place-items-center rounded-full bg-secondary font-latin text-[11px]">1</span>ツアー</a>}
-            <a href="#draft-concerts" aria-current="step" className="flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-accent-soft text-accent-ink focus-visible:outline-2 focus-visible:outline-ring"><span aria-hidden="true" className="grid size-5 place-items-center rounded-full border border-current font-latin text-[11px]">{concertStepNumber}</span>公演</a>
-            <a href="#draft-review" className="flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"><span aria-hidden="true" className="grid size-5 place-items-center rounded-full bg-secondary font-latin text-[11px]">{reviewStepNumber}</span>確認</a>
+            {data.toursAvailable && <a href="#draft-tour" className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"><span aria-hidden="true" className="grid size-5 place-items-center rounded-full bg-secondary font-latin text-[11px]">1</span>ツアー</a>}
+            <a href="#draft-concerts" className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-secondary text-foreground focus-visible:outline-2 focus-visible:outline-ring"><span aria-hidden="true" className="grid size-5 place-items-center rounded-full border border-current font-latin text-[11px]">{concertStepNumber}</span>公演</a>
+            <a href="#draft-review" className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"><span aria-hidden="true" className="grid size-5 place-items-center rounded-full bg-secondary font-latin text-[11px]">{reviewStepNumber}</span>確認</a>
           </nav>
         </div>}
         <fieldset disabled={inputLocked} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
           <legend className="sr-only">公演の入力</legend>
         {data.toursAvailable && <fieldset id="draft-tour" className="space-y-3 rounded-2xl bg-card p-4 scroll-mt-4">
-          <legend className="flex items-center gap-2 px-1 text-[13px] font-bold"><span aria-hidden="true" className="grid size-6 place-items-center rounded-full bg-accent-soft font-latin text-[11px] font-bold text-accent-ink">1</span>ツアー</legend>
+          <legend className="flex items-center gap-2 px-1 text-[13px] font-bold"><span aria-hidden="true" className="grid size-6 place-items-center rounded-full bg-secondary font-latin text-[11px] font-bold text-foreground">1</span>ツアー</legend>
           <label className={labelClass}>ツアーの選択
             <select className={fieldClass} value={tourMode} onChange={(event) => { if (!inputLocked) setTourMode(event.currentTarget.value as TourMode); }}>
               <option value="none">ツアーなし</option>
@@ -351,7 +372,7 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
         <section id="draft-concerts" aria-labelledby="draft-concerts-heading" className="space-y-3 scroll-mt-4">
           <div className="flex items-center justify-between gap-3 px-1">
             <div className="flex min-w-0 items-center gap-2">
-              <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-full bg-accent-soft font-latin text-[11px] font-bold text-accent-ink">{concertStepNumber}</span>
+              <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-full bg-secondary font-latin text-[11px] font-bold text-foreground">{concertStepNumber}</span>
               <div className="min-w-0">
                 <h2 id="draft-concerts-heading" className="text-xl font-bold">公演</h2>
                 <p className={detailClass}>日付順に並びます。会場と出演者はあとから足せます。</p>
@@ -400,10 +421,10 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
 
         <section id="draft-review" aria-labelledby="draft-review-heading" className="space-y-4 rounded-2xl bg-card p-4 scroll-mt-4">
           <div className="flex items-start gap-2">
-            <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-full bg-accent-soft font-latin text-[11px] font-bold text-accent-ink">{reviewStepNumber}</span>
+            <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-full bg-secondary font-latin text-[11px] font-bold text-foreground">{reviewStepNumber}</span>
             <div>
               <h2 id="draft-review-heading" className="text-xl font-bold">確認</h2>
-              <p className={`${detailClass} mt-1`}>日付と会場を確かめて、保存か確定に進みます。</p>
+              <p className={`${detailClass} mt-1`}>入力した内容を確かめて、保存か確定に進みます。</p>
             </div>
           </div>
           {data.toursAvailable && <div className="rounded-2xl bg-secondary px-3 py-2 text-[13px]">
@@ -411,13 +432,18 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
             <span className="ml-3 font-bold wrap-anywhere">{tourMode === "none" ? "ツアーなし" : tourMode === "existing" ? data.tours.find((tour) => tour.id === tourId)?.name ?? "登録済みのツアー" : tourName.trim() === "" ? "ツアー名未定" : tourName.trim()}</span>
           </div>}
           <ol className="grid gap-2">
-            {orderedConcerts.map((row, index) => <li key={row.key} className="flex gap-3 rounded-2xl bg-secondary p-3 text-[13px]">
-              <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-full bg-card font-latin text-[11px] font-bold">{index + 1}</span>
-              <div className="min-w-0 flex-1">
-                <p className="font-bold wrap-anywhere">{concertTitleFor(row, previewTourName)}</p>
-                <p className="mt-0.5 text-muted-foreground">{reviewDateFor(row)}・{venueNameFor(row, data)}</p>
-              </div>
-            </li>)}
+            {orderedConcerts.map((row, index) => {
+              const artists = artistNamesFor(row, data).join("・");
+              return <li key={row.key} className="flex gap-3 rounded-2xl bg-secondary p-3 text-[13px]">
+                <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-full bg-card font-latin text-[11px] font-bold">{index + 1}</span>
+                <div className="min-w-0 flex-1">
+                  <p className="font-bold wrap-anywhere">{concertTitleFor(row, previewTourName)}</p>
+                  <p className="mt-0.5 text-muted-foreground">{reviewDateFor(row)}・{venueNameFor(row, data)}</p>
+                  <p className="mt-0.5 text-muted-foreground">{reviewTimeFor(row)}・出演 {artists === "" ? "未入力" : artists}</p>
+                  <p className="mt-0.5 wrap-anywhere text-muted-foreground">公式URL {row.officialUrl.trim() === "" ? "未入力" : row.officialUrl.trim()}</p>
+                </div>
+              </li>;
+            })}
           </ol>
           {confirmUncertain && <p className="rounded-2xl bg-secondary p-3 text-[13px]">前の確定がサーバーに届いたか分かりません。入力はいま変えられません。通信できる状態で、もう一度「公演を確定する」を押してください。</p>}
           <Notice message={action.message === null ? null : action.message} />
@@ -432,7 +458,60 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
           </div>
         </section>
       </form>
+      <ConcertDraftLeaveDialog blocker={blocker} fallbackFocus={heading} />
     </RegistrationScreen>
+    )}</NavigationBlocker>
+  );
+}
+
+function ConcertDraftLeaveDialog({ blocker, fallbackFocus }: { blocker: LeaveBlocker; fallbackFocus: HTMLHeadingElement | null }) {
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const stayButtonRef = useRef<HTMLButtonElement | null>(null);
+  const restoreFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (dialog === null) return;
+    if (blocker.state === "blocked") {
+      if (!dialog.open) {
+        const active = document.activeElement;
+        restoreFocusRef.current = active instanceof HTMLElement && active !== document.body ? active : null;
+        if (typeof dialog.showModal === "function") dialog.showModal();
+        else dialog.setAttribute("open", "");
+      }
+      stayButtonRef.current?.focus();
+      return;
+    }
+    if (!dialog.open) return;
+    if (typeof dialog.close === "function") dialog.close();
+    else dialog.removeAttribute("open");
+    const restoreFocus = restoreFocusRef.current;
+    restoreFocusRef.current = null;
+    if (restoreFocus !== null && restoreFocus.isConnected) restoreFocus.focus();
+    else fallbackFocus?.focus();
+  }, [blocker.state, fallbackFocus]);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      role="alertdialog"
+      aria-labelledby="concert-draft-leave"
+      aria-describedby="concert-draft-leave-description"
+      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-sm overflow-y-auto rounded-lg border-0 bg-card p-4 text-foreground shadow-[0_8px_24px_rgb(0_0_0/0.5)] backdrop:bg-black/60"
+      onCancel={(event) => {
+        event.preventDefault();
+        blocker.reset();
+      }}
+    >
+      <div className="space-y-3">
+        <h2 id="concert-draft-leave" className="font-bold">保存していない公演は消えます</h2>
+        <p id="concert-draft-leave-description" className="text-[13px]">この画面を離れると、入力した公演は残りません。離れますか。</p>
+        <div className="grid grid-cols-2 gap-3">
+          <Button ref={stayButtonRef} variant="outline" onClick={() => blocker.reset()}>この画面に残る</Button>
+          <Button onClick={() => blocker.proceed()}>離れる</Button>
+        </div>
+      </div>
+    </dialog>
   );
 }
 

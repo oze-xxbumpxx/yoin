@@ -429,20 +429,27 @@ describe("W03 concert draft", () => {
     expect(preview.textContent).toContain("公演名未定");
     fireEvent.change(screen.getByLabelText("公演名"), { target: { value: "New Live" } });
     fireEvent.change(screen.getByLabelText("公演日"), { target: { value: "2027-01-10" } });
+    fireEvent.change(screen.getByLabelText("開場"), { target: { value: "17:30" } });
+    fireEvent.change(screen.getByLabelText("開演"), { target: { value: "18:00" } });
+    fireEvent.change(screen.getByLabelText("公演の公式サイトのURL"), { target: { value: "https://example.test/live" } });
     fireEvent.change(screen.getByLabelText("会場の選択"), { target: { value: "new" } });
     fireEvent.change(screen.getByLabelText("会場名"), { target: { value: "New Hall" } });
     fireEvent.click(screen.getByRole("button", { name: "アーティストを足す" }));
     fireEvent.change(screen.getByLabelText("入力方法"), { target: { value: "new" } });
-    fireEvent.change(screen.getByLabelText("アーティスト名"), { target: { value: "New Act" } });
+    fireEvent.change(screen.getByLabelText("アーティスト名"), { target: { value: "余韻アーティスト" } });
 
     expect(preview.textContent).toContain("New Live");
     expect(preview.textContent).toContain("2027.01.10");
     expect(preview.textContent).toContain("New Hall");
-    expect(preview.textContent).toContain("New Act");
+    expect(preview.textContent).toContain("余韻アーティスト");
+    expect((preview as HTMLElement).style.getPropertyValue("--ticket-color")).toBe("#1565C0");
     const review = screen.getByRole("region", { name: "確認" });
     expect(review.textContent).toContain("New Live");
     expect(review.textContent).toContain("2027.01.10");
     expect(review.textContent).toContain("New Hall");
+    expect(review.textContent).toContain("17:30開場・18:00開演");
+    expect(review.textContent).toContain("余韻アーティスト");
+    expect(review.textContent).toContain("https://example.test/live");
   });
 
   it("uses the tour name in the preview and review when the concert title is blank", async () => {
@@ -458,6 +465,21 @@ describe("W03 concert draft", () => {
     expect(preview.textContent).not.toContain("公演名未定");
     const review = screen.getByRole("region", { name: "確認" });
     expect(within(review).getAllByText("Winter Tour")).toHaveLength(2);
+  });
+
+
+  it("warns before leaving a dirty concert draft", async () => {
+    const router = renderConcertApp("/groups/band/concert-drafts/new", {
+      venues: async () => [], artists: async () => [],
+    }).router;
+
+    fireEvent.change(await screen.findByLabelText("公演名"), { target: { value: "Unsaved Live" } });
+    fireEvent.click(screen.getByRole("link", { name: "ホーム" }));
+
+    expect(await screen.findByRole("alertdialog")).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/groups/band/concert-drafts/new");
+    fireEvent.click(screen.getByRole("button", { name: "この画面に残る" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   });
 
   it("opens the single-concert form when the old backend has no tours endpoint", async () => {
