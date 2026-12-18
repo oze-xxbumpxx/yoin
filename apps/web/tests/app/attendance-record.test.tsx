@@ -167,6 +167,85 @@ describe("AW-08 attendance record screen", () => {
       companions: [{ name: companionName }],
     });
   });
+
+  it("saves a typed companion name that was not added before saving", async () => {
+    mockNow();
+    const saveAttendanceRecord = vi.fn(async (_groupId: string, _attendance: string, input: AttendanceRecordInput) => recordResponse(input));
+    const { router } = renderRecordScreen({ saveAttendanceRecord });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Aya" }));
+    fireEvent.change(screen.getByLabelText("同行者の名前"), { target: { value: "  母  " } });
+    fireEvent.click(screen.getByRole("button", { name: "記録を保存" }));
+
+    await waitFor(() => expect(saveAttendanceRecord).toHaveBeenCalledTimes(1));
+    expect(saveAttendanceRecord).toHaveBeenCalledWith("band", attendanceId, {
+      seat: null,
+      comment: null,
+      companions: [{ userId: ayaId }, { name: "母" }],
+    });
+    await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band/concerts/concert"));
+  });
+
+  it("sends the chosen companions as before when the typed companion name is whitespace only", async () => {
+    mockNow();
+    const saveAttendanceRecord = vi.fn(async (_groupId: string, _attendance: string, input: AttendanceRecordInput) => recordResponse(input));
+    renderRecordScreen({ saveAttendanceRecord });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Aya" }));
+    fireEvent.change(screen.getByLabelText("同行者の名前"), { target: { value: "  \n\t  " } });
+    fireEvent.click(screen.getByRole("button", { name: "記録を保存" }));
+
+    await waitFor(() => expect(saveAttendanceRecord).toHaveBeenCalledTimes(1));
+    expect(saveAttendanceRecord).toHaveBeenCalledWith("band", attendanceId, {
+      seat: null,
+      comment: null,
+      companions: [{ userId: ayaId }],
+    });
+  });
+
+  it("sends only one named companion when the typed name duplicates an added one", async () => {
+    mockNow();
+    const saveAttendanceRecord = vi.fn(async (_groupId: string, _attendance: string, input: AttendanceRecordInput) => recordResponse(input));
+    renderRecordScreen({ saveAttendanceRecord });
+
+    const input = await screen.findByLabelText("同行者の名前");
+    fireEvent.change(input, { target: { value: "母" } });
+    fireEvent.click(screen.getByRole("button", { name: "名前を足す" }));
+    fireEvent.change(input, { target: { value: "  母  " } });
+    fireEvent.click(screen.getByRole("button", { name: "記録を保存" }));
+
+    await waitFor(() => expect(saveAttendanceRecord).toHaveBeenCalledTimes(1));
+    expect(saveAttendanceRecord).toHaveBeenCalledWith("band", attendanceId, {
+      seat: null,
+      comment: null,
+      companions: [{ name: "母" }],
+    });
+  });
+
+  it("does not save when a typed companion name would exceed twenty companions", async () => {
+    mockNow();
+    const initialRecord: AttendanceRecord = {
+      seat: null,
+      comment: null,
+      hiddenCompanionCount: 0,
+      companions: Array.from({ length: 19 }, (_, index) => ({ name: `同行者${index + 1}` })),
+    };
+    const saveAttendanceRecord = vi.fn(async (_groupId: string, _attendance: string, input: AttendanceRecordInput) => recordResponse(input));
+    renderRecordScreen({
+      myAttendance: async () => normalAttendance(initialRecord),
+      saveAttendanceRecord,
+    });
+
+    const input = await screen.findByLabelText("同行者の名前");
+    fireEvent.change(input, { target: { value: "新しい名前" } });
+    fireEvent.click(screen.getByRole("button", { name: "Aya" }));
+    fireEvent.click(screen.getByRole("button", { name: "記録を保存" }));
+
+    expect((await screen.findByRole("alert")).textContent).toContain("同行者は20人までです。");
+    expect((input as HTMLInputElement).value).toBe("新しい名前");
+    expect(saveAttendanceRecord).not.toHaveBeenCalled();
+  });
+
 });
 
 describe("AW-09 companion name candidates", () => {
