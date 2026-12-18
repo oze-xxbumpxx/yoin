@@ -14,6 +14,10 @@ export const ticketStatusLabels: Record<TicketApplication["displayStatus"], stri
   picked_up: "受取済み",
 };
 
+export function formTicketDisplayStatus(status: TicketApplication["status"], paymentDeadline: string | null, now: number): TicketApplication["displayStatus"] {
+  return status === "won" && paymentDeadline !== null && now >= Date.parse(paymentDeadline) ? "expired" : status;
+}
+
 export type NextTicketAction = {
   application: TicketApplication;
   kind: "result" | "payment" | "pickup";

@@ -3,6 +3,8 @@ import type { CSSProperties, ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { Button } from "../components/ui/button";
 import { useAccount } from "./account-provider";
+import { NavigationBlocker } from "./navigation-blocker";
+import type { LeaveBlocker } from "./navigation-blocker";
 import { concertColor, concertWeekday, shade, ticketSerial, ticketTextColor } from "./concert-utils";
 import { usePrefersDark } from "./concert-ticket";
 import type { Concert, PushSubscription, TicketApplication, TicketApplicationInput } from "./registration";
@@ -11,7 +13,7 @@ import {
   ActionProgress, detailClass, fieldClass, labelClass, newRequestId, Notice, notifyTicketApplicationsChanged, RegistrationScreen, registrationMessage, useAction,
 } from "./registration-screen";
 import {
-  formatJapanDateTime, formatJapanShortDateTime, japanInputToIso, japanInputValue, nextTicketActions, remainingText,
+  formTicketDisplayStatus, formatJapanDateTime, formatJapanShortDateTime, japanInputToIso, japanInputValue, nextTicketActions, remainingText,
   ticketStatusLabels,
 } from "./ticket-utils";
 
@@ -123,6 +125,9 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
   const [pickupStartsAt, setPickupStartsAt] = useState(japanInputValue(initial?.pickupStartsAt ?? null));
   const [seatOrEntryNumber, setSeatOrEntryNumber] = useState(initial?.seatOrEntryNumber ?? "");
   const attempt = useRef<{ key: string; id: string } | null>(null);
+  const stepHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const previousStepRef = useRef(step);
+  const [heading, setHeading] = useState<HTMLHeadingElement | null>(null);
 
   useEffect(() => {
     if (initial === null) return;
@@ -136,16 +141,28 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
     setSeatOrEntryNumber(initial.seatOrEntryNumber ?? "");
   }, [initial]);
 
+  useEffect(() => {
+    if (previousStepRef.current === step) return;
+    previousStepRef.current = step;
+    stepHeadingRef.current?.focus();
+  }, [step]);
+
   const applicantName = account?.account?.kind === "registered" ? account.account.user.displayName : "あなた";
+  const previewPaymentDeadline = japanInputToIso(paymentDeadline);
+  const previewStatus = formTicketDisplayStatus(initial?.status ?? status, previewPaymentDeadline, Date.now());
   const previewApplication: ApplicationTicketValues = {
     id: initial?.id ?? "00000000-0000-0000-0000-000000000000",
     saleName: saleName.trim() === "" ? "受付名" : saleName.trim(),
     quantity: Math.max(1, Number(quantity) || 1),
     pickupMethod,
-    displayStatus: initial?.displayStatus ?? status,
+    displayStatus: previewStatus,
     seatOrEntryNumber: seatOrEntryNumber.trim() === "" ? null : seatOrEntryNumber.trim(),
     applicantDisplayName: applicantName,
   };
+  const dirty = saleName !== (initial?.saleName ?? "") || quantity !== String(initial?.quantity ?? 1) || pickupMethod !== (initial?.pickupMethod ?? "convenience")
+    || (initial === null && status !== "applied") || resultAnnouncedAt !== japanInputValue(initial?.resultAnnouncedAt ?? null)
+    || paymentDeadline !== japanInputValue(initial?.paymentDeadline ?? null) || pickupStartsAt !== japanInputValue(initial?.pickupStartsAt ?? null)
+    || seatOrEntryNumber !== (initial?.seatOrEntryNumber ?? "");
 
   function goNext(form: HTMLFormElement | null) {
     if (form?.reportValidity() !== false) setStep((value) => Math.min(value + 1, applicationFormSteps.length - 1));
@@ -187,32 +204,32 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
   }
 
   return (
-    <RegistrationScreen title={initial === null ? "申込を足す" : "申込を直す"} eyebrow={concert.title} group back>
-      <div className="space-y-4">
-        <div className="space-y-2">
+    <NavigationBlocker when={dirty && !action.pending}>{(blocker) => (
+    <RegistrationScreen title={initial === null ? "申込を足す" : "申込を直す"} headingRef={setHeading} eyebrow={concert.title} group back>
+      <div className="space-y-3">
+        <div className="space-y-1.5">
           <ApplicationTicket application={previewApplication} concert={concert} compact />
-          <p className="text-center text-[11px] text-muted-foreground">入力にあわせて券が更新されます</p>
           <ol aria-label="入力の段階" className="flex rounded-2xl bg-card p-1.5 text-[13px]">
             {applicationFormSteps.map((label, index) => <li key={label} aria-current={step === index ? "step" : undefined}
-              className={`flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl px-2 ${step === index ? "bg-accent-soft font-bold text-accent-ink" : "text-muted-foreground"}`}>
-              <span aria-hidden="true" className={`grid size-5 place-items-center rounded-full font-latin text-[11px] font-bold ${index < step ? "bg-accent text-accent-foreground" : step === index ? "border border-current" : "bg-secondary"}`}>{index < step ? "✓" : index + 1}</span>
+              className={`flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-xl px-2 ${step === index ? "bg-secondary font-bold text-foreground" : "text-muted-foreground"}`}>
+              <span aria-hidden="true" className={`grid size-5 place-items-center rounded-full font-latin text-[11px] font-bold ${index < step ? "bg-foreground text-background" : step === index ? "border border-current bg-card" : "bg-secondary"}`}>{index < step ? "✓" : index + 1}</span>
               {label}
             </li>)}
           </ol>
         </div>
-        <form method="post" className="space-y-4" onSubmit={(event) => {
+        <form method="post" className="space-y-3" onSubmit={(event) => {
           event.preventDefault();
           void action.run(save, "save", ticketError);
         }}>
-          {step === 0 && <section aria-labelledby="ticket-form-basic" className="space-y-4 rounded-2xl bg-card p-4">
-            <div><h2 id="ticket-form-basic" className="text-xl font-bold">受付の内容</h2><p className={`${detailClass} mt-1`}>まず、何に申し込んだかを入れます。</p></div>
+          {step === 0 && <section aria-labelledby="ticket-form-basic" className="space-y-3 rounded-2xl bg-card p-4">
+            <div><h2 ref={stepHeadingRef} tabIndex={-1} id="ticket-form-basic" className="text-xl font-bold focus-visible:outline-2 focus-visible:outline-ring">受付の内容</h2></div>
             <label className={labelClass}>受付名<input className={fieldClass} value={saleName} maxLength={100} placeholder="例: FC先行" onChange={(event) => setSaleName(event.currentTarget.value)} /></label>
             <label className={labelClass}>枚数<input className={fieldClass} type="number" min={1} max={99} inputMode="numeric" value={quantity} onChange={(event) => setQuantity(event.currentTarget.value)} required /></label>
             <fieldset>
               <legend className="text-[13px] font-bold">受取方法</legend>
               <div className="mt-2 grid grid-cols-2 gap-2">
                 {([["convenience", "コンビニ発券"], ["smart", "スマートチケット"]] as const).map(([value, label]) => <label key={value}
-                  className={`flex min-h-12 cursor-pointer items-center justify-center rounded-2xl border px-3 text-center text-[13px] font-bold focus-within:outline-2 focus-within:outline-ring ${pickupMethod === value ? "border-accent bg-accent-soft text-accent-ink" : "border-transparent bg-secondary"}`}>
+                  className={`flex min-h-11 cursor-pointer items-center justify-center rounded-2xl border px-3 text-center text-[13px] font-bold focus-within:outline-2 focus-within:outline-ring ${pickupMethod === value ? "border-foreground bg-foreground text-background" : "border-transparent bg-secondary"}`}>
                   <input type="radio" name="pickup-method" className="sr-only" checked={pickupMethod === value} onChange={() => setPickupMethod(value)} />
                   {label}
                 </label>)}
@@ -222,27 +239,36 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
               <legend className="text-[13px] font-bold">今の状態</legend>
               <div className="mt-2 grid grid-cols-2 gap-2">
                 {([["applied", "申込済み"], ["won", "当選"]] as const).map(([value, label]) => <label key={value}
-                  className={`flex min-h-12 cursor-pointer items-center justify-center rounded-2xl border px-3 text-center text-[13px] font-bold focus-within:outline-2 focus-within:outline-ring ${status === value ? "border-accent bg-accent-soft text-accent-ink" : "border-transparent bg-secondary"}`}>
+                  className={`flex min-h-11 cursor-pointer items-center justify-center rounded-2xl border px-3 text-center text-[13px] font-bold focus-within:outline-2 focus-within:outline-ring ${status === value ? "border-foreground bg-foreground text-background" : "border-transparent bg-secondary"}`}>
                   <input type="radio" name="ticket-status" className="sr-only" checked={status === value} onChange={() => setStatus(value)} />
                   {label}
                 </label>)}
               </div>
             </fieldset>}
           </section>}
-          {step === 1 && <section aria-labelledby="ticket-form-dates" className="space-y-4 rounded-2xl bg-card p-4">
-            <div><h2 id="ticket-form-dates" className="text-xl font-bold">日付</h2><p className={`${detailClass} mt-1`}>分かるものだけ入れれば十分です。あとから直せます。</p></div>
+          {step === 1 && <section aria-labelledby="ticket-form-dates" className="space-y-3 rounded-2xl bg-card p-4">
+            <div><h2 ref={stepHeadingRef} tabIndex={-1} id="ticket-form-dates" className="text-xl font-bold focus-visible:outline-2 focus-visible:outline-ring">日付</h2></div>
             <label className={labelClass}>結果発表日時<input className={fieldClass} type="datetime-local" value={resultAnnouncedAt} onChange={(event) => setResultAnnouncedAt(event.currentTarget.value)} /></label>
             <label className={labelClass}>入金期限<input className={fieldClass} type="datetime-local" value={paymentDeadline} onChange={(event) => setPaymentDeadline(event.currentTarget.value)} /></label>
             <label className={labelClass}>受取開始日時<input className={fieldClass} type="datetime-local" value={pickupStartsAt} onChange={(event) => setPickupStartsAt(event.currentTarget.value)} /></label>
           </section>}
-          {step === 2 && <section aria-labelledby="ticket-form-review" className="space-y-4 rounded-2xl bg-card p-4">
-            <div><h2 id="ticket-form-review" className="text-xl font-bold">確認</h2><p className={`${detailClass} mt-1`}>券と日付を確かめて保存します。</p></div>
+          {step === 2 && <section aria-labelledby="ticket-form-review" className="space-y-3 rounded-2xl bg-card p-4">
+            <div><h2 ref={stepHeadingRef} tabIndex={-1} id="ticket-form-review" className="text-xl font-bold focus-visible:outline-2 focus-visible:outline-ring">確認</h2></div>
+            <label className={labelClass}>座席・整理番号<input className={fieldClass} value={seatOrEntryNumber} maxLength={200} placeholder="分かっていれば入力" onChange={(event) => setSeatOrEntryNumber(event.currentTarget.value)} /></label>
             <dl className="grid gap-2 rounded-2xl bg-secondary p-3 text-[13px]">
+              {([
+                ["受付名", saleName.trim() === "" ? "未入力" : saleName.trim()],
+                ["枚数", quantity.trim() !== "" && Number.isFinite(Number(quantity)) ? String(Number(quantity)) : "未入力"],
+                ["受取方法", pickupMethod === "convenience" ? "コンビニ発券" : "スマートチケット"],
+                ["状態", ticketStatusLabels[previewStatus]],
+                ["座席・整理番号", seatOrEntryNumber.trim() === "" ? "未入力" : seatOrEntryNumber.trim()],
+              ] as const).map(([label, value]) => <div key={label} className="grid gap-0.5">
+                <dt className="text-muted-foreground">{label}</dt><dd className="min-w-0 font-bold wrap-anywhere">{value}</dd>
+              </div>)}
               {([["結果発表", resultAnnouncedAt], ["入金期限", paymentDeadline], ["受取開始", pickupStartsAt]] as const).map(([label, value]) => <div key={label} className="flex justify-between gap-3">
                 <dt className="text-muted-foreground">{label}</dt><dd className="font-bold">{reviewDate(value)}</dd>
               </div>)}
             </dl>
-            <label className={labelClass}>座席・整理番号<input className={fieldClass} value={seatOrEntryNumber} maxLength={200} placeholder="分かっていれば入力" onChange={(event) => setSeatOrEntryNumber(event.currentTarget.value)} /></label>
           </section>}
           <Notice message={action.message} />
           <div className="flex gap-3">
@@ -256,7 +282,60 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
           </div>
         </form>
       </div>
+      <TicketApplicationLeaveDialog blocker={blocker} fallbackFocus={heading} />
     </RegistrationScreen>
+    )}</NavigationBlocker>
+  );
+}
+
+function TicketApplicationLeaveDialog({ blocker, fallbackFocus }: { blocker: LeaveBlocker; fallbackFocus: HTMLHeadingElement | null }) {
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const stayButtonRef = useRef<HTMLButtonElement | null>(null);
+  const restoreFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (dialog === null) return;
+    if (blocker.state === "blocked") {
+      if (!dialog.open) {
+        const active = document.activeElement;
+        restoreFocusRef.current = active instanceof HTMLElement && active !== document.body ? active : null;
+        if (typeof dialog.showModal === "function") dialog.showModal();
+        else dialog.setAttribute("open", "");
+      }
+      stayButtonRef.current?.focus();
+      return;
+    }
+    if (!dialog.open) return;
+    if (typeof dialog.close === "function") dialog.close();
+    else dialog.removeAttribute("open");
+    const restoreFocus = restoreFocusRef.current;
+    restoreFocusRef.current = null;
+    if (restoreFocus !== null && restoreFocus.isConnected) restoreFocus.focus();
+    else fallbackFocus?.focus();
+  }, [blocker.state, fallbackFocus]);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      role="alertdialog"
+      aria-labelledby="ticket-application-leave"
+      aria-describedby="ticket-application-leave-description"
+      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-sm overflow-y-auto rounded-lg border-0 bg-card p-4 text-foreground shadow-[0_8px_24px_rgb(0_0_0/0.5)] backdrop:bg-black/60"
+      onCancel={(event) => {
+        event.preventDefault();
+        blocker.reset();
+      }}
+    >
+      <div className="space-y-3">
+        <h2 id="ticket-application-leave" className="font-bold">保存していない変更は消えます</h2>
+        <p id="ticket-application-leave-description" className="text-[13px]">この画面を離れると、保存していない変更は残りません。離れますか。</p>
+        <div className="grid grid-cols-2 gap-3">
+          <Button ref={stayButtonRef} onClick={() => blocker.reset()}>この画面に残る</Button>
+          <Button variant="outline" onClick={() => blocker.proceed()}>離れる</Button>
+        </div>
+      </div>
+    </dialog>
   );
 }
 
@@ -352,21 +431,18 @@ function ApplicationTicket({ application, concert, compact = false }: { applicat
   const hasSeat = application.seatOrEntryNumber !== null && application.seatOrEntryNumber !== "";
   return (
     <section aria-label="申込の券" style={style} className="concert-ticket rounded-[1.125rem] font-latin shadow-lg">
-      <div className={`grid ${compact ? "min-h-24" : "min-h-40"} grid-cols-[minmax(0,1fr)_var(--ticket-stub-width)]`}>
-        <div className={`min-w-0 ${compact ? "p-3" : "p-4"}`}>
+      <div className={`grid ${compact ? "min-h-20" : "min-h-40"} grid-cols-[minmax(0,1fr)_var(--ticket-stub-width)]`}>
+        <div className={`min-w-0 ${compact ? "p-2.5" : "p-4"}`}>
           <div className={`flex items-center justify-between gap-3 border-b border-current/30 text-[11px] font-bold tracking-[0.14em] ${compact ? "pb-1.5" : "pb-2"}`}>
             <span>APPLICATION</span><span>{`${Number(concert.date.slice(5, 7))}/${Number(concert.date.slice(8, 10))} ${concertWeekday(concert.date)}`}</span>
           </div>
-          <p className={`${compact ? "mt-2 line-clamp-2 text-lg" : "mt-3 text-[1.375rem]"} leading-snug font-bold wrap-anywhere [line-break:strict] [word-break:auto-phrase]`}>{application.saleName ?? "受付名なし"}</p>
+          <p className={`${compact ? "mt-1.5 line-clamp-1 text-base" : "mt-3 text-[1.375rem]"} leading-snug font-bold wrap-anywhere [line-break:strict] [word-break:auto-phrase]`}>{application.saleName ?? "受付名なし"}</p>
           {compact ? <>
-            <dl className="mt-2 flex flex-wrap gap-x-3 border-t border-current/30 pt-2 text-[11px] font-bold">
+            <dl className="mt-1.5 flex flex-wrap gap-x-3 border-t border-current/30 pt-1.5 text-[11px] font-bold">
               <div className="flex min-w-0 gap-1"><dt>申込者</dt><dd className="min-w-0 truncate">{application.applicantDisplayName}</dd></div>
               <div className="flex gap-1"><dt>枚数</dt><dd>{application.quantity}</dd></div>
               <div className="flex gap-1"><dt>受取</dt><dd>{pickup}</dd></div>
             </dl>
-            {hasSeat && <div className="mt-1.5 border-t border-current/30 pt-1.5 text-[11px] font-bold">
-              <span className="font-latin tracking-[0.08em]">SEAT</span><span className="ml-2 line-clamp-2 wrap-anywhere [line-break:strict] [word-break:auto-phrase]">{application.seatOrEntryNumber}</span>
-            </div>}
           </> : <>
             <dl className="mt-4 grid grid-cols-[minmax(0,1fr)_auto_auto] gap-3 border-t border-current/30 pt-3">
               <div><dt className="text-[11px] font-bold">申込者</dt><dd className="mt-1 font-bold wrap-anywhere [line-break:strict] [word-break:auto-phrase]">{application.applicantDisplayName}</dd></div>
@@ -380,10 +456,10 @@ function ApplicationTicket({ application, concert, compact = false }: { applicat
           </>}
         </div>
         <div className={`concert-ticket-stub flex min-w-0 flex-col items-center justify-center border-l border-current/60 border-dotted text-center ${compact ? "gap-1 p-1.5" : "gap-2 p-2"}`}>
-          <p data-status-stamp="" className={`grid place-items-center rounded-full border-accent px-1 text-center font-bold leading-tight ${compact ? "size-14 border-[3px] text-[10px]" : "size-16 border-4 text-xs"} ${application.displayStatus === "expired" || application.displayStatus === "lost" ? "text-destructive" : ""}`}>
+          <p data-status-stamp="" className={`grid place-items-center rounded-full border-accent px-1 text-center font-bold leading-tight ${compact ? "h-10 min-w-14 border-[3px] text-[9px] whitespace-nowrap" : "size-16 border-4 text-xs"} ${application.displayStatus === "expired" || application.displayStatus === "lost" ? "text-destructive" : ""}`}>
             {ticketStatusLabels[application.displayStatus]}
           </p>
-          <div aria-hidden="true" className={`ticket-barcode ${compact ? "h-5 w-10" : "h-7 w-14"}`} />
+          <div aria-hidden="true" className={`ticket-barcode ${compact ? "h-4 w-9" : "h-7 w-14"}`} />
         </div>
       </div>
     </section>
