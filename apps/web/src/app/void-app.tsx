@@ -111,15 +111,8 @@ export function VoidApp() {
     };
   }, [ensureHistoryIndex, navigationBlockers, goHistory]);
   useEffect(() => {
-    const theme = window.matchMedia("(prefers-color-scheme: dark)");
-    const setThemeColor = () => {
-      document.querySelector('meta[name="theme-color"]')
-        ?.setAttribute("content", theme.matches ? "#090b13" : "#f3eee6");
-    };
-    setThemeColor();
-    theme.addEventListener("change", setThemeColor);
-    return () => theme.removeEventListener("change", setThemeColor);
-  }, [pathname, search]);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", "#0D0E14");
+  }, []);
   const state = typeof window === "undefined" ? null : window.history.state?.yoinRouteState;
   return (
     <NavigationBlockerProvider registry={navigationBlockers}>
