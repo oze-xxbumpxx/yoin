@@ -6,7 +6,7 @@
 
 番号は出典へのリンクで、論点の記録は`<機能名>/<論点のid>`、ADRは`ADR-0008/3`の形。ADRの選んだ案と推奨と同じかは、ADRの本文と論点の記録にある。
 
-## 大関さんの決定（149件）
+## 大関さんの決定（154件）
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
@@ -58,6 +58,11 @@
 | [attendance/at-limits](../discussions/attendance.md) | アプリの決まり | 参戦記録の入力の上限を、いくつにするか | A）座席100字、ひとこと1000字、同行者20人、同行者の名前50字。字数はコードポイントで数える | 同じ | 2026-12-14 |
 | [attendance/at-nudge](../discussions/attendance.md) | アプリの決まり | 公演のあとに、記録を書くよう知らせるか | A）通知は送らない。棚の半券の「記録を書く」の印だけで促す | 同じ | 2026-12-14 |
 | [attendance/at-artist-order](../discussions/attendance.md) | 画面の体験 | アーティストごとのまとめを、どの順に並べるか | A）行った回数の多い順。同じ回数なら、最後に行った日が新しい順 | 同じ | 2026-12-14 |
+| [attendance/at-concert-delete](../discussions/attendance.md) | 設計判断 | 公演を消せるかの確かめに、参戦を足す | A）参戦の`concert_id`にRESTRICTの外部キーを張り、D1に断らせる。断られたら`in_use`にし、`blockers`に参戦の数を足す | 同じ | 2026-12-14 |
+| [attendance/at-invite-compute](../discussions/attendance.md) | 設計判断 | 同行者に入れられた知らせを、表に持つか、記録から計算するか | A）表を持たない。公演の参戦一覧を読むとき、ほかの人の記録の同行者に自分がいて、自分の参戦が無ければ、知らせとして返す | 同じ | 2026-12-14 |
+| [attendance/screen-attendance-record](../discussions/attendance.md) | 画面の体験 | 参戦記録の画面（S-11）のデザイン | A）大関さんのデザイン（PDF）の画面を見本にする | 同じ | 2026-12-18 |
+| [attendance/screen-my-attendances](../discussions/attendance.md) | 画面の体験 | 自分の参戦の画面（S-18）のデザイン | A）大関さんのデザイン（PDF）の画面を見本にする | 同じ | 2026-12-18 |
+| [attendance/screen-artist-summary](../discussions/attendance.md) | 画面の体験 | アーティストごとの画面（S-19）のデザイン | A）大関さんのデザイン（PDF）の画面を見本にする | 同じ | 2026-12-18 |
 | [cloudflare-migration/cf-cost](../discussions/cloudflare-migration.md) | 設計判断 | 費用は、月5ドルの有料プランまで払ってよいか | B）0円で動かす（Cloudflareの無料プラン）／決定の補足: （2026-11-27の夜に、Aから変えた） | 違う | 2026-11-27 |
 | [cloudflare-migration/cf-scope](../discussions/cloudflare-migration.md) | 設計判断 | どこまでCloudflareに移し、DBをどうするか | B）DBもD1に替えて、全部Cloudflareにする | 違う | 2026-11-27 |
 | [cloudflare-migration/cf-auth](../discussions/cloudflare-migration.md) | 設計判断 | ログインを何で作るか | A）Better Auth（TypeScriptの認証ライブラリ）をWorkersで動かし、メールのコードでログインする。メールはCloudflareのEmail Serviceで送る。Voidを使うなら、Voidに入っているBetter Authにメールのコードの機能を足す／決定の補足: ただし、メールのコードでなくパスキーでログインする（2026-11-27の夜に変えた） | Better Authは同じ。ログインの方法は、無料プランにしたあとに出し直した決定カードの推奨（パスキー）と同じ | 2026-11-27 |
@@ -160,14 +165,12 @@
 | [verification-pipeline/count-escapes](../discussions/verification-pipeline.md) | 設計判断 | 見逃しと誤検知を、どう数えるか | A）機械が数える。見逃しの候補は、マージから14日以内の`fix:`、`fix(`、`Revert`、`revert:`で、同じファイルを1つ以上変えたPRである。ラベル`not-escape`が無い限り数える。規則で見えない分は、任意のIssueも数える。誤検知は、同じコミットで`Quality`が失敗したあと再実行で成功したものと、ラベル`false-positive`である。`size-exception`は数えない。広げる月は、見逃し0件、誤検知率20%以下、`Quality`が失敗したPRが5件以上、見本の見逃し0件である。見逃し0件の判定は、測る月が終わってから14日後にする。月の終わりにマージされたPRも、14日を全部数える。広げるかは持ち主が決める。この段階では変数を作らない | 同じ | 2026-12-05 |
 | [verification-pipeline/guard-tests](../discussions/verification-pipeline.md) | 設計判断 | 安全を守る試験と、行を減らす変更を、自動マージするか | A）自動マージ、レビューの判定、hookを守る試験と`tests/ci/`は対象外にする。ファイルの削除と、試験で削除行が追加行より多い変更は、人がマージする | 同じ | 2026-12-07 |
 
-## AIの仮決定（32件）
+## AIの仮決定（30件）
 
 大関さんが異議なしで承認するか、PRのマージで決定に移るまで、決まったこととして扱わない。
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
-| [attendance/at-concert-delete](../discussions/attendance.md) | 設計判断 | 公演を消せるかの確かめに、参戦を足す | A）参戦の`concert_id`にRESTRICTの外部キーを張り、D1に断らせる。断られたら`in_use`にし、`blockers`に参戦の数を足す | （推奨で仮に決めた） |  |
-| [attendance/at-invite-compute](../discussions/attendance.md) | 設計判断 | 同行者に入れられた知らせを、表に持つか、記録から計算するか | A）表を持たない。公演の参戦一覧を読むとき、ほかの人の記録の同行者に自分がいて、自分の参戦が無ければ、知らせとして返す | （推奨で仮に決めた） |  |
 | [codex-review/workflow-exemption-scope](../discussions/codex-review.md) | 設計判断 | Claudeレビュー用workflow変更PRの免除範囲をどう機械判定するか | A）`workflow_run`のguardでtrigger時のベースブランチSHAの判定を動かし、免除対象をClaudeレビューのworkflow・guard・`.github/AGENTS.md`・`.claude/`・`.agents/`・`docs/`・`AGENTS.md`・`CLAUDE.md`・`REVIEW.md`だけに限る。成功だけをheadとbaseの両SHAとrun idつきの`claude-review-done`にし、そのrunが対象PRのものであることと、base SHAを含む証明が完了コメントの投稿後にだけrunのログへ出ることを検証する。skippedとfailureを`claude-review-finished`に分け、ファイル一覧がAPI上限の3000件に達したらfail closedにする | （推奨で仮に決めた） | 2026-12-06 |
 | [codex-review/codex-limit](../discussions/codex-review.md) | 設計判断 | 回数の上限に当たったときにどうするか | A）Codexが上限の返事を返したら、大関さんに一言知らせる。L0 / L1のPRはClaude Codeと`reviewer`のレビューで進める。L2 / L3のPRは、上限が戻ってCodexの自動のレビューが付くまで、マージの判断に渡さない。`@codex review`はコメントしない | （推奨で仮に決めた） |  |
 | [concert-catalog/cc-setlist-conflict-resolution](../discussions/concert-catalog.md) | 画面の体験 | セトリの版が重なったとき、画面でどう解決するか | A）自分の曲目と今の版の曲目を並べ、「自分の曲目を使う」「今の版の曲目を使う」のどちらかを選ぶ。自分の曲目を使うときは今の版番号で保存し直す | （推奨で仮に決めた） |  |
