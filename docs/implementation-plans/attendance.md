@@ -570,7 +570,7 @@ AT09、AT10。
 
 - 新しい画面: アーティストごと（S-19）。デザイン合意: attendance/screen-artist-summary
 
-見本は`docs/design-assets/screens/attendance/artist-summary.png`。行った券と同じ余韻の色（アーティストの色が地の色へ薄れる）で描く。
+見本は、大関さんのデザイン（PDF）のアーティストごとの画面。書き出しは`docs/design-assets/screens/studio/`に置く。回数の棒で描き、暗い表示で差し色は #ffcb5a。見た目の決まりは`docs/ui-guidelines.md`の書き直しに従う。
 
 
 #### 目的

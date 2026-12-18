@@ -60,9 +60,9 @@
 | [attendance/at-artist-order](../discussions/attendance.md) | 画面の体験 | アーティストごとのまとめを、どの順に並べるか | A）行った回数の多い順。同じ回数なら、最後に行った日が新しい順 | 同じ | 2026-12-14 |
 | [attendance/at-concert-delete](../discussions/attendance.md) | 設計判断 | 公演を消せるかの確かめに、参戦を足す | A）参戦の`concert_id`にRESTRICTの外部キーを張り、D1に断らせる。断られたら`in_use`にし、`blockers`に参戦の数を足す | 同じ | 2026-12-14 |
 | [attendance/at-invite-compute](../discussions/attendance.md) | 設計判断 | 同行者に入れられた知らせを、表に持つか、記録から計算するか | A）表を持たない。公演の参戦一覧を読むとき、ほかの人の記録の同行者に自分がいて、自分の参戦が無ければ、知らせとして返す | 同じ | 2026-12-14 |
-| [attendance/screen-attendance-record](../discussions/attendance.md) | 画面の体験 | 参戦記録の画面（S-11）のデザイン | A）見本のとおりに作る。公演の帯、座席、同行者（メンバーの丸を押して選び、選んだ人に琥珀の輪。名前の欄と前に書いた名前の札）、ひとこと（字数の表示）、保存の主なボタン、その下に小さく「記録を消す」 | 同じ | 2026-12-18 |
-| [attendance/screen-my-attendances](../discussions/attendance.md) | 画面の体験 | 自分の参戦の画面（S-18）のデザイン | A）見本のとおりに作る。「これから」「行った」の件数つきのタブ、年の札（すべての年と年ごとの件数）、「アーティストごとに見る」の行、年代と年の見出し、アーティストの色の半券を2列、記録の無い参戦に「記録を書く」の札、写しの参戦は面の色の半券に「写し」の札 | 同じ | 2026-12-18 |
-| [attendance/screen-artist-summary](../discussions/attendance.md) | 画面の体験 | アーティストごとの画面（S-19）のデザイン | A）見本のとおりに作る。アーティストごとのカードを回数の多い順に並べ、回数、アーティストの色の横棒、行った日付を出す | 同じ | 2026-12-18 |
+| [attendance/screen-attendance-record](../discussions/attendance.md) | 画面の体験 | 参戦記録の画面（S-11）のデザイン | A）大関さんのデザイン（PDF）の画面を見本にする | 同じ | 2026-12-18 |
+| [attendance/screen-my-attendances](../discussions/attendance.md) | 画面の体験 | 自分の参戦の画面（S-18）のデザイン | A）大関さんのデザイン（PDF）の画面を見本にする | 同じ | 2026-12-18 |
+| [attendance/screen-artist-summary](../discussions/attendance.md) | 画面の体験 | アーティストごとの画面（S-19）のデザイン | A）大関さんのデザイン（PDF）の画面を見本にする | 同じ | 2026-12-18 |
 | [cloudflare-migration/cf-cost](../discussions/cloudflare-migration.md) | 設計判断 | 費用は、月5ドルの有料プランまで払ってよいか | B）0円で動かす（Cloudflareの無料プラン）／決定の補足: （2026-11-27の夜に、Aから変えた） | 違う | 2026-11-27 |
 | [cloudflare-migration/cf-scope](../discussions/cloudflare-migration.md) | 設計判断 | どこまでCloudflareに移し、DBをどうするか | B）DBもD1に替えて、全部Cloudflareにする | 違う | 2026-11-27 |
 | [cloudflare-migration/cf-auth](../discussions/cloudflare-migration.md) | 設計判断 | ログインを何で作るか | A）Better Auth（TypeScriptの認証ライブラリ）をWorkersで動かし、メールのコードでログインする。メールはCloudflareのEmail Serviceで送る。Voidを使うなら、Voidに入っているBetter Authにメールのコードの機能を足す／決定の補足: ただし、メールのコードでなくパスキーでログインする（2026-11-27の夜に変えた） | Better Authは同じ。ログインの方法は、無料プランにしたあとに出し直した決定カードの推奨（パスキー）と同じ | 2026-11-27 |
