@@ -129,8 +129,8 @@ describe("W06 push device screen", () => {
     renderPushDevices(api);
     fireEvent.click(await screen.findByRole("button", { name: "この端末を登録する" }));
     await screen.findByText("この端末");
+    await screen.findByText("iPhone Safari");
     expect(register).toHaveBeenCalledWith(subscriptionJson());
-    expect(screen.getByText("iPhone Safari")).toBeTruthy();
     expect(document.body.textContent).not.toContain(endpoint);
   });
 
