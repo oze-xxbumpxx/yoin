@@ -167,11 +167,61 @@ describe("W04 ticket application screen privacy and seat selection", () => {
     expect(within(screen.getByRole("region", { name: "申込の券" })).getByText("FC先行")).toBeTruthy();
     expect(screen.queryByLabelText("入金期限")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "次へ" }));
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "日付" }));
     fireEvent.change(await screen.findByLabelText("入金期限"), { target: { value: "2027-01-10T21:00" } });
     fireEvent.click(screen.getByRole("button", { name: "次へ" }));
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "確認" }));
     expect(await screen.findByText(/1\/10（日） 21:00/u)).toBeTruthy();
     fireEvent.change(screen.getByLabelText("座席・整理番号"), { target: { value: "Aブロック 12番" } });
-    expect(within(screen.getByRole("region", { name: "申込の券" })).getByText("Aブロック 12番")).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "確認" })).getByText("Aブロック 12番")).toBeTruthy();
+  });
+
+  it("shows full review values and the expired state before saving", async () => {
+    const longSaleName = "長い受付名".repeat(13).slice(0, 100);
+    const longSeat = "長い座席番号".repeat(29).slice(0, 200);
+    const api = apiFor("user-b", {
+      concert: vi.fn(async () => concertDetail),
+      createTicketApplication: vi.fn(async () => application()),
+    });
+    renderWithAccount(`/groups/g/ticket-applications/new?concertId=${concert.id}`, "/groups/:groupId/ticket-applications/new", <NewTicketApplicationScreen />, api);
+
+    fireEvent.change(await screen.findByLabelText("受付名"), { target: { value: longSaleName } });
+    fireEvent.change(screen.getByLabelText("枚数"), { target: { value: "01" } });
+    fireEvent.click(screen.getByLabelText("スマートチケット"));
+    fireEvent.click(screen.getByLabelText("当選"));
+    fireEvent.click(screen.getByRole("button", { name: "次へ" }));
+    fireEvent.change(await screen.findByLabelText("入金期限"), { target: { value: "2020-01-01T21:00" } });
+    expect(within(screen.getByRole("region", { name: "申込の券" })).getByText("期限切れ")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "次へ" }));
+    fireEvent.change(await screen.findByLabelText("座席・整理番号"), { target: { value: longSeat } });
+
+    const review = screen.getByRole("region", { name: "確認" });
+    expect(review.textContent).toContain(longSaleName);
+    expect(within(review).getByText("枚数").parentElement?.textContent).toBe("枚数1");
+    expect(review.textContent).toContain("スマートチケット");
+    expect(review.textContent).toContain("期限切れ");
+    expect(review.textContent).toContain(longSeat);
+    const seatInput = within(review).getByLabelText("座席・整理番号");
+    const reviewList = review.querySelector("dl");
+    expect(reviewList).not.toBeNull();
+    expect((seatInput.compareDocumentPosition(reviewList as HTMLElement) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0).toBe(true);
+  });
+
+  it("warns before leaving a dirty application form", async () => {
+    const api = apiFor("user-b", {
+      concert: vi.fn(async () => concertDetail),
+    });
+    const store = createSessionStore();
+    const router = createMemoryRouter(appRoutes, { initialEntries: [`/groups/g/ticket-applications/new?concertId=${concert.id}`] });
+    render(<AccountProvider store={store} api={api}><SessionProvider store={store}><RouterProvider router={router} /></SessionProvider></AccountProvider>);
+
+    fireEvent.change(await screen.findByLabelText("受付名"), { target: { value: "FC先行" } });
+    fireEvent.click(screen.getByRole("link", { name: "ホーム" }));
+    expect(await screen.findByRole("alertdialog")).toBeTruthy();
+    expect(screen.getByText("保存していない変更は消えます")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "この画面に残る" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(router.state.location.pathname).toBe("/groups/g/ticket-applications/new");
   });
 
   it("sends the editing version, reloads the application and shows guidance on stale_version", async () => {
@@ -615,7 +665,7 @@ describe("W06 home notification ribbon", () => {
   });
 });
 
-describe("H11 ticket color contrast follows the device color scheme", () => {
+describe("H11 ticket color contrast", () => {
   function luminance(hex: string) {
     const value = Number.parseInt(hex.slice(1), 16);
     const channels = [value >> 16, (value >> 8) & 255, value & 255].map((channel) => {
@@ -630,14 +680,21 @@ describe("H11 ticket color contrast follows the device color scheme", () => {
     return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
   }
 
-  it("keeps body and stub text at least 4.5:1 for all 12 artist colors in both schemes", () => {
+  it("keeps ticket text at least 4.5:1 for all 12 artist colors", () => {
     const colors = ["#C2185B", "#1565C0", "#2E7D32", "#6A1B9A", "#E65100", "#00838F", "#AD1457", "#283593", "#558B2F", "#4527A0", "#BF360C", "#00695C"];
     for (const color of colors) {
       expect(shade(color, 0.25)).toMatch(/^#[0-9a-f]{6}$/u);
       expect(contrast("#FFFFFF", shade(color, -0.32))).toBeGreaterThanOrEqual(4.5);
       expect(contrast("#FFFFFF", shade(color, -0.18))).toBeGreaterThanOrEqual(4.5);
-      expect(contrast(ticketTextColor(color, false), color)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast("#F4F4F7", shade(color, -0.2))).toBeGreaterThanOrEqual(4.5);
+      expect(contrast("#F4F4F7", shade(color, -0.18))).toBeGreaterThanOrEqual(4.5);
+      expect(contrast("#F4F4F7", shade(color, -0.32))).toBeGreaterThanOrEqual(4.5);
     }
+  });
+
+  it("keeps text on original artist colors at least 4.5:1", () => {
+    const colors = ["#C2185B", "#1565C0", "#2E7D32", "#6A1B9A", "#E65100", "#00838F", "#AD1457", "#283593", "#558B2F", "#4527A0", "#BF360C", "#00695C"];
+    for (const color of colors) expect(contrast(ticketTextColor(color, false), color)).toBeGreaterThanOrEqual(4.5);
   });
 
   it("AW-13 fades attendance tickets toward the scheme color and chooses text by contrast", () => {

@@ -64,6 +64,15 @@ function companionInput(companions: readonly EditableCompanion[]): AttendanceCom
   return companions.map((companion) => companion.kind === "member" ? { userId: companion.userId } : { name: companion.name });
 }
 
+function companionsForSave(companions: readonly EditableCompanion[], companionName: string): { companions: readonly EditableCompanion[]; limitExceeded: boolean } {
+  const name = companionName.trim();
+  if (name === "" || companions.some((companion) => companionKey(companion) === `name:${name}`)) {
+    return { companions, limitExceeded: false };
+  }
+  if (companions.length >= companionLimit) return { companions, limitExceeded: true };
+  return { companions: [...companions, { kind: "name", name, label: name }], limitExceeded: false };
+}
+
 function addError(errors: Partial<Record<ErrorField, string[]>>, field: ErrorField, message: string) {
   errors[field] = [...(errors[field] ?? []), message];
 }
@@ -215,10 +224,15 @@ function AttendanceRecordForm({ groupId, attendance, concert, members, companion
 
   async function save() {
     if (api === null) return;
+    const companionsToSave = companionsForSave(companions, companionName);
+    if (companionsToSave.limitExceeded) {
+      setFieldErrors({ companions: `同行者は${companionLimit}人までです。` });
+      return;
+    }
     await api.saveAttendanceRecord(groupId, attendance.attendanceId, {
       seat: nullIfBlank(seat),
       comment: nullIfBlank(comment),
-      companions: companionInput(companions),
+      companions: companionInput(companionsToSave.companions),
     });
     await navigate(`/groups/${groupId}/concerts/${concert.id}`);
   }

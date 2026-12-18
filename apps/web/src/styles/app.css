@@ -11,19 +11,29 @@
 }
 
 :root {
-  color-scheme: light dark;
-  --bg: #f3eee6;
-  --surface: #fffaf2;
-  --raised: #e9e1d4;
-  --text: #111423;
-  --text-sub: #66605a;
-  --accent: #f5b83d;
-  --accent-ink: #8f5a00;
-  --accent-soft: #fff0c7;
-  --member-count-ring: conic-gradient(#c2185b 0 33%, #1565c0 0 66%, #2e7d32 0);
-  --danger: #c92f42;
-  --fade-to: #e1d8ca;
+  color-scheme: dark;
+  --bg: #0D0E14;
+  --surface: #1B1C24;
+  --raised: #282933;
+  --line: #31323A;
+  --text: #F4F4F7;
+  --text-sub: #A4A6B4;
+  --accent: #FFCB5A;
   --on-accent: #121212;
+  --accent-soft: #2B2414;
+  --danger: #FF9BAD;
+  --danger-soft: #3A1C24;
+  --accent-ink: var(--accent);
+  --status-success: #92DBBD;
+  --status-info: #A7BAE5;
+  --status-neutral: #A4A6B4;
+  --status-danger: #FF9BAD;
+  --status-accent: #FFCB5A;
+  --status-success-soft: color-mix(in srgb, var(--status-success) 20%, var(--bg));
+  --status-info-soft: color-mix(in srgb, var(--status-info) 20%, var(--bg));
+  --status-neutral-soft: var(--raised);
+  --status-danger-soft: color-mix(in srgb, var(--status-danger) 20%, var(--bg));
+  --status-accent-soft: color-mix(in srgb, var(--status-accent) 20%, var(--bg));
   --background: var(--bg);
   --foreground: var(--text);
   --card: var(--surface);
@@ -38,32 +48,13 @@
   --muted-foreground: var(--text-sub);
   --accent-foreground: var(--on-accent);
   --destructive: var(--danger);
-  --border: #d6caba;
-  --input: #967959;
-  --ring: #a96d00;
+  --border: var(--line);
+  --input: var(--line);
+  --ring: var(--accent);
   --radius: 1rem;
-  --accent-line: rgb(245 184 61 / 24%);
-  --panel-line: rgb(17 20 35 / 8%);
-  --panel-shadow: rgb(68 44 12 / 8%);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #090b13;
-    --surface: #151927;
-    --raised: #202638;
-    --text: #f7f8ff;
-    --text-sub: #a7afc3;
-    --accent-ink: #f5b83d;
-    --accent-soft: #392810;
-    --danger: #f3727f;
-    --fade-to: #1d2231;
-    --border: #3a4157;
-    --input: #65708a;
-    --ring: #f5b83d;
-    --panel-line: rgb(255 255 255 / 9%);
-    --panel-shadow: rgb(0 0 0 / 24%);
-  }
+  --accent-line: rgb(255 203 90 / 40%);
+  --panel-line: var(--line);
+  --panel-shadow: rgb(0 0 0 / 24%);
 }
 
 @theme inline {
@@ -84,6 +75,17 @@
   --color-accent-soft: var(--accent-soft);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-danger-soft: var(--danger-soft);
+  --color-status-success: var(--status-success);
+  --color-status-success-soft: var(--status-success-soft);
+  --color-status-info: var(--status-info);
+  --color-status-info-soft: var(--status-info-soft);
+  --color-status-neutral: var(--status-neutral);
+  --color-status-neutral-soft: var(--status-neutral-soft);
+  --color-status-danger: var(--status-danger);
+  --color-status-danger-soft: var(--status-danger-soft);
+  --color-status-accent: var(--status-accent);
+  --color-status-accent-soft: var(--status-accent-soft);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -118,12 +120,17 @@
 }
 
 @layer components {
+  .ui-initial-avatar {
+    color: color-mix(in srgb, var(--avatar-color) 52%, white);
+    background: color-mix(in srgb, var(--avatar-color) 36%, black);
+  }
+
   .concert-ticket {
     --ticket-stub-width: 5.75rem;
     position: relative;
     overflow: hidden;
-    color: var(--ticket-ink);
-    background: linear-gradient(145deg, var(--ticket-light), var(--ticket-color) 22%, color-mix(in srgb, var(--ticket-color), black 12%));
+    color: var(--text);
+    background: linear-gradient(145deg, color-mix(in srgb, var(--ticket-color) 80%, black), var(--ticket-dark) 88%);
     box-shadow:
       0 18px 42px color-mix(in srgb, var(--ticket-color) 22%, transparent),
       inset 0 1px 0 rgb(255 255 255 / 22%),
@@ -154,7 +161,7 @@
   }
 
   .concert-ticket-stub {
-    background: var(--ticket-color);
+    background: var(--ticket-stub);
   }
 
   [data-status-stamp] {
@@ -198,16 +205,6 @@
       currentColor 0 1px, transparent 1px 3px,
       currentColor 3px 5px, transparent 5px 6px,
       currentColor 6px 7px, transparent 7px 10px);
-  }
-
-  @media (prefers-color-scheme: dark) {
-    .concert-ticket {
-      background: linear-gradient(145deg, var(--ticket-light), var(--ticket-color) 18%, var(--ticket-dark) 88%);
-    }
-
-    .concert-ticket-stub {
-      background: var(--ticket-stub);
-    }
   }
 
   .stage-ticket {
@@ -370,12 +367,12 @@
   [data-group-shell]:has([data-concert-home]) > :has(> nav) { padding-top: 4px; }
 
   .bg-card {
-    background-color: color-mix(in srgb, var(--card) 94%, transparent);
+    background-color: var(--card);
     box-shadow: inset 0 0 0 1px var(--panel-line);
   }
 
   .bg-secondary {
-    background-color: color-mix(in srgb, var(--secondary) 88%, transparent);
+    background-color: var(--secondary);
     box-shadow: inset 0 0 0 1px var(--panel-line);
   }
 
