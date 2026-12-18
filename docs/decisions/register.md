@@ -6,7 +6,7 @@
 
 番号は出典へのリンクで、論点の記録は`<機能名>/<論点のid>`、ADRは`ADR-0008/3`の形。ADRの選んだ案と推奨と同じかは、ADRの本文と論点の記録にある。
 
-## 大関さんの決定（154件）
+## 大関さんの決定（168件）
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
@@ -147,6 +147,20 @@
 | [next-feature/nf-scope-2](../discussions/next-feature.md) | 設計判断 | 参戦記録を選んだとき、1本の要件にどこまで入れるか | A）参戦記録をまとめて1本（A-01〜A-05） | 同じ | 2026-12-14 |
 | [next-feature/nf-order-rest](../discussions/next-feature.md) | 設計判断 | 参戦記録のあと、残りの機能をどの順で作るか | A）参戦記録、グッズリスト、チケットの残り、グループの管理、仕上げ | 同じ | 2026-12-14 |
 | [review-measurement/review-measurement](../discussions/review-measurement.md) | 設計判断 | どの方法でレビューの効果を確かめるか | A）修正前後5組を各3回評価し、週次の集計も変更の種類で分ける | 同じ | 2026-12-12 |
+| [studio-design/studio-theme](../discussions/studio-design.md) | 画面の体験 | 明るい表示を残すか | A）暗い表示だけにする | 同じ | 2026-12-18 |
+| [studio-design/studio-artwork](../discussions/studio-design.md) | 画面の体験 | 公演の絵をどう用意するか | C）公演ごとに絵を選べるようにする | 違う | 2026-12-18 |
+| [studio-design/studio-ticket-shape](../discussions/studio-design.md) | 画面の体験 | 半券の形（ミシン目・くぼみ・はんこ）を残すか | A）PDFどおり絵のカードと色の札にする | 同じ | 2026-12-18 |
+| [studio-design/studio-countdown](../discussions/studio-design.md) | 画面の体験 | 公演の残り7日のカウントダウンを残すか | A）札だけにする | 同じ | 2026-12-18 |
+| [studio-design/studio-deadline-ribbon](../discussions/studio-design.md) | 画面の体験 | 下のタブの上の「次の期限の帯」を残すか | A）帯をやめる | 同じ | 2026-12-18 |
+| [studio-design/studio-logo](../discussions/studio-design.md) | 画面の体験 | 波形のロゴをどこまで使うか | A）ロゴは画面の中だけにする | 同じ | 2026-12-18 |
+| [studio-design/studio-attendance-source](../discussions/studio-design.md) | 画面の体験 | 参戦記録の3画面は、どちらの見本で作るか | A）PDFを見本にする | 同じ | 2026-12-18 |
+| [studio-design/studio-scope](../discussions/studio-design.md) | 画面の体験 | PDFにあって要件に無い欄をどうするか | A）見た目だけ取り込み、その欄は出さない | 同じ | 2026-12-18 |
+| [studio-design/screen-group-switch](../discussions/studio-design.md) | 画面の体験 | グループの切り替え（S-04）の見本をPDFの画面にするか | A）PDFの画面をそのまま合意の見本にする | 同じ | 2026-12-18 |
+| [studio-design/screen-group-settings](../discussions/studio-design.md) | 画面の体験 | グループの設定（S-20）の見本をPDFの画面にするか | A）PDFの画面をそのまま合意の見本にする | 同じ | 2026-12-18 |
+| [studio-design/screen-merch-draft](../discussions/studio-design.md) | 画面の体験 | 品目の下書き（S-14）の見本をPDFの画面にするか | A）PDFの画面をそのまま合意の見本にする | 同じ | 2026-12-18 |
+| [studio-design/screen-merch-list](../discussions/studio-design.md) | 画面の体験 | グッズリスト（S-15）の見本をPDFの画面にするか | A）PDFの画面をそのまま合意の見本にする | 同じ | 2026-12-18 |
+| [studio-design/screen-buy-list](../discussions/studio-design.md) | 画面の体験 | 買う物（S-16）の見本をPDFの画面にするか | A）PDFの画面をそのまま合意の見本にする | 同じ | 2026-12-18 |
+| [studio-design/screen-requested-merch](../discussions/studio-design.md) | 画面の体験 | 頼んだ物（S-17）の見本をPDFの画面にするか | A）PDFの画面をそのまま合意の見本にする | 同じ | 2026-12-18 |
 | [swipe-review/sr-what](../discussions/swipe-review.md) | 設計判断 | 何をスワイプで見るか | C）答えが要る問いはボード、推奨で仮に決めた問いと書き上げた項目はスワイプにする | 同じ | 2026-11-30 |
 | [swipe-review/sr-where](../discussions/swipe-review.md) | 設計判断 | どこで開いて、結果をどう返すか | B）claude.aiの非公開のページにswipe-reviewの画面を載せ、結果をページに保存する。Claudeはボードと同じ道で結果を読む | 同じ | 2026-11-30 |
 | [swipe-review/sr-reasons](../discussions/swipe-review.md) | 画面の体験 | 差し戻しの理由をどう選ぶか | A）バッチごとに理由の一覧を渡せるようにする。要件と設計では「別の案にする」「抜けがある」「ほかと食い違う」「読みにくい」「その他」を使う | 同じ | 2026-11-30 |
