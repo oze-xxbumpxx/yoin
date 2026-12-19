@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { Button } from "../components/ui/button";
+import { ConcertArtEntryHeader } from "../components/ui/concert-art";
 import { useAccount } from "./account-provider";
 import { ActionProgress, Notice, PasskeyIcon, RegistrationScreen, registrationMessage, requirePasskeySupport, useAction } from "./registration-screen";
 
@@ -25,12 +26,16 @@ export function Recovery() {
     return () => { active = false; };
   }, [account, token]);
 
+  const description = state.status === "ready"
+    ? `${state.displayName} さんのアカウントに、新しいパスキーを登録します。古いパスキーと他の端末のログインは使えなくなります。`
+    : "新しいパスキーを登録すると、古いパスキーと他の端末のログインは使えなくなります。";
   return (
-    <RegistrationScreen title="アカウントを戻す" description="新しいパスキーを登録すると、古いパスキーと他の端末のログインは使えなくなります。">
+    <RegistrationScreen title="アカウントを戻す" header={<ConcertArtEntryHeader artwork="jade" title="アカウントを戻す" description={description} />}>
       {state.status === "loading" && <p className="text-[13px] text-muted-foreground">リンクを確かめています。</p>}
       {state.status === "error" && <Notice message={state.message} />}
       {state.status === "ready" && (
         <div className="space-y-4">
+          <p className="flex items-center gap-3 rounded-xl bg-secondary px-4 py-3 text-[13px] text-muted-foreground"><svg aria-hidden="true" viewBox="0 0 24 24" className="size-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><path d="M12 16v-5" /><path d="M12 8h.01" /></svg>このリンクは発行から24時間有効です。</p>
           <div className="rounded-md bg-card p-4">
             <p className="text-[13px] text-muted-foreground">表示名</p>
             <p className="mt-1 text-xl font-bold wrap-anywhere">{state.displayName}</p>

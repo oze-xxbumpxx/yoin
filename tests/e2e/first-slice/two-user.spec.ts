@@ -4,6 +4,7 @@ import type { Page } from "@playwright/test";
 import { newUuid7 } from "../../../src/contexts/group/index.ts";
 import { e2eDay, e2eHour, japanDateInput, japanDateTimeInput, japanMonthDayTime, japanTimestampFromInput } from "../../support/first-slice/dates.ts";
 import {
+  captureMobilePrScreen,
   createConcert,
   createTicketApplication,
   createTourWithConcerts,
@@ -134,6 +135,84 @@ async function createAttendance(page: Page, groupId: string, concertId: string):
   expect(result.status, result.body).toBe(201);
 }
 
+async function createTicketApplicationThroughApi(page: Page, groupId: string, concertId: string, input: {
+  saleName: string;
+  status: "applied" | "won";
+  paymentDeadline: number | null;
+}): Promise<string> {
+  const id = newUuid7(Date.now());
+  const result = await page.evaluate(async ({ path, payload }) => {
+    const response = await fetch(path, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    return { status: response.status, body: await response.text() };
+  }, {
+    path: `/api/groups/${encodeURIComponent(groupId)}/ticket-applications`,
+    payload: {
+      id,
+      concertId,
+      saleName: input.saleName,
+      quantity: 1,
+      pickupMethod: "smart",
+      status: input.status,
+      resultAnnouncedAt: null,
+      paymentDeadline: input.paymentDeadline === null ? null : new Date(input.paymentDeadline).toISOString(),
+      pickupStartsAt: null,
+      seatOrEntryNumber: null,
+    },
+  });
+  expect(result.status, result.body).toBe(201);
+  return id;
+}
+
+async function changeTicketApplicationStatusThroughApi(page: Page, groupId: string, applicationId: string, status: "lost"): Promise<void> {
+  const result = await page.evaluate(async ({ path, target }) => {
+    const response = await fetch(path, {
+      method: "PUT",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: target }),
+    });
+    return { status: response.status, body: await response.text() };
+  }, {
+    path: `/api/groups/${encodeURIComponent(groupId)}/ticket-applications/${encodeURIComponent(applicationId)}/status`,
+    target: status,
+  });
+  expect(result.status, result.body).toBe(200);
+}
+
+async function expectTicketApplicationMobileLayout(page: Page, width: 375 | 390): Promise<void> {
+  await page.setViewportSize({ width, height: 812 });
+  await expect(page.getByRole("heading", { name: "チケット申込" })).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  const layout = await page.evaluate(() => {
+    const controls = Array.from(document.querySelectorAll<HTMLElement>("button, a"))
+      .filter((element) => element.getClientRects().length > 0)
+      .map((element) => ({
+        text: element.textContent?.trim() ?? element.getAttribute("aria-label") ?? "",
+        height: element.getBoundingClientRect().height,
+      }))
+      .filter((control) => control.height < 43.5);
+    const deleteButton = Array.from(document.querySelectorAll<HTMLElement>("button"))
+      .find((element) => element.textContent?.includes("申込を消す"));
+    const navigation = document.querySelector<HTMLElement>("nav");
+    if (deleteButton === undefined || navigation === null || navigation === undefined) throw new Error("ticket application layout is missing");
+    return {
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+      controls,
+      deleteBottom: deleteButton.getBoundingClientRect().bottom,
+      navigationTop: navigation.getBoundingClientRect().top,
+    };
+  });
+  expect(layout.scrollWidth).toBeLessThanOrEqual(layout.innerWidth + 1);
+  expect(layout.controls).toEqual([]);
+  expect(layout.deleteBottom).toBeLessThanOrEqual(layout.navigationTop + 1);
+}
+
 test("X01: オーナーと2人目が公演と申込を受取済みまで進める", async () => {
   const flow = requireShared();
   const { origin, setupPassphrase } = voidServerInfo();
@@ -144,6 +223,34 @@ test("X01: オーナーと2人目が公演と申込を受取済みまで進め�
   flow.groupId = await registerOwner(flow.owner.page, origin, setupPassphrase, flow.groupName, flow.ownerName);
   const inviteUrl = await issueInvite(flow.owner.page);
   expect(await joinInvite(flow.member.page, inviteUrl, flow.memberName, flow.groupName)).toBe(flow.groupId);
+
+  await flow.member.page.goto(`${origin}/groups/${flow.groupId}/first-run`);
+  await expect(flow.member.page.getByRole("heading", { name: "ホーム画面に追加する" })).toBeVisible();
+  await captureMobilePrScreen(flow.member.page, "first-run-home");
+  const cdp = await flow.member.page.context().newCDPSession(flow.member.page);
+  await cdp.send("Emulation.setUserAgentOverride", { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1" });
+  try {
+    await flow.member.page.reload();
+    await expect(flow.member.page.getByText("Safariの共有から「ホーム画面に追加」を選びます。")).toBeVisible();
+    await captureMobilePrScreen(flow.member.page, "first-run");
+  } finally {
+    await cdp.send("Emulation.setUserAgentOverride", { userAgent: memberUserAgent });
+  }
+  await flow.member.page.getByRole("link", { name: "あとで" }).click();
+  await expect(flow.member.page.getByRole("heading", { name: flow.groupName })).toBeVisible();
+
+  await flow.owner.page.reload();
+  await expect(flow.owner.page.getByText(flow.memberName, { exact: true })).toBeVisible();
+  await flow.owner.page.getByRole("button", { name: "戻すリンク" }).click();
+  const recoveryInput = flow.owner.page.getByLabel("アカウントを戻すリンク");
+  await expect(recoveryInput).toBeVisible();
+  const recoveryUrl = await recoveryInput.inputValue();
+  await flow.member.page.goto(recoveryUrl);
+  await expect(flow.member.page.getByRole("heading", { name: "アカウントを戻す" })).toBeVisible();
+  await expect(flow.member.page.getByRole("button", { name: /パスキーを登録して戻る/u })).toBeVisible();
+  await captureMobilePrScreen(flow.member.page, "recovery");
+  await flow.member.page.goto(`${origin}/groups/${flow.groupId}`);
+  await expect(flow.member.page.getByRole("heading", { name: flow.groupName })).toBeVisible();
 
   flow.concertUrl = await createConcert(flow.owner.page, flow.groupId, flow.concertTitle);
 
@@ -244,6 +351,8 @@ test("X01: オーナーと2人目が公演と申込を受取済みまで進め�
   await expect(flow.owner.page.getByLabel("1曲目の曲名")).toHaveValue("E2Eの進む曲");
   expect(voidPageRequests).toEqual([]);
 
+  const memberViewport = flow.member.page.viewportSize();
+  await flow.member.page.setViewportSize({ width: 375, height: 812 });
   const applicationUrl = await createTicketApplication(flow.member.page, flow.concertUrl, {
     saleName: flow.firstSaleName,
     quantity: "2",
@@ -253,13 +362,43 @@ test("X01: オーナーと2人目が公演と申込を受取済みまで進め�
     seatOrEntryNumber: "E2E-1",
   });
   await progressTicketToPickedUp(flow.member.page);
+  for (const width of [390, 375] as const) await expectTicketApplicationMobileLayout(flow.member.page, width);
+
+  const concertId = flow.concertUrl.split("/concerts/")[1];
+  if (concertId === undefined) throw new Error("concert id is missing");
+  const lostSaleName = `E2E落選 ${japanDateInput(7)}`;
+  const lostId = await createTicketApplicationThroughApi(flow.member.page, flow.groupId, concertId, {
+    saleName: lostSaleName,
+    status: "applied",
+    paymentDeadline: null,
+  });
+  await changeTicketApplicationStatusThroughApi(flow.member.page, flow.groupId, lostId, "lost");
+  await flow.member.page.goto(`${origin}/groups/${flow.groupId}/ticket-applications/${lostId}`);
+  await expect(flow.member.page.getByRole("heading", { name: "チケット申込" })).toBeVisible();
+  await expect(flow.member.page.getByRole("region", { name: "申込の内容" }).getByText("落選", { exact: true })).toBeVisible();
+  await expect(flow.member.page.getByRole("list", { name: "申込の段階" })).toHaveCount(0);
+  await capturePrScreen(flow.member.page, "ticket-state-lost");
+
+  const expiredSaleName = `E2E期限切れ ${japanDateInput(7)}`;
+  const expiredId = await createTicketApplicationThroughApi(flow.member.page, flow.groupId, concertId, {
+    saleName: expiredSaleName,
+    status: "won",
+    paymentDeadline: japanTimestampFromInput(japanDateTimeInput(-e2eHour)),
+  });
+  await flow.member.page.goto(`${origin}/groups/${flow.groupId}/ticket-applications/${expiredId}`);
+  await expect(flow.member.page.getByRole("heading", { name: "チケット申込" })).toBeVisible();
+  await expect(flow.member.page.getByRole("region", { name: "申込の内容" }).getByText("期限切れ", { exact: true })).toBeVisible();
+  await expect(flow.member.page.getByRole("list", { name: "申込の段階" })).toHaveCount(0);
+  await expect(flow.member.page.getByRole("alert")).toContainText("入金期限を過ぎています");
+  await capturePrScreen(flow.member.page, "ticket-state-expired");
+  if (memberViewport !== null) await flow.member.page.setViewportSize(memberViewport);
 
   await flow.owner.page.goto(flow.concertUrl);
   await flow.owner.page.getByRole("link", { name: flow.firstSaleName }).click();
   await expect(flow.owner.page).toHaveURL(applicationUrl);
   await expect(flow.owner.page.getByText(flow.memberName).first()).toBeVisible();
   await expect(flow.owner.page.getByText(flow.firstSaleName).first()).toBeVisible();
-  await expect(flow.owner.page.getByRole("link", { name: "直す" })).toHaveCount(0);
+  await expect(flow.owner.page.getByRole("link", { name: "編集" })).toHaveCount(0);
   await expect(flow.owner.page.getByRole("button", { name: "当選にする" })).toHaveCount(0);
   await expect(flow.owner.page.getByRole("button", { name: "落選にする" })).toHaveCount(0);
   await expect(flow.owner.page.getByRole("button", { name: "入金済みにする" })).toHaveCount(0);
@@ -268,6 +407,7 @@ test("X01: オーナーと2人目が公演と申込を受取済みまで進め�
 
   await flow.owner.page.goto(flow.concertUrl);
   await logout(flow.owner.page);
+  await captureMobilePrScreen(flow.owner.page, "login");
   await loginWithPasskey(flow.owner.page, flow.groupName);
 });
 
@@ -309,6 +449,29 @@ test("L01: グループ画面ではmainに縦paddingが残らない", async () =
   } finally {
     if (originalViewport !== null) await page.setViewportSize(originalViewport);
   }
+});
+
+test("L02: 絵の帯の画面ではmainの上paddingを残さない", async () => {
+  const flow = requireShared();
+  const { origin } = voidServerInfo();
+  const page = flow.owner.page;
+  await page.goto(`${origin}/setup`);
+  await expect(page.getByRole("heading", { name: "はじめの登録" })).toBeVisible();
+
+  const metrics = await page.evaluate(() => {
+    const main = document.querySelector("main");
+    const entry = document.querySelector("[data-entry-header]");
+    if (main === null || entry === null) throw new Error("entry layout is missing");
+    return {
+      paddingTop: getComputedStyle(main).paddingTop,
+      mainTop: main.getBoundingClientRect().top,
+      entryTop: entry.getBoundingClientRect().top,
+    };
+  });
+  expect(metrics.paddingTop).toBe("0px");
+  expect(Math.abs(metrics.entryTop - metrics.mainTop)).toBeLessThan(1);
+  await page.goto(`${origin}/groups/${flow.groupId}`);
+  await expect(page.getByRole("heading", { name: flow.groupName })).toBeVisible();
 });
 
 test("CX-01: ツアーと2公演を確定し、会場の変更ありが開いたオーナーだけ消える", async () => {
@@ -477,7 +640,7 @@ test("X02: 同じブラウザで人を替え、Bの端末にだけ結果発表�
   const flow = requireShared();
   flow.draftTitle = `E2E下書き ${japanDateInput(31)}`;
   await saveUnfinishedConcertDraft(flow.owner.page, flow.groupId, flow.draftTitle);
-  await registerPushDevice(flow.owner.page, ownerPushLabel);
+  await registerPushDevice(flow.owner.page, ownerPushLabel, true);
   await registerPushDevice(flow.member.page, memberPushLabel);
 
   executeD1(
