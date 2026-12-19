@@ -27,7 +27,7 @@ export function Recovery() {
   }, [account, token]);
 
   const description = state.status === "ready"
-    ? `${state.displayName} さんのアカウントに、新しいパスキーを登録します。`
+    ? `${state.displayName} さんのアカウントに、新しいパスキーを登録します。古いパスキーと他の端末のログインは使えなくなります。`
     : "新しいパスキーを登録すると、古いパスキーと他の端末のログインは使えなくなります。";
   return (
     <RegistrationScreen title="アカウントを戻す" header={<ConcertArtEntryHeader artwork="jade" title="アカウントを戻す" description={description} />}>

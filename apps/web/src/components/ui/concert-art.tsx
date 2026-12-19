@@ -101,18 +101,22 @@ export function ConcertArt({ artistColor, artwork, shape, overlay = false, class
   );
 }
 
-export function ConcertArtEntryHeader({ title, headingRef, eyebrow, description, artwork = "sunset" }: {
+export function ConcertArtEntryHeader({ title, homeLink = true, headingRef, eyebrow, description, artwork = "sunset" }: {
   title: string;
+  homeLink?: boolean;
   headingRef?: Ref<HTMLHeadingElement>;
   eyebrow?: string;
   description?: string;
   artwork?: ConcertArtworkId;
 }) {
+  const logo = <WaveformLogo className="text-[32px] text-white" />;
   return (
     <div data-entry-header="" className="grid gap-6">
       <ConcertArt shape="hero" artwork={artwork} overlay>
         <div className="flex size-full items-end p-5">
-          <WaveformLogo className="text-[32px] text-white" />
+          {homeLink
+            ? <a href="/" aria-label="トップへ戻る" className="inline-flex min-h-11 items-end rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{logo}</a>
+            : logo}
         </div>
       </ConcertArt>
       <div className="min-w-0">

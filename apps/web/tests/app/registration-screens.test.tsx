@@ -411,6 +411,7 @@ describe("W02 registration screens", () => {
       registerPasskey, completeRecovery, groups,
     });
     await screen.findByText("Member");
+    expect(screen.getByText(/古いパスキーと他の端末のログインは使えなくなります/u)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /パスキーを登録して戻る/u }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band"));
     expect(completeRecovery).toHaveBeenCalledExactlyOnceWith(token);

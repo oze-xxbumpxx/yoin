@@ -65,6 +65,7 @@ describe("ConcertArt", () => {
     const { container } = render(<ConcertArtEntryHeader title="ログイン" />);
     expect(container.querySelector("[data-entry-header]")).not.toBeNull();
     expect(screen.getByRole("heading", { name: "ログイン" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "トップへ戻る" }).getAttribute("href")).toBe("/");
   });
 
   it("keeps white overlay text at least 4.5:1 for artwork chosen from every artist color", () => {

@@ -47,7 +47,7 @@ export function Login() {
   const provisional = account?.account?.kind === "provisional";
   const description = fromInvite || provisional ? undefined : "この端末に保存したパスキーでログインします。顔認証や指紋などで確かめるので、パスワードは要りません。";
   return (
-    <RegistrationScreen title="ログイン" header={<ConcertArtEntryHeader title="ログイン" description={description} />}>
+    <RegistrationScreen title="ログイン" header={<ConcertArtEntryHeader title="ログイン" description={description} homeLink={false} />}>
       <Notice message={action.message ?? destinationError ?? (account?.loadError != null ? registrationMessage(account.loadError) : null)} />
       <div className="grid gap-3">
         {provisional

@@ -69,6 +69,7 @@ export function PushDevices() {
   }
 
   const registrationControls = <>
+    <p className={detailClass}>ロック画面に公演名と受付名が出ます。通知はこの端末だけに届きます。</p>
     {permission === "denied" && <p className="rounded-lg bg-secondary p-3 text-[13px]">通知が拒否されています。iPhoneの「設定」→「通知」→「yoin」で通知を許可してから登録してください。</p>}
     {permission === "unsupported" && <p className="rounded-lg bg-secondary p-3 text-[13px]">この端末やブラウザでは通知を使えません。</p>}
     <Notice message={action.message ?? loadError} />
@@ -104,12 +105,11 @@ export function PushDevices() {
             </section>
             <section className="grid gap-3" aria-labelledby="register-push-device">
               <h2 id="register-push-device" className="sr-only">この端末を登録</h2>
-              <p className={detailClass}>ロック画面に公演名と受付名が出ます。通知はこの端末だけに届きます。</p>
               {registrationControls}
             </section>
           </>
         )}
-        {subscriptions === null && loadError !== null && <Notice message={loadError} />}
+        {subscriptions === null && loadError !== null && <div className="grid gap-3">{registrationControls}</div>}
       </div>
     </RegistrationScreen>
   );
