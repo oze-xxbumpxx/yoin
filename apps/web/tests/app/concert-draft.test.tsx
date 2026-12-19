@@ -447,6 +447,31 @@ describe("W03 concert draft", () => {
     expect(router.state.location.pathname).toBe("/groups/band/concert-drafts/new");
   });
 
+  it("asks the browser before reloading a dirty concert draft and stops after saving", async () => {
+    const draft = concertDraft({ id: "draft-1" });
+    const updateConcertDraft = vi.fn(async () => draft);
+    renderConcertApp("/groups/band/concert-drafts/draft-1", {
+      venues: async () => [], artists: async () => [], concertDrafts: async () => [draft], updateConcertDraft,
+    });
+
+    await screen.findByLabelText("公演名");
+    const cleanUnload = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(cleanUnload);
+    expect(cleanUnload.defaultPrevented).toBe(false);
+
+    fireEvent.change(screen.getByLabelText("公演名"), { target: { value: "Unsaved Live" } });
+    const dirtyUnload = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(dirtyUnload);
+    expect(dirtyUnload.defaultPrevented).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "下書きを保存" }));
+    await waitFor(() => expect(updateConcertDraft).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByRole("button", { name: "下書きを保存" }).getAttribute("aria-busy")).not.toBe("true"));
+    const savedUnload = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(savedUnload);
+    expect(savedUnload.defaultPrevented).toBe(false);
+  });
+
   it("opens the single-concert form when the old backend has no tours endpoint", async () => {
     renderConcertApp("/groups/band/concert-drafts/new", {
       venues: async () => [], artists: async () => [],

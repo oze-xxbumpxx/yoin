@@ -86,6 +86,23 @@ describe("CC13 setlist screen", () => {
     expect((await screen.findByText((_, element) => element?.tagName === "P" && element.textContent === "最後に保存: Ben・1/2 12:34"))).toBeTruthy();
   });
 
+  it("shows a save error before the item fields", async () => {
+    const saveSetlist = vi.fn(async () => {
+      throw new RegistrationError(422, "invalid_input", []);
+    });
+    const items = Array.from({ length: 20 }, (_, index) => ({ title: `Song ${index + 1}`, note: null, artistId: null }));
+    renderSetlistScreen({
+      setlist: async () => setlist(items),
+      saveSetlist,
+    });
+
+    fireEvent.click(await screen.findByRole("button", { name: "保存" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("入力内容を確かめてください。");
+    const firstInput = screen.getByLabelText("1曲目の曲名");
+    expect(alert.compareDocumentPosition(firstInput) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("splits 20 pasted lines, appends them after the current items, and keeps encore notes editable", async () => {
     const saveSetlist = vi.fn(async (_group: string, _concert: string, input: { version: number; items: SetlistItemInput[] }) => setlist(input.items, { version: input.version + 1 }));
     renderSetlistScreen({

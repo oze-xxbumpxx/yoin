@@ -290,6 +290,16 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
   cleanPayload.current ??= currentFingerprint;
   const dirty = currentFingerprint !== cleanPayload.current;
 
+  useEffect(() => {
+    if (!dirty || action.pending) return;
+    const confirmUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", confirmUnload);
+    return () => window.removeEventListener("beforeunload", confirmUnload);
+  }, [dirty, action.pending]);
+
   return (
     <NavigationBlocker when={dirty && !action.pending}>{(blocker) => (
     <RegistrationScreen title={draft === null ? "公演の下書き" : "公演の下書きを直す"} headingRef={setHeading} group back>

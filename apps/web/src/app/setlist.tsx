@@ -199,6 +199,7 @@ function SetlistForm({ groupId, concertId, data, api }: {
           {meta.updatedBy !== null && meta.updatedAt !== null
             && <p className={detailClass}>最後に保存: {meta.updatedBy}・<time dateTime={meta.updatedAt}>{formatJapanShortDateTime(meta.updatedAt)}</time></p>}
         </div>
+        <Notice message={action.message} />
         {conflict !== null && <section aria-labelledby="setlist-conflict" className="space-y-4 rounded-2xl bg-accent-soft p-4">
           <div>
             <h2 id="setlist-conflict" className="font-bold text-accent-ink">ほかの変更と重なっています</h2>
@@ -263,7 +264,6 @@ function SetlistForm({ groupId, concertId, data, api }: {
             {pasteMessage !== null && <p className="rounded-xl bg-secondary px-3 py-2 text-[13px]">{pasteMessage}</p>}
           </div>
         </details>
-        <Notice message={action.message} />
         <SetlistLeaveDialog blocker={blocker} fallbackFocus={heading} />
       </form>
     </RegistrationScreen>
