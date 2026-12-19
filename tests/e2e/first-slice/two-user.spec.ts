@@ -341,6 +341,29 @@ test("L01: グループ画面ではmainに縦paddingが残らない", async () =
   }
 });
 
+test("L02: 絵の帯の画面ではmainの上paddingを残さない", async () => {
+  const flow = requireShared();
+  const { origin } = voidServerInfo();
+  const page = flow.owner.page;
+  await page.goto(`${origin}/setup`);
+  await expect(page.getByRole("heading", { name: "はじめの登録" })).toBeVisible();
+
+  const metrics = await page.evaluate(() => {
+    const main = document.querySelector("main");
+    const entry = document.querySelector("[data-entry-header]");
+    if (main === null || entry === null) throw new Error("entry layout is missing");
+    return {
+      paddingTop: getComputedStyle(main).paddingTop,
+      mainTop: main.getBoundingClientRect().top,
+      entryTop: entry.getBoundingClientRect().top,
+    };
+  });
+  expect(metrics.paddingTop).toBe("0px");
+  expect(Math.abs(metrics.entryTop - metrics.mainTop)).toBeLessThan(1);
+  await page.goto(`${origin}/groups/${flow.groupId}`);
+  await expect(page.getByRole("heading", { name: flow.groupName })).toBeVisible();
+});
+
 test("CX-01: ツアーと2公演を確定し、会場の変更ありが開いたオーナーだけ消える", async () => {
   const flow = requireShared();
   const { origin } = voidServerInfo();

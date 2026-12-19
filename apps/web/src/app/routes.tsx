@@ -42,7 +42,7 @@ function AppLayout() {
           yoin
         </Link>
       </header>
-      <main ref={main} className="my-auto py-12 has-[[data-registration-screen]]:my-0 has-[[data-registration-screen]]:py-8 has-[[data-group-shell]]:flex has-[[data-group-shell]]:grow">
+      <main ref={main} className="my-auto py-12 has-[[data-registration-screen]]:my-0 has-[[data-registration-screen]]:py-8 has-[[data-entry-header]]:pt-0! has-[[data-group-shell]]:flex has-[[data-group-shell]]:grow">
         {account && remoteSignOut ? <RemoteSignOut finish={account.finishRemoteSignOut} /> : <Outlet />}
       </main>
     </div>
