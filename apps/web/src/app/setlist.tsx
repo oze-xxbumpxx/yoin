@@ -188,16 +188,18 @@ function SetlistForm({ groupId, concertId, data, api }: {
 
   return (
     <NavigationBlocker when={dirty}>{(blocker) => (
-    <RegistrationScreen title={`${data.concert.title}のセトリ`} headingRef={setHeading} group back>
-      <form method="post" className="space-y-4" onSubmit={(event) => {
+    <RegistrationScreen title="セトリ" group header={<SetlistHeader headingRef={setHeading} pending={action.pending} disabled={action.pending || conflict !== null} />}>
+      <form id="setlist-form" method="post" className="space-y-5" onSubmit={(event) => {
         event.preventDefault();
         if (conflict !== null) return;
         void action.run(save, "save", saveError);
       }}>
-        {meta.updatedBy !== null && meta.updatedAt !== null
-          ? <p className={detailClass}>最後に保存: {meta.updatedBy}・<time dateTime={meta.updatedAt}>{formatJapanShortDateTime(meta.updatedAt)}</time></p>
-          : <p className={detailClass}>まだ保存されていません。</p>}
-        {conflict !== null && <section aria-labelledby="setlist-conflict" className="space-y-4 rounded-md bg-accent-soft p-4">
+        <div className="space-y-2">
+          <h2 className="text-xl font-extrabold tracking-tight wrap-anywhere">{data.concert.title}</h2>
+          {meta.updatedBy !== null && meta.updatedAt !== null
+            && <p className={detailClass}>最後に保存: {meta.updatedBy}・<time dateTime={meta.updatedAt}>{formatJapanShortDateTime(meta.updatedAt)}</time></p>}
+        </div>
+        {conflict !== null && <section aria-labelledby="setlist-conflict" className="space-y-4 rounded-2xl bg-accent-soft p-4">
           <div>
             <h2 id="setlist-conflict" className="font-bold text-accent-ink">ほかの変更と重なっています</h2>
             <p className="mt-1 text-[13px] text-accent-ink">自分が入れていた曲目は残っています。サーバーに保存された今の版と比べて、残す曲目を選んでください。</p>
@@ -211,55 +213,79 @@ function SetlistForm({ groupId, concertId, data, api }: {
             <Button variant="outline" onClick={useCurrentItems}>今の版の曲目を使う</Button>
           </div>
         </section>}
-        <section aria-labelledby="setlist-items" className="space-y-3">
-          <div className="flex items-center justify-between gap-3">
-            <h2 id="setlist-items" className="text-xl font-bold">曲目</h2>
-            <Button variant="outline" className="min-h-9 px-3 text-[13px]" disabled={rows.length >= itemLimit || action.pending} onClick={addRow}>曲を足す</Button>
-          </div>
-          {rows.length >= itemLimit && <p className="rounded-md bg-secondary px-3 py-2 text-[13px]">曲目は100曲までです。</p>}
+        <section aria-labelledby="setlist-items" className="space-y-4">
+          <h2 id="setlist-items" className="sr-only">曲目</h2>
+          {rows.length >= itemLimit && <p className="rounded-xl bg-secondary px-3 py-2 text-[13px]">曲目は100曲までです。</p>}
           {rows.length === 0 ? <p className={detailClass}>曲目はまだありません。</p> : (
-            <ol className="space-y-3">
-              {rows.map((row, index) => <li key={row.key} className="space-y-3 rounded-md bg-card p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-[13px] font-bold">{index + 1}曲目</p>
-                  <button type="button" className="min-h-9 rounded-full px-3 text-[13px] text-muted-foreground" disabled={action.pending} onClick={() => removeRow(row.key)}>消す</button>
+            <ol>
+              {rows.map((row, index) => <li key={row.key} className="py-1.5">
+                <div className="flex items-center gap-4">
+                  <span aria-hidden="true" className="w-7 shrink-0 font-latin text-lg font-bold text-muted-foreground">{String(index + 1).padStart(2, "0")}</span>
+                  <input
+                    aria-label={`${index + 1}曲目の曲名`}
+                    className="min-h-11 min-w-0 flex-1 border-b border-border bg-transparent text-lg font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                    value={row.title}
+                    disabled={action.pending}
+                    onChange={(event) => updateRow(row.key, { title: event.currentTarget.value })}
+                  />
                 </div>
-                <label className={labelClass}>曲名
-                  <input className={fieldClass} aria-label={`${index + 1}曲目の曲名`} value={row.title} disabled={action.pending} onChange={(event) => updateRow(row.key, { title: event.currentTarget.value })} />
-                </label>
-                <label className={labelClass}>メモ
-                  <input className={fieldClass} aria-label={`${index + 1}曲目のメモ`} value={row.note} disabled={action.pending} onChange={(event) => updateRow(row.key, { note: event.currentTarget.value })} />
-                </label>
-                <label className={labelClass}>アーティスト
-                  <select className={fieldClass} aria-label={`${index + 1}曲目のアーティスト`} value={row.artistId ?? ""} disabled={action.pending} onChange={(event) => updateRow(row.key, { artistId: event.currentTarget.value === "" ? null : event.currentTarget.value })}>
-                    <option value="">選ばない</option>
-                    {data.concert.artists.map((artist) => <option key={artist.id} value={artist.id}>{artist.name}</option>)}
-                  </select>
-                </label>
-                <div className="grid grid-cols-2 gap-3">
-                  <Button variant="outline" className="min-h-9 px-3 text-[13px]" aria-label={`${index + 1}曲目を上へ`} disabled={index === 0 || action.pending} onClick={() => moveRow(row.key, -1)}>上へ</Button>
-                  <Button variant="outline" className="min-h-9 px-3 text-[13px]" aria-label={`${index + 1}曲目を下へ`} disabled={index === rows.length - 1 || action.pending} onClick={() => moveRow(row.key, 1)}>下へ</Button>
-                </div>
+                <details className="ml-11">
+                  <summary className="flex min-h-11 cursor-pointer items-center text-[13px] font-bold text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring">詳細・並べ替え</summary>
+                  <div className="grid gap-3 pb-3 pt-1">
+                    <label className={labelClass}>メモ
+                      <input className={fieldClass} aria-label={`${index + 1}曲目のメモ`} value={row.note} disabled={action.pending} onChange={(event) => updateRow(row.key, { note: event.currentTarget.value })} />
+                    </label>
+                    <label className={labelClass}>アーティスト
+                      <select className={fieldClass} aria-label={`${index + 1}曲目のアーティスト`} value={row.artistId ?? ""} disabled={action.pending} onChange={(event) => updateRow(row.key, { artistId: event.currentTarget.value === "" ? null : event.currentTarget.value })}>
+                        <option value="">選ばない</option>
+                        {data.concert.artists.map((artist) => <option key={artist.id} value={artist.id}>{artist.name}</option>)}
+                      </select>
+                    </label>
+                    <div className="grid grid-cols-3 gap-2">
+                      <Button variant="outline" className="min-h-11 px-2 text-[13px]" aria-label={`${index + 1}曲目を上へ`} disabled={index === 0 || action.pending} onClick={() => moveRow(row.key, -1)}>上へ</Button>
+                      <Button variant="outline" className="min-h-11 px-2 text-[13px]" aria-label={`${index + 1}曲目を下へ`} disabled={index === rows.length - 1 || action.pending} onClick={() => moveRow(row.key, 1)}>下へ</Button>
+                      <button type="button" className="min-h-11 rounded-full px-2 text-[13px] font-bold text-muted-foreground" disabled={action.pending} onClick={() => removeRow(row.key)}>消す</button>
+                    </div>
+                  </div>
+                </details>
               </li>)}
             </ol>
           )}
+          <Button variant="outline" className="min-h-14 w-full rounded-2xl text-base" disabled={rows.length >= itemLimit || action.pending} onClick={addRow}><span aria-hidden="true" className="text-xl leading-none">+</span>曲を追加</Button>
         </section>
-        <section aria-labelledby="setlist-paste" className="space-y-3 rounded-md bg-card p-4">
-          <h2 id="setlist-paste" className="text-xl font-bold">まとめて貼る</h2>
-          <label className={labelClass}>貼り付け文
-            <textarea className={`${fieldClass} min-h-32 py-3`} value={pasteText} disabled={action.pending} onChange={(event) => setPasteText(event.currentTarget.value)} />
-          </label>
-          <Button variant="outline" disabled={action.pending || pasteText.trim() === ""} onClick={addPastedItems}>分けて曲目に足す</Button>
-          {pasteMessage !== null && <p className="rounded-md bg-secondary px-3 py-2 text-[13px]">{pasteMessage}</p>}
-        </section>
+        <details className="rounded-2xl">
+          <summary className="flex min-h-11 cursor-pointer items-center justify-center font-bold focus-visible:outline-2 focus-visible:outline-ring">まとめて貼り付ける</summary>
+          <div className="space-y-3 pt-2">
+            <label className={labelClass}>貼り付け文
+              <textarea className={`${fieldClass} min-h-32 py-3`} value={pasteText} disabled={action.pending} onChange={(event) => setPasteText(event.currentTarget.value)} />
+            </label>
+            <Button variant="outline" disabled={action.pending || pasteText.trim() === ""} onClick={addPastedItems}>分けて曲目に足す</Button>
+            {pasteMessage !== null && <p className="rounded-xl bg-secondary px-3 py-2 text-[13px]">{pasteMessage}</p>}
+          </div>
+        </details>
         <Notice message={action.message} />
         <SetlistLeaveDialog blocker={blocker} fallbackFocus={heading} />
-        <Button type="submit" className="w-full" aria-busy={action.pending} disabled={action.pending || conflict !== null}>
-          {action.pending ? <ActionProgress>保存しています</ActionProgress> : "セトリを保存"}
-        </Button>
       </form>
     </RegistrationScreen>
     )}</NavigationBlocker>
+  );
+}
+
+function SetlistHeader({ headingRef, pending, disabled }: {
+  headingRef: (heading: HTMLHeadingElement | null) => void;
+  pending: boolean;
+  disabled: boolean;
+}) {
+  return (
+    <div className="grid grid-cols-[44px_1fr_44px] items-center gap-2">
+      <Link to=".." aria-label="戻る" className="grid size-11 place-items-center rounded-full bg-card text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+        <svg aria-hidden="true" viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m15 6-6 6 6 6" /></svg>
+      </Link>
+      <h1 ref={headingRef} tabIndex={-1} className="text-[22px] font-bold focus-visible:outline-none">セトリ</h1>
+      <Button form="setlist-form" type="submit" className="size-11 rounded-full px-0 text-[13px]" aria-busy={pending} disabled={disabled}>
+        {pending ? <ActionProgress><span className="sr-only">保存しています</span></ActionProgress> : "保存"}
+      </Button>
+    </div>
   );
 }
 
@@ -317,7 +343,7 @@ function SetlistLeaveDialog({ blocker, fallbackFocus }: { blocker: LeaveBlocker;
 function ConflictItems({ title, items, artists }: { title: string; items: SetlistItemInput[]; artists: ConcertDetail["artists"] }) {
   const artistNames = new Map(artists.map((artist) => [artist.id, artist.name]));
   return (
-    <section aria-label={title} className="rounded-md bg-card p-3">
+    <section aria-label={title} className="rounded-2xl bg-card p-3">
       <h3 className="text-[13px] font-bold">{title}</h3>
       {items.length === 0 ? <p className={`${detailClass} mt-2`}>曲目はありません。</p> : (
         <ol className="mt-2 space-y-1 text-[13px]">

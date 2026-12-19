@@ -84,7 +84,7 @@ describe("W01 routes and return paths", () => {
     expect(screen.getByRole("link", { name: "申込を足す" }).getAttribute("href"))
       .toBe(`/groups/band/ticket-applications/new?concertId=${encodeURIComponent(concert.id)}`);
     fireEvent.click(screen.getByRole("link", { name: "編集" }));
-    expect((await screen.findByRole("heading", { name: "Spring Liveの編集" }))).toBeTruthy();
+    expect((await screen.findByRole("heading", { name: "公演の編集" }))).toBeTruthy();
     expect(router.state.location.pathname).toBe(`${detailPath}/edit`);
 
     fireEvent.click(screen.getByRole("link", { name: "戻る" }));
@@ -92,7 +92,7 @@ describe("W01 routes and return paths", () => {
     expect((await screen.findByRole("heading", { name: "Spring Live" }))).toBeTruthy();
 
     fireEvent.click(screen.getByRole("link", { name: "セトリ" }));
-    expect((await screen.findByRole("heading", { name: "Spring Liveのセトリ" }))).toBeTruthy();
+    expect((await screen.findByRole("heading", { name: "セトリ" }))).toBeTruthy();
     expect(router.state.location.pathname).toBe(`${detailPath}/setlist`);
 
     fireEvent.click(screen.getByRole("link", { name: "戻る" }));
@@ -109,12 +109,12 @@ describe("W01 routes and return paths", () => {
     }));
     await initialAccountReady;
 
-    expect((await screen.findByRole("heading", { name: "Spring Liveの編集" }))).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "この公演を消す" }));
+    expect((await screen.findByRole("heading", { name: "公演の編集" }))).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "公演を削除" }));
     fireEvent.click(screen.getByRole("button", { name: "消す" }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band/concerts"));
-    expect((await screen.findByRole("heading", { name: "公演一覧" }))).toBeTruthy();
+    expect((await screen.findByRole("heading", { name: "公演" }))).toBeTruthy();
     expect(deleteConcert).toHaveBeenCalledExactlyOnceWith("band", concert.id);
   });
 
@@ -127,7 +127,7 @@ describe("W01 routes and return paths", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("公演が見つかりません");
     expect(screen.getByRole("link", { name: "公演一覧へ戻る" })).toBeTruthy();
     await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band/concerts"), { timeout: 2000 });
-    expect((await screen.findByRole("heading", { name: "公演一覧" }))).toBeTruthy();
+    expect((await screen.findByRole("heading", { name: "公演" }))).toBeTruthy();
   });
 
   it("returns to the protected path with its query and fragment and regates it on logout", async () => {
@@ -154,8 +154,8 @@ describe("W01 routes and return paths", () => {
   });
 
   it.each([
-    ["edit", "Spring Liveの編集"],
-    ["setlist", "Spring Liveのセトリ"],
+    ["edit", "公演の編集"],
+    ["setlist", "セトリ"],
   ] as const)("preserves the concert %s destination through the login boundary", async (subpath, heading) => {
     const concert = concertDetail();
     const destination = `/groups/band/concerts/${concert.id}/${subpath}?from=detail#form`;

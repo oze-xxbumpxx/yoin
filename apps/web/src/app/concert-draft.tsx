@@ -1,11 +1,15 @@
 import { useRef, useState, useEffect } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Button } from "../components/ui/button";
+import { SegmentedControl } from "../components/ui/segmented-control";
 import { RegistrationError } from "./registration";
 import type {
   Artist, ArtistInput, ConcertDraft, ConcertDraftConcert, ConcertDraftPayload, Tour, TourInput, Venue, VenueInput,
 } from "./registration";
 import { concertErrorText, concertRowFieldLabel, concertRowFieldPath, useCatalogApi } from "./concert-screen-utils";
+import { concertWeekday, formatTicketDate } from "./concert-utils";
+import { NavigationBlocker } from "./navigation-blocker";
+import type { LeaveBlocker } from "./navigation-blocker";
 import type { ConcertRowField } from "./concert-screen-utils";
 import { ActionProgress, detailClass, fieldClass, labelClass, newRequestId, Notice, RegistrationScreen, useAction } from "./registration-screen";
 
@@ -23,6 +27,10 @@ type RowErrors = Record<string, Partial<Record<ConcertRowField, true>>>;
 type PreparedPayload = { value: ConcertDraftPayload; rowKeys: string[]; concertIds: string[] };
 
 const concertLimit = 50;
+
+function payloadFingerprint(value: ConcertDraftPayload) {
+  return JSON.stringify(value);
+}
 
 export function ConcertDraftScreen() {
   const { groupId = "", draftId = "new" } = useParams();
@@ -56,6 +64,37 @@ export function ConcertDraftScreen() {
   return <ConcertDraftForm key={data.draft?.id ?? "new"} groupId={groupId} data={data} api={api} navigate={navigate} />;
 }
 
+function validDateInput(value: string) {
+  return /^\d{4}-\d{2}-\d{2}$/u.test(value);
+}
+
+function venueNameFor(row: ConcertRow, data: DraftData) {
+  if (row.venueMode === "existing") return data.venues.find((venue) => venue.id === row.venueId)?.name ?? "会場未定";
+  if (row.venueMode === "new") return row.venueName.trim() === "" ? "会場未定" : row.venueName.trim();
+  return "会場未定";
+}
+
+function artistNamesFor(row: ConcertRow, data: DraftData) {
+  return row.artistEntries.map((entry) => {
+    if (!entry.existing) return entry.name.trim();
+    return data.artists.find((artist) => artist.id === entry.artistId)?.name ?? "";
+  }).filter((name) => name !== "");
+}
+
+function concertTitleFor(row: ConcertRow, tourName: string | null) {
+  return row.title.trim() === "" ? tourName ?? "公演名未定" : row.title.trim();
+}
+
+function reviewDateFor(row: ConcertRow) {
+  return validDateInput(row.date) ? `${formatTicketDate(row.date)} ${concertWeekday(row.date)}` : "日付未定";
+}
+
+function reviewTimeFor(row: ConcertRow) {
+  const parts = [row.doorsOpenAt === "" ? null : `${row.doorsOpenAt}開場`, row.startsAt === "" ? null : `${row.startsAt}開演`]
+    .filter((part) => part !== null);
+  return parts.length === 0 ? "時刻未入力" : parts.join("・");
+}
+
 function ConcertDraftForm({ groupId, data, api, navigate }: {
   groupId: string; data: DraftData; api: NonNullable<ReturnType<typeof useCatalogApi>>; navigate: ReturnType<typeof useNavigate>;
 }) {
@@ -75,6 +114,9 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
   const draftAttempt = useRef<string | null>(null);
   const savedDraftId = useRef(draft?.id ?? null);
   const tourAttempt = useRef<string | null>(null);
+  const cleanPayload = useRef<string | null>(null);
+  const detailedTourMode = useRef<Exclude<TourMode, "none">>(tourMode === "none" ? data.tours.length > 0 ? "existing" : "new" : tourMode);
+  const [heading, setHeading] = useState<HTMLHeadingElement | null>(null);
 
   function ordered() {
     return orderedRows(rows);
@@ -101,6 +143,17 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
     if (inputLocked) return;
     clearRowError(key, field);
     updateRow(key, update);
+  }
+
+  function changeTourMode(mode: TourMode) {
+    setTourMode(mode);
+    if (mode !== "none") detailedTourMode.current = mode;
+  }
+
+  function chooseTourKind(kind: "single" | "tour") {
+    if (inputLocked) return;
+    if (kind === "single") setTourMode("none");
+    else setTourMode(detailedTourMode.current === "existing" && data.tours.length === 0 ? "new" : detailedTourMode.current);
   }
 
   function tourInput(): TourInput | null {
@@ -167,19 +220,23 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
   }
 
   async function save(prepared: PreparedPayload) {
-    if (savedDraftId.current !== null) return api.updateConcertDraft(groupId, savedDraftId.current, prepared.value);
-    draftAttempt.current ??= newRequestId();
-    const draftId = draftAttempt.current;
-    let created: ConcertDraft;
-    try {
-      created = await api.createConcertDraft(groupId, { id: draftId, ...prepared.value });
-    } catch (error) {
-      if (!(error instanceof RegistrationError) || error.status !== 409 || error.code !== "id_conflict") throw error;
-      created = await api.updateConcertDraft(groupId, draftId, prepared.value);
+    let saved: ConcertDraft;
+    if (savedDraftId.current !== null) {
+      saved = await api.updateConcertDraft(groupId, savedDraftId.current, prepared.value);
+    } else {
+      draftAttempt.current ??= newRequestId();
+      const draftId = draftAttempt.current;
+      try {
+        saved = await api.createConcertDraft(groupId, { id: draftId, ...prepared.value });
+      } catch (error) {
+        if (!(error instanceof RegistrationError) || error.status !== 409 || error.code !== "id_conflict") throw error;
+        saved = await api.updateConcertDraft(groupId, draftId, prepared.value);
+      }
     }
-    savedDraftId.current = created.id;
-    setDeletableDraftId(created.id);
-    return created;
+    savedDraftId.current = saved.id;
+    cleanPayload.current = payloadFingerprint(prepared.value);
+    setDeletableDraftId(saved.id);
+    return saved;
   }
 
   async function saveAndNavigate() {
@@ -225,51 +282,70 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
     await navigate(`/groups/${groupId}/concerts`);
   }
 
+  const orderedConcerts = ordered();
+  const previewTourName = tourMode === "existing"
+    ? data.tours.find((tour) => tour.id === tourId)?.name ?? null
+    : tourMode === "new" && tourName.trim() !== "" ? tourName.trim() : null;
+  const currentFingerprint = payloadFingerprint(buildPayload().value);
+  cleanPayload.current ??= currentFingerprint;
+  const dirty = currentFingerprint !== cleanPayload.current;
+
   return (
-    <RegistrationScreen title={draft === null ? "公演の下書き" : "公演の下書きを直す"} group back>
+    <NavigationBlocker when={dirty && !action.pending}>{(blocker) => (
+    <RegistrationScreen title={draft === null ? "公演の下書き" : "公演の下書きを直す"} headingRef={setHeading} group back>
       <form method="post" className="space-y-4" onSubmit={(event) => {
         event.preventDefault();
         if (!inputLocked) void action.run(saveAndNavigate, "save", concertErrorText);
       }}>
         <fieldset disabled={inputLocked} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
           <legend className="sr-only">公演の入力</legend>
-        {data.toursAvailable && <fieldset className="space-y-3 rounded-md bg-card p-4">
-          <legend className="px-1 text-[13px] font-bold">ツアー</legend>
-          <label className={labelClass}>ツアーの選択
-            <select className={fieldClass} value={tourMode} onChange={(event) => { if (!inputLocked) setTourMode(event.currentTarget.value as TourMode); }}>
-              <option value="none">ツアーなし</option>
-              <option value="existing" disabled={data.tours.length === 0}>登録済みから選ぶ</option>
-              <option value="new">新しく入力する</option>
-            </select>
-          </label>
-          {tourMode === "existing" && (
-            <label className={labelClass}>登録済みのツアー
-              <select className={fieldClass} value={tourId} onChange={(event) => { if (!inputLocked) setTourId(event.currentTarget.value); }}>
-                {data.tours.map((tour) => <option key={tour.id} value={tour.id}>{tour.name}</option>)}
+        {data.toursAvailable && <section aria-labelledby="concert-kind-heading" className="space-y-4 rounded-2xl bg-card p-4">
+          <h2 id="concert-kind-heading" className="text-xl font-bold">公演の種類</h2>
+          <SegmentedControl
+            label="公演の種類"
+            value={tourMode === "none" ? "single" as const : "tour" as const}
+            onValueChange={chooseTourKind}
+            options={[
+              { value: "tour", label: "ツアー" },
+              { value: "single", label: "単発・フェス" },
+            ]}
+          />
+          {tourMode !== "none" && <div className="space-y-3 border-t border-border pt-4">
+            <label className={labelClass}>ツアーの選択
+              <select className={fieldClass} value={tourMode} onChange={(event) => { if (!inputLocked) changeTourMode(event.currentTarget.value as TourMode); }}>
+                <option value="existing" disabled={data.tours.length === 0}>登録済みから選ぶ</option>
+                <option value="new">新しく入力する</option>
               </select>
             </label>
-          )}
-          {tourMode === "new" && <>
-            <label className={labelClass}>ツアー名<input className={fieldClass} value={tourName} onChange={(event) => { if (!inputLocked) setTourName(event.currentTarget.value); }} /></label>
-            <label className={labelClass}>グッズ販売時間<input className={fieldClass} value={merchSalesInfo} onChange={(event) => { if (!inputLocked) setMerchSalesInfo(event.currentTarget.value); }} /></label>
-            <label className={labelClass}>ツアーの公式サイトのURL<input className={fieldClass} type="url" value={tourOfficialUrl} onChange={(event) => { if (!inputLocked) setTourOfficialUrl(event.currentTarget.value); }} /></label>
-          </>}
-        </fieldset>}
+            {tourMode === "existing" && (
+              <label className={labelClass}>登録済みのツアー
+                <select className={fieldClass} value={tourId} onChange={(event) => { if (!inputLocked) setTourId(event.currentTarget.value); }}>
+                  {data.tours.map((tour) => <option key={tour.id} value={tour.id}>{tour.name}</option>)}
+                </select>
+              </label>
+            )}
+            {tourMode === "new" && <>
+              <label className={labelClass}>ツアー名<input className={fieldClass} value={tourName} onChange={(event) => { if (!inputLocked) setTourName(event.currentTarget.value); }} /></label>
+              <label className={labelClass}>グッズ販売時間<input className={fieldClass} value={merchSalesInfo} onChange={(event) => { if (!inputLocked) setMerchSalesInfo(event.currentTarget.value); }} /></label>
+              <label className={labelClass}>ツアーの公式サイトのURL<input className={fieldClass} type="url" value={tourOfficialUrl} onChange={(event) => { if (!inputLocked) setTourOfficialUrl(event.currentTarget.value); }} /></label>
+            </>}
+          </div>}
+        </section>}
 
         {ordered().map((row, index) => {
           const position = index + 1;
           const errorFor = (field: ConcertRowField) => rowErrors[row.key]?.[field] === true;
           const fieldError = (field: ConcertRowField) => errorFor(field) ? `${position}行目の${concertRowFieldLabel(field)}を確かめてください。` : null;
           const describedBy = (field: ConcertRowField) => errorFor(field) ? `${row.key}-${field}-error` : undefined;
-          return <section aria-label={`${position}行目の公演`} key={row.key} className="space-y-3 rounded-md bg-card p-4">
+          return <section aria-label={`${position}行目の公演`} key={row.key} className="space-y-3 rounded-2xl bg-card p-4">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-[13px] font-bold">{position}行目の公演</h2>
-              {rows.length > 1 && <button type="button" className="min-h-9 rounded-full px-3 text-[13px] text-muted-foreground" onClick={() => removeRow(row.key)}>この行を消す</button>}
+              {rows.length > 1 && <button type="button" className="min-h-11 rounded-full px-3 text-[13px] text-muted-foreground" onClick={() => removeRow(row.key)}>この行を消す</button>}
             </div>
             {data.toursAvailable && rows.length === 1 && <p className={detailClass}>
               最後の1行は消せません。{deletableDraftId === null
-                ? <Link className="font-bold text-accent-ink underline underline-offset-2" to={`/groups/${groupId}/concerts`}>下書きごと消す</Link>
-                : <button type="button" className="font-bold text-accent-ink underline underline-offset-2" disabled={action.pending} onClick={() => void action.run(deleteDraft, "delete", concertErrorText)}>下書きごと消す</button>}
+                ? <Link className="inline-flex min-h-11 items-center font-bold text-accent-ink underline underline-offset-2" to={`/groups/${groupId}/concerts`}>下書きごと消す</Link>
+                : <button type="button" className="inline-flex min-h-11 items-center font-bold text-accent-ink underline underline-offset-2" disabled={action.pending} onClick={() => void action.run(deleteDraft, "delete", concertErrorText)}>下書きごと消す</button>}
               で全部消せます。
             </p>}
             <FieldError id={`${row.key}-title-error`} message={fieldError("title")} />
@@ -289,28 +365,105 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
           </section>;
         })}
 
-        {data.toursAvailable && <section className="space-y-2 rounded-md bg-card p-4">
+        {data.toursAvailable && <section className="space-y-2 rounded-2xl bg-card p-4">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-[13px] font-bold">公演の行</h2>
-            <Button variant="outline" className="min-h-9 px-3 text-[13px]" disabled={rows.length >= concertLimit || action.pending} onClick={addRow}>公演を足す</Button>
+            <Button variant="outline" className="min-h-11 px-3 text-[13px]" disabled={rows.length >= concertLimit || action.pending} onClick={addRow}>公演を足す</Button>
           </div>
           {rows.length >= concertLimit && <p className={detailClass}>公演は50件までです。これ以上は足せません。</p>}
         </section>}
         </fieldset>
 
-        {confirmUncertain && <p className="rounded-md bg-card p-3 text-[13px]">前の確定がサーバーに届いたか分かりません。入力はいま変えられません。通信できる状態で、もう一度「公演を確定する」を押してください。</p>}
-        <Notice message={action.message === null ? null : action.message} />
-        <div className="grid gap-3">
-          <Button type="submit" aria-busy={action.pending && action.pendingAction === "save"} disabled={inputLocked}>
-            {action.pending && action.pendingAction === "save" ? <ActionProgress>保存しています</ActionProgress> : "下書きを保存"}
-          </Button>
-          <Button variant="outline" aria-busy={action.pending && action.pendingAction === "confirm"} disabled={action.pending} onClick={() => void action.run(confirm, "confirm", concertErrorText)}>
-            {action.pending && action.pendingAction === "confirm" ? <ActionProgress>確定しています</ActionProgress> : "公演を確定する"}
-          </Button>
-          {deletableDraftId !== null && <Button variant="outline" disabled={inputLocked} onClick={() => void action.run(deleteDraft, "delete", concertErrorText)}>下書きを消す</Button>}
-        </div>
+        <section id="draft-review" aria-labelledby="draft-review-heading" className="space-y-4 rounded-2xl bg-card p-4">
+          <div>
+            <h2 id="draft-review-heading" className="text-xl font-bold">確認</h2>
+            <p className={`${detailClass} mt-1`}>入力した内容を確かめて、保存か確定に進みます。</p>
+          </div>
+          {data.toursAvailable && <div className="rounded-xl bg-secondary px-3 py-2 text-[13px]">
+            <span className="font-bold text-muted-foreground">種類</span>
+            <span className="ml-3 font-bold wrap-anywhere">{tourMode === "none" ? "単発・フェス" : tourMode === "existing" ? data.tours.find((tour) => tour.id === tourId)?.name ?? "登録済みのツアー" : tourName.trim() === "" ? "ツアー名未定" : tourName.trim()}</span>
+          </div>}
+          <ol className="grid gap-2">
+            {orderedConcerts.map((row, index) => {
+              const artists = artistNamesFor(row, data).join("・");
+              return <li key={row.key} className="flex gap-3 rounded-xl bg-secondary p-3 text-[13px]">
+                <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-full bg-card font-latin text-[11px] font-bold">{index + 1}</span>
+                <div className="min-w-0 flex-1">
+                  <p className="font-bold wrap-anywhere">{concertTitleFor(row, previewTourName)}</p>
+                  <p className="mt-0.5 text-muted-foreground">{reviewDateFor(row)}・{venueNameFor(row, data)}</p>
+                  <p className="mt-0.5 text-muted-foreground">{reviewTimeFor(row)}・出演 {artists === "" ? "未入力" : artists}</p>
+                  <p className="mt-0.5 wrap-anywhere text-muted-foreground">公式URL {row.officialUrl.trim() === "" ? "未入力" : row.officialUrl.trim()}</p>
+                </div>
+              </li>;
+            })}
+          </ol>
+          {confirmUncertain && <p className="rounded-xl bg-secondary p-3 text-[13px]">前の確定がサーバーに届いたか分かりません。入力はいま変えられません。通信できる状態で、もう一度「公演を確定する」を押してください。</p>}
+          <Notice message={action.message === null ? null : action.message} />
+          <div className="grid gap-1">
+            <button type="submit" className="min-h-11 font-bold focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50" aria-busy={action.pending && action.pendingAction === "save"} disabled={inputLocked}>
+              {action.pending && action.pendingAction === "save" ? <ActionProgress>保存しています</ActionProgress> : "下書きを保存"}
+            </button>
+            <Button className="min-h-14 rounded-2xl text-base" aria-busy={action.pending && action.pendingAction === "confirm"} disabled={action.pending} onClick={() => void action.run(confirm, "confirm", concertErrorText)}>
+              {action.pending && action.pendingAction === "confirm" ? <ActionProgress>確定しています</ActionProgress> : "公演を確定する"}
+            </Button>
+            {deletableDraftId !== null && <Button variant="danger" className="mx-auto mt-2" disabled={inputLocked} onClick={() => void action.run(deleteDraft, "delete", concertErrorText)}>下書きを消す</Button>}
+          </div>
+        </section>
       </form>
+      <ConcertDraftLeaveDialog blocker={blocker} fallbackFocus={heading} />
     </RegistrationScreen>
+    )}</NavigationBlocker>
+  );
+}
+
+function ConcertDraftLeaveDialog({ blocker, fallbackFocus }: { blocker: LeaveBlocker; fallbackFocus: HTMLHeadingElement | null }) {
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const stayButtonRef = useRef<HTMLButtonElement | null>(null);
+  const restoreFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (dialog === null) return;
+    if (blocker.state === "blocked") {
+      if (!dialog.open) {
+        const active = document.activeElement;
+        restoreFocusRef.current = active instanceof HTMLElement && active !== document.body ? active : null;
+        if (typeof dialog.showModal === "function") dialog.showModal();
+        else dialog.setAttribute("open", "");
+      }
+      stayButtonRef.current?.focus();
+      return;
+    }
+    if (!dialog.open) return;
+    if (typeof dialog.close === "function") dialog.close();
+    else dialog.removeAttribute("open");
+    const restoreFocus = restoreFocusRef.current;
+    restoreFocusRef.current = null;
+    if (restoreFocus !== null && restoreFocus.isConnected) restoreFocus.focus();
+    else fallbackFocus?.focus();
+  }, [blocker.state, fallbackFocus]);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      role="alertdialog"
+      aria-labelledby="concert-draft-leave"
+      aria-describedby="concert-draft-leave-description"
+      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-sm overflow-y-auto rounded-lg border-0 bg-card p-4 text-foreground shadow-[0_8px_24px_rgb(0_0_0/0.5)] backdrop:bg-black/60"
+      onCancel={(event) => {
+        event.preventDefault();
+        blocker.reset();
+      }}
+    >
+      <div className="space-y-3">
+        <h2 id="concert-draft-leave" className="font-bold">保存していない変更は消えます</h2>
+        <p id="concert-draft-leave-description" className="text-[13px]">この画面を離れると、保存していない変更は残りません。離れますか。</p>
+        <div className="grid grid-cols-2 gap-3">
+          <Button ref={stayButtonRef} onClick={() => blocker.reset()}>この画面に残る</Button>
+          <Button variant="outline" onClick={() => blocker.proceed()}>離れる</Button>
+        </div>
+      </div>
+    </dialog>
   );
 }
 
@@ -326,7 +479,7 @@ function VenueFields({ row, data, error, errorId, invalid, change }: {
   row: ConcertRow; data: DraftData; error: string | null; errorId: string | undefined; invalid: boolean;
   change: (update: (row: ConcertRow) => ConcertRow) => void;
 }) {
-  return <fieldset className="space-y-3 rounded-md border border-border/20 p-3">
+  return <fieldset className="space-y-3 rounded-2xl border border-border/20 p-3">
     <legend className="px-1 text-[13px] font-bold">会場</legend>
     <FieldError id={errorId ?? `${row.key}-venue-error`} message={error} />
     <label className={labelClass}>会場の選択
@@ -358,10 +511,10 @@ function ArtistFields({ row, data, error, change }: {
   function updateEntries(update: (entries: ArtistEntry[]) => ArtistEntry[]) {
     change((current) => ({ ...current, artistEntries: update(current.artistEntries) }));
   }
-  return <section className="space-y-3 rounded-md border border-border/20 p-3" aria-label="アーティスト">
+  return <section className="space-y-3 rounded-2xl border border-border/20 p-3" aria-label="アーティスト">
     <div className="flex items-center justify-between gap-2">
       <h3 className="text-[13px] font-bold">アーティスト</h3>
-      <Button variant="outline" className="min-h-9 px-3 text-[13px]" onClick={() => updateEntries((entries) => [...entries, {
+      <Button variant="outline" className="min-h-11 px-3 text-[13px]" onClick={() => updateEntries((entries) => [...entries, {
         key: newRequestId(), existing: data.artists.length > 0, artistId: data.artists[0]?.id ?? "", name: "",
       }])}>アーティストを足す</Button>
     </div>
@@ -370,7 +523,7 @@ function ArtistFields({ row, data, error, change }: {
     {row.artistEntries.map((entry, index) => <div key={entry.key} className="space-y-2 border-t border-border/20 pt-3">
       <div className="flex items-center justify-between gap-2">
         <p className="text-[13px] font-bold">{index + 1} 番目</p>
-        <button type="button" className="min-h-9 rounded-full px-3 text-[13px] text-muted-foreground" onClick={() => updateEntries((entries) => entries.filter((item) => item.key !== entry.key))}>外す</button>
+        <button type="button" className="min-h-11 rounded-full px-3 text-[13px] text-muted-foreground" onClick={() => updateEntries((entries) => entries.filter((item) => item.key !== entry.key))}>外す</button>
       </div>
       <label className={labelClass}>入力方法
         <select className={fieldClass} value={entry.existing ? "existing" : "new"} onChange={(event) => {

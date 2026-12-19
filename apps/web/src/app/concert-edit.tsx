@@ -274,13 +274,12 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
   }
 
   return (
-    <RegistrationScreen title={`${concert.title}の編集`} group back>
+    <RegistrationScreen title="公演の編集" group back>
       <form method="post" className="space-y-4" onSubmit={(event) => {
         event.preventDefault();
         void concertAction.run(saveConcert, "save", editErrorText);
       }}>
-        <section className="space-y-3 rounded-md bg-card p-4" aria-labelledby="edit-concert-fields">
-          <h2 id="edit-concert-fields" className="text-xl font-bold">公演</h2>
+        <section aria-label="公演" className="space-y-4">
           <label className={labelClass}>公演名<input className={fieldClass} value={title} maxLength={200} onChange={(event) => setTitle(event.currentTarget.value)} /></label>
           <label className={labelClass}>公演日<input className={fieldClass} type="date" value={date} required onChange={(event) => setDate(event.currentTarget.value)} /></label>
           <div className="grid grid-cols-2 gap-3">
@@ -294,7 +293,7 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
               <option value="new">新しい会場を作る</option>
             </select>
           </label>
-          {venueChoice === "new" && <div className="space-y-3 rounded-md bg-secondary p-3">
+          {venueChoice === "new" && <div className="space-y-3 rounded-xl bg-secondary p-3">
             <label className={labelClass}>新しい会場名<input className={fieldClass} value={newVenueName} maxLength={200} required onChange={(event) => setNewVenueName(event.currentTarget.value)} /></label>
             <label className={labelClass}>最寄り駅<input className={fieldClass} value={newVenueStation} maxLength={200} onChange={(event) => setNewVenueStation(event.currentTarget.value)} /></label>
             <label className={labelClass}>会場メモ<input className={fieldClass} value={newVenueMemo} maxLength={1000} onChange={(event) => setNewVenueMemo(event.currentTarget.value)} /></label>
@@ -302,7 +301,7 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
           <section className="space-y-3" aria-labelledby="edit-concert-artists">
             <div className="flex items-center justify-between gap-2">
               <h3 id="edit-concert-artists" className="text-[13px] font-bold">出演順のアーティスト</h3>
-              <Button variant="outline" className="min-h-9 px-3 text-[13px]" disabled={artistEntries.length >= 20} onClick={() => setArtistEntries((entries) => [...entries, {
+              <Button variant="outline" className="min-h-11 px-3 text-[13px]" disabled={artistEntries.length >= 20} onClick={() => setArtistEntries((entries) => [...entries, {
                 key: newRequestId(), mode: artists.length > 0 ? "existing" : "new", artistId: artists[0]?.id ?? "", name: "", color: artistColors[0],
               }])}>出演者を足す</Button>
             </div>
@@ -312,9 +311,9 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
               <div className="flex items-center justify-between gap-2">
                 <p className="text-[13px] font-bold">{index + 1} 番目</p>
                 <div className="flex gap-1">
-                  <button type="button" aria-label={`${index + 1}番目を上へ`} className="min-h-9 rounded-full px-2 text-[13px] text-muted-foreground disabled:opacity-40" disabled={index === 0} onClick={() => moveArtistEntry(entry.key, -1)}>↑</button>
-                  <button type="button" aria-label={`${index + 1}番目を下へ`} className="min-h-9 rounded-full px-2 text-[13px] text-muted-foreground disabled:opacity-40" disabled={index === artistEntries.length - 1} onClick={() => moveArtistEntry(entry.key, 1)}>↓</button>
-                  <button type="button" className="min-h-9 rounded-full px-3 text-[13px] text-muted-foreground" onClick={() => setArtistEntries((entries) => entries.filter((item) => item.key !== entry.key))}>外す</button>
+                  <button type="button" aria-label={`${index + 1}番目を上へ`} className="min-h-11 rounded-full px-2 text-[13px] text-muted-foreground disabled:opacity-40" disabled={index === 0} onClick={() => moveArtistEntry(entry.key, -1)}>↑</button>
+                  <button type="button" aria-label={`${index + 1}番目を下へ`} className="min-h-11 rounded-full px-2 text-[13px] text-muted-foreground disabled:opacity-40" disabled={index === artistEntries.length - 1} onClick={() => moveArtistEntry(entry.key, 1)}>↓</button>
+                  <button type="button" className="min-h-11 rounded-full px-3 text-[13px] text-muted-foreground" onClick={() => setArtistEntries((entries) => entries.filter((item) => item.key !== entry.key))}>外す</button>
                 </div>
               </div>
               <label className={labelClass}>アーティスト
@@ -334,33 +333,33 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
           </section>
           <Notice message={concertAction.message} />
           <Button type="submit" className="w-full" aria-busy={concertAction.pending} disabled={concertAction.pending}>
-            {concertAction.pending ? <ActionProgress>保存しています</ActionProgress> : "公演を保存"}
+            {concertAction.pending ? <ActionProgress>保存しています</ActionProgress> : "保存"}
           </Button>
         </section>
       </form>
 
       <TourEditor concert={concert} api={api} groupId={groupId} action={tourAction} onSaved={(tour) => setConcert((current) => ({ ...current, tour }))} />
 
-      <section className="space-y-3 rounded-md bg-card p-4" aria-labelledby="edit-venues">
+      <section className="space-y-3 rounded-2xl bg-card p-4" aria-labelledby="edit-venues">
         <h2 id="edit-venues" className="text-xl font-bold">会場の登録</h2>
         {venues.length === 0 ? <p className={detailClass}>会場はありません。</p> : <ul className="space-y-3">
           {venues.map((venue) => <VenueCard key={venue.id} venue={venue} onSave={(patch) => saveVenue(venue, patch)} onDelete={() => removeVenue(venue)} />)}
         </ul>}
       </section>
 
-      <section className="space-y-3 rounded-md bg-card p-4" aria-labelledby="edit-artists">
+      <section className="space-y-3 rounded-2xl bg-card p-4" aria-labelledby="edit-artists">
         <h2 id="edit-artists" className="text-xl font-bold">アーティストの登録</h2>
         {artists.length === 0 ? <p className={detailClass}>アーティストはいません。</p> : <ul className="space-y-3">
           {artists.map((artist) => <ArtistCard key={artist.id} artist={artist} onSave={(patch) => saveArtist(artist, patch)} onDelete={() => removeArtist(artist)} />)}
         </ul>}
       </section>
 
-      <section className="space-y-3 rounded-md bg-card p-4" aria-labelledby="delete-concert">
-        <h2 id="delete-concert" className="text-xl font-bold">この公演を消す</h2>
+      <section className="space-y-3 border-t border-border pt-5 text-center" aria-labelledby="delete-concert">
+        <h2 id="delete-concert" className="sr-only">この公演を消す</h2>
         {blockers.ticketApplications > 0 || blockers.setlistItems > 0 || blockers.attendances > 0 ? (
-          <p className="rounded-md bg-secondary p-3 text-[13px]">{blockerText(blockers)}</p>
+          <p className="rounded-xl bg-secondary p-3 text-[13px]">{blockerText(blockers)}</p>
         ) : confirmingConcertDelete ? (
-          <div className="space-y-3 rounded-md bg-secondary p-3">
+          <div className="space-y-3 rounded-xl bg-secondary p-3">
             <p className="text-[13px]">消えるのは公演1件、出演者の並び、「変更あり」の印だけです。ツアー、会場、アーティストは残ります。元に戻せません。</p>
             <div className="grid grid-cols-2 gap-3">
               <Button variant="outline" disabled={deleteAction.pending} onClick={() => setConfirmingConcertDelete(false)}>やめる</Button>
@@ -370,7 +369,7 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
             </div>
           </div>
         ) : (
-          <Button variant="outline" className="w-full text-destructive" onClick={() => setConfirmingConcertDelete(true)}>この公演を消す</Button>
+          <Button variant="danger" className="mx-auto" onClick={() => setConfirmingConcertDelete(true)}>公演を削除</Button>
         )}
         <Notice message={deleteAction.message} />
       </section>
@@ -391,7 +390,7 @@ function TourEditor({ concert, api, groupId, action, onSaved }: {
     name: tour.name, merchSalesInfo: tour.merchSalesInfo, officialUrl: tour.officialUrl,
   });
   if (tour === null) {
-    return <section className="rounded-md bg-card p-4"><h2 className="text-xl font-bold">ツアー</h2><p className={`${detailClass} mt-2`}>この公演にツアーはありません。ツアーは消せません。</p></section>;
+    return <section className="rounded-2xl bg-card p-4"><h2 className="text-xl font-bold">ツアー</h2><p className={`${detailClass} mt-2`}>この公演にツアーはありません。ツアーは消せません。</p></section>;
   }
 
   async function save() {
@@ -414,7 +413,7 @@ function TourEditor({ concert, api, groupId, action, onSaved }: {
   }
 
   return (
-    <section className="space-y-3 rounded-md bg-card p-4" aria-labelledby="edit-tour">
+    <section className="space-y-3 rounded-2xl bg-card p-4" aria-labelledby="edit-tour">
       <h2 id="edit-tour" className="text-xl font-bold">ツアー</h2>
       <form method="post" className="space-y-3" onSubmit={(event) => {
         event.preventDefault();
@@ -463,15 +462,15 @@ function VenueCard({ venue, onSave, onDelete }: {
     setEditing(false);
   }
 
-  return <li className="rounded-md bg-secondary p-3">
+  return <li className="rounded-xl bg-secondary p-3">
     <div className="flex items-center justify-between gap-3">
       <div className="min-w-0">
         <p className="font-bold wrap-anywhere">{venue.name}</p>
         <p className={detailClass}>{venue.nearestStation ?? "最寄り駅は未入力"}</p>
       </div>
       <div className="flex shrink-0 gap-2">
-        <button type="button" aria-label={`${venue.name}を直す`} className="min-h-9 rounded-full px-3 text-[13px]" onClick={() => setEditing((value) => !value)}>直す</button>
-        {!venue.inUse && <button type="button" aria-label={`${venue.name}を消す`} className="min-h-9 rounded-full px-3 text-[13px] text-destructive" onClick={() => setConfirming(true)}>消す</button>}
+        <button type="button" aria-label={`${venue.name}を直す`} className="min-h-11 rounded-full px-3 text-[13px]" onClick={() => setEditing((value) => !value)}>直す</button>
+        {!venue.inUse && <button type="button" aria-label={`${venue.name}を消す`} className="min-h-11 rounded-full px-3 text-[13px] text-destructive" onClick={() => setConfirming(true)}>消す</button>}
       </div>
     </div>
     {editing && <form method="post" className="mt-3 space-y-3 border-t border-border/20 pt-3" onSubmit={(event) => {
@@ -519,15 +518,15 @@ function ArtistCard({ artist, onSave, onDelete }: {
     setEditing(false);
   }
 
-  return <li className="rounded-md bg-secondary p-3">
+  return <li className="rounded-xl bg-secondary p-3">
     <div className="flex items-center justify-between gap-3">
       <div className="flex min-w-0 items-center gap-2">
         <span aria-hidden="true" className="size-4 shrink-0 rounded-full" style={{ backgroundColor: artist.color }} />
         <p className="font-bold wrap-anywhere">{artist.name}</p>
       </div>
       <div className="flex shrink-0 gap-2">
-        <button type="button" aria-label={`${artist.name}を直す`} className="min-h-9 rounded-full px-3 text-[13px]" onClick={() => setEditing((value) => !value)}>直す</button>
-        {!artist.inUse && <button type="button" aria-label={`${artist.name}を消す`} className="min-h-9 rounded-full px-3 text-[13px] text-destructive" onClick={() => setConfirming(true)}>消す</button>}
+        <button type="button" aria-label={`${artist.name}を直す`} className="min-h-11 rounded-full px-3 text-[13px]" onClick={() => setEditing((value) => !value)}>直す</button>
+        {!artist.inUse && <button type="button" aria-label={`${artist.name}を消す`} className="min-h-11 rounded-full px-3 text-[13px] text-destructive" onClick={() => setConfirming(true)}>消す</button>}
       </div>
     </div>
     {editing && <form method="post" className="mt-3 space-y-3 border-t border-border/20 pt-3" onSubmit={(event) => {
