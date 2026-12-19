@@ -4,6 +4,7 @@ import type { Page } from "@playwright/test";
 import { newUuid7 } from "../../../src/contexts/group/index.ts";
 import { e2eDay, e2eHour, japanDateInput, japanDateTimeInput, japanMonthDayTime, japanTimestampFromInput } from "../../support/first-slice/dates.ts";
 import {
+  captureMobilePrScreen,
   createConcert,
   createTicketApplication,
   createTourWithConcerts,
@@ -145,6 +146,31 @@ test("X01: オーナーと2人目が公演と申込を受取済みまで進め�
   const inviteUrl = await issueInvite(flow.owner.page);
   expect(await joinInvite(flow.member.page, inviteUrl, flow.memberName, flow.groupName)).toBe(flow.groupId);
 
+  await flow.member.page.goto(`${origin}/groups/${flow.groupId}/first-run`);
+  await expect(flow.member.page.getByRole("heading", { name: "ホーム画面に追加する" })).toBeVisible();
+  await captureMobilePrScreen(flow.member.page, "first-run-home");
+  const cdp = await flow.member.page.context().newCDPSession(flow.member.page);
+  await cdp.send("Emulation.setUserAgentOverride", { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1" });
+  await flow.member.page.reload();
+  await expect(flow.member.page.getByText("Safariの共有から「ホーム画面に追加」を選びます。")).toBeVisible();
+  await captureMobilePrScreen(flow.member.page, "first-run");
+  await cdp.send("Emulation.setUserAgentOverride", { userAgent: memberUserAgent });
+  await flow.member.page.getByRole("link", { name: "あとで" }).click();
+  await expect(flow.member.page.getByRole("heading", { name: flow.groupName })).toBeVisible();
+
+  await flow.owner.page.reload();
+  await expect(flow.owner.page.getByText(flow.memberName, { exact: true })).toBeVisible();
+  await flow.owner.page.getByRole("button", { name: "戻すリンク" }).click();
+  const recoveryInput = flow.owner.page.getByLabel("アカウントを戻すリンク");
+  await expect(recoveryInput).toBeVisible();
+  const recoveryUrl = await recoveryInput.inputValue();
+  await flow.member.page.goto(recoveryUrl);
+  await expect(flow.member.page.getByRole("heading", { name: "アカウントを戻す" })).toBeVisible();
+  await expect(flow.member.page.getByRole("button", { name: /パスキーを登録して戻る/u })).toBeVisible();
+  await captureMobilePrScreen(flow.member.page, "recovery");
+  await flow.member.page.goto(`${origin}/groups/${flow.groupId}`);
+  await expect(flow.member.page.getByRole("heading", { name: flow.groupName })).toBeVisible();
+
   flow.concertUrl = await createConcert(flow.owner.page, flow.groupId, flow.concertTitle);
 
   await flow.owner.page.getByRole("link", { name: "編集" }).click();
@@ -268,6 +294,7 @@ test("X01: オーナーと2人目が公演と申込を受取済みまで進め�
 
   await flow.owner.page.goto(flow.concertUrl);
   await logout(flow.owner.page);
+  await captureMobilePrScreen(flow.owner.page, "login");
   await loginWithPasskey(flow.owner.page, flow.groupName);
 });
 
@@ -477,7 +504,7 @@ test("X02: 同じブラウザで人を替え、Bの端末にだけ結果発表�
   const flow = requireShared();
   flow.draftTitle = `E2E下書き ${japanDateInput(31)}`;
   await saveUnfinishedConcertDraft(flow.owner.page, flow.groupId, flow.draftTitle);
-  await registerPushDevice(flow.owner.page, ownerPushLabel);
+  await registerPushDevice(flow.owner.page, ownerPushLabel, true);
   await registerPushDevice(flow.member.page, memberPushLabel);
 
   executeD1(

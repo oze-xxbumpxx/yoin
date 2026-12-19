@@ -36,7 +36,7 @@ function AppLayout() {
   }, [pathname, focusTarget, remoteSignOut]);
   return (
     <div className="group/layout mx-auto flex min-h-dvh w-full max-w-lg flex-col px-4 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] has-[[data-registration-screen]]:pt-[max(3.5rem,env(safe-area-inset-top))]">
-      <header className="group-has-[[data-group-shell]]/layout:hidden">
+      <header className="group-has-[[data-registration-screen]]/layout:hidden">
         <Link to="/" className="inline-flex min-h-11 items-center gap-2 rounded-lg font-latin text-2xl font-bold focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
           <img src="/icons/icon-192.png" alt="" width={40} height={40} className="rounded-lg" />
           yoin

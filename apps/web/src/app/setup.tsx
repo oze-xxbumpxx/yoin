@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { Button } from "../components/ui/button";
+import { ConcertArtEntryHeader } from "../components/ui/concert-art";
 import { useAccount } from "./account-provider";
 import { RegistrationError } from "./registration";
 import { ActionProgress, detailClass, fieldClass, labelClass, newRequestId, Notice, PasskeyIcon, RegistrationScreen, requirePasskeySupport, useAction } from "./registration-screen";
@@ -14,12 +15,13 @@ export function Setup() {
   const nextStage = useRef<HTMLHeadingElement | HTMLParagraphElement>(null);
   const action = useAction();
   useEffect(() => { nextStage.current?.focus(); }, [stage]);
+  const title = stage === "details" ? "最初のオーナーになる" : stage === "recover" ? "オーナーを戻す" : "はじめの登録";
+  const eyebrow = stage === "verify" ? "STEP 1 / 2" : stage === "details" ? "STEP 2 / 2" : undefined;
+  const description = stage === "verify" ? "最初のオーナーを作ります。配置のときに決めた、はじめの合言葉を入れてください。" : undefined;
   return (
     <RegistrationScreen
-      title={stage === "details" ? "最初のオーナーになる" : stage === "recover" ? "オーナーを戻す" : "はじめの登録"}
-      headingRef={(heading) => { nextStage.current = heading; }}
-      eyebrow={stage === "verify" ? "STEP 1 / 2" : stage === "details" ? "STEP 2 / 2" : undefined}
-      description={stage === "verify" ? "最初のオーナーを作ります。配置のときに決めた、はじめの合言葉を入れてください。" : undefined}>
+      title={title}
+      header={<ConcertArtEntryHeader title={title} headingRef={(heading) => { nextStage.current = heading; }} eyebrow={eyebrow} description={description} />}>
       {stage === "verify" && (
         <form method="post" className="space-y-4" onSubmit={(event) => {
           event.preventDefault();

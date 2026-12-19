@@ -29,6 +29,20 @@ export async function createUserSession(
   return { context, page, authenticator, pushDevice };
 }
 
+export async function captureMobilePrScreen(page: Page, name: string): Promise<void> {
+  const originalViewport = page.viewportSize();
+  try {
+    for (const viewportWidth of [390, 375]) {
+      await page.setViewportSize({ width: viewportWidth, height: 844 });
+      const width = await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body?.scrollWidth ?? 0));
+      expect(width).toBeLessThanOrEqual(viewportWidth);
+    }
+    await capturePrScreen(page, name);
+  } finally {
+    if (originalViewport !== null) await page.setViewportSize(originalViewport);
+  }
+}
+
 function groupNavigation(page: Page) {
   return page.getByRole("navigation", { name: "グループのナビゲーション" });
 }
@@ -36,13 +50,13 @@ function groupNavigation(page: Page) {
 export async function registerOwner(page: Page, origin: string, passphrase: string, groupName: string, displayName: string): Promise<string> {
   await page.goto(`${origin}/setup`);
   await expect(page.getByRole("heading", { name: "はじめの登録" })).toBeVisible();
-  await capturePrScreen(page, "setup");
+  await captureMobilePrScreen(page, "setup");
   await page.getByLabel("はじめの合言葉").fill(passphrase);
   await page.getByRole("button", { name: "確かめる" }).click();
   await expect(page.getByRole("heading", { name: "最初のオーナーになる" })).toBeVisible();
   await page.getByLabel("グループ名").fill(groupName);
   await page.getByLabel("表示名").fill(displayName);
-  await capturePrScreen(page, "setup-owner");
+  await captureMobilePrScreen(page, "setup-owner");
   await page.getByRole("button", { name: "パスキーを登録して始める" }).click();
   await expect(page).toHaveURL(/\/groups\/[0-9a-f-]+$/u, { timeout: passkeyTimeout });
   await expect(page.getByRole("heading", { name: groupName })).toBeVisible({ timeout: passkeyTimeout });
@@ -65,11 +79,11 @@ export async function issueInvite(page: Page): Promise<string> {
 export async function joinInvite(page: Page, inviteUrl: string, displayName: string, groupName: string): Promise<string> {
   await page.goto(inviteUrl);
   await expect(page.getByRole("heading", { name: "ログイン" })).toBeVisible();
-  await capturePrScreen(page, "invite-login");
+  await captureMobilePrScreen(page, "invite-login");
   await page.getByRole("button", { name: "パスキーを登録" }).click();
   await expect(page.getByRole("heading", { name: `「${groupName}」に招待されました。` })).toBeVisible({ timeout: passkeyTimeout });
   await page.getByLabel("表示名").fill(displayName);
-  await capturePrScreen(page, "invite-join");
+  await captureMobilePrScreen(page, "invite-join");
   await page.getByRole("button", { name: "参加する" }).click();
   await expect(page).toHaveURL(/\/groups\/[0-9a-f-]+$/u, { timeout: passkeyTimeout });
   await expect(page.getByRole("heading", { name: groupName })).toBeVisible();
@@ -225,7 +239,7 @@ export async function progressTicketToPickedUp(page: Page): Promise<void> {
 export async function logout(page: Page): Promise<void> {
   await groupNavigation(page).getByRole("link", { name: "自分" }).click();
   await expect(page.getByRole("heading", { name: "自分の設定" })).toBeVisible();
-  await capturePrScreen(page, "settings");
+  await captureMobilePrScreen(page, "settings");
   await page.getByRole("button", { name: "ログアウト" }).click();
   await expect(page.getByRole("heading", { name: "ログイン" })).toBeVisible();
 }
@@ -235,12 +249,13 @@ export async function loginWithPasskey(page: Page, expectedHeading: string): Pro
   await expect(page.getByRole("heading", { name: expectedHeading })).toBeVisible({ timeout: passkeyTimeout });
 }
 
-export async function registerPushDevice(page: Page, label: string): Promise<void> {
+export async function registerPushDevice(page: Page, label: string, captureEmpty = false): Promise<void> {
   await groupNavigation(page).getByRole("link", { name: "自分" }).click();
   await expect(page.getByRole("heading", { name: "自分の設定" })).toBeVisible();
   await page.getByRole("link", { name: "通知先を確かめる" }).click();
   await expect(page.getByRole("heading", { name: "通知先" })).toBeVisible();
+  if (captureEmpty) await captureMobilePrScreen(page, "push-devices-empty");
   await page.getByRole("button", { name: "この端末を登録する" }).click();
   await expect(page.getByText(label)).toBeVisible();
-  await capturePrScreen(page, "push-devices");
+  await captureMobilePrScreen(page, "push-devices");
 }
