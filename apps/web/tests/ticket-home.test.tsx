@@ -68,6 +68,7 @@ function attendance(overrides: Partial<MyAttendanceListItem> = {}): MyAttendance
     title: "HAZE ワンマン",
     date: "2026-11-19",
     venueName: "Zepp Haneda",
+    artistColor: "#1565C0",
     concertId: "01936a5c-7c00-7000-8000-000000000102",
     groupId: "g",
     groupName: "いつもの5人",
@@ -540,17 +541,17 @@ describe("行った公演の半券", () => {
     expect((newest.compareDocumentPosition(oldest) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0).toBe(true);
   });
 
-  it("AW-13 uses the first artist color and falls back to the default color", async () => {
+  it("AW-13 uses the API artist color even when the concert is missing from the past list, and falls back for null", async () => {
     const now = Date.parse("2027-01-01T00:00:00+09:00");
     vi.setSystemTime(new Date(now));
     renderHomeWithAttendances([
-      attendance({ attendanceId: "attendance-colored", title: "色つきの公演", concertId: pastConcert.id }),
-      attendance({ attendanceId: "attendance-missing", title: "色不明の公演", concertId: "missing-concert" }),
+      attendance({ attendanceId: "attendance-colored", title: "色つきの公演", concertId: "concert-not-in-past-list", artistColor: "#E65100" }),
+      attendance({ attendanceId: "attendance-missing", title: "色不明の公演", concertId: "missing-concert", artistColor: null }),
     ]);
     expect(await screen.findByText("色つきの公演")).toBeTruthy();
     const colored = screen.getByText("色つきの公演").closest("[data-past-concert-ticket]");
     const missing = screen.getByText("色不明の公演").closest("[data-past-concert-ticket]");
-    const artistColor = fadedTicketColors("#1565C0", "2026-11-19", true, now);
+    const artistColor = fadedTicketColors("#E65100", "2026-11-19", true, now);
     const fallback = fadedTicketColors(defaultConcertColor, "2026-11-19", true, now);
     expect((colored as HTMLElement | null)?.style.getPropertyValue("--past-ticket-color")).toBe(artistColor.background);
     expect((missing as HTMLElement | null)?.style.getPropertyValue("--past-ticket-color")).toBe(fallback.background);

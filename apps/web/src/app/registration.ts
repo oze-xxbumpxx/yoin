@@ -73,7 +73,7 @@ export type ConcertAttendanceList = {
   invitedBy: { userId: string; displayName: string }[];
 };
 export type MyAttendanceListItem = {
-  attendanceId: string; title: string; date: string; venueName: string; concertId: string | null;
+  attendanceId: string; title: string; date: string; venueName: string; artistColor: string | null; concertId: string | null;
   groupId: string | null; groupName: string | null; hasRecord: boolean; snapshot: boolean;
 };
 export type AttendanceYear = { year: number; upcomingCount: number; pastCount: number };

@@ -200,6 +200,7 @@ describe("listMyAttendances", () => {
         title: "Spring Live",
         date: "2027-01-10",
         venueName: "Hall",
+        artistColor: "#C2185B",
         concertId: fixture.concertId,
         groupId: fixture.groupId,
         groupName: "G",
@@ -211,6 +212,7 @@ describe("listMyAttendances", () => {
         title: "Same Day Live",
         date: "2027-01-10",
         venueName: "Arena",
+        artistColor: null,
         concertId: ids.sameDayConcertId,
         groupId: fixture.groupId,
         groupName: "G",
@@ -222,6 +224,7 @@ describe("listMyAttendances", () => {
         title: "Other Live",
         date: "2027-01-11",
         venueName: "Other hall",
+        artistColor: null,
         concertId: ids.otherConcertId,
         groupId: fixture.otherGroupId,
         groupName: "J",
@@ -233,6 +236,7 @@ describe("listMyAttendances", () => {
         title: "Winter Tour",
         date: "2027-01-12",
         venueName: "Arena",
+        artistColor: null,
         concertId: ids.tourConcertId,
         groupId: fixture.groupId,
         groupName: "G",
@@ -254,6 +258,7 @@ describe("listMyAttendances", () => {
         title: "Autumn Live",
         date: "2026-12-20",
         venueName: "Arena",
+        artistColor: null,
         concertId: ids.pastConcertId,
         groupId: fixture.groupId,
         groupName: "G",
@@ -265,6 +270,7 @@ describe("listMyAttendances", () => {
         title: "Old Snapshot",
         date: "2026-12-15",
         venueName: "Old Venue",
+        artistColor: null,
         concertId: null,
         groupId: null,
         groupName: null,
@@ -278,6 +284,67 @@ describe("listMyAttendances", () => {
       { year: 2027, upcomingCount: 4, pastCount: 0 },
       { year: 2026, upcomingCount: 0, pastCount: 2 },
     ]);
+  });
+
+  it("returns the first artist color and null for attendances without artists", async () => {
+    const concertId = addConcert({ title: "Color Live", date: "2027-01-11" });
+    fixture.sqlite
+      .prepare("INSERT INTO catalog_concert_artists (concert_id, artist_id, position) VALUES (?, ?, ?)")
+      .run(concertId, fixture.secondArtistId, 1);
+    fixture.sqlite
+      .prepare("INSERT INTO catalog_concert_artists (concert_id, artist_id, position) VALUES (?, ?, ?)")
+      .run(concertId, fixture.artistId, 2);
+    const coloredAttendanceId = addAttendance(concertId);
+    const plainConcertId = addConcert({ title: "Plain Live", date: "2027-01-12" });
+    const plainAttendanceId = addAttendance(plainConcertId);
+
+    const upcoming = await list({ when: "upcoming" });
+
+    expect(upcoming).toEqual([
+      expect.objectContaining({ attendanceId: coloredAttendanceId, artistColor: "#1565C0" }),
+      expect.objectContaining({ attendanceId: plainAttendanceId, artistColor: null }),
+    ]);
+  });
+
+  it("uses the smaller artist id when two artists have the same position", async () => {
+    const concertId = addConcert({ title: "Tie Live", date: "2027-01-11" });
+    fixture.sqlite
+      .prepare("INSERT INTO catalog_concert_artists (concert_id, artist_id, position) VALUES (?, ?, 1)")
+      .run(concertId, fixture.secondArtistId);
+    fixture.sqlite
+      .prepare("INSERT INTO catalog_concert_artists (concert_id, artist_id, position) VALUES (?, ?, 1)")
+      .run(concertId, fixture.artistId);
+    const attendanceId = addAttendance(concertId);
+
+    await expect(list({ when: "upcoming" })).resolves.toEqual([
+      expect.objectContaining({ attendanceId, artistColor: "#C2185B" }),
+    ]);
+  });
+
+  it("keeps the number of D1 queries constant as attendances increase", async () => {
+    async function prepareCount() {
+      const originalPrepare = fixture.db.prepare;
+      let count = 0;
+      fixture.db.prepare = (sql: string) => {
+        count += 1;
+        return originalPrepare(sql);
+      };
+      try {
+        await list({ when: "upcoming" });
+      } finally {
+        fixture.db.prepare = originalPrepare;
+      }
+      return count;
+    }
+
+    addAttendance(fixture.concertId);
+    const firstCount = await prepareCount();
+    for (const title of ["Two", "Three", "Four"]) {
+      addAttendance(addConcert({ title, date: "2027-01-11" }));
+    }
+
+    await expect(list({ when: "upcoming" })).resolves.toHaveLength(4);
+    expect(await prepareCount()).toBe(firstCount);
   });
 
   it("AP-02 lists a past attendance without a record as hasRecord false", async () => {
