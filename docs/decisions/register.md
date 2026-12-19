@@ -6,7 +6,7 @@
 
 番号は出典へのリンクで、論点の記録は`<機能名>/<論点のid>`、ADRは`ADR-0008/3`の形。ADRの選んだ案と推奨と同じかは、ADRの本文と論点の記録にある。
 
-## 大関さんの決定（180件）
+## 大関さんの決定（185件）
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
@@ -153,6 +153,11 @@
 | [merch/mc-limits](../discussions/merch.md) | アプリの決まり | 入力の上限を、いくつにするか | A）品名200字、価格0〜999,999円（空でよい）、欲しい数1〜99、1つのツアーか公演に属する品目は200まで | 同じ | 2026-12-19 |
 | [merch/mc-mark-after-change](../discussions/merch.md) | アプリの決まり | 印を付けたあとで欲しい数が変わったら、印をどうするか | A）印は残す。欲しい数を直しても、消しても、印は変わらない | 同じ | 2026-12-19 |
 | [merch/mc-entry](../discussions/merch.md) | 画面の体験 | グッズリストに、どこから入るか | A）公演の画面（S-07）から入る。公演の画面に、品目の数と自分が買う物の数を出す | 同じ | 2026-12-19 |
+| [merch/md-image-route](../discussions/merch.md) | 設計判断 | 画像を上げる・見るのを、署名付きURLにするか、APIを通すか | A）APIを通す。上げるときは画面がAPIに画像を送り、APIが`uploads/`に置く。見るときは画面がAPIの口から画像を読み、APIがそのたびにログインとメンバーを確かめてR2から返す | 同じ | 2026-12-19 |
+| [merch/mc-concert-delete](../discussions/merch.md) | 設計判断 | 公演を消せるかの確かめに、グッズを足す | A）公演限定グッズとグッズリストの`concert_id`にRESTRICTの外部キーを張る。公演を消す`batch()`の先に、merchの公開関数が出す「欲しい数も担当も無いグッズリストを消す」文を入れる。残った行は外部キーが断り、`blockers`に公演限定グッズの数とグッズリストの数を足す | 同じ | 2026-12-19 |
+| [merch/md-image-cache](../discussions/merch.md) | 設計判断 | 見る画像を、ブラウザにどれだけしまうか | A）応答に`Cache-Control: private, max-age=300`を付けて5分だけしまう。画像の口は、R2から読むたびに`r2_usage`のclass Bを1つ足す | 同じ | 2026-12-19 |
+| [merch/md-crop](../discussions/merch.md) | 設計判断 | 写真の切り抜きと縮め方 | A）依存を足さずに作る。画像の上に四角い枠を出し、指でずらして大きさを変える。`canvas`で切り抜き、長い辺1200pxまで縮め、JPEG（質0.85）にして上げる。HEICはSafariが読めるので、同じ流れでJPEGになる | 同じ | 2026-12-19 |
+| [merch/md-wording](../discussions/merch.md) | 画面の体験 | グッズの画面の、ツアーと公演限定の言い方 | A）切り替えは見本どおり「ツアー」「この公演」。一覧の見出しは「ツアーグッズ」「公演限定グッズ」 | 同じ | 2026-12-19 |
 | [next-feature/nf-next](../discussions/next-feature.md) | 設計判断 | 次に要件と設計を書く機能は、どれか | B）公演カタログとセトリ（ツアー、会場とアーティスト、公演を直す、過去の公演、セトリ） | 同じ | 2026-12-11 |
 | [next-feature/nf-scope](../discussions/next-feature.md) | 設計判断 | 公演カタログとセトリを選んだとき、1本の要件にどこまで入れるか | A）公演カタログとセトリをまとめて1本（C-01〜C-09） | 同じ | 2026-12-11 |
 | [next-feature/nf-next-2](../discussions/next-feature.md) | 設計判断 | 公演カタログとセトリの次に、要件と設計を書く機能は、どれか | A）参戦記録（行く予定、誰が行くか、座席・同行者・ひとこと、自分の参戦の一覧、アーティストごと） | 同じ | 2026-12-14 |
@@ -191,7 +196,7 @@
 | [verification-pipeline/count-escapes](../discussions/verification-pipeline.md) | 設計判断 | 見逃しと誤検知を、どう数えるか | A）機械が数える。見逃しの候補は、マージから14日以内の`fix:`、`fix(`、`Revert`、`revert:`で、同じファイルを1つ以上変えたPRである。ラベル`not-escape`が無い限り数える。規則で見えない分は、任意のIssueも数える。誤検知は、同じコミットで`Quality`が失敗したあと再実行で成功したものと、ラベル`false-positive`である。`size-exception`は数えない。広げる月は、見逃し0件、誤検知率20%以下、`Quality`が失敗したPRが5件以上、見本の見逃し0件である。見逃し0件の判定は、測る月が終わってから14日後にする。月の終わりにマージされたPRも、14日を全部数える。広げるかは持ち主が決める。この段階では変数を作らない | 同じ | 2026-12-05 |
 | [verification-pipeline/guard-tests](../discussions/verification-pipeline.md) | 設計判断 | 安全を守る試験と、行を減らす変更を、自動マージするか | A）自動マージ、レビューの判定、hookを守る試験と`tests/ci/`は対象外にする。ファイルの削除と、試験で削除行が追加行より多い変更は、人がマージする | 同じ | 2026-12-07 |
 
-## AIの仮決定（35件）
+## AIの仮決定（31件）
 
 大関さんが異議なしで承認するか、PRのマージで決定に移るまで、決まったこととして扱わない。
 
@@ -227,10 +232,6 @@
 | [first-slice/aborted-revocation-retention-start](../discussions/first-slice.md) | 設計判断 | 中止した失効の記録の90日をどこから数えるか | A）中止した記録は、作った時刻から90日で消す | （推奨で仮に決めた） |  |
 | [first-slice/push-redirect-status-retry](../discussions/first-slice.md) | 設計判断 | Pushサービスの3xx応答をどう扱うか | A）一時失敗として送り直す | （推奨で仮に決めた） |  |
 | [first-slice/push-service-ttl](../discussions/first-slice.md) | 設計判断 | Pushサービスに通知をどのくらい預けるか | A）送信を始めた時刻から`recover_until`までの残り秒数を`TTL`にする | （推奨で仮に決めた） |  |
-| [merch/mc-concert-delete](../discussions/merch.md) | 設計判断 | 公演を消せるかの確かめに、グッズを足す | A）公演限定グッズとグッズリストの`concert_id`にRESTRICTの外部キーを張る。公演を消す`batch()`の先に、merchの公開関数が出す「欲しい数も担当も無いグッズリストを消す」文を入れる。残った行は外部キーが断り、`blockers`に公演限定グッズの数とグッズリストの数を足す | （推奨で仮に決めた） |  |
-| [merch/md-image-cache](../discussions/merch.md) | 設計判断 | 見る画像を、ブラウザにどれだけしまうか | A）応答に`Cache-Control: private, max-age=300`を付けて5分だけしまう。画像の口は、R2から読むたびに`r2_usage`のclass Bを1つ足す | （推奨で仮に決めた） |  |
-| [merch/md-crop](../discussions/merch.md) | 設計判断 | 写真の切り抜きと縮め方 | A）依存を足さずに作る。画像の上に四角い枠を出し、指でずらして大きさを変える。`canvas`で切り抜き、長い辺1200pxまで縮め、JPEG（質0.85）にして上げる。HEICはSafariが読めるので、同じ流れでJPEGになる | （推奨で仮に決めた） |  |
-| [merch/md-wording](../discussions/merch.md) | 画面の体験 | グッズの画面の、ツアーと公演限定の言い方 | A）切り替えは見本どおり「ツアー」「この公演」。一覧の見出しは「ツアーグッズ」「公演限定グッズ」 | （推奨で仮に決めた） |  |
 | [studio-design/studio-days-left](../discussions/studio-design.md) | アプリの決まり | 「あと○日」をどう数えるか | A）日本時間の今日の日付から公演日までの日数で数え、当日は「本日」にする | （推奨で仮に決めた） | 2026-12-19 |
 
 ## 置き換えた決定（67件）

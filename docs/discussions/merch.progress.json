@@ -16,10 +16,14 @@
       }
     },
     "design": {
-      "state": "waiting",
+      "state": "done",
       "docs": [
         "docs/designs/merch.md"
-      ]
+      ],
+      "approved": {
+        "pr": 417,
+        "at": "2026-12-19"
+      }
     },
     "plan": {
       "state": "pending"
