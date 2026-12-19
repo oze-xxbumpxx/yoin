@@ -1,0 +1,421 @@
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router";
+import { Button } from "../components/ui/button";
+import { useAccount } from "./account-provider";
+import { formatConcertDate } from "./concert-utils";
+import { memberColor } from "./member-color";
+import { RegistrationError } from "./registration";
+import type { AttendanceCompanionInput, AttendanceRecord, ConcertDetail, Member, MyAttendance } from "./registration";
+import {
+  ActionProgress, detailClass, fieldClass, labelClass, Notice, RegistrationScreen, registrationMessage, useAction,
+} from "./registration-screen";
+
+const companionLimit = 20;
+const seatMaxLength = 100;
+const commentMaxLength = 1000;
+const companionNameMaxLength = 50;
+
+type NormalAttendance = MyAttendance & { snapshot: false; concertId: string; groupId: string };
+type ScreenData = {
+  attendance: NormalAttendance;
+  concert: ConcertDetail;
+  members: Member[];
+  companionNames: string[];
+};
+type EditableCompanion =
+  | { kind: "member"; userId: string; label: string }
+  | { kind: "name"; name: string; label: string };
+type ErrorField = "seat" | "comment" | "companions" | "concert";
+type FieldErrors = Partial<Record<ErrorField, string>>;
+
+function useApi() {
+  const account = useAccount();
+  return account?.api ?? null;
+}
+
+function japanToday(now: number) {
+  return new Date(now + 9 * 60 * 60_000).toISOString().slice(0, 10);
+}
+
+function nullIfBlank(value: string) {
+  return value.trim() === "" ? null : value;
+}
+
+function companionKey(companion: EditableCompanion) {
+  return companion.kind === "member" ? `member:${companion.userId}` : `name:${companion.name}`;
+}
+
+function initialCompanions(record: AttendanceRecord | null): EditableCompanion[] {
+  const companions: EditableCompanion[] = [];
+  const seen = new Set<string>();
+  for (const companion of record?.companions ?? []) {
+    const editable: EditableCompanion = "userId" in companion
+      ? { kind: "member", userId: companion.userId, label: companion.displayName }
+      : { kind: "name", name: companion.name, label: companion.name };
+    const key = companionKey(editable);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    companions.push(editable);
+  }
+  return companions;
+}
+
+function companionInput(companions: readonly EditableCompanion[]): AttendanceCompanionInput[] {
+  return companions.map((companion) => companion.kind === "member" ? { userId: companion.userId } : { name: companion.name });
+}
+
+function companionsForSave(companions: readonly EditableCompanion[], companionName: string): { companions: readonly EditableCompanion[]; limitExceeded: boolean } {
+  const name = companionName.trim();
+  if (name === "" || companions.some((companion) => companionKey(companion) === `name:${name}`)) {
+    return { companions, limitExceeded: false };
+  }
+  if (companions.length >= companionLimit) return { companions, limitExceeded: true };
+  return { companions: [...companions, { kind: "name", name, label: name }], limitExceeded: false };
+}
+
+function addError(errors: Partial<Record<ErrorField, string[]>>, field: ErrorField, message: string) {
+  errors[field] = [...(errors[field] ?? []), message];
+}
+
+function invalidInputFields(error: RegistrationError): FieldErrors {
+  const grouped: Partial<Record<ErrorField, string[]>> = {};
+  for (const entry of error.errors) {
+    if (entry.path === "concert" && entry.code === "not_started") {
+      addError(grouped, "concert", "公演日の前なので、まだ記録を保存できません。");
+    } else if (entry.path === "seat") {
+      addError(grouped, "seat", entry.code === "too_big" ? `座席は${seatMaxLength}字までです。` : "座席を確かめてください。");
+    } else if (entry.path === "comment") {
+      addError(grouped, "comment", entry.code === "too_big" ? `ひとことは${commentMaxLength}字までです。` : "ひとことを確かめてください。");
+    } else if (entry.path === "companions" || entry.path.startsWith("companions.")) {
+      if (entry.path === "companions" && entry.code === "too_big") {
+        addError(grouped, "companions", `同行者は${companionLimit}人までです。`);
+      } else if (entry.path.endsWith(".name") && entry.code === "too_big") {
+        addError(grouped, "companions", `同行者の名前は${companionNameMaxLength}字までです。`);
+      } else if (entry.path.endsWith(".name") && entry.code === "required") {
+        addError(grouped, "companions", "同行者の名前を書いてください。");
+      } else {
+        addError(grouped, "companions", "同行者を確かめてください。");
+      }
+    }
+  }
+  const fields: FieldErrors = {};
+  for (const field of ["seat", "comment", "companions", "concert"] as const) {
+    const messages = grouped[field];
+    if (messages !== undefined && messages.length > 0) fields[field] = Array.from(new Set(messages)).join(" ");
+  }
+  return fields;
+}
+
+function editableAttendance(attendance: MyAttendance): NormalAttendance | null {
+  if (attendance.snapshot) return null;
+  if (attendance.concertId === null || attendance.groupId === null) throw new RegistrationError(404, "not_found");
+  return attendance as NormalAttendance;
+}
+
+export function AttendanceRecordScreen() {
+  const { groupId = "", attendanceId = "" } = useParams();
+  const api = useApi();
+  const account = useAccount();
+  const [data, setData] = useState<ScreenData | null>(null);
+  const [snapshot, setSnapshot] = useState<MyAttendance | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (api === null) return;
+    let active = true;
+    setData(null);
+    setSnapshot(null);
+    setLoadError(null);
+    void api.myAttendance(attendanceId).then(async (attendance) => {
+      const editable = editableAttendance(attendance);
+      if (editable === null) return { attendance, editable: null, concert: null, members: null, companionNames: null };
+      if (editable.groupId !== groupId) throw new RegistrationError(404, "not_found");
+      const [concert, members, companionNames] = await Promise.all([
+        api.concert(groupId, editable.concertId),
+        api.members(groupId),
+        api.companionNames(),
+      ]);
+      return { attendance, editable, concert, members, companionNames };
+    }).then((result) => {
+      if (!active) return;
+      if (result.editable === null || result.concert === null || result.members === null || result.companionNames === null) {
+        setSnapshot(result.attendance);
+      } else {
+        setData({ attendance: result.editable, concert: result.concert, members: result.members, companionNames: result.companionNames });
+      }
+    }).catch((error: unknown) => {
+      if (!active) return;
+      setLoadError(error instanceof RegistrationError && error.code === "not_found"
+        ? "参戦が見つかりません。すでに消されている可能性があります。"
+        : registrationMessage(error));
+    });
+    return () => { active = false; };
+  }, [api, groupId, attendanceId]);
+
+  const loading = <RegistrationScreen title="参戦記録" group back><p className={detailClass}>読み込んでいます。</p></RegistrationScreen>;
+  if (loadError !== null) return <RegistrationScreen title="参戦記録" group back><Notice message={loadError} /></RegistrationScreen>;
+  if (snapshot !== null) {
+    return (
+      <RegistrationScreen title={`${snapshot.title}の記録`} eyebrow="参戦記録" group back>
+        <section className="rounded-md bg-card p-4">
+          <p>グループを離れたあとの参戦なので、この画面では記録を書き換えられません。</p>
+        </section>
+      </RegistrationScreen>
+    );
+  }
+  const currentUserId = account?.account?.kind === "registered" ? account.account.user.userId : null;
+  if (api === null || account?.loading !== false || currentUserId === null || data === null) return loading;
+  if (data.concert.date > japanToday(Date.now())) {
+    return (
+      <RegistrationScreen title={`${data.attendance.title}の記録`} eyebrow="参戦記録" group back>
+        <section className="rounded-md bg-card p-4">
+          <p>公演日の前なので、記録はまだ書けません。公演日に開いてください。</p>
+          <p className={`${detailClass} mt-2`}><time dateTime={data.concert.date}>{formatConcertDate(data.concert.date)}</time>・{data.concert.venue.name}</p>
+          <Button asChild variant="outline" className="mt-4"><Link to={`/groups/${groupId}/concerts/${data.concert.id}`}>公演の画面へ戻る</Link></Button>
+        </section>
+      </RegistrationScreen>
+    );
+  }
+  return (
+    <AttendanceRecordForm
+      key={attendanceId}
+      groupId={groupId}
+      attendance={data.attendance}
+      concert={data.concert}
+      members={data.members}
+      companionNames={data.companionNames}
+      currentUserId={currentUserId}
+    />
+  );
+}
+
+function AttendanceRecordForm({ groupId, attendance, concert, members, companionNames, currentUserId }: {
+  groupId: string;
+  attendance: NormalAttendance;
+  concert: ConcertDetail;
+  members: Member[];
+  companionNames: string[];
+  currentUserId: string;
+}) {
+  const api = useApi();
+  const navigate = useNavigate();
+  const action = useAction<"save" | "delete">();
+  const [seat, setSeat] = useState(attendance.record?.seat ?? "");
+  const [comment, setComment] = useState(attendance.record?.comment ?? "");
+  const [companions, setCompanions] = useState<EditableCompanion[]>(() => initialCompanions(attendance.record));
+  const [companionName, setCompanionName] = useState("");
+  const [candidate, setCandidate] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const candidates = companionNames.slice(0, companionLimit);
+  const selectableMembers = members.filter((member) => member.userId !== currentUserId);
+  const companionKeys = new Set(companions.map(companionKey));
+  const limitReached = companions.length >= companionLimit;
+
+  function saveError(error: unknown) {
+    if (error instanceof RegistrationError && error.code === "invalid_input") {
+      const fields = invalidInputFields(error);
+      setFieldErrors(fields);
+      if (Object.keys(fields).length > 0) return "入力内容を確かめてください。";
+    } else {
+      setFieldErrors({});
+    }
+    return registrationMessage(error);
+  }
+
+  async function save() {
+    if (api === null) return;
+    const companionsToSave = companionsForSave(companions, companionName);
+    if (companionsToSave.limitExceeded) {
+      setFieldErrors({ companions: `同行者は${companionLimit}人までです。` });
+      return;
+    }
+    await api.saveAttendanceRecord(groupId, attendance.attendanceId, {
+      seat: nullIfBlank(seat),
+      comment: nullIfBlank(comment),
+      companions: companionInput(companionsToSave.companions),
+    });
+    await navigate(`/groups/${groupId}/concerts/${concert.id}`);
+  }
+
+  async function removeRecord() {
+    if (api === null) return;
+    await api.deleteAttendanceRecord(groupId, attendance.attendanceId);
+    await navigate(`/groups/${groupId}/concerts/${concert.id}`);
+  }
+
+  function toggleMember(member: Member) {
+    setCompanions((current) => {
+      const key = `member:${member.userId}`;
+      if (current.some((companion) => companionKey(companion) === key)) {
+        return current.filter((companion) => companionKey(companion) !== key);
+      }
+      if (current.length >= companionLimit) return current;
+      return [...current, { kind: "member", userId: member.userId, label: member.displayName }];
+    });
+  }
+
+  function removeCompanion(key: string) {
+    setCompanions((current) => current.filter((companion) => companionKey(companion) !== key));
+  }
+
+  function addNamedCompanion() {
+    const name = companionName.trim();
+    if (name === "") return;
+    setCompanions((current) => {
+      if (current.length >= companionLimit || current.some((companion) => companionKey(companion) === `name:${name}`)) return current;
+      return [...current, { kind: "name", name, label: name }];
+    });
+    setCompanionName("");
+    setCandidate("");
+  }
+
+  return (
+    <RegistrationScreen title={`${attendance.title}の記録`} eyebrow="参戦記録" group back>
+      <section className="rounded-md bg-card p-4">
+        <p className="font-bold wrap-anywhere">{concert.venue.name}</p>
+        <p className={detailClass}><time dateTime={concert.date}>{formatConcertDate(concert.date)}</time></p>
+      </section>
+      <form method="post" className="space-y-4" onSubmit={(event) => {
+        event.preventDefault();
+        setFieldErrors({});
+        void action.run(save, "save", saveError);
+      }}>
+        <div>
+          <label className={labelClass}>座席
+            <input
+              className={fieldClass}
+              value={seat}
+              disabled={action.pending}
+              aria-invalid={fieldErrors.seat !== undefined}
+              aria-describedby={fieldErrors.seat === undefined ? "seat-help" : "seat-help seat-error"}
+              onChange={(event) => setSeat(event.currentTarget.value)}
+            />
+          </label>
+          <p id="seat-help" className={`${detailClass} mt-2`}>{seatMaxLength}字まで入力できます。</p>
+          {fieldErrors.seat !== undefined && <p id="seat-error" role="alert" className="mt-2 text-[13px] text-destructive">{fieldErrors.seat}</p>}
+        </div>
+
+        <section aria-labelledby="companions-heading" className="space-y-3 rounded-md bg-card p-4">
+          <div>
+            <h2 id="companions-heading" className="text-xl font-bold">同行者</h2>
+            <p className={`${detailClass} mt-1`}>メンバーから選ぶか、名前を書いて足せます。{companionLimit}人までです。</p>
+          </div>
+          {selectableMembers.length > 0 && <div className="grid gap-2">
+            <p className="text-[13px] font-bold">メンバーから選ぶ</p>
+            <div className="flex flex-wrap gap-2">
+              {selectableMembers.map((member) => {
+                const key = `member:${member.userId}`;
+                const selected = companionKeys.has(key);
+                return (
+                  <button
+                    key={member.userId}
+                    type="button"
+                    aria-pressed={selected}
+                    disabled={action.pending || (!selected && limitReached)}
+                    className={`flex min-h-11 items-center gap-2 rounded-full px-3 py-2 text-[13px] font-bold focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50 ${selected ? "bg-accent-soft outline-2 outline-accent" : "bg-secondary"}`}
+                    onClick={() => toggleMember(member)}
+                  >
+                    <span aria-hidden="true" className="size-5 shrink-0 rounded-full" style={{ backgroundColor: memberColor(member.userId) }} />
+                    {member.displayName}
+                    {selected && <span aria-hidden="true" className="text-accent-ink">✓</span>}
+                  </button>
+                );
+              })}
+            </div>
+          </div>}
+          {companions.length > 0 && <div>
+            <p className="text-[13px] font-bold">選んだ同行者</p>
+            <ul className="mt-2 flex flex-wrap gap-2">
+              {companions.map((companion) => {
+                const key = companionKey(companion);
+                return (
+                  <li key={key} className="flex min-h-11 items-center gap-2 rounded-full bg-secondary py-1 pl-3 pr-1 text-[13px] font-bold">
+                    {companion.kind === "member" && <span aria-hidden="true" className="size-4 shrink-0 rounded-full" style={{ backgroundColor: memberColor(companion.userId) }} />}
+                    {companion.label}
+                    <button
+                      type="button"
+                      aria-label={`${companion.label}を外す`}
+                      disabled={action.pending}
+                      className="grid size-9 place-items-center rounded-full text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                      onClick={() => removeCompanion(key)}
+                    >
+                      ×
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>}
+          <div className="grid gap-3">
+            <label className={labelClass}>同行者の名前
+              <input
+                className={fieldClass}
+                value={companionName}
+                disabled={action.pending || limitReached}
+                aria-invalid={fieldErrors.companions !== undefined}
+                aria-describedby={fieldErrors.companions === undefined ? "companions-help" : "companions-help companions-error"}
+                onChange={(event) => setCompanionName(event.currentTarget.value)}
+                onKeyDown={(event) => {
+                  if (event.key !== "Enter" || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+                  event.preventDefault();
+                  addNamedCompanion();
+                }}
+              />
+            </label>
+            {candidates.length > 0 && <label className={labelClass}>名前の候補
+              <select
+                className={fieldClass}
+                value={candidate}
+                disabled={action.pending || limitReached}
+                onChange={(event) => {
+                  const value = event.currentTarget.value;
+                  setCandidate(value);
+                  if (value !== "") setCompanionName(value);
+                }}
+              >
+                <option value="">選ぶ</option>
+                {candidates.map((name) => <option key={name} value={name}>{name}</option>)}
+              </select>
+            </label>}
+            <div>
+              <Button variant="outline" className="min-h-9 px-3 text-[13px]" disabled={action.pending || limitReached || companionName.trim() === ""} onClick={addNamedCompanion}>名前を足す</Button>
+            </div>
+          </div>
+          <p id="companions-help" className={detailClass}>名前は{companionNameMaxLength}字までです。</p>
+          {limitReached && <p className="rounded-md bg-secondary px-3 py-2 text-[13px]">同行者は{companionLimit}人までです。</p>}
+          {fieldErrors.companions !== undefined && <p id="companions-error" role="alert" className="text-[13px] text-destructive">{fieldErrors.companions}</p>}
+        </section>
+
+        <div>
+          <label className={labelClass}>ひとこと
+            <textarea
+              className={`${fieldClass} min-h-32 py-3`}
+              value={comment}
+              disabled={action.pending}
+              aria-invalid={fieldErrors.comment !== undefined}
+              aria-describedby={fieldErrors.comment === undefined ? "comment-help" : "comment-help comment-error"}
+              onChange={(event) => setComment(event.currentTarget.value)}
+            />
+          </label>
+          <p id="comment-help" className={`${detailClass} mt-2`}>{commentMaxLength}字まで入力できます。</p>
+          {fieldErrors.comment !== undefined && <p id="comment-error" role="alert" className="mt-2 text-[13px] text-destructive">{fieldErrors.comment}</p>}
+        </div>
+
+        {fieldErrors.concert !== undefined && <p role="alert" className="rounded-md bg-secondary px-3 py-2 text-[13px] text-destructive">{fieldErrors.concert}</p>}
+        {action.message !== null && action.message !== "" && <Notice message={action.message} />}
+        <Button type="submit" className="w-full" aria-busy={action.pending && action.pendingAction === "save"} disabled={action.pending || api === null}>
+          {action.pending && action.pendingAction === "save" ? <ActionProgress>保存しています</ActionProgress> : "記録を保存"}
+        </Button>
+      </form>
+      {attendance.record !== null && <section aria-labelledby="delete-record-heading" className="space-y-3 rounded-md bg-card p-4">
+        <div>
+          <h2 id="delete-record-heading" className="text-xl font-bold">記録を消す</h2>
+          <p className={`${detailClass} mt-1`}>記録だけが消えます。参戦は残ります。</p>
+        </div>
+        <Button variant="outline" className="text-destructive" disabled={action.pending || api === null} onClick={() => void action.run(removeRecord, "delete", registrationMessage)}>
+          {action.pending && action.pendingAction === "delete" ? <ActionProgress>消しています</ActionProgress> : "記録を消す"}
+        </Button>
+      </section>}
+    </RegistrationScreen>
+  );
+}

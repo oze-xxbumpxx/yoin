@@ -1,5 +1,5 @@
 import { GroupError, isUuid7 } from "../group/index.ts";
-import { attendanceShared, japanToday } from "./shared.ts";
+import { attendanceShared, firstConcertArtistColorSql, japanToday } from "./shared.ts";
 import type {
   AttendanceServiceOptions,
   AttendanceYear,
@@ -19,6 +19,7 @@ type MyAttendanceRow = {
   title: string | null;
   date: string | null;
   venueName: string | null;
+  artistColor: string | null;
   concertId: string | null;
   groupId: string | null;
   groupName: string | null;
@@ -63,6 +64,7 @@ function mapMyAttendance(row: MyAttendanceRow): MyAttendanceListItem {
     title: row.title,
     date: row.date,
     venueName: row.venueName,
+    artistColor: row.artistColor,
     concertId: row.concertId,
     groupId: row.groupId,
     groupName: row.groupName,
@@ -122,6 +124,7 @@ export async function listMyAttendances(
       COALESCE(c.title, t.name, s.title) AS title,
       ${concertDate} AS date,
       COALESCE(v.name, s.venue_name) AS venueName,
+      ${firstConcertArtistColorSql} AS artistColor,
       a.concert_id AS concertId,
       a.group_id AS groupId,
       CASE WHEN s.attendance_id IS NULL THEN g.name ELSE NULL END AS groupName,

@@ -80,6 +80,7 @@ export type MyAttendanceListItem = {
   title: string;
   date: string;
   venueName: string;
+  artistColor: string | null;
   concertId: string | null;
   groupId: string | null;
   groupName: string | null;
@@ -102,6 +103,13 @@ export type ArtistSummaryItem = {
   count: number;
   dates: string[];
 };
+
+export const firstConcertArtistColorSql = `(SELECT ar.color
+  FROM catalog_concert_artists ca
+  JOIN catalog_artists ar ON ar.id = ca.artist_id
+  WHERE ca.concert_id = a.concert_id
+  ORDER BY ca.position, ar.id
+  LIMIT 1)`;
 
 export function errorIs(error: unknown, fragment: string) {
   return error instanceof Error && (error.message.includes(fragment) ||

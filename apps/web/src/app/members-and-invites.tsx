@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { Button } from "../components/ui/button";
 import { useAccount } from "./account-provider";
+import { memberRingGradient } from "./member-color";
 import { createRegistrationApi, RegistrationError } from "./registration";
 import { ActionProgress, detailClass, fieldClass, labelClass, newRequestId, Notice, RegistrationScreen, registrationMessage, useAction } from "./registration-screen";
 import { useSession } from "./session-provider";
@@ -40,7 +41,7 @@ export function MembersAndInvites() {
       <Notice message={loadError} />
       {current && <>
         <div className="flex min-w-0 items-center gap-3">
-          <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-(image:--member-count-ring)">
+          <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full" style={{ background: memberRingGradient(current.members.map((member) => member.userId)) }}>
             <span className="grid size-9 place-items-center rounded-full bg-background font-latin font-bold text-foreground">{current.members.length}</span>
           </span>
           <div className="min-w-0">

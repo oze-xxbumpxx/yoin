@@ -31,8 +31,9 @@ description: >
    - [ask-questions](../ask-questions/SKILL.md)。優先度が高い問いを出して、答えが来るまで該当の節を書かない。
    - L3は[create-requirements-document](../create-requirements-document/SKILL.md)。
    - [create-design-document](../create-design-document/SKILL.md)。契約が変わる条件はorchestration-policy。外部入出力か大量データを扱うL3は、設計書の性能の節を厚く書く。
+   - 新しい画面があれば、設計の承認の前に、見本の絵つきのボードで大関さんとデザインを合意する。合意は論点の記録に「決定」で残し、見本の画像を`docs/design-assets/screens/<機能名>/`に置いて、設計書と同じPRに入れる（`docs/agents/screen-design.md`）。
    - ユーザーの設計承認を待つ。承認の前にアプリのコードを変えない。
-6. L2/L3は設計の承認のあと、実装計画・試験計画・実装をDevinに委譲する（`docs/agents/how-we-work.md`）。承認済みの設計書を起点に、実装計画と試験計画を頼むIssueを作る。Issueには、[create-implementation-plan](../create-implementation-plan/SKILL.md)と[create-test-plan](../create-test-plan/SKILL.md)の手順で書くこと、分け方の表にタスクごとの主に触るファイルとeffortを書くこと、委譲する各タスクの本文を`<!-- delegation-task:<タスク名> -->`と`<!-- /delegation-task -->`で囲むこと（`delegation.mjs open-task`が読む区間）、PRの本文に`Closes #<Issue番号>`を書くことを入れる。Issueを作ったら`node .claude/scripts/delegation.mjs init <Issue番号> --model <SWE-2.1の名前>`で委譲の記録を作る（名前は`devin models list`に出るもの）。計画がマージされたら、実装のタスクを[review-devin-pr](../review-devin-pr/SKILL.md)の手順で委譲し、DevinのPRも同じ手順でレビューする。
+6. L2/L3は設計の承認のあと、実装計画・試験計画・実装をDevinに委譲する（`docs/agents/how-we-work.md`）。承認済みの設計書を起点に、実装計画と試験計画を頼むIssueを作る。Issueには、[create-implementation-plan](../create-implementation-plan/SKILL.md)と[create-test-plan](../create-test-plan/SKILL.md)の手順で書くこと、分け方の表にタスクごとの主に触るファイルとeffortを書くこと、委譲する各タスクの本文を`<!-- delegation-task:<タスク名> -->`と`<!-- /delegation-task -->`で囲むこと（`delegation.mjs open-task`が読む区間）、各タスクの本文に「- 新しい画面:」の1行を書くこと（`docs/agents/screen-design.md`）、PRの本文に`Closes #<Issue番号>`を書くことを入れる。Issueを作ったら`node .claude/scripts/delegation.mjs init <Issue番号> --model <SWE-2.1の名前>`で委譲の記録を作る（名前は`devin models list`に出るもの）。計画がマージされたら、実装のタスクを[review-devin-pr](../review-devin-pr/SKILL.md)の手順で委譲し、DevinのPRも同じ手順でレビューする。
 7. 実装のあとのレビューは[review-devin-pr](../review-devin-pr/SKILL.md)に従う。このセッションはコードを直さない。
 8. `security-reviewer`を起動しなかったL2は、省略理由を報告に1行書く。判断に迷うときは起動する。
 9. 改善サイクルは`docs/agents/improvement.md`に従う。L2/L3のPRがマージされたら、このセッションが[reflect-task](../reflect-task/SKILL.md)を読んで振り返りを書く。

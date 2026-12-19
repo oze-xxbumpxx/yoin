@@ -42,9 +42,11 @@ Webアプリのコードは`apps/web/`にある。
 - PRを開く前に、実在する試験を通す。無いゲートはunknownと書く。
 - `main`へ直接コミットしない。`main`へ直接pushしない。マージは人が行う。
 - 秘密の値をコミットしない。VAPIDの秘密鍵、招待トークンを作る値、Better Authの秘密の値は、Workersのsecret（`void secret put`）に置く。CIが使う`CLOUDFLARE_API_TOKEN`はGitHubのSecretsに置く（ADR-0008）。
+- 新しい画面は、大関さんがデザインに合意してから実装に渡す。合意は設計の段階で、見本の絵つきのボードで取り、論点の記録に「決定」で残し、見本の画像を`docs/design-assets/screens/<機能名>/`に置く。実装計画の各タスクと、画面を頼むIssueには「- 新しい画面: なし」か「- 新しい画面: <画面>。デザイン合意: <機能名>/screen-<画面の名前>」の1行を書く。合意が無い新しい画面は、Devinは作らずに止まる。手順は`docs/agents/screen-design.md`。
 - 画面を足すPRと、画面の見た目や動きを変えるPRは、その画面でE2Eから`capturePrScreen`（`tests/support/pr-media.ts`）を呼ぶ。CIはmainとPRで同じE2Eを動かし、見た目が変わった画面とそこまでの動きのGIFだけを、PRのコメント「画面の記録」に貼る。E2Eで通れない画面は、手で撮った画像か動画をPRの説明の「画面の記録」に貼る。
 - Devinは、PRの説明の「人が重点的に見るべきファイル」を毎回書く。雛形は`.github/pull_request_template.md`。パス、必要なら行、理由1行。危険の高い順。無ければ理由。空欄にしない。
 - Devinは、PRの説明の「マージに必要な証拠」に、Issueの同じ節の各項目を結果つきで書く。Issueにその節が無ければ、`.github/ISSUE_TEMPLATE/devin-task.md`の項目を使う。該当しない項目は「対象外」と理由を書く。空欄にしない。
+- PRの説明には、検証の3点を既存の節へ短い結果で書く。新しい節は足さない。「確かめたこと」に、動作確認のコマンドと結果を書き、失敗か異常系を1件以上入れる。動かしていないものは`unknown`と理由。「マージに必要な証拠」に、影響する範囲と戻し方を1〜2行で足す。実行の記録そのものは、今までどおりこの節に置く。「重点的に見てほしいところ」に、人が設計かリスクを判断する箇所を1〜2個、パスと何を決めるかで書く。無ければ「なし」と理由。
 - PRを出すエージェントは、コードツアーをそのPRのArtifactsへ載せる。人が先に読むのは「どこを見るか」である。雛形は`docs/agents/code-tour.md`。見出しを埋め、HTMLコメントを消したファイルを、コミットせずに`node scripts/publish-code-tour.mjs <owner/repo> <PR番号> <ファイル>`で公開する。名前は`code-tour`、中身はMarkdown（APIの`type`は`generic`）、今のheadのコミットに紐づける。ファイルが空、またはHTMLコメントが残っているときは終了コード2で、公開しない。プレビューが無効なときなど、載らないときはスクリプトが注記を出して終了コード0で終わる。そのときは同じ中身をPRの説明に書く。載せていても、説明の既存の節は省かない。
 
 ## してはいけないこと
@@ -101,6 +103,7 @@ VAPIDの秘密鍵、招待トークンを作る値、Better Authの秘密の値�
 | 現在の状態 | `docs/agents/current-state.md` |
 | 進め方の決まり | `docs/agents/how-we-work.md` |
 | 作業分担 | `docs/agents/roles.md` |
+| 新しい画面のデザインの合意 | `docs/agents/screen-design.md` |
 | 大関さんが決めること・決定の台帳 | `docs/agents/human-decisions.md`、`docs/decisions/register.md` |
 | レビュー | `docs/agents/review.md` |
 | 振り返りと改善 | `docs/agents/improvement.md` |
