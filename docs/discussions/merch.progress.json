@@ -6,7 +6,10 @@
   "round": 1,
   "stages": {
     "requirements": {
-      "state": "active"
+      "state": "approval",
+      "docs": [
+        "docs/requirements/merch.md"
+      ]
     },
     "design": {
       "state": "pending"
@@ -27,5 +30,5 @@
       "state": "pending"
     }
   },
-  "updated_at": "2026-12-17T06:22:06.061Z"
+  "updated_at": "2026-12-19T01:31:35.100Z"
 }
