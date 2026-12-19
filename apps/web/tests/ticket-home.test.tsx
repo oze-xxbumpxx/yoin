@@ -13,7 +13,7 @@ import { appRoutes } from "../src/app/routes";
 import { createSessionStore } from "../src/app/session";
 import { SessionProvider } from "../src/app/session-provider";
 import { NewTicketApplicationScreen, TicketApplicationScreen } from "../src/app/ticket";
-import { concertDaysRemaining, nextTicketActions, selectSeatApplication } from "../src/app/ticket-utils";
+import { concertDaysRemaining, formatJapanDateTime, nextTicketActions, selectSeatApplication } from "../src/app/ticket-utils";
 
 type Api = ReturnType<typeof createRegistrationApi>;
 
@@ -38,6 +38,10 @@ const concertDetail: ConcertDetail = {
 };
 const concertListItem: ConcertListItem = { ...concert, changed: null };
 
+function isoInDays(days: number) {
+  return new Date(Date.now() + days * 24 * 60 * 60_000).toISOString();
+}
+
 function application(overrides: Partial<TicketApplication> = {}): TicketApplication {
   return {
     id: "01936a5c-7c00-7000-8000-000000000201",
@@ -49,9 +53,9 @@ function application(overrides: Partial<TicketApplication> = {}): TicketApplicat
     status: "won",
     displayStatus: "won",
     pickupAvailable: false,
-    resultAnnouncedAt: "2027-01-05T12:00:00.000+09:00",
-    paymentDeadline: "2027-01-10T21:00:00.000+09:00",
-    pickupStartsAt: "2027-01-16T10:00:00.000+09:00",
+    resultAnnouncedAt: isoInDays(4),
+    paymentDeadline: isoInDays(9),
+    pickupStartsAt: isoInDays(15),
     seatOrEntryNumber: null,
     concertTitle: concert.title,
     concertDate: concert.date,
@@ -137,11 +141,81 @@ describe("W04 ticket application screen privacy and seat selection", () => {
       ticketApplications: vi.fn(async () => [own]),
     });
     renderWithAccount(`/groups/g/ticket-applications/${own.id}`, "/groups/:groupId/ticket-applications/:applicationId", <TicketApplicationScreen />, api);
-    expect(await screen.findByRole("link", { name: "直す" })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: "編集" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "チケット申込" }).getAttribute("tabindex")).toBe("-1");
     expect(screen.getByRole("button", { name: "入金済みにする" })).toBeTruthy();
     expect(screen.getByText("前日 20:00 と 3時間前に予約してあります。")).toBeTruthy();
     expect(screen.getByRole("link", { name: "通知先を登録すると届きます" }).getAttribute("href")).toBe("/groups/g/push");
-    expect(screen.getByLabelText("申込の段階").textContent?.match(/✓/gu)).toHaveLength(2);
+    expect(screen.getByLabelText("申込の段階").textContent?.match(/✓/gu)).toHaveLength(1);
+  });
+
+  it("shows the six states with badges and the designed progress visibility", async () => {
+    const cases = [
+      { status: "applied", displayStatus: "applied", label: "申込済み", progress: true, current: 0 },
+      { status: "won", displayStatus: "won", label: "当選", progress: true, current: 1 },
+      { status: "paid", displayStatus: "paid", label: "入金済み", progress: true, current: 2 },
+      { status: "picked_up", displayStatus: "picked_up", label: "受取済み", progress: true, current: 3 },
+      { status: "lost", displayStatus: "lost", label: "落選", progress: false, current: -1 },
+      { status: "won", displayStatus: "expired", label: "期限切れ", progress: false, current: -1, paymentDeadline: isoInDays(1) },
+    ] as const;
+
+    for (const entry of cases) {
+      const value = application({
+        status: entry.status,
+        displayStatus: entry.displayStatus,
+        paymentDeadline: "paymentDeadline" in entry ? entry.paymentDeadline : isoInDays(9),
+      });
+      const api = apiFor("user-b", {
+        ticketApplication: vi.fn(async () => value),
+        concert: vi.fn(async () => concertDetail),
+      });
+      const view = renderWithAccount(`/groups/g/ticket-applications/${value.id}`, "/groups/:groupId/ticket-applications/:applicationId", <TicketApplicationScreen />, api);
+      const summary = await screen.findByRole("region", { name: "申込の内容" });
+      expect(within(summary).getByText(entry.label)).toBeTruthy();
+      expect(document.querySelector(".concert-ticket")).toBeNull();
+      expect(document.querySelector("[data-status-stamp]")).toBeNull();
+      expect(document.querySelector(".ticket-barcode")).toBeNull();
+
+      const progress = screen.queryByLabelText("申込の段階");
+      if (!entry.progress) {
+        expect(progress).toBeNull();
+        expect(screen.queryByRole("region", { name: "次にすること" })).toBeNull();
+      } else {
+        expect(progress).not.toBeNull();
+        const items = Array.from(progress?.querySelectorAll("li") ?? []);
+        expect(items).toHaveLength(4);
+        items.forEach((item, index) => {
+          const marks = Array.from(item.querySelectorAll("span[aria-hidden=true]"));
+          const circle = marks.at(-1);
+          if (index < entry.current) expect(circle?.className).toContain("bg-accent");
+          else if (index === entry.current) expect(circle?.className).toContain("border-accent");
+          else expect(circle?.className).toContain("bg-secondary");
+        });
+        expect(progress?.textContent?.match(/✓/gu) ?? []).toHaveLength(entry.current);
+      }
+      view.unmount();
+    }
+  });
+
+  it("puts the payment deadline and its only primary action in one accent panel", async () => {
+    const own = application();
+    const api = apiFor("user-b", {
+      ticketApplication: vi.fn(async () => own),
+      concert: vi.fn(async () => concertDetail),
+    });
+    renderWithAccount(`/groups/g/ticket-applications/${own.id}`, "/groups/:groupId/ticket-applications/:applicationId", <TicketApplicationScreen />, api);
+    const panel = await screen.findByRole("region", { name: "次にすること" });
+    expect(within(panel).getByText("入金期限")).toBeTruthy();
+    const [dateWithWeekday, timeText] = formatJapanDateTime(own.paymentDeadline ?? "").split(" ");
+    const weekdayMatch = /（.）$/u.exec(dateWithWeekday);
+    const weekdayText = weekdayMatch?.[0] ?? "";
+    const dateText = weekdayText === "" ? dateWithWeekday : dateWithWeekday.slice(0, -weekdayText.length);
+    expect(within(panel).getByText(dateText)).toBeTruthy();
+    expect(within(panel).getByText(weekdayText)).toBeTruthy();
+    expect(within(panel).getByText(timeText)).toBeTruthy();
+    expect(within(panel).getByRole("button", { name: "入金済みにする" })).toBeTruthy();
+    expect(within(panel).getByText("支払いを済ませたら、ここで記録してください。")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "入金済みにする" })).toHaveLength(1);
   });
 
   it("names the invalid input fields returned by the API", async () => {
@@ -164,7 +238,7 @@ describe("W04 ticket application screen privacy and seat selection", () => {
     });
     renderWithAccount(`/groups/g/ticket-applications/new?concertId=${concert.id}`, "/groups/:groupId/ticket-applications/new", <NewTicketApplicationScreen />, api);
     fireEvent.change(await screen.findByLabelText("受付名"), { target: { value: "FC先行" } });
-    expect(within(screen.getByRole("region", { name: "申込の券" })).getByText("FC先行")).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "申込の内容" })).getByText("FC先行")).toBeTruthy();
     expect(screen.queryByLabelText("入金期限")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "次へ" }));
     expect(document.activeElement).toBe(screen.getByRole("heading", { name: "日付" }));
@@ -191,7 +265,7 @@ describe("W04 ticket application screen privacy and seat selection", () => {
     fireEvent.click(screen.getByLabelText("当選"));
     fireEvent.click(screen.getByRole("button", { name: "次へ" }));
     fireEvent.change(await screen.findByLabelText("入金期限"), { target: { value: "2020-01-01T21:00" } });
-    expect(within(screen.getByRole("region", { name: "申込の券" })).getByText("期限切れ")).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "申込の内容" })).getByText("期限切れ")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "次へ" }));
     fireEvent.change(await screen.findByLabelText("座席・整理番号"), { target: { value: longSeat } });
 
@@ -304,7 +378,7 @@ describe("W04 ticket application screen privacy and seat selection", () => {
     });
     renderWithAccount(`/groups/g/ticket-applications/${foreign.id}`, "/groups/:groupId/ticket-applications/:applicationId", <TicketApplicationScreen />, api);
     expect(await screen.findByText("FC先行")).toBeTruthy();
-    expect(screen.queryByRole("link", { name: "直す" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "編集" })).toBeNull();
     expect(screen.queryByRole("button", { name: "入金済みにする" })).toBeNull();
     expect(screen.queryByText("通知先を登録すると届きます")).toBeNull();
   });

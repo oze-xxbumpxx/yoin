@@ -221,19 +221,26 @@ export async function createTicketApplication(page: Page, concertUrl: string, in
   await page.getByRole("button", { name: "保存" }).click();
   await expect(page).toHaveURL(/\/ticket-applications\/[0-9a-f-]+$/u);
   await expect(page.getByText(input.saleName).first()).toBeVisible();
-  await capturePrScreen(page, "ticket-application");
+  await capturePrScreen(page, "ticket-state-applied");
   return page.url();
+}
+
+async function captureTicketState(page: Page, name: string): Promise<void> {
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await capturePrScreen(page, name);
 }
 
 export async function progressTicketToPickedUp(page: Page): Promise<void> {
   await page.getByRole("button", { name: "当選にする" }).click();
   await expect(page.getByRole("button", { name: "入金済みにする" })).toBeVisible();
+  await captureTicketState(page, "ticket-state-won");
   await page.getByRole("button", { name: "入金済みにする" }).click();
   await expect(page.getByRole("button", { name: "受取済みにする" })).toBeVisible();
+  await captureTicketState(page, "ticket-state-paid");
   await page.getByRole("button", { name: "受取済みにする" }).click();
   await expect(page.getByRole("button", { name: "受取済みにする" })).toBeHidden();
   await expect(page.getByText("受取できます。")).toBeHidden();
-  await capturePrScreen(page, "ticket-picked-up");
+  await captureTicketState(page, "ticket-state-picked-up");
 }
 
 export async function logout(page: Page): Promise<void> {
