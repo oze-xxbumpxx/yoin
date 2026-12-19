@@ -108,7 +108,7 @@ sequenceDiagram
 ### 見る
 
 - 品目と下書きを返す応答の`imageUrl`は、APIの口`/api/groups/{g}/images/{key}`にする。期限は付けない。
-- 画像の口は、そのたびにログイン、`users.status`、グループのメンバーであることを確かめ、キーがそのグループの置き場（`groups/<groupId>/`の下）にあるかを見てからR2から読む。下書きの画像は、作った本人だけが読める。
+- 画像の口は、そのたびにログイン、`users.status`、グループのメンバーであることを確かめ、キーがそのグループの置き場（`groups/<groupId>/`の下）にあり、今の品目か、本人の下書きが使っているキーかをD1で見てからR2から読む。下書きの画像は、作った本人だけが読める。どの品目も下書きも使っていないキーは、R2に残っていても404にする。
 - 応答には`Content-Type`（置いたときの種類）、`X-Content-Type-Options: nosniff`、`Content-Disposition: attachment`、`Cache-Control: private, max-age=300`を付ける（論点「見る画像を、ブラウザにどれだけしまうか」の仮決定A）。`<img>`は表示でき、URLを直接開くとダウンロードになる（Voidの文書`guide/storage.md`）。
 - R2から読むたびに、`r2_usage`のclass Bを1つ足す。class Bが無料の枠の8割に達した月は、R2を読まずに404にし、画面は画像の代わりに「今月は画像を表示できません」と出す（E-07）。一覧の応答に`imagesPaused: true`を入れて、画面が画像の口を呼ばないようにする。
 
@@ -147,7 +147,7 @@ API設計の全体の決まり（作成を2回送ったとき、エラーの形�
 | 名前 | メソッドとパス | 足すこと・変えること |
 |---|---|---|
 | 画像を上げる（変える） | `POST /groups/{g}/image-uploads` | 本文は画像そのもの。`Content-Type`は4種類のどれか、2MBまで。`{ uploadKey }`を返す。枚数か回数が上限なら409 `limit_reached`（新しいコード） |
-| 画像を見る（新しい） | `GET /groups/{g}/images/{key}` | 上の「見る」のとおり。キーが置き場の外、下書きの画像を本人以外が読む、R2に無いときは404 `not_found` |
+| 画像を見る（新しい） | `GET /groups/{g}/images/{key}` | 上の「見る」のとおり。キーが置き場の外、品目にも本人の下書きにも使われていない、下書きの画像を本人以外が読む、R2に無いときは404 `not_found` |
 | 品目の下書きを作る・直す | `POST /groups/{g}/merch-drafts`、`PATCH …/{draftId}` | 中身は`{ name, price, owner: { kind: "tour" \| "concert", id }, uploadKey }`。`owner`は、公演の画面から入った公演か、そのツアー。`uploadKey`は無くてよい |
 | 品目の下書きを確定する | `POST /groups/{g}/merch-drafts/{draftId}/confirm` | 確定の`batch()`の確かめの文で、属する先の品目が200より少ないかを見る（B-04）。超えたら`invalid_input` |
 | 品目を直す | `PATCH /groups/{g}/merch-items/{itemId}` | 品名、価格、`uploadKey`。メンバーなら誰でも（F-07）。属する先は変えない |

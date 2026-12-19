@@ -16,7 +16,7 @@
       }
     },
     "design": {
-      "state": "approval",
+      "state": "waiting",
       "docs": [
         "docs/designs/merch.md"
       ]

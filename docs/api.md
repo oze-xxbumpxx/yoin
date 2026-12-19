@@ -289,7 +289,7 @@ APIの名前は、下の「APIの一覧」の表の1列目と同じ。
 | 名前 | メソッドとパス | 中身と決まり |
 |---|---|---|
 | 画像を上げる | `POST /groups/{g}/image-uploads` | 本文は画像そのもの。`Content-Type`は`image/jpeg`・`image/png`・`image/webp`・`image/heic`のどれかで、先頭のバイトでも確かめる。2MBまで。一時置き場のキー（`uploads/<groupId>/<userId>/<UUID>`）を`{ uploadKey }`で返す。R2の上限なら`limit_reached` |
-| 画像を見る | `GET /groups/{g}/images/{key}` | ログインとメンバーを確かめ、キーがそのグループの置き場の下にあるときだけR2から返す。下書きの画像は作った本人だけ。`nosniff`、`attachment`、`private, max-age=300`を付ける。読むたびにR2の読み取りの回数を数え、枠の8割に達した月は`not_found` |
+| 画像を見る | `GET /groups/{g}/images/{key}` | ログインとメンバーを確かめ、キーがそのグループの置き場の下にあり、今の品目か本人の下書きが使っているときだけR2から返す。下書きの画像は作った本人だけ。`nosniff`、`attachment`、`private, max-age=300`を付ける。読むたびにR2の読み取りの回数を数え、枠の8割に達した月は`not_found` |
 | 品目の下書きを作る・直す・消す | `POST /groups/{g}/merch-drafts`、`PATCH`・`DELETE /groups/{g}/merch-drafts/{draftId}` | 中身は品名、価格、属するツアーか公演、画像。画像は作るときも直すときも一時置き場のキーで送り、`api`が`drafts/<userId>/<joinedAt>/`の下にコピーして確定する（データモデルR13・R21）。写真を替えたら、前の画像のキーを消す予定の表に入れる。直す・消すのは作った人だけ |
 | 品目の下書き一覧 | `GET /groups/{g}/merch-drafts` | 自分が作った下書きだけ。下書きごとに、品名、価格、属する先、`imageUrl` |
 | 品目の下書きを確定する | `POST /groups/{g}/merch-drafts/{draftId}/confirm` | 本文は`{ itemId }`。画像を`items/`の下にコピーし、品目を作って下書きを消す。下書きがもう無くても、`itemId`の品目がこのグループにあれば同じ応答を返す。公演の下書きと同じく、別の下書きから作った品目と区別しないことは受け入れる |
