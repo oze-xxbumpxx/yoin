@@ -1,21 +1,22 @@
 import { useEffect, useRef, useState } from "react";
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { Button } from "../components/ui/button";
+import { StatusBadge } from "../components/ui/status-badge";
+import type { StatusBadgeTone } from "../components/ui/status-badge";
 import { useAccount } from "./account-provider";
 import { NavigationBlocker } from "./navigation-blocker";
 import type { LeaveBlocker } from "./navigation-blocker";
-import { concertColor, concertWeekday, shade, ticketSerial, ticketTextColor } from "./concert-utils";
-import { usePrefersDark } from "./concert-ticket";
 import type { Concert, PushSubscription, TicketApplication, TicketApplicationInput } from "./registration";
 import { RegistrationError } from "./registration";
 import {
-  ActionProgress, detailClass, fieldClass, labelClass, newRequestId, Notice, notifyTicketApplicationsChanged, RegistrationScreen, registrationMessage, useAction,
+  ActionProgress, detailClass, newRequestId, Notice, notifyTicketApplicationsChanged, RegistrationScreen, registrationMessage, useAction,
 } from "./registration-screen";
 import {
-  formTicketDisplayStatus, formatJapanDateTime, formatJapanShortDateTime, japanInputToIso, japanInputValue, nextTicketActions, remainingText,
+  formTicketDisplayStatus, formatJapanDateTime, formatJapanShortDateTime, japanInputToIso, japanInputValue, nextTicketActions,
   ticketStatusLabels,
 } from "./ticket-utils";
+import type { NextTicketAction } from "./ticket-utils";
 
 function useApi() {
   const account = useAccount();
@@ -102,6 +103,11 @@ export function NewTicketApplicationScreen() {
 }
 
 const applicationFormSteps = ["内容", "日付", "確認"] as const;
+const ticketFieldClass = "mt-2 block min-h-12 w-full min-w-0 rounded-[12px] border border-input bg-secondary px-4 text-base font-normal shadow-inner focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-invalid:border-destructive";
+const ticketLabelClass = "block min-w-0 text-[13px] font-bold";
+const ticketChoiceClass = "flex min-h-11 cursor-pointer items-center justify-center rounded-[12px] border px-3 text-center text-[13px] font-bold focus-within:outline-2 focus-within:outline-ring";
+const hourMs = 60 * 60_000;
+const dayMs = 24 * hourMs;
 
 function reviewDate(value: string) {
   const iso = japanInputToIso(value);
@@ -205,14 +211,15 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
 
   return (
     <NavigationBlocker when={dirty && !action.pending}>{(blocker) => (
-    <RegistrationScreen title={initial === null ? "申込を足す" : "申込を直す"} headingRef={setHeading} eyebrow={concert.title} group back>
-      <div className="space-y-3">
-        <div className="space-y-1.5">
-          <ApplicationTicket application={previewApplication} concert={concert} compact />
+    <RegistrationScreen title={initial === null ? "申込を足す" : "申込を直す"} headingRef={setHeading} group back>
+      <div className="space-y-4">
+        <div className="space-y-3">
+          <ConcertLine concert={concert} />
+          <ApplicationTicket application={previewApplication} compact />
           <ol aria-label="入力の段階" className="flex rounded-2xl bg-card p-1.5 text-[13px]">
             {applicationFormSteps.map((label, index) => <li key={label} aria-current={step === index ? "step" : undefined}
               className={`flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-xl px-2 ${step === index ? "bg-secondary font-bold text-foreground" : "text-muted-foreground"}`}>
-              <span aria-hidden="true" className={`grid size-5 place-items-center rounded-full font-latin text-[11px] font-bold ${index < step ? "bg-foreground text-background" : step === index ? "border border-current bg-card" : "bg-secondary"}`}>{index < step ? "✓" : index + 1}</span>
+              <span aria-hidden="true" className={`grid size-5 place-items-center rounded-full font-latin text-[11px] font-bold ${index < step ? "bg-accent text-accent-foreground" : step === index ? "border border-accent bg-card text-accent" : "bg-secondary text-muted-foreground"}`}>{index < step ? "✓" : index + 1}</span>
               {label}
             </li>)}
           </ol>
@@ -222,14 +229,14 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
           void action.run(save, "save", ticketError);
         }}>
           {step === 0 && <section aria-labelledby="ticket-form-basic" className="space-y-3 rounded-2xl bg-card p-4">
-            <div><h2 ref={stepHeadingRef} tabIndex={-1} id="ticket-form-basic" className="text-xl font-bold focus-visible:outline-2 focus-visible:outline-ring">受付の内容</h2></div>
-            <label className={labelClass}>受付名<input className={fieldClass} value={saleName} maxLength={100} placeholder="例: FC先行" onChange={(event) => setSaleName(event.currentTarget.value)} /></label>
-            <label className={labelClass}>枚数<input className={fieldClass} type="number" min={1} max={99} inputMode="numeric" value={quantity} onChange={(event) => setQuantity(event.currentTarget.value)} required /></label>
+            <div><h2 ref={stepHeadingRef} tabIndex={-1} id="ticket-form-basic" className="text-[15px] font-bold focus-visible:outline-2 focus-visible:outline-ring">受付の内容</h2></div>
+            <label className={ticketLabelClass}>受付名<input className={ticketFieldClass} value={saleName} maxLength={100} placeholder="例: FC先行" onChange={(event) => setSaleName(event.currentTarget.value)} /></label>
+            <label className={ticketLabelClass}>枚数<input className={ticketFieldClass} type="number" min={1} max={99} inputMode="numeric" value={quantity} onChange={(event) => setQuantity(event.currentTarget.value)} required /></label>
             <fieldset>
               <legend className="text-[13px] font-bold">受取方法</legend>
               <div className="mt-2 grid grid-cols-2 gap-2">
                 {([["convenience", "コンビニ発券"], ["smart", "スマートチケット"]] as const).map(([value, label]) => <label key={value}
-                  className={`flex min-h-11 cursor-pointer items-center justify-center rounded-2xl border px-3 text-center text-[13px] font-bold focus-within:outline-2 focus-within:outline-ring ${pickupMethod === value ? "border-foreground bg-foreground text-background" : "border-transparent bg-secondary"}`}>
+                  className={`${ticketChoiceClass} ${pickupMethod === value ? "border-accent bg-accent text-accent-foreground" : "border-transparent bg-secondary"}`}>
                   <input type="radio" name="pickup-method" className="sr-only" checked={pickupMethod === value} onChange={() => setPickupMethod(value)} />
                   {label}
                 </label>)}
@@ -239,7 +246,7 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
               <legend className="text-[13px] font-bold">今の状態</legend>
               <div className="mt-2 grid grid-cols-2 gap-2">
                 {([["applied", "申込済み"], ["won", "当選"]] as const).map(([value, label]) => <label key={value}
-                  className={`flex min-h-11 cursor-pointer items-center justify-center rounded-2xl border px-3 text-center text-[13px] font-bold focus-within:outline-2 focus-within:outline-ring ${status === value ? "border-foreground bg-foreground text-background" : "border-transparent bg-secondary"}`}>
+                  className={`${ticketChoiceClass} ${status === value ? "border-accent bg-accent text-accent-foreground" : "border-transparent bg-secondary"}`}>
                   <input type="radio" name="ticket-status" className="sr-only" checked={status === value} onChange={() => setStatus(value)} />
                   {label}
                 </label>)}
@@ -247,14 +254,14 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
             </fieldset>}
           </section>}
           {step === 1 && <section aria-labelledby="ticket-form-dates" className="space-y-3 rounded-2xl bg-card p-4">
-            <div><h2 ref={stepHeadingRef} tabIndex={-1} id="ticket-form-dates" className="text-xl font-bold focus-visible:outline-2 focus-visible:outline-ring">日付</h2></div>
-            <label className={labelClass}>結果発表日時<input className={fieldClass} type="datetime-local" value={resultAnnouncedAt} onChange={(event) => setResultAnnouncedAt(event.currentTarget.value)} /></label>
-            <label className={labelClass}>入金期限<input className={fieldClass} type="datetime-local" value={paymentDeadline} onChange={(event) => setPaymentDeadline(event.currentTarget.value)} /></label>
-            <label className={labelClass}>受取開始日時<input className={fieldClass} type="datetime-local" value={pickupStartsAt} onChange={(event) => setPickupStartsAt(event.currentTarget.value)} /></label>
+            <div><h2 ref={stepHeadingRef} tabIndex={-1} id="ticket-form-dates" className="text-[15px] font-bold focus-visible:outline-2 focus-visible:outline-ring">日付</h2></div>
+            <label className={ticketLabelClass}>結果発表日時<input className={ticketFieldClass} type="datetime-local" value={resultAnnouncedAt} onChange={(event) => setResultAnnouncedAt(event.currentTarget.value)} /></label>
+            <label className={ticketLabelClass}>入金期限<input className={ticketFieldClass} type="datetime-local" value={paymentDeadline} onChange={(event) => setPaymentDeadline(event.currentTarget.value)} /></label>
+            <label className={ticketLabelClass}>受取開始日時<input className={ticketFieldClass} type="datetime-local" value={pickupStartsAt} onChange={(event) => setPickupStartsAt(event.currentTarget.value)} /></label>
           </section>}
           {step === 2 && <section aria-labelledby="ticket-form-review" className="space-y-3 rounded-2xl bg-card p-4">
-            <div><h2 ref={stepHeadingRef} tabIndex={-1} id="ticket-form-review" className="text-xl font-bold focus-visible:outline-2 focus-visible:outline-ring">確認</h2></div>
-            <label className={labelClass}>座席・整理番号<input className={fieldClass} value={seatOrEntryNumber} maxLength={200} placeholder="分かっていれば入力" onChange={(event) => setSeatOrEntryNumber(event.currentTarget.value)} /></label>
+            <div><h2 ref={stepHeadingRef} tabIndex={-1} id="ticket-form-review" className="text-[15px] font-bold focus-visible:outline-2 focus-visible:outline-ring">確認</h2></div>
+            <label className={ticketLabelClass}>座席・整理番号<input className={ticketFieldClass} value={seatOrEntryNumber} maxLength={200} placeholder="分かっていれば入力" onChange={(event) => setSeatOrEntryNumber(event.currentTarget.value)} /></label>
             <dl className="grid gap-2 rounded-2xl bg-secondary p-3 text-[13px]">
               {([
                 ["受付名", saleName.trim() === "" ? "未入力" : saleName.trim()],
@@ -339,6 +346,20 @@ function TicketApplicationLeaveDialog({ blocker, fallbackFocus }: { blocker: Lea
   );
 }
 
+function TicketDetailHeader({ applicant }: { applicant: boolean }) {
+  return (
+    <div className="flex items-center gap-4">
+      <Link to=".." aria-label="戻る" className="grid size-11 shrink-0 place-items-center rounded-full bg-secondary focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"><span aria-hidden="true">❮</span></Link>
+      <div className="min-w-0 flex-1">
+        <h1 className="font-bold text-balance wrap-anywhere text-lg [line-break:strict] focus-visible:outline-none">チケット申込</h1>
+      </div>
+      {applicant && <Link to="?edit=1" className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-2 text-[14px] font-bold focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
+        <PencilIcon className="size-4" />編集
+      </Link>}
+    </div>
+  );
+}
+
 function TicketApplicationDetail({ data, reload }: { data: DetailData; reload: () => void }) {
   const { groupId = "" } = useParams();
   const api = useApi();
@@ -366,34 +387,40 @@ function TicketApplicationDetail({ data, reload }: { data: DetailData; reload: (
     await navigate(`/groups/${groupId}/concerts/${application.concertId}`);
   }
 
+  const now = Date.now();
+  const paymentActionInPanel = next?.kind === "payment" && applicant === true;
+  const expiredActionInPanel = application.displayStatus === "expired" && applicant === true;
+  const paidActionInPanel = paymentActionInPanel || expiredActionInPanel;
+
   return (
-    <RegistrationScreen title={concert.title} eyebrow="申込" group back>
-      <ApplicationTicket application={application} concert={concert} />
+    <RegistrationScreen title="チケット申込" group header={<TicketDetailHeader applicant={applicant} />}>
+      <ConcertLine concert={concert} />
+      <ApplicationTicket application={application} />
       {application.displayStatus !== "lost" && application.displayStatus !== "expired" && <Progress status={application.status} />}
-      {next !== null && <section className="relative flex items-center gap-4 overflow-hidden rounded-md bg-accent-soft p-4 shadow-lg shadow-amber-500/10" aria-label="次にすること">
-        <div className="min-w-0 flex-1">
-          <p className="text-[13px] font-bold text-accent-ink">次にすること</p>
-          <p className="mt-1 text-xl font-bold">{next.label} <time dateTime={next.at}>{formatJapanDateTime(next.at)}</time></p>
-        </div>
-        <p aria-label={remainingText(next.timestamp, Date.now())} className="grid size-16 shrink-0 place-items-center rounded-full border-4 border-accent text-center font-latin leading-none">
-          <span><span className="block text-[13px] font-bold">{remainingText(next.timestamp, Date.now()).replace(" のこり", "")}</span><span className="mt-1 block text-[10px]">のこり</span></span>
-        </p>
+      {next !== null && next.kind !== "pickup" && <NextActionPanel
+        next={next}
+        now={now}
+        applicant={applicant === true}
+        pending={action.pending}
+        onPaid={() => void action.run(() => changeStatus("paid"), "status", ticketError)}
+      />}
+      {application.displayStatus === "expired" && <section role="alert" className="rounded-2xl border border-destructive/40 bg-danger-soft p-4">
+        <p className="font-bold text-destructive">入金期限を過ぎています。入金済みなら状態を進めてください。</p>
+        {applicant && <Button className="mt-4 w-full" disabled={action.pending} onClick={() => void action.run(() => changeStatus("paid"), "status", ticketError)}>入金済みにする</Button>}
       </section>}
-      {application.displayStatus === "expired" && <p role="alert" className="rounded-md bg-card p-4 font-bold text-destructive">入金期限を過ぎています。入金済みなら状態を進めてください。</p>}
-      {application.pickupAvailable && application.status !== "picked_up" && <p className="rounded-md bg-accent-soft p-4 font-bold text-accent-ink">受取できます。</p>}
+      {application.status === "paid" && application.pickupStartsAt !== null && <PickupNotice application={application} />}
+      {applicant && application.status === "paid" && <Button className="w-full" disabled={action.pending} onClick={() => void action.run(() => changeStatus("picked_up"), "status", ticketError)}>受取済みにする</Button>}
+      {applicant && application.status === "won" && !paidActionInPanel && <Button className="w-full" disabled={action.pending} onClick={() => void action.run(() => changeStatus("paid"), "status", ticketError)}>入金済みにする</Button>}
       <DeadlineAndReminders application={application} pushSubscriptions={data.pushSubscriptions} />
       <Notice message={action.message} />
       {applicant && <div className="mt-auto grid gap-3 pb-2">
-        <div className="flex gap-3">
-          <Button asChild variant="outline" className="shrink-0"><Link to="?edit=1">直す</Link></Button>
-          {application.status === "won" && <Button className="flex-1" disabled={action.pending} onClick={() => void action.run(() => changeStatus("paid"), "status", ticketError)}>入金済みにする</Button>}
-          {application.status === "paid" && <Button className="flex-1" disabled={action.pending} onClick={() => void action.run(() => changeStatus("picked_up"), "status", ticketError)}>受取済みにする</Button>}
-        </div>
         {application.status === "applied" && <div className="grid grid-cols-2 gap-3">
-          <Button variant="outline" disabled={action.pending} onClick={() => void action.run(() => changeStatus("won"), "status", ticketError)}>当選にする</Button>
-          <Button variant="outline" disabled={action.pending} onClick={() => void action.run(() => changeStatus("lost"), "status", ticketError)}>落選にする</Button>
+          <Button variant="secondary" disabled={action.pending} onClick={() => void action.run(() => changeStatus("won"), "status", ticketError)}>当選にする</Button>
+          <Button variant="secondary" disabled={action.pending} onClick={() => void action.run(() => changeStatus("lost"), "status", ticketError)}>落選にする</Button>
         </div>}
-        <Button variant="outline" className="text-destructive" disabled={action.pending} onClick={() => void action.run(remove, "delete", ticketError)}>申込を消す</Button>
+        <div className="border-t border-border pt-3 text-center">
+          <Button variant="danger" disabled={action.pending} onClick={() => void action.run(remove, "delete", ticketError)}>申込を消す</Button>
+        </div>
       </div>}
     </RegistrationScreen>
   );
@@ -404,15 +431,18 @@ function Progress({ status }: { status: TicketApplication["status"] }) {
     ["applied", "申込済み"], ["won", "当選"], ["paid", "入金済み"], ["picked_up", "受取済み"],
   ] as const;
   const current = steps.findIndex(([key]) => key === status);
-  const next = current + 1;
-  return <ol aria-label="申込の段階" className="flex rounded-2xl bg-card px-3 py-4">
-    {steps.map(([key, label], index) => <li key={key} className="relative grid flex-1 justify-items-center gap-1 text-center text-[13px]">
-      {index > 0 && <span aria-hidden="true" className={`absolute right-1/2 top-3.5 h-0.5 w-full ${index <= next ? "bg-accent" : "bg-secondary"}`} />}
-      <span aria-hidden="true" className={`relative z-10 grid size-7 place-items-center rounded-full ${index <= current ? "bg-accent text-accent-foreground" : index === next ? "border-2 border-accent bg-background" : "bg-secondary"}`}>
-        {index <= current ? "✓" : ""}
-      </span>
-      {label}
-    </li>)}
+  return <ol aria-label="申込の段階" className="flex px-1 py-2">
+    {steps.map(([key, label], index) => {
+      const completed = index < current;
+      const active = index === current;
+      return <li key={key} className="relative grid flex-1 justify-items-center gap-1.5 text-center text-[12px] leading-tight">
+        {index > 0 && <span aria-hidden="true" className={`absolute right-1/2 top-3.5 h-0.5 w-full ${index <= current ? "bg-accent" : "bg-secondary"}`} />}
+        <span aria-hidden="true" className={`relative z-10 grid size-7 place-items-center rounded-full font-latin text-[12px] font-bold ${completed ? "bg-accent text-accent-foreground" : active ? "border-2 border-accent bg-background text-accent" : "bg-secondary text-muted-foreground"}`}>
+          {completed ? "✓" : index + 1}
+        </span>
+        <span className="font-bold">{label}</span>
+      </li>;
+    })}
   </ol>;
 }
 
@@ -420,50 +450,126 @@ type ApplicationTicketValues = Pick<TicketApplication,
   "id" | "saleName" | "quantity" | "pickupMethod" | "displayStatus" | "seatOrEntryNumber" | "applicantDisplayName"
 >;
 
-function ApplicationTicket({ application, concert, compact = false }: { application: ApplicationTicketValues; concert: Concert; compact?: boolean }) {
-  const color = concertColor(concert);
-  const dark = usePrefersDark();
-  const style = {
-    "--ticket-light": shade(color, 0.25), "--ticket-color": color, "--ticket-dark": shade(color, -0.32),
-    "--ticket-stub": shade(color, -0.18), "--ticket-ink": ticketTextColor(color, dark),
-  } as CSSProperties;
+function statusBadgeTone(status: TicketApplication["displayStatus"]): StatusBadgeTone {
+  if (status === "applied") return "info";
+  if (status === "lost") return "neutral";
+  if (status === "expired") return "danger";
+  return "success";
+}
+
+function ApplicationTicket({ application, compact = false }: { application: ApplicationTicketValues; compact?: boolean }) {
   const pickup = application.pickupMethod === "convenience" ? "コンビニ発券" : "スマートチケット";
-  const hasSeat = application.seatOrEntryNumber !== null && application.seatOrEntryNumber !== "";
+  const details = [application.applicantDisplayName, pickup];
+  if (application.seatOrEntryNumber !== null && application.seatOrEntryNumber !== "") details.push(`座席 ${application.seatOrEntryNumber}`);
   return (
-    <section aria-label="申込の券" style={style} className="concert-ticket rounded-[1.125rem] font-latin shadow-lg">
-      <div className={`grid ${compact ? "min-h-20" : "min-h-40"} grid-cols-[minmax(0,1fr)_var(--ticket-stub-width)]`}>
-        <div className={`min-w-0 ${compact ? "p-2.5" : "p-4"}`}>
-          <div className={`flex items-center justify-between gap-3 border-b border-current/30 text-[11px] font-bold tracking-[0.14em] ${compact ? "pb-1.5" : "pb-2"}`}>
-            <span>APPLICATION</span><span>{`${Number(concert.date.slice(5, 7))}/${Number(concert.date.slice(8, 10))} ${concertWeekday(concert.date)}`}</span>
-          </div>
-          <p className={`${compact ? "mt-1.5 line-clamp-1 text-base" : "mt-3 text-[1.375rem]"} leading-snug font-bold wrap-anywhere [line-break:strict] [word-break:auto-phrase]`}>{application.saleName ?? "受付名なし"}</p>
-          {compact ? <>
-            <dl className="mt-1.5 flex flex-wrap gap-x-3 border-t border-current/30 pt-1.5 text-[11px] font-bold">
-              <div className="flex min-w-0 gap-1"><dt>申込者</dt><dd className="min-w-0 truncate">{application.applicantDisplayName}</dd></div>
-              <div className="flex gap-1"><dt>枚数</dt><dd>{application.quantity}</dd></div>
-              <div className="flex gap-1"><dt>受取</dt><dd>{pickup}</dd></div>
-            </dl>
-          </> : <>
-            <dl className="mt-4 grid grid-cols-[minmax(0,1fr)_auto_auto] gap-3 border-t border-current/30 pt-3">
-              <div><dt className="text-[11px] font-bold">申込者</dt><dd className="mt-1 font-bold wrap-anywhere [line-break:strict] [word-break:auto-phrase]">{application.applicantDisplayName}</dd></div>
-              <div><dt className="text-[11px] font-bold">枚数</dt><dd className="mt-1 font-latin text-lg font-extrabold">{application.quantity}</dd></div>
-              <div><dt className="text-[11px] font-bold">受取</dt><dd className="mt-1 text-[13px] font-bold whitespace-nowrap">{pickup}</dd></div>
-              {hasSeat && <div className="col-span-3 min-w-0 border-t border-current/30 pt-2">
-                <dt className="font-latin text-[11px] font-bold tracking-[0.08em]">SEAT</dt><dd className="mt-1 font-bold wrap-anywhere text-pretty [line-break:strict] [word-break:auto-phrase]">{application.seatOrEntryNumber}</dd>
-              </div>}
-            </dl>
-            <p className="mt-3 font-latin text-[11px] font-bold tracking-[0.08em]">No. {ticketSerial(application.id, concert.date)}</p>
-          </>}
-        </div>
-        <div className={`concert-ticket-stub flex min-w-0 flex-col items-center justify-center border-l border-current/60 border-dotted text-center ${compact ? "gap-1 p-1.5" : "gap-2 p-2"}`}>
-          <p data-status-stamp="" className={`grid place-items-center rounded-full border-accent px-1 text-center font-bold leading-tight ${compact ? "h-10 min-w-14 border-[3px] text-[9px] whitespace-nowrap" : "size-16 border-4 text-xs"} ${application.displayStatus === "expired" || application.displayStatus === "lost" ? "text-destructive" : ""}`}>
-            {ticketStatusLabels[application.displayStatus]}
+    <section aria-label="申込の内容" className={`rounded-2xl bg-card ${compact ? "p-3" : "p-4"}`}>
+      <div className="flex items-center gap-3">
+        <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-xl bg-secondary text-muted-foreground"><TicketIcon className="size-5" /></span>
+        <div className="min-w-0 flex-1">
+          <p className="font-bold wrap-anywhere [line-break:strict] [word-break:auto-phrase]">
+            {application.saleName ?? "受付名なし"} <span className="font-latin">{application.quantity}枚</span>
           </p>
-          <div aria-hidden="true" className={`ticket-barcode ${compact ? "h-4 w-9" : "h-7 w-14"}`} />
+          <p className="mt-1 text-[13px] text-muted-foreground wrap-anywhere">{details.join("・")}</p>
         </div>
+        <StatusBadge tone={statusBadgeTone(application.displayStatus)} className="shrink-0">{ticketStatusLabels[application.displayStatus]}</StatusBadge>
       </div>
     </section>
   );
+}
+
+const concertWeekdays = ["日", "月", "火", "水", "木", "金", "土"] as const;
+
+function formatConcertDate(date: string) {
+  const year = Number(date.slice(0, 4));
+  const month = Number(date.slice(5, 7));
+  const day = Number(date.slice(8, 10));
+  const weekday = concertWeekdays[new Date(Date.UTC(year, month - 1, day)).getUTCDay()] ?? "";
+  return `${month}月${day}日（${weekday}）`;
+}
+
+function ConcertLine({ concert }: { concert: Concert }) {
+  return (
+    <div className="min-w-0">
+      <p className="font-bold wrap-anywhere [line-break:strict] [word-break:auto-phrase]">{concert.title}</p>
+      <p className="mt-1 text-[13px] text-muted-foreground"><time dateTime={concert.date}>{formatConcertDate(concert.date)}</time></p>
+    </div>
+  );
+}
+
+function remainingBadgeText(timestamp: number, now: number) {
+  const remaining = timestamp - now;
+  if (remaining < dayMs) return `あと${Math.max(1, Math.ceil(remaining / hourMs))}時間`;
+  return `あと${Math.ceil(remaining / dayMs)}日`;
+}
+
+function bigDateTime(value: string) {
+  const formatted = formatJapanDateTime(value);
+  const separator = formatted.lastIndexOf(" ");
+  const dateWithWeekday = separator === -1 ? formatted : formatted.slice(0, separator);
+  const time = separator === -1 ? "" : formatted.slice(separator + 1);
+  const weekdayMatch = /（.）$/u.exec(dateWithWeekday);
+  const weekday = weekdayMatch?.[0] ?? "";
+  const date = weekday === "" ? dateWithWeekday : dateWithWeekday.slice(0, -weekday.length);
+  return { date, weekday, time };
+}
+
+function NextActionPanel({ next, now, applicant, pending, onPaid }: {
+  next: NextTicketAction; now: number; applicant: boolean; pending: boolean; onPaid: () => void;
+}) {
+  const dateTime = bigDateTime(next.at);
+  return (
+    <section aria-label="次にすること" className="rounded-2xl border border-accent/40 bg-accent-soft p-4">
+      <div className="flex items-center justify-between gap-3">
+        <p className="flex items-center gap-2 font-bold text-accent-ink"><ClockIcon className="size-5" />{next.label}</p>
+        <StatusBadge tone="accent">{remainingBadgeText(next.timestamp, now)}</StatusBadge>
+      </div>
+      <p className="mt-3 font-latin font-extrabold tracking-tight text-foreground">
+        <time dateTime={next.at} className="flex flex-wrap items-baseline gap-x-2">
+          <span className="text-[32px] leading-none">{dateTime.date}</span>
+          {dateTime.weekday !== "" && <span className="text-[20px] leading-none">{dateTime.weekday}</span>}
+          <span className="text-[32px] leading-none">{dateTime.time}</span>
+        </time>
+      </p>
+      {next.kind === "payment" && applicant && <Button className="mt-4 w-full" disabled={pending} onClick={onPaid}><span aria-hidden="true">✓</span>入金済みにする</Button>}
+      <p className="mt-3 text-[13px] text-muted-foreground">
+        {next.kind === "payment" ? "支払いを済ませたら、ここで記録してください。" : "結果を確かめたら、ここで状態を進めてください。"}
+      </p>
+    </section>
+  );
+}
+
+function PickupNotice({ application }: { application: TicketApplication }) {
+  return (
+    <section aria-label="受取の案内" className="flex items-start gap-3 rounded-2xl bg-card p-4 text-muted-foreground">
+      <InfoIcon className="mt-0.5 size-5 shrink-0" />
+      <p className="text-[13px] font-bold">
+        {application.pickupAvailable
+          ? <span>受取できます。</span>
+          : <span><time dateTime={application.pickupStartsAt ?? ""}>{formatJapanDateTime(application.pickupStartsAt ?? "")}</time>から受け取れます。</span>}
+        {" "}受取後に記録してください。
+      </p>
+    </section>
+  );
+}
+
+function TicketIcon({ className }: { className: string }) {
+  return <svg aria-hidden="true" viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"><path d="M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4z" /><path d="M13 6v12" strokeDasharray="2 3" /></svg>;
+}
+
+function ClockIcon({ className }: { className: string }) {
+  return <svg aria-hidden="true" viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><circle cx="12" cy="12" r="8" /><path d="M12 8v5l3 2" /></svg>;
+}
+
+function InfoIcon({ className }: { className: string }) {
+  return <svg aria-hidden="true" viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><circle cx="12" cy="12" r="8" /><path d="M12 11v5" /><path d="M12 8v.1" /></svg>;
+}
+
+function PencilIcon({ className }: { className: string }) {
+  return <svg aria-hidden="true" viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 20h4l11-11a2.4 2.4 0 0 0-4-4L4 16v4" /><path d="m13 7 4 4" /></svg>;
+}
+
+function BellIcon({ className }: { className: string }) {
+  return <svg aria-hidden="true" viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M18 9a6 6 0 1 0-12 0c0 6-2.5 7-2.5 7h17S18 15 18 9" /><path d="M10 20a2.2 2.2 0 0 0 4 0" /></svg>;
 }
 
 function DeadlineAndReminders({ application, pushSubscriptions }: {
@@ -477,8 +583,8 @@ function DeadlineAndReminders({ application, pushSubscriptions }: {
     { label: "受取開始", at: application.pickupStartsAt, kinds: ["pickup"], inactive: application.status !== "paid" },
   ];
   return <section className="space-y-3">
-    <h2 className="text-xl font-bold">期限とリマインド</h2>
-    <ul className="grid gap-2">
+    <h2 className="text-[15px] font-bold">日程と通知</h2>
+    <ul className="overflow-hidden rounded-2xl bg-card">
       {rows.map((row) => {
         const reminders = application.reminders?.filter((reminder) => row.kinds.includes(reminder.kind)) ?? [];
         const stateText = (reminder: NonNullable<TicketApplication["reminders"]>[number]) =>
@@ -511,12 +617,17 @@ function DeadlineAndReminders({ application, pushSubscriptions }: {
               : reminder.status === "canceled" ? "取り消しました。" : "予約してあります。";
           } else reminderText = row.inactive ? "今の状態では予約しません。" : "予約はありません。";
         }
-        return <li key={row.label} className="flex items-start justify-between gap-3 rounded-2xl bg-card p-4">
-          <div className="min-w-0">
-            <p className="font-bold">{row.label}</p>
-            {reminderText !== null && <p className={`mt-1 text-[13px] ${scheduled ? "text-accent-ink" : "text-muted-foreground"}`}>{reminderText}</p>}
+        return <li key={row.label} className="flex gap-3 border-b border-border p-4 last:border-b-0">
+          <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-secondary text-muted-foreground">
+            {row.label === "入金期限" ? <BellIcon className="size-5" /> : <TicketIcon className="size-5" />}
+          </span>
+          <div className="flex min-w-0 flex-1 items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="font-bold">{row.label}</p>
+              {reminderText !== null && <p className={`mt-1 text-[13px] ${scheduled ? "text-accent-ink" : "text-muted-foreground"}`}>{reminderText}</p>}
+            </div>
+            <p className="shrink-0 font-latin text-[15px] font-bold tabular-nums">{row.at === null ? "—" : <time dateTime={row.at}>{formatJapanShortDateTime(row.at)}</time>}</p>
           </div>
-          <p className="shrink-0 font-latin text-lg font-bold tabular-nums">{row.at === null ? "—" : <time dateTime={row.at}>{formatJapanShortDateTime(row.at)}</time>}</p>
         </li>;
       })}
     </ul>
