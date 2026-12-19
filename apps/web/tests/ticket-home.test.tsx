@@ -142,6 +142,7 @@ describe("W04 ticket application screen privacy and seat selection", () => {
     });
     renderWithAccount(`/groups/g/ticket-applications/${own.id}`, "/groups/:groupId/ticket-applications/:applicationId", <TicketApplicationScreen />, api);
     expect(await screen.findByRole("link", { name: "編集" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "チケット申込" }).getAttribute("tabindex")).toBe("-1");
     expect(screen.getByRole("button", { name: "入金済みにする" })).toBeTruthy();
     expect(screen.getByText("前日 20:00 と 3時間前に予約してあります。")).toBeTruthy();
     expect(screen.getByRole("link", { name: "通知先を登録すると届きます" }).getAttribute("href")).toBe("/groups/g/push");
@@ -155,7 +156,7 @@ describe("W04 ticket application screen privacy and seat selection", () => {
       { status: "paid", displayStatus: "paid", label: "入金済み", progress: true, current: 2 },
       { status: "picked_up", displayStatus: "picked_up", label: "受取済み", progress: true, current: 3 },
       { status: "lost", displayStatus: "lost", label: "落選", progress: false, current: -1 },
-      { status: "won", displayStatus: "expired", label: "期限切れ", progress: false, current: -1, paymentDeadline: "2026-12-31T21:00:00.000+09:00" },
+      { status: "won", displayStatus: "expired", label: "期限切れ", progress: false, current: -1, paymentDeadline: isoInDays(1) },
     ] as const;
 
     for (const entry of cases) {
@@ -176,8 +177,10 @@ describe("W04 ticket application screen privacy and seat selection", () => {
       expect(document.querySelector(".ticket-barcode")).toBeNull();
 
       const progress = screen.queryByLabelText("申込の段階");
-      if (!entry.progress) expect(progress).toBeNull();
-      else {
+      if (!entry.progress) {
+        expect(progress).toBeNull();
+        expect(screen.queryByRole("region", { name: "次にすること" })).toBeNull();
+      } else {
         expect(progress).not.toBeNull();
         const items = Array.from(progress?.querySelectorAll("li") ?? []);
         expect(items).toHaveLength(4);
