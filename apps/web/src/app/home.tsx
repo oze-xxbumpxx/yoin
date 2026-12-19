@@ -205,7 +205,7 @@ function NextActionRow({ action, nearest, now }: { action: NextTicketAction; nea
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate font-bold">{action.label}</span>
-          <span className="mt-0.5 block truncate text-xs text-muted-foreground">{action.application.saleName ?? "受付名なし"}・{status}</span>
+          <span className="mt-0.5 block text-xs leading-4 wrap-anywhere text-muted-foreground">{action.application.concertTitle}・{action.application.saleName ?? "受付名なし"}・{status}</span>
         </span>
         <span className="shrink-0 whitespace-nowrap text-right font-latin text-sm font-bold leading-5">
           <time dateTime={action.at} className={nearest ? "text-accent-ink" : undefined}>{formatJapanShortDateTime(action.at)}</time>

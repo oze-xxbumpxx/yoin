@@ -433,7 +433,7 @@ describe("W05 home next concerts, next actions and empty states", () => {
     const first = application({ paymentDeadline: "2027-01-10T21:00:00.000+09:00" });
     const second = application({
       id: "01936a5c-7c00-7000-8000-000000000202", status: "applied", resultAnnouncedAt: "2027-01-15T12:00:00.000+09:00",
-      paymentDeadline: null,
+      paymentDeadline: null, concertTitle: "OSAKA LIVE", saleName: "一般", displayStatus: "applied",
     });
     const past = application({
       id: "01936a5c-7c00-7000-8000-000000000203", paymentDeadline: "2026-01-01T21:00:00.000+09:00",
@@ -473,10 +473,11 @@ describe("W05 home next concerts, next actions and empty states", () => {
     const actionLinks = within(actionRegion).getAllByRole("link");
     expect(actionLinks).toHaveLength(2);
     expect(within(actionLinks[0]).getByText("入金期限")).toBeTruthy();
-    expect(within(actionLinks[0]).getByText("FC先行・当選")).toBeTruthy();
+    expect(within(actionLinks[0]).getByText(/NIGHTFALL TOUR 2027 東京公演・FC先行・当選/u)).toBeTruthy();
     expect(within(actionLinks[0]).getByText("あと9日")).toBeTruthy();
     expect(actionLinks[0].querySelector("time")?.className).toContain("text-accent-ink");
     expect(within(actionLinks[1]).getByText("結果発表")).toBeTruthy();
+    expect(within(actionLinks[1]).getByText(/OSAKA LIVE・一般・申込済み/u)).toBeTruthy();
     expect(within(actionLinks[1]).queryByText(/あと\d+日/u)).toBeNull();
     expect(actionLinks[1].querySelector("time")?.className).not.toContain("text-accent-ink");
     expect(screen.queryByText("1/1 21:00")).toBeNull();

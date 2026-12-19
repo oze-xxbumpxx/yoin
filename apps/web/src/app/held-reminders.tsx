@@ -15,8 +15,8 @@ import { formatJapanShortDateTime } from "./ticket-utils";
 
 const kindLabels: Record<string, string> = {
   result: "結果発表",
-  "payment:eve": "入金期限",
-  "payment:3h": "入金期限",
+  "payment:eve": "入金期限（前日）",
+  "payment:3h": "入金期限（3時間前）",
   pickup: "受取開始",
   unknown: "期限",
 };
@@ -140,7 +140,7 @@ function HeldReminderRow({
           <p className="font-bold leading-5 wrap-anywhere">
             {kindLabels[reminder.kind] ?? reminder.kind}
           </p>
-          <p className="mt-1 truncate text-[13px] text-muted-foreground">
+          <p className="mt-1 text-[13px] wrap-anywhere text-muted-foreground">
             {reminder.applicantDisplayName}・{reminder.concertTitle}
           </p>
         </div>
