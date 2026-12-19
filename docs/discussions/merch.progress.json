@@ -3,16 +3,23 @@
   "title": "グッズリスト",
   "level": "L3",
   "page": "https://claude.ai/artifact/4HDyYfWPRtpgyv4pKRmzc2",
-  "round": 1,
+  "round": 2,
   "stages": {
     "requirements": {
-      "state": "approval",
+      "state": "done",
       "docs": [
         "docs/requirements/merch.md"
-      ]
+      ],
+      "approved": {
+        "pr": 416,
+        "at": "2026-12-19"
+      }
     },
     "design": {
-      "state": "pending"
+      "state": "approval",
+      "docs": [
+        "docs/designs/merch.md"
+      ]
     },
     "plan": {
       "state": "pending"
@@ -30,5 +37,5 @@
       "state": "pending"
     }
   },
-  "updated_at": "2026-12-19T01:31:35.100Z"
+  "updated_at": "2026-12-19T01:47:06.999Z"
 }
