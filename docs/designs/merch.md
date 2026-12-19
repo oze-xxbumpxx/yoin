@@ -6,7 +6,7 @@
 
 ## この設計を一言で
 
-グッズの文脈（`src/contexts/merch/`）を新しく作り、データモデルの`merch`の10表と、APIの14本を足す。画像はAPIを通してR2に上げ下ろしし、APIが毎回ログインとメンバーを確かめる（論点「画像を上げる・見るのを…」の推奨A。答えを待っている）。公演カタログには、公演を消すときの守りにグッズを足すだけで、ほかの文脈には手を入れない。
+グッズの文脈（`src/contexts/merch/`）を新しく作り、データモデルの`merch`の10表と、APIの14本を足す。画像はAPIを通してR2に上げ下ろしし、APIが毎回ログインとメンバーを確かめる（論点md-image-routeの決定A、ADR-0008の2026-12-19の追記）。公演カタログには、公演を消すときの守りにグッズを足すだけで、ほかの文脈には手を入れない。
 
 使う人にとっては、公式のグッズ一覧のスクショから品目を切り抜いて登録し、公演ごとに欲しい数と購入担当を決め、物販の列で買う物と合計を見て印を付けられるようになる。
 
@@ -14,7 +14,7 @@
 
 要件定義書は2026-12-19にPR #416のマージで承認された。表とAPIの形はデータモデルとAPI設計でほぼ決まっている。この設計書は、それをD1、R2、Voidの上でどう作るかと、要件で足したこと（公演限定グッズ、品目を消すときの確かめ、写真の切り抜き）の作りを決める。
 
-ADR-0008は、画像を署名付きURLでR2に直接上げ下ろしすると決めた。調べた範囲では、手元のR2（Miniflare）にはS3の口が無く、署名付きURLは手元で試せない。作るにはR2のS3用の鍵を秘密の値として足す必要もある。そこで、APIを通す形を論点md-image-routeで問い、推奨Aの形でこの設計を書いた。Bに決まったら「画像の道」の節を書き直す。
+ADR-0008は、はじめ画像を署名付きURLでR2に直接上げ下ろしすると決めていた。調べた範囲では、手元のR2（Miniflare）にはS3の口が無く、署名付きURLは手元で試せない。作るにはR2のS3用の鍵を秘密の値として足す必要もある。そこで、APIを通す形を論点md-image-routeで問い、Aに決まった（2026-12-19、ADR-0008に追記済み）。
 
 ## 目的
 
@@ -99,7 +99,7 @@ sequenceDiagram
   API->>D1: batch: 下書きのimage_keyを書き、確定中の記録を消す
 ```
 
-- 画面は、切り抜いた画像をいつもJPEGにして上げる（論点「写真の切り抜きと縮め方」の仮決定A）。APIは`image/jpeg`、`image/png`、`image/webp`、`image/heic`を受け、ほかは`invalid_input`にする（E-10）。中身の先頭のバイトでも種類を確かめる。
+- 画面は、切り抜いた画像をいつもJPEGにして上げる（論点「写真の切り抜きと縮め方」の決定A）。APIは`image/jpeg`、`image/png`、`image/webp`、`image/heic`を受け、ほかは`invalid_input`にする（E-10）。中身の先頭のバイトでも種類を確かめる。
 - 2MBは、`Content-Length`と、読んだバイト数の両方で確かめる。超えたらR2に置かずに`invalid_input`にする。
 - `upload_grants`の行は、R2に置く前に書く。置けなかったときも行は残り、1日後に片づける。数えすぎになるが、上限を超えることは無い。
 - R2の結び付け（バインディング）には、R2の中のコピーが無い。確定のコピーは、getした本体をそのままputに流す。class Bを1つ、class Aを1つ数える。
@@ -109,7 +109,7 @@ sequenceDiagram
 
 - 品目と下書きを返す応答の`imageUrl`は、APIの口`/api/groups/{g}/images/{key}`にする。期限は付けない。
 - 画像の口は、そのたびにログイン、`users.status`、グループのメンバーであることを確かめ、キーがそのグループの置き場（`groups/<groupId>/`の下）にあり、今の品目か、本人の下書きが使っているキーかをD1で見てからR2から読む。下書きの画像は、作った本人だけが読める。どの品目も下書きも使っていないキーは、R2に残っていても404にする。
-- 応答には`Content-Type`（置いたときの種類）、`X-Content-Type-Options: nosniff`、`Content-Disposition: attachment`、`Cache-Control: private, max-age=300`を付ける（論点「見る画像を、ブラウザにどれだけしまうか」の仮決定A）。`<img>`は表示でき、URLを直接開くとダウンロードになる（Voidの文書`guide/storage.md`）。
+- 応答には`Content-Type`（置いたときの種類）、`X-Content-Type-Options: nosniff`、`Content-Disposition: attachment`、`Cache-Control: private, max-age=300`を付ける（論点「見る画像を、ブラウザにどれだけしまうか」の決定A）。`<img>`は表示でき、URLを直接開くとダウンロードになる（Voidの文書`guide/storage.md`）。
 - R2から読むたびに、`r2_usage`のclass Bを1つ足す。class Bが無料の枠の8割に達した月は、R2を読まずに404にし、画面は画像の代わりに「今月は画像を表示できません」と出す（E-07）。一覧の応答に`imagesPaused: true`を入れて、画面が画像の口を呼ばないようにする。
 
 ### 片づける
@@ -148,12 +148,12 @@ API設計の全体の決まり（作成を2回送ったとき、エラーの形�
 |---|---|---|
 | 画像を上げる（変える） | `POST /groups/{g}/image-uploads` | 本文は画像そのもの。`Content-Type`は4種類のどれか、2MBまで。`{ uploadKey }`を返す。枚数か回数が上限なら409 `limit_reached`（新しいコード） |
 | 画像を見る（新しい） | `GET /groups/{g}/images/{key}` | 上の「見る」のとおり。キーが置き場の外、品目にも本人の下書きにも使われていない、下書きの画像を本人以外が読む、R2に無いときは404 `not_found` |
-| 品目の下書きを作る・直す | `POST /groups/{g}/merch-drafts`、`PATCH …/{draftId}` | 中身は`{ name, price, owner: { kind: "tour" \| "concert", id }, uploadKey }`。`owner`は、公演の画面から入った公演か、そのツアー。`uploadKey`は無くてよい |
+| 品目の下書きを作る・直す | `POST /groups/{g}/merch-drafts`、`PATCH …/{draftId}` | 中身は`{ id, name, price, owner: { kind: "tour" \| "concert", id }, uploadKey }`。`id`は作るときだけ画面がUUIDv7で作る（API設計の全体の決まり）。`owner`は、公演の画面から入った公演か、そのツアー。`uploadKey`は無くてよい |
 | 品目の下書きを確定する | `POST /groups/{g}/merch-drafts/{draftId}/confirm` | 確定の`batch()`の確かめの文で、属する先の品目が200より少ないかを見る（B-04）。超えたら`invalid_input` |
 | 品目を直す | `PATCH /groups/{g}/merch-items/{itemId}` | 品名、価格、`uploadKey`。メンバーなら誰でも（F-07）。属する先は変えない |
 | 品目を消したときに消えるもの（新しい） | `GET /groups/{g}/merch-items/{itemId}/deletion-impact` | 公演ごとに、欲しい数（表示名と数）と購入担当（表示名）の配列。画面はこれで確かめを出す（F-08） |
 | 品目を消す | `DELETE /groups/{g}/merch-items/{itemId}` | メンバーなら誰でも。欲しい数、担当、印はCASCADEで消え、画像は削除待ちに入る |
-| グッズリストを見る | `GET /groups/{g}/concerts/{concertId}/merch-list` | 品目を`tourItems`と`concertItems`に分けて返す（F-11）。品目ごとに`imageUrl`、欲しい数の合計、自分の欲しい数、購入担当（`userId`と表示名）。`imagesPaused`、自分の下書きの数も返す |
+| グッズリストを見る | `GET /groups/{g}/concerts/{concertId}/merch-list` | 品目を`tourItems`と`concertItems`に分けて返す（F-11）。品目ごとに`imageUrl`、欲しい数の合計、自分の欲しい数、購入担当（`userId`と表示名）。`imagesPaused`、自分の下書きの数（`myDraftCount`）も返す |
 | グッズの入口の数（新しい） | `GET /groups/{g}/concerts/{concertId}/merch-summary` | `{ itemCount, myPurchaseCount }`。S-07の入口に出す（F-10） |
 | 欲しい数を入れる・消す | `PUT`・`DELETE …/merch-list/requests/{itemId}` | API設計のとおり。`quantity`は1〜99（B-03） |
 | 購入担当を決める・外す、印を付ける | API設計のとおり | 変えない |
@@ -193,14 +193,15 @@ erDiagram
 
 ### 公演を消すときの守り
 
-公演カタログの設計書「公演を消すときの守り」の表に、グッズの行を足す（論点「公演を消せるかの確かめに、グッズを足す」の仮決定A）。
+公演カタログの設計書「公演を消すときの守り」の表に、グッズの行を足す（論点「公演を消せるかの確かめに、グッズを足す」の決定A）。
 
 | ぶら下がるもの | 外部キー | 公演を消したとき |
 |---|---|---|
 | 公演限定グッズの`concert_id` | RESTRICT | 残っていれば、D1が公演の削除を断る。`blockers.merchItems`に数 |
 | グッズリストの`concert_id` | RESTRICT | 消す`batch()`の先に、欲しい数も担当も無いリストを消す文を入れる。残ったリストは外部キーが断り、`blockers.merchLists`に数 |
+| その公演あての下書き（`payload`の属する先） | 無し（JSONの中） | 消す`batch()`の先に、その公演あての下書きの画像のキーを`object_deletions`に書く文と、下書きを消す文を入れる。誰の下書きでも消す。`blockers`には数えない（論点mp-draft-concert-deleteの決定A） |
 
-merchの公開関数は2つにする。`deleteEmptyMerchListsStatement(db, groupId, concertId)`は空のリストを消す文を返し、catalogが公演を消す`batch()`に入れる。`countMerchByConcert(db, groupId, concertId)`は`blockers`の2つの数を返す。
+merchの公開関数は2つにする。`deleteEmptyMerchListsStatement(db, groupId, concertId)`は、空のリストを消す文と、その公演あての下書きを画像の削除待ちに入れて消す文を返し、catalogが公演を消す`batch()`に入れる。下書きは確定できなくなるので、写真をR2の上限に残さないよう公演と一緒に消す。名前は実装計画で文の中身に合わせて変えてよい。`countMerchByConcert(db, groupId, concertId)`は`blockers`の2つの数を返す。
 
 ### R2の上限を数える文
 
@@ -220,7 +221,7 @@ merchの公開関数は2つにする。`deleteEmptyMerchListsStatement(db, group
 | 画面 | 作り |
 |---|---|
 | 公演（S-07） | 券の下に「グッズ」の入口。`merch-summary`の品目の数と、自分が買う物の数を添える |
-| グッズリスト（S-15） | 上に「ツアー」と「この公演」の切り替え（ツアーのない公演では切り替えを出さない）。切り替えの下に、買う物と頼んだ物への入口。見出しは「ツアーグッズ」「公演限定グッズ」（論点「グッズの画面の、ツアーと公演限定の言い方」の仮決定A）。品目ごとに写真、品名、価格と欲しい数の合計、担当（無ければ「担当未定」の札）。押すと品目の詳しい画面を下から出し、自分の欲しい数（1〜99の増減）、担当を決める・外す、品目を直す・消すを置く。右上の「品目を追加」でS-14へ |
+| グッズリスト（S-15） | 上に「ツアー」と「この公演」の切り替え（ツアーのない公演では切り替えを出さない）。切り替えの下に、買う物と頼んだ物への入口。見出しは「ツアーグッズ」「公演限定グッズ」（論点「グッズの画面の、ツアーと公演限定の言い方」の決定A）。品目ごとに写真、品名、価格と欲しい数の合計、担当（無ければ「担当未定」の札）。押すと品目の詳しい画面を下から出し、自分の欲しい数（1〜99の増減）、担当を決める・外す、品目を直す・消すを置く。右上の「品目を追加」でS-14へ |
 | 品目の下書き（S-14） | 写真（任意。切り抜きの部品を開く）、品名、価格、登録先（「ツアー」「この公演」）、確定する。確定のあと、同じスクショで次を切り抜くかを聞く（F-04） |
 | 買う物（S-16） | 上に売り切れを除いた合計と全品の合計。品目ごとに数、頼んだ人ごとの数、金額、印の選び（「買えた」「売り切れ」「印を外す」）。空のときは見本`s16-buy-list-empty`のとおり |
 | 頼んだ物（S-17） | 上に合計。品目ごとに数、担当、金額、印（無ければ「未購入」） |
@@ -228,7 +229,7 @@ merchの公開関数は2つにする。`deleteEmptyMerchListsStatement(db, group
 
 ### 写真の切り抜き
 
-依存を足さずに作る（論点「写真の切り抜きと縮め方」の仮決定A）。
+依存を足さずに作る（論点「写真の切り抜きと縮め方」の決定A）。
 
 1. `<input type="file" accept="image/*">`で写真を選び、`createImageBitmap`で読む。読めなければ「この写真は読めません」と出す。
 2. 画面いっぱいに写真を出し、四角い枠を重ねる。枠の中を指でずらすと動き、四隅をずらすと大きさが変わる。
@@ -310,7 +311,7 @@ TanStack Queryのキーは、グッズリストを`["merch-list", groupId, conce
 - 10表を足すmigrationを1本作る。今の行は変えない。デプロイの流れで流す。
 - `void.config.ts`にR2のバインディング`STORAGE`を足す。バケットは`void deploy`が作る。古い版を残す設定は付けない（R18）。
 - 公演カタログの`blockers`にグッズを足すのは、表ができたあとの同じリリースで出す。
-- md-image-routeでAに決まったら、ADR-0008に「画像はAPIを通す」の追記を、この設計書と同じPRで足す。AGENTS.mdとREVIEW.mdの「境界」の「署名付きURL」「取得の期限は5分」の言い回しは、検査そのものの変更なので、別のPRで直す。
+- ADR-0008の「画像はAPIを通す」の追記はPR #420で足した。AGENTS.mdとREVIEW.mdの「境界」の言い回しは、検査そのものの変更なので、PR #421で直す。
 
 ## リスク
 
@@ -325,7 +326,7 @@ TanStack Queryのキーは、グッズリストを`["merch-list", groupId, conce
 
 ## 未決事項
 
-- 回答待ち1つ（画像を上げる・見るのを、署名付きURLにするか、APIを通すか）。この設計書は推奨Aで書いた。
-- 設計の仮決定4つ（公演を消す守りと空のリストを消す文、画像は5分しまう、切り抜きは自作、画面の言い方）。PRのマージまでに異議が無ければ決定に移す。
+- 画像の道（md-image-route）と設計の仮決定4つは、2026-12-19に決定へ移した（PR #417、#420）。
+- 実装計画で出た3つ（抜ける人の担当と片づけの受け手、公演を消したときの下書き、確定の最後の数え直し）は、2026-12-20に決定した（論点mp-leave-cleanup、mp-draft-concert-delete、mp-r21-recount）。
 - 要件の仮決定5つは、要件のPR（#416）のマージで決定に移した（このPRで論点の記録を直した）。
 - Cronの片づけの1回の数の初期値（削除10件、確定中5件、期限切れ10件）は、大関さんの手元の計測で直す。

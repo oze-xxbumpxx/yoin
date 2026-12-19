@@ -63,7 +63,7 @@ IDを画面で作らないものが4つある。
 | 招待リンクから参加する | 1人のBetter Authのユーザーに`users`の行は1つだけで、すでにメンバーなら、リンクの状態を見る前に200を返す |
 | 通知先を登録する | `endpoint`が一意なので、同じ端末の2回目は同じ行を返す |
 | 頼まれ物・購入担当・印 | 品目と頼んだ人（または品目）の組で1行なので、`PUT`で置き換える |
-| 画像を上げる準備 | 行を作らない。2回目は別のキーとURLを返し、使われなかった一時置き場の画像は1日で消える |
+| 画像を上げる | 2回目は別のキーを返す。使われなかった一時置き場の画像は、`upload_grants`の期限（1日）でCronが消す |
 
 ### エラーの形
 
@@ -296,11 +296,11 @@ APIの名前は、下の「APIの一覧」の表の1列目と同じ。
 | 品目を直す・消す | `PATCH`・`DELETE /groups/{g}/merch-items/{itemId}` | メンバーなら誰でも（2026-12-19、グッズリストの論点mc-item-edit）。直せるのは品名、価格、写真で、属する先は変えない。写真を替えるときも一時置き場のキーで送り、前の画像のキーは消す予定の表に入れる。品目を消すと、欲しい数、担当、印も消え、画像は消す予定の表に入る |
 | 品目を消したときに消えるもの | `GET /groups/{g}/merch-items/{itemId}/deletion-impact` | 公演ごとに、欲しい数（表示名と数）と購入担当（表示名）。画面は消す前の確かめに出す |
 | グッズの入口の数 | `GET /groups/{g}/concerts/{concertId}/merch-summary` | `{ itemCount, myPurchaseCount }`。公演の画面の入口に出す |
-| グッズリストを見る | `GET /groups/{g}/concerts/{concertId}/merch-list` | 載せられる品目を、ツアーグッズ（`tourItems`）と公演限定グッズ（`concertItems`）に分けて返す。品目ごとに`imageUrl`、購入担当と印、メンバーごとの欲しい数と合計。今月は画像を出せないときは`imagesPaused: true` |
+| グッズリストを見る | `GET /groups/{g}/concerts/{concertId}/merch-list` | 載せられる品目を、ツアーグッズ（`tourItems`）と公演限定グッズ（`concertItems`）に分けて返す。品目ごとに`imageUrl`、購入担当と印、メンバーごとの欲しい数と合計。今月は画像を出せないときは`imagesPaused: true`。自分の下書きの数（`myDraftCount`） |
 | 欲しい数を入れる・消す | `PUT`・`DELETE /groups/{g}/concerts/{concertId}/merch-list/requests/{itemId}` | 本文は`{ quantity }`（1以上）。自分の分だけ。品目は、その公演かツアーのものだけ。グッズリストの行は最初の書き込みで作る |
 | 購入担当を決める・外す | `PUT`・`DELETE /groups/{g}/concerts/{concertId}/merch-list/buyers/{itemId}` | 本文は`{ userId }`。担当は同じグループの有効なメンバー。同行者と同じく、担当にする人の`users`と`members`の行もロックして`active`かを確かめる（抜けている途中の人は担当にできない）。担当を別の人に替えたら印は消える |
 | 印を付ける | `PUT /groups/{g}/concerts/{concertId}/merch-list/buyers/{itemId}/purchase-status` | 本文は`{ purchaseStatus }`（`bought`・`sold_out`・`null`）。その品目の購入担当だけ。担当のいない品目は`not_found` |
-| 自分が買う物 | `GET /groups/{g}/concerts/{concertId}/merch-list/my-purchases` | 自分が購入担当の品目、数、頼んだ人ごとの数、合計金額、売り切れを除いた合計金額、価格の無い品目があるか。頼んだ人は表示名で返す |
+| 自分が買う物 | `GET /groups/{g}/concerts/{concertId}/merch-list/my-purchases` | 自分が購入担当の品目、数、頼んだ人ごとの数、合計金額、売り切れを除いた合計金額、合計に入らない価格の無い品目の数（`unpricedCount`）。頼んだ人は表示名で返す |
 | 自分が頼んだ物 | `GET /groups/{g}/concerts/{concertId}/merch-list/my-requests` | 自分が欲しい数を入れた品目ごとに、数、購入担当（表示名）、金額、印 |
 
 ### 通知（`notification`）
@@ -363,7 +363,7 @@ VAPIDの公開鍵は、画面のビルドのときに埋め込み、APIでは出
 | T-03 期限のリマインドを受け取る | S-12、S-13 | 申込を作る・直す・状態を変える・消す（リマインドの予約はその中で行う） |
 | T-04 公演ごとの申込状況を見る | S-12 | 申込一覧（`concertId`） |
 | T-05 スマチケを分配する | S-13 | 分配を保存する |
-| M-01 品目を写真付きで登録する | S-14 | 画像を上げる準備、品目の下書きを作る・直す・確定する |
+| M-01 品目を写真付きで登録する | S-14 | 画像を上げる、品目の下書きを作る・直す・確定する |
 | M-02 欲しい物と数を入れる | S-15 | グッズリストを見る、欲しい数を入れる・消す |
 | M-03 購入担当を決める | S-15 | 購入担当を決める・外す |
 | M-04 買う物と合計金額を見る | S-16 | 自分が買う物 |
