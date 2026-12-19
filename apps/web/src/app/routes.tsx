@@ -36,13 +36,13 @@ function AppLayout() {
   }, [pathname, focusTarget, remoteSignOut]);
   return (
     <div className="group/layout mx-auto flex min-h-dvh w-full max-w-lg flex-col px-4 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] has-[[data-registration-screen]]:pt-[max(3.5rem,env(safe-area-inset-top))]">
-      <header className="group-has-[[data-group-shell]]/layout:hidden">
+      <header className="group-has-[[data-group-shell]]/layout:hidden group-has-[[data-entry-header]]/layout:hidden">
         <Link to="/" className="inline-flex min-h-11 items-center gap-2 rounded-lg font-latin text-2xl font-bold focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
           <img src="/icons/icon-192.png" alt="" width={40} height={40} className="rounded-lg" />
           yoin
         </Link>
       </header>
-      <main ref={main} className="my-auto py-12 has-[[data-registration-screen]]:my-0 has-[[data-registration-screen]]:py-8 has-[[data-group-shell]]:flex has-[[data-group-shell]]:grow">
+      <main ref={main} className="my-auto py-12 has-[[data-registration-screen]]:my-0 has-[[data-registration-screen]]:py-8 has-[[data-entry-header]]:pt-0! has-[[data-group-shell]]:flex has-[[data-group-shell]]:grow">
         {account && remoteSignOut ? <RemoteSignOut finish={account.finishRemoteSignOut} /> : <Outlet />}
       </main>
     </div>

@@ -124,6 +124,28 @@ describe("W02 registration screens", () => {
     expect(link.getAttribute("href")).toBe("/groups/band/push");
   });
 
+  it("shows the notification destination count and failure badge in account settings", async () => {
+    renderApp("/groups/band/account", {
+      readAccount: async () => ({ kind: "registered", user: { userId: "owner", displayName: "Owner", personalGroupId: "personal", canIssueRecoveryLinks: true } }),
+      pushSubscriptions: async () => [
+        { id: "one", label: "iPhone Safari", createdAt: "2027-01-01T09:00:00.000+09:00", lastFailedAt: "2027-01-02T10:00:00.000+09:00", endpoint: "https://push.example/one" },
+        { id: "two", label: "Mac Chrome", createdAt: "2027-01-01T09:00:00.000+09:00", lastFailedAt: null, endpoint: "https://push.example/two" },
+      ],
+    });
+    const link = await screen.findByRole("link", { name: "通知先を確かめる" });
+    await waitFor(() => expect(link.textContent).toContain("2台を登録中"));
+    expect(link.textContent).toContain("1台に送れず");
+  });
+
+  it("shows a load failure in account notification settings", async () => {
+    renderApp("/groups/band/account", {
+      readAccount: async () => ({ kind: "registered", user: { userId: "owner", displayName: "Owner", personalGroupId: "personal", canIssueRecoveryLinks: true } }),
+      pushSubscriptions: async () => { throw new Error("unavailable"); },
+    });
+    const link = await screen.findByRole("link", { name: "通知先を確かめる" });
+    await waitFor(() => expect(link.textContent).toContain("通知先を読み込めませんでした"));
+  });
+
   it("logs out locally without BroadcastChannel", async () => {
     vi.stubGlobal("BroadcastChannel", undefined);
     const signOut = vi.fn(async () => {});
@@ -389,6 +411,7 @@ describe("W02 registration screens", () => {
       registerPasskey, completeRecovery, groups,
     });
     await screen.findByText("Member");
+    expect(screen.getByText(/古いパスキーと他の端末のログインは使えなくなります/u)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /パスキーを登録して戻る/u }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band"));
     expect(completeRecovery).toHaveBeenCalledExactlyOnceWith(token);
@@ -558,6 +581,26 @@ describe("W02 registration screens", () => {
     expect(screen.getByRole("heading", { name: "招待リンクを発行" })).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByRole("link", { name: "止めたリマインドを決める" })).toBeNull();
+  });
+
+  it("shows the two-step first-run guide in an iPhone Safari tab", async () => {
+    const userAgent = Object.getOwnPropertyDescriptor(window.navigator, "userAgent");
+    const matchMedia = Object.getOwnPropertyDescriptor(window, "matchMedia");
+    Object.defineProperty(window.navigator, "userAgent", { configurable: true, value: "iPhone Mobile Safari/604.1" });
+    Object.defineProperty(window, "matchMedia", { configurable: true, value: () => ({ matches: false }) });
+    try {
+      renderApp("/groups/band/first-run", {
+        readAccount: async () => ({ kind: "registered", user: { userId: "member", displayName: "Member", personalGroupId: "personal", canIssueRecoveryLinks: false } }),
+      });
+      await screen.findByRole("heading", { name: "ホーム画面に追加する" });
+      expect(screen.getByText("Safariの共有から「ホーム画面に追加」を選びます。")).toBeTruthy();
+      expect(screen.getByText("ホーム画面からyoinを開き、再ログインして通知を許可します。")).toBeTruthy();
+      expect(screen.queryByRole("link", { name: "通知先を開く" })).toBeNull();
+    } finally {
+      if (userAgent !== undefined) Object.defineProperty(window.navigator, "userAgent", userAgent);
+      if (matchMedia === undefined) Reflect.deleteProperty(window, "matchMedia");
+      else Object.defineProperty(window, "matchMedia", matchMedia);
+    }
   });
 
   it("only shows the first-run Safari instructions for a tab and lets a signed-in member skip", async () => {

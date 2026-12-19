@@ -127,8 +127,12 @@ describe("W06 push device screen", () => {
       registerPushSubscription: register,
     });
     renderPushDevices(api);
-    fireEvent.click(await screen.findByRole("button", { name: "この端末を登録する" }));
+    const registerButton = await screen.findByRole("button", { name: "この端末を登録する" });
+    expect(screen.getByText("通知先がありません")).toBeTruthy();
+    expect(screen.getByText(/ロック画面に公演名と受付名が出ます/u)).toBeTruthy();
+    fireEvent.click(registerButton);
     await screen.findByText("この端末");
+    expect(screen.queryByText("通知先がありません")).toBeNull();
     await screen.findByText("iPhone Safari");
     expect(register).toHaveBeenCalledWith(subscriptionJson());
     expect(document.body.textContent).not.toContain(endpoint);
@@ -139,6 +143,24 @@ describe("W06 push device screen", () => {
     renderPushDevices(apiWithPush({}));
     expect(await screen.findByText(/通知が拒否されています/u)).toBeTruthy();
     expect(screen.getByText(/iPhoneの「設定」→「通知」→「yoin」/u)).toBeTruthy();
+  });
+
+  it("keeps registration available when the initial device list load fails", async () => {
+    notificationPermission = "granted";
+    const pushSubscriptions = vi.fn()
+      .mockRejectedValueOnce(new RegistrationError(500, "internal"))
+      .mockResolvedValue([row()]);
+    const register = vi.fn(async () => row());
+    registerCurrentPushDeviceMock.mockImplementationOnce(async (registerSubscription: (subscription: unknown) => Promise<unknown>) => {
+      await registerSubscription(subscriptionJson());
+      return "registered";
+    });
+    const api = apiWithPush({ pushSubscriptions, registerPushSubscription: register });
+    renderPushDevices(api);
+    await screen.findByRole("alert");
+    fireEvent.click(screen.getByRole("button", { name: "この端末を登録する" }));
+    await screen.findByText("この端末");
+    expect(pushSubscriptions).toHaveBeenCalledTimes(2);
   });
 
   it("shows failure time without a removal control", async () => {

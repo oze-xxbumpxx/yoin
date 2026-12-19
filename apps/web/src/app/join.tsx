@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { Button } from "../components/ui/button";
+import { ConcertArtEntryHeader } from "../components/ui/concert-art";
 import { useAccount } from "./account-provider";
 import { pushPermission } from "./push-client";
 import { inviteNextStep, RegistrationError } from "./registration";
@@ -13,7 +14,7 @@ export function isIphoneSafariTab(userAgent: string, standalone: boolean) {
 
 function needsFirstRun() {
   const safari = navigator as Navigator & { standalone?: boolean };
-  return isIphoneSafariTab(safari.userAgent, safari.standalone === true || window.matchMedia("(display-mode: standalone)").matches);
+  return isIphoneSafariTab(safari.userAgent, safari.standalone === true || (typeof window.matchMedia === "function" && window.matchMedia("(display-mode: standalone)").matches));
 }
 
 export function Join() {
@@ -53,9 +54,21 @@ function InviteJoin({ token, search }: { token: string; search: string }) {
   const step = invite && state ? inviteNextStep(invite, state) : null;
   const loginPath = "/login?" + new URLSearchParams({ returnTo: "/join" + search }).toString();
   if (step === "login") return <Navigate replace to={loginPath} />;
+  const title = invite ? `「${invite.groupName}」に招待されました。` : "招待から参加";
   return (
-    <RegistrationScreen title={invite ? `「${invite.groupName}」に招待されました。` : "招待から参加"} eyebrow={invite ? "INVITATION" : undefined} invitation={invite !== undefined}>
+    <RegistrationScreen title={title} header={<ConcertArtEntryHeader title={title} eyebrow={invite ? "INVITATION" : undefined} description={invite ? "参加するグループを確認してください。" : undefined} />}>
       <Notice message={action.message ?? read?.error ?? (account?.loadError != null ? registrationMessage(account.loadError) : null)} />
+      {invite && (
+        <div className="flex min-h-16 items-center gap-3 rounded-2xl bg-card px-4 py-3">
+          <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-secondary text-muted-foreground">
+            <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg>
+          </span>
+          <div className="min-w-0">
+            <p className="truncate font-bold">{invite.groupName}</p>
+            <p className={`mt-1 ${detailClass}`}>参加するグループ</p>
+          </div>
+        </div>
+      )}
       {(step === "enter_name" || step === "accept") && (
         <form method="post" className="space-y-4" onSubmit={(event) => {
           event.preventDefault();
@@ -108,30 +121,43 @@ function InviteJoin({ token, search }: { token: string; search: string }) {
 }
 
 export function FirstRun() {
+  const safariTab = needsFirstRun();
+  const title = "ホーム画面に追加する";
+  const description = safariTab
+    ? "チケットの期限をお知らせします。まずホーム画面に追加してください。"
+    : "パスキーでログインしたあと、通知を許可するとチケットの期限をお知らせします。";
   return (
-    <RegistrationScreen title="ホーム画面に追加する">
-      <ol className="grid gap-px overflow-hidden rounded-md">
-        {[
-          ["Safariの共有ボタンを押します。", <svg key="share" aria-hidden="true" viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M9 8H5v13h14V8h-4M12 15V3m-4 4 4-4 4 4" /></svg>],
-          ["一覧から「ホーム画面に追加」を選びます。", <span key="add" aria-hidden="true" className="flex justify-between gap-2 rounded-lg bg-secondary px-3 py-2 text-[13px]">ホーム画面に追加 <span>⊞</span></span>],
-          ["ホーム画面のyoinを開き、同じパスキーでログインします。", <img key="icon" src="/icons/icon-192.png" alt="" width="48" height="48" className="rounded-lg" />],
-        ].map(([step, example], index) => (
-          <li key={index} className="flex min-w-0 items-start gap-3 bg-card p-4">
-            <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-secondary font-latin text-[13px] font-bold">{index + 1}</span>
-            <div className="grid min-w-0 gap-2">
-              <p>{step}</p>
-              <div className={index === 0 ? "w-fit rounded-md border border-accent-ink p-2 text-accent-ink" : undefined}>{example}</div>
-            </div>
-          </li>
-        ))}
-      </ol>
-      <div className="rounded-md bg-card p-4">
-        <h2 className="font-bold">通知を受け取る</h2>
-        <p className="mt-2 text-[13px] text-muted-foreground">ホーム画面のyoinでログインしたあと、通知を許可してこの端末を登録します。ロック画面に公演名と受付名が出ます。</p>
-        {pushPermission() === "denied" && <p className="mt-3 rounded-lg bg-secondary p-3 text-[13px]">通知が拒否されています。iPhoneの「設定」→「通知」→「yoin」で通知を許可してください。</p>}
-        <Button asChild className="mt-4 w-full"><Link to="../push">通知先を開く</Link></Button>
-      </div>
-      <Button asChild className="w-full" variant="outline"><Link to="..">あとで</Link></Button>
+    <RegistrationScreen title={title} header={<ConcertArtEntryHeader title={title} description={description} />}>
+      {safariTab ? (
+        <ol className="grid overflow-hidden rounded-2xl bg-card">
+          {[
+            {
+              title: "ホーム画面に追加",
+              detail: "Safariの共有から「ホーム画面に追加」を選びます。",
+              icon: <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M9 8H5v13h14V8h-4M12 15V3m-4 4 4-4 4 4" /></svg>,
+            },
+            {
+              title: "通知を許可",
+              detail: "ホーム画面からyoinを開き、再ログインして通知を許可します。",
+              icon: <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8" /><path d="M13.7 20a2 2 0 0 1-3.4 0" /></svg>,
+            },
+          ].map((step, index) => (
+            <li key={step.title} className="flex min-w-0 items-start gap-3 border-border p-4 not-last:border-b">
+              <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-secondary text-muted-foreground">{step.icon}</span>
+              <div className="grid min-w-0 gap-1">
+                <p className="font-bold"><span className="mr-2 font-latin">{index + 1}</span>{step.title}</p>
+                <p className={detailClass}>{step.detail}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <div className="grid gap-4">
+          {pushPermission() === "denied" && <p className="rounded-lg bg-secondary p-3 text-[13px]">通知が拒否されています。iPhoneの「設定」→「通知」→「yoin」で通知を許可してください。</p>}
+          <Button asChild className="w-full"><Link to="../push">通知先を開く</Link></Button>
+        </div>
+      )}
+      <Link to=".." className="grid min-h-11 place-items-center rounded-lg font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">あとで</Link>
     </RegistrationScreen>
   );
 }
