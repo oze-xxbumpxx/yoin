@@ -109,7 +109,7 @@ export function ConcertArtEntryHeader({ title, headingRef, eyebrow, description,
   artwork?: ConcertArtworkId;
 }) {
   return (
-    <div className="grid gap-6">
+    <div data-entry-header="" className="grid gap-6">
       <ConcertArt shape="hero" artwork={artwork} overlay>
         <div className="flex size-full items-end p-5">
           <WaveformLogo className="text-[32px] text-white" />

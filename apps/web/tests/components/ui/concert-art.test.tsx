@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { ConcertArt, concertArtTextOverlay, concertArtworkForColor } from "../../../src/components/ui/concert-art";
+import { ConcertArt, ConcertArtEntryHeader, concertArtTextOverlay, concertArtworkForColor } from "../../../src/components/ui/concert-art";
 import type { ConcertArtShape } from "../../../src/components/ui/concert-art";
 
 const artistColors = [
@@ -59,6 +59,12 @@ describe("ConcertArt", () => {
     expect(container.querySelector("img")?.getAttribute("src")).toContain("4-jade-square.svg");
     expect(container.querySelector("img")?.className).toContain("object-cover");
     expect(container.querySelector("img")?.className).toContain("object-top");
+  });
+
+  it("marks the entry header for the app shell", () => {
+    const { container } = render(<ConcertArtEntryHeader title="ログイン" />);
+    expect(container.querySelector("[data-entry-header]")).not.toBeNull();
+    expect(screen.getByRole("heading", { name: "ログイン" })).toBeTruthy();
   });
 
   it("keeps white overlay text at least 4.5:1 for artwork chosen from every artist color", () => {

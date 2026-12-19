@@ -151,10 +151,13 @@ test("X01: オーナーと2人目が公演と申込を受取済みまで進め�
   await captureMobilePrScreen(flow.member.page, "first-run-home");
   const cdp = await flow.member.page.context().newCDPSession(flow.member.page);
   await cdp.send("Emulation.setUserAgentOverride", { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1" });
-  await flow.member.page.reload();
-  await expect(flow.member.page.getByText("Safariの共有から「ホーム画面に追加」を選びます。")).toBeVisible();
-  await captureMobilePrScreen(flow.member.page, "first-run");
-  await cdp.send("Emulation.setUserAgentOverride", { userAgent: memberUserAgent });
+  try {
+    await flow.member.page.reload();
+    await expect(flow.member.page.getByText("Safariの共有から「ホーム画面に追加」を選びます。")).toBeVisible();
+    await captureMobilePrScreen(flow.member.page, "first-run");
+  } finally {
+    await cdp.send("Emulation.setUserAgentOverride", { userAgent: memberUserAgent });
+  }
   await flow.member.page.getByRole("link", { name: "あとで" }).click();
   await expect(flow.member.page.getByRole("heading", { name: flow.groupName })).toBeVisible();
 
