@@ -60,7 +60,7 @@ export async function registerOwner(page: Page, origin: string, passphrase: stri
   await page.getByRole("button", { name: "パスキーを登録して始める" }).click();
   await expect(page).toHaveURL(/\/groups\/[0-9a-f-]+$/u, { timeout: passkeyTimeout });
   await expect(page.getByRole("heading", { name: groupName })).toBeVisible({ timeout: passkeyTimeout });
-  await capturePrScreen(page, "group-home");
+  await captureMobilePrScreen(page, "home-empty");
   const match = /\/groups\/([0-9a-f-]+)$/u.exec(page.url());
   if (match === null) throw new Error("owner registration did not reach a group");
   return match[1] as string;
@@ -70,9 +70,9 @@ export async function issueInvite(page: Page): Promise<string> {
   await page.getByRole("link", { name: /メンバーと招待/u }).click();
   await expect(page.getByRole("heading", { name: "メンバーと招待" })).toBeVisible();
   await page.getByRole("button", { name: "招待リンクを発行" }).click();
-  const input = page.getByLabel("招待リンク");
+  const input = page.getByRole("textbox", { name: "招待リンク" });
   await expect(input).toBeVisible();
-  await capturePrScreen(page, "members-invite");
+  await captureMobilePrScreen(page, "members-invite");
   return await input.inputValue();
 }
 
