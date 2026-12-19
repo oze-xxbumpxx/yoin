@@ -351,7 +351,7 @@ function TicketDetailHeader({ applicant }: { applicant: boolean }) {
     <div className="flex items-center gap-4">
       <Link to=".." aria-label="戻る" className="grid size-11 shrink-0 place-items-center rounded-full bg-secondary focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"><span aria-hidden="true">❮</span></Link>
       <div className="min-w-0 flex-1">
-        <h1 className="font-bold text-balance wrap-anywhere text-lg [line-break:strict] focus-visible:outline-none">チケット申込</h1>
+        <h1 tabIndex={-1} className="font-bold text-balance wrap-anywhere text-lg [line-break:strict] focus-visible:outline-none">チケット申込</h1>
       </div>
       {applicant && <Link to="?edit=1" className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-2 text-[14px] font-bold focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
         <PencilIcon className="size-4" />編集
