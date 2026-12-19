@@ -4,7 +4,7 @@
 - 作成日: 2026-12-11
 - 書いた人: Claude Code。設計書もClaude Codeが書き、実装計画・試験計画・実装はDevinに渡す（`docs/agents/how-we-work.md`）
 - 論点の記録: [docs/discussions/concert-catalog.md](../discussions/concert-catalog.md)。この機能を次に作ると決めた記録: [docs/discussions/next-feature.md](../discussions/next-feature.md)
-- 見た目の決まり: [docs/ui-guidelines.md](../ui-guidelines.md)。最初の1本で作った画面の部品（半券のカード、下のタブ）をそのまま使う
+- 見た目の決まり: [docs/ui-guidelines.md](../ui-guidelines.md)。最初の1本で作った画面の部品（半券のカード、下のタブ）をそのまま使う。2026-12-18から、半券のカードは公演の絵のカードに替えた（`docs/discussions/studio-design.md`）
 
 ## 満たすユーザーストーリー
 
