@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { Button } from "../components/ui/button";
+import { InitialAvatar } from "../components/ui/initial-avatar";
+import { StatusBadge } from "../components/ui/status-badge";
 import { useAccount } from "./account-provider";
-import { memberRingGradient } from "./member-color";
+import { memberColor } from "./member-color";
 import { createRegistrationApi, RegistrationError } from "./registration";
 import { ActionProgress, detailClass, fieldClass, labelClass, newRequestId, Notice, RegistrationScreen, registrationMessage, useAction } from "./registration-screen";
 import { useSession } from "./session-provider";
@@ -40,43 +42,34 @@ export function MembersAndInvites() {
     <RegistrationScreen title="メンバーと招待" group back>
       <Notice message={loadError} />
       {current && <>
-        <div className="flex min-w-0 items-center gap-3">
-          <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full" style={{ background: memberRingGradient(current.members.map((member) => member.userId)) }}>
-            <span className="grid size-9 place-items-center rounded-full bg-background font-latin font-bold text-foreground">{current.members.length}</span>
-          </span>
-          <div className="min-w-0">
-            <p className={detailClass}>グループ</p>
-            <p className="text-xl font-bold wrap-anywhere">{current.group.name}</p>
-          </div>
-        </div>
-        <section className="space-y-3">
+        {current.group.isOwner && current.heldCount > 0 && (
+          <Link to={`/groups/${groupId}/held-reminders`} aria-label="止めたリマインドを決める" className="flex min-h-11 items-center gap-3 rounded-lg px-1 focus-visible:outline-2 focus-visible:outline-ring">
+            <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5 shrink-0 text-muted-foreground" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" /><path d="M10 20a2 2 0 0 0 4 0" /></svg>
+            <span className="min-w-0 flex-1">停止中のリマインド <span className="font-latin font-bold">{current.heldCount}</span>件</span>
+            <span aria-hidden="true" className="shrink-0 text-muted-foreground">›</span>
+          </Link>
+        )}
+        <section className="space-y-3" aria-labelledby="members-heading">
           <div className="flex items-baseline justify-between gap-2">
-            <h2 className="text-xl font-bold">メンバー</h2><p className="font-latin text-[13px] tabular-nums">{current.members.length} 人</p>
+            <h2 id="members-heading" className="min-w-0 text-2xl font-bold wrap-anywhere">{current.group.name}</h2><p className="shrink-0 font-latin text-[13px] tabular-nums text-muted-foreground">{current.members.length}人</p>
           </div>
-          <ul className="grid gap-px overflow-hidden rounded-md">
-            {current.members.map((member) => <li key={member.userId} className="flex min-w-0 items-center gap-3 bg-card px-4 py-3">
-              <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-secondary font-bold">{Array.from(member.displayName)[0]}</span>
+          <ul className="overflow-hidden rounded-2xl bg-card">
+            {current.members.map((member) => <li key={member.userId} className="flex min-w-0 flex-wrap items-center gap-3 border-t border-border px-4 py-3 first:border-t-0">
+              <InitialAvatar name={member.displayName} color={memberColor(member.userId)} />
               <div className="min-w-0 flex-1">
                 <p className="font-bold wrap-anywhere">{member.displayName}</p>
                 <p className={detailClass}><time className="font-latin" dateTime={member.joinedAt}>{member.joinedAt.slice(0, 10).replaceAll("-", ".")}</time> 参加</p>
               </div>
-              {member.isOwner && <span className="shrink-0 rounded-full bg-accent-soft px-2 py-1 text-[13px] font-bold text-accent-ink">オーナー</span>}
+              {member.isOwner && <StatusBadge tone="neutral" className="shrink-0">オーナー</StatusBadge>}
               {api && current.group.isOwner && currentUser?.canIssueRecoveryLinks === true && member.userId !== currentUser.userId && (
                 <MemberRecovery issue={(data) => api.issueRecoveryLink(groupId, member.userId, data)} />
               )}
             </li>)}
           </ul>
         </section>
-        {current.group.isOwner && current.heldCount > 0 && (
-          <section className="rounded-md bg-accent-soft p-4">
-            <h2 className="text-xl font-bold">止めたリマインド</h2>
-            <p className={detailClass}>届いたか確かめられないリマインドが {current.heldCount} 件あります。</p>
-            <Button asChild className="mt-3 w-full"><Link to={`/groups/${groupId}/held-reminders`}>止めたリマインドを決める</Link></Button>
-          </section>
-        )}
         {api && current.group.kind === "shared" && current.group.status === "active" && current.group.isOwner && (
-          <section className="space-y-3">
-            <h2 className="text-xl font-bold">招待リンクを発行</h2>
+          <section className="space-y-4" aria-labelledby="invite-heading">
+            <h2 id="invite-heading" className="text-[15px] font-bold">招待リンク</h2>
             <InviteForm key={groupId} issue={(data) => api.issueInvite(groupId, data)} />
           </section>
         )}
@@ -91,7 +84,7 @@ function MemberRecovery({ issue }: { issue: (data: { id: string }) => Promise<{ 
   const action = useAction();
   return (
     <div className="grid shrink-0 gap-2">
-      <Button variant="outline" className="min-h-9 px-3 text-[13px]" aria-busy={action.pending} disabled={action.pending} onClick={() => {
+      <Button variant="outline" size="sm" className="min-h-11 px-3 text-[13px]" aria-busy={action.pending} disabled={action.pending} onClick={() => {
         void action.run(async () => {
           attempt.current ??= newRequestId();
           const result = await issue({ id: attempt.current });
@@ -129,7 +122,7 @@ export function InviteForm({ issue }: {
   const [url, setUrl] = useState<string | null>(null);
   const action = useAction();
   return (
-    <form method="post" className="space-y-4 rounded-md bg-card p-4" onSubmit={(event) => {
+    <form method="post" className="space-y-4" onSubmit={(event) => {
       event.preventDefault();
       const data = new FormData(event.currentTarget);
       const expiresInDays = Number(data.get("days"));

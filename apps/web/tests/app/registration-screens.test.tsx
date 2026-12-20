@@ -82,7 +82,7 @@ describe("W02 registration screens", () => {
     const members = open("/groups/band/members");
     const setup = open("/setup");
     fireEvent.click(await members.view.findByRole("button", { name: "招待リンクを発行" }));
-    await members.view.findByLabelText("招待リンク");
+    await members.view.findByRole("textbox", { name: "招待リンク" });
     fireEvent.change(members.view.getByRole("combobox", { name: "有効期限" }), { target: { value: "2" } });
     const oldSession = members.store.getSnapshot()!;
     const oldKey = oldSession.queryKey("band", "private");
@@ -98,7 +98,7 @@ describe("W02 registration screens", () => {
     fireEvent.click(logout);
     await account.view.findByRole("alert");
     expect(messages).toEqual([]);
-    expect(members.view.queryByLabelText("招待リンク")).not.toBeNull();
+    expect(members.view.queryByRole("textbox", { name: "招待リンク" })).not.toBeNull();
     expect(pending.aborted).toBe(false);
 
     refuseLogout = false;
@@ -107,7 +107,7 @@ describe("W02 registration screens", () => {
     await members.view.findByRole("heading", { name: "ログイン" });
     expect(messages).toEqual(["signed-out"]);
     expect(signOutCalls).toBe(2);
-    expect(members.view.queryByLabelText("招待リンク")).toBeNull();
+    expect(members.view.queryByRole("textbox", { name: "招待リンク" })).toBeNull();
     expect(members.view.queryByRole("combobox")).toBeNull();
     expect(setup.view.queryByLabelText("はじめの合言葉")).toBeNull();
     expect([account, members, setup].every(tab => tab.store.getSnapshot() === null)).toBe(true);
@@ -542,8 +542,9 @@ describe("W02 registration screens", () => {
     expect(entry.getAttribute("href")).toBe("/groups/band/held-reminders");
     fireEvent.click(entry);
     await screen.findByRole("heading", { name: "止めたリマインド" });
-    expect(screen.getByText("Spring Live")).toBeTruthy();
-    expect(screen.getByText(/Member・入金期限/u)).toBeTruthy();
+    expect(screen.getByText("入金期限（3時間前）")).toBeTruthy();
+    expect(screen.getByText("Member・Spring Live")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "戻る" }).className).toContain("size-9");
     fireEvent.click(screen.getByRole("button", { name: "送る" }));
     await waitFor(() => expect(decideHeldReminder).toHaveBeenCalledExactlyOnceWith("band", held.id, "send"));
     await waitFor(() => expect(screen.queryByText("Spring Live")).toBeNull());
@@ -578,7 +579,7 @@ describe("W02 registration screens", () => {
 
     renderApp("/groups/band/members", { readAccount: ownerAccount });
     await screen.findByRole("heading", { name: "メンバーと招待" });
-    expect(screen.getByRole("heading", { name: "招待リンクを発行" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "招待リンク" })).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByRole("link", { name: "止めたリマインドを決める" })).toBeNull();
   });
