@@ -276,7 +276,7 @@ export async function registerPushDevice(page: Page, label: string, captureEmpty
   await groupNavigation(page).getByRole("link", { name: "自分" }).click();
   await expect(page.getByRole("heading", { name: "自分の設定" })).toBeVisible();
   await page.getByRole("link", { name: "通知先を確かめる" }).click();
-  await expect(page.getByRole("heading", { name: "通知先" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "通知先", exact: true })).toBeVisible();
   if (captureEmpty) await captureMobilePrScreen(page, "push-devices-empty");
   await page.getByRole("button", { name: "この端末を登録する" }).click();
   await expect(page.getByText(label)).toBeVisible();
