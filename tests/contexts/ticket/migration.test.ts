@@ -161,7 +161,7 @@ describe("C06 send-log migration", () => {
 });
 
 describe("C07 main database table inventory", () => {
-  it("contains exactly the twenty-three business tables and verifies write_guards separately", () => {
+  it("contains exactly the thirty-three business tables and verifies write_guards separately", () => {
     const sqlite = database();
     const tables = sqlite.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
       ORDER BY name`).all().map((row) => String(row.name));
@@ -190,6 +190,16 @@ describe("C07 main database table inventory", () => {
       "groups_recovery_links",
       "groups_setup_state",
       "groups_users",
+      "merch_buyers",
+      "merch_drafts",
+      "merch_image_confirmations",
+      "merch_items",
+      "merch_lists",
+      "merch_object_deletions",
+      "merch_prefix_sweeps",
+      "merch_r2_usage",
+      "merch_requests",
+      "merch_upload_grants",
       "notification_push_subscriptions",
       "notification_reminder_deliveries",
       "notification_reminders",
@@ -218,12 +228,22 @@ describe("C07 main database table inventory", () => {
       "groups_recovery_links",
       "groups_setup_state",
       "groups_users",
+      "merch_buyers",
+      "merch_drafts",
+      "merch_image_confirmations",
+      "merch_items",
+      "merch_lists",
+      "merch_object_deletions",
+      "merch_prefix_sweeps",
+      "merch_r2_usage",
+      "merch_requests",
+      "merch_upload_grants",
       "notification_push_subscriptions",
       "notification_reminder_deliveries",
       "notification_reminders",
       "ticket_ticket_applications",
     ]);
-    expect(businessTables).toHaveLength(23);
+    expect(businessTables).toHaveLength(33);
 
     const sendLogSqlite = new DatabaseSync(":memory:");
     for (const file of readdirSync(join(migrationDirectory, "send-log")).filter((name) => name.endsWith(".sql")).sort()) {

@@ -5,6 +5,7 @@ type ArtistEventRow = {
   nameKey: string;
   displayName: string | null;
   date: string;
+  artistColor: string | null;
 };
 
 /**
@@ -19,8 +20,8 @@ export async function getArtistSummary(
   const actor = await access.requireUser(authUserId);
   const today = japanToday(now());
   const { results } = await query(
-    `SELECT nameKey, displayName, date FROM (
-      SELECT ar.name_key AS nameKey, ar.name AS displayName, c.date AS date
+    `SELECT nameKey, displayName, date, artistColor FROM (
+      SELECT ar.name_key AS nameKey, ar.name AS displayName, c.date AS date, ar.color AS artistColor
       FROM attendance_attendances a
       JOIN catalog_concerts c ON c.id = a.concert_id AND c.group_id = a.group_id
       JOIN catalog_concert_artists ca ON ca.concert_id = c.id
@@ -29,7 +30,8 @@ export async function getArtistSummary(
       UNION ALL
       SELECT keyRows.value AS nameKey,
         json_extract(s.artist_names, '$[' || keyRows.key || ']') AS displayName,
-        s.date AS date
+        s.date AS date,
+        NULL AS artistColor
       FROM attendance_attendances a
       JOIN attendance_concert_snapshots s ON s.attendance_id = a.id
       JOIN json_each(s.artist_name_keys) AS keyRows
@@ -52,6 +54,7 @@ export async function getArtistSummary(
         displayName: row.displayName,
         count: 1,
         dates: [row.date],
+        artistColor: row.artistColor,
         lastDate: row.date,
       });
     } else {

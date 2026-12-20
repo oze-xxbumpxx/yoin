@@ -102,6 +102,7 @@ export type ArtistSummaryItem = {
   displayName: string;
   count: number;
   dates: string[];
+  artistColor: string | null;
 };
 
 export const firstConcertArtistColorSql = `(SELECT ar.color
