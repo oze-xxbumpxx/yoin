@@ -544,7 +544,7 @@ describe("W02 registration screens", () => {
     await screen.findByRole("heading", { name: "止めたリマインド" });
     expect(screen.getByText("入金期限（3時間前）")).toBeTruthy();
     expect(screen.getByText("Member・Spring Live")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "戻る" }).className).toContain("size-9");
+    expect(screen.getByRole("link", { name: "戻る" }).className).toContain("size-11");
     fireEvent.click(screen.getByRole("button", { name: "送る" }));
     await waitFor(() => expect(decideHeldReminder).toHaveBeenCalledExactlyOnceWith("band", held.id, "send"));
     await waitFor(() => expect(screen.queryByText("Spring Live")).toBeNull());
