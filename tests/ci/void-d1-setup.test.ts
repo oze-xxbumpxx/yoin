@@ -120,7 +120,7 @@ if (migrateDecision.action === "skip") {
   process.stdout.write(`${migrateDecision.reason}\n`);
 }
 
-it("C04 configures one Worker, two D1 bindings, one scheduled job and secret names only", async () => {
+it("C04 configures one Worker, two D1 bindings, one R2 binding, one scheduled job and secret names only", async () => {
   expect(config.target).toBe("cloudflare");
   expect(config.remote).toBe(false);
   expect(config.cloudflare).toBe(worker);
@@ -134,6 +134,7 @@ it("C04 configures one Worker, two D1 bindings, one scheduled job and secret nam
       migrations_dir: "db/migrations/send-log",
     },
   ]);
+  expect(worker.r2_buckets).toEqual([{ binding: "STORAGE", bucket_name: "yoin-storage" }]);
   expect(readdirSync("crons", { recursive: true, encoding: "utf8" }).filter((path) => /\.[cm]?[jt]s$/u.test(path)))
     .toEqual(["first-slice.ts"]);
   expect(cron).toBe("* * * * *");

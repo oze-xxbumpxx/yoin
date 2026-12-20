@@ -22,6 +22,9 @@ export const worker = {
       migrations_dir: "db/migrations/send-log",
     },
   ],
+  r2_buckets: [
+    { binding: "STORAGE", bucket_name: "yoin-storage" },
+  ],
 };
 
 export default defineConfig({
