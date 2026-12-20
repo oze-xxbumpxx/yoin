@@ -56,6 +56,13 @@ describe("W03 concert draft", () => {
     fireEvent.click(screen.getByRole("button", { name: "アーティストを足す" }));
     fireEvent.change(screen.getByLabelText("入力方法"), { target: { value: "new" } });
     fireEvent.change(screen.getByLabelText("アーティスト名"), { target: { value: "New Act" } });
+    const review = screen.getByRole("region", { name: "確認" });
+    expect(review.textContent).toContain("New Live");
+    expect(review.textContent).toContain("2027.01.10");
+    expect(review.textContent).toContain("New Hall");
+    expect(review.textContent).toContain("17:30開場・18:00開演");
+    expect(review.textContent).toContain("New Act");
+    expect(review.textContent).toContain("https://example.test/live");
     fireEvent.click(screen.getByRole("button", { name: "公演を確定する" }));
     await waitFor(() => expect(confirmConcertDraft).toHaveBeenCalledTimes(1));
     expect(createConcertDraft).toHaveBeenCalledTimes(1);
@@ -84,7 +91,10 @@ describe("W03 concert draft", () => {
       createConcertDraft, confirmConcertDraft,
     });
 
-    fireEvent.change(await screen.findByLabelText("ツアーの選択"), { target: { value: "new" } });
+    expect((await screen.findByRole("radio", { name: "単発・フェス" })).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(screen.getByRole("radio", { name: "ツアー" }));
+    expect(screen.getByRole("radio", { name: "ツアー" }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.change(screen.getByLabelText("ツアーの選択"), { target: { value: "new" } });
     fireEvent.change(screen.getByLabelText("ツアー名"), { target: { value: "Winter Tour" } });
     fireEvent.change(screen.getByLabelText("グッズ販売時間"), { target: { value: "16:00から" } });
     fireEvent.change(screen.getByLabelText("ツアーの公式サイトのURL"), { target: { value: "https://example.test/tour" } });
@@ -197,7 +207,8 @@ describe("W03 concert draft", () => {
       createConcertDraft, confirmConcertDraft,
     });
 
-    fireEvent.change(await screen.findByLabelText("ツアーの選択"), { target: { value: "existing" } });
+    fireEvent.click(await screen.findByRole("radio", { name: "ツアー" }));
+    fireEvent.change(screen.getByLabelText("ツアーの選択"), { target: { value: "existing" } });
     fireEvent.change(screen.getByLabelText("登録済みのツアー"), { target: { value: "tour-2" } });
     fireEvent.change(screen.getByLabelText("公演名"), { target: { value: "Past Live" } });
     fireEvent.change(screen.getByLabelText("公演日"), { target: { value: "2024-01-10" } });
@@ -418,6 +429,47 @@ describe("W03 concert draft", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("公演名、会場");
     expect(screen.getByText("1行目の公演名を確かめてください。")).toBeTruthy();
     expect(screen.getByText("1行目の会場を確かめてください。")).toBeTruthy();
+  });
+
+  it("warns before leaving a dirty concert draft and can stay", async () => {
+    const router = renderConcertApp("/groups/band/concert-drafts/new", {
+      venues: async () => [], artists: async () => [],
+    }).router;
+
+    fireEvent.change(await screen.findByLabelText("公演名"), { target: { value: "Unsaved Live" } });
+    fireEvent.click(screen.getByRole("link", { name: "ホーム" }));
+
+    expect(await screen.findByRole("alertdialog")).toBeTruthy();
+    expect(screen.getByText("保存していない変更は消えます")).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/groups/band/concert-drafts/new");
+    fireEvent.click(screen.getByRole("button", { name: "この画面に残る" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(router.state.location.pathname).toBe("/groups/band/concert-drafts/new");
+  });
+
+  it("asks the browser before reloading a dirty concert draft and stops after saving", async () => {
+    const draft = concertDraft({ id: "draft-1" });
+    const updateConcertDraft = vi.fn(async () => draft);
+    renderConcertApp("/groups/band/concert-drafts/draft-1", {
+      venues: async () => [], artists: async () => [], concertDrafts: async () => [draft], updateConcertDraft,
+    });
+
+    await screen.findByLabelText("公演名");
+    const cleanUnload = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(cleanUnload);
+    expect(cleanUnload.defaultPrevented).toBe(false);
+
+    fireEvent.change(screen.getByLabelText("公演名"), { target: { value: "Unsaved Live" } });
+    const dirtyUnload = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(dirtyUnload);
+    expect(dirtyUnload.defaultPrevented).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "下書きを保存" }));
+    await waitFor(() => expect(updateConcertDraft).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByRole("button", { name: "下書きを保存" }).getAttribute("aria-busy")).not.toBe("true"));
+    const savedUnload = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(savedUnload);
+    expect(savedUnload.defaultPrevented).toBe(false);
   });
 
   it("opens the single-concert form when the old backend has no tours endpoint", async () => {
