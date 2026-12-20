@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Button } from "../components/ui/button";
+import { ConcertArt } from "../components/ui/concert-art";
+import { StatusBadge } from "../components/ui/status-badge";
+import type { StatusBadgeTone } from "../components/ui/status-badge";
 import { useAccount } from "./account-provider";
-import { ConcertTicket } from "./concert-ticket";
-import { countdownParts, countdownTarget, formatConcertDate, ticketTextColor } from "./concert-utils";
+import { concertColor, ticketTextColor } from "./concert-utils";
 import { concertErrorText, useCatalogApi } from "./concert-screen-utils";
 import { memberColor } from "./member-color";
 import { RegistrationError } from "./registration";
@@ -64,7 +66,7 @@ export function ConcertDetail() {
   const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [missing, setMissing] = useState(false);
-  const [now, setNow] = useState(() => Date.now());
+  const now = Date.now();
   const attendanceAction = useAction();
   useEffect(() => {
     if (api === null) return;
@@ -104,10 +106,6 @@ export function ConcertDetail() {
     clearedChangeNotices.current.add(key);
     void api.clearChangeNotice(groupId, concertId, changedAt).catch(() => undefined);
   }, [api, groupId, concertId, concert?.changedAt]);
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
 
   const reloadAttendances = useCallback(async () => {
     if (api === null || typeof api.concertAttendances !== "function") return;
@@ -163,13 +161,9 @@ export function ConcertDetail() {
     }
   }
 
-  const countdown = concert === null ? null : countdownParts(countdownTarget(concert), now);
-  const tour = concert?.tour ?? null;
-  const merchSalesInfo = tour === null ? null : filled(tour.merchSalesInfo);
-  const tourOfficialUrl = tour === null ? null : filled(tour.officialUrl);
-  const hasTourInformation = tour !== null && (merchSalesInfo !== null || tourOfficialUrl !== null);
   const changedLabels = concert?.changed?.map((change) => detailChangeLabels[change]) ?? [];
   const currentUser = account?.account?.kind === "registered" ? account.account.user : null;
+  const seat = currentUser === null ? null : selectSeatApplication(applications, currentUser.userId)?.seatOrEntryNumber ?? null;
   const daysRemaining = concert === null ? null : concertDaysRemaining(concert.date, now);
   const ownAttendance = currentUser === null || attendanceList === null
     ? null
@@ -195,31 +189,14 @@ export function ConcertDetail() {
 
   if (missing) return <MissingConcert groupId={groupId} />;
   return (
-    <RegistrationScreen title={concert?.title ?? "公演"} group back>
+    <RegistrationScreen title="公演" group header={<ConcertDetailHeader />}>
       <Notice message={loadError} />
       {concert !== null && <>
-        {countdown !== null && <section aria-label="開演まで" className="relative overflow-hidden rounded-md bg-accent-soft p-4">
-          <div className="flex items-baseline justify-between gap-3">
-            <h2 className="text-[15px] font-bold text-accent-ink">{concert.startsAt !== null ? "開演まで" : concert.doorsOpenAt !== null ? "開場まで" : "公演日まで"}</h2>
-            <p className="font-latin text-[13px]">{formatConcertDate(concert.date)}{(concert.startsAt ?? concert.doorsOpenAt) !== null ? ` ${concert.startsAt ?? concert.doorsOpenAt}` : ""}</p>
-          </div>
-          <p className="mt-2 flex items-end gap-2 font-latin font-extrabold">
-            <span className="text-[64px] leading-none tracking-[-0.05em] text-accent-ink">{countdown.days}</span><span className="pb-1 text-accent-ink">日</span>
-            <span className="text-[40px] leading-none tabular-nums">
-              {String(countdown.hours).padStart(2, "0")}<span data-countdown-separator="" className="text-accent-ink">:</span>
-              {String(countdown.minutes).padStart(2, "0")}<span data-countdown-separator="" className="text-accent-ink">:</span>
-              {String(countdown.seconds).padStart(2, "0")}
-            </span>
-          </p>
-          <div aria-hidden="true" className="mt-3 grid grid-cols-7 gap-2">
-            {Array.from({ length: 7 }, (_, index) => <span key={index} data-countdown-tick="" className={`h-1.5 rounded-full ${index < countdown.ticks ? "bg-accent" : "bg-foreground/20"}`} />)}
-          </div>
-        </section>}
         {concert.changed !== null && concert.changed.length > 0 && <section aria-label="変更あり" className="rounded-md bg-accent-soft px-4 py-3 text-accent-ink">
           <h2 className="text-[15px] font-bold">変更あり</h2>
           <p className="mt-1 text-[13px]">{changedLabels.join("・")}が変わりました</p>
         </section>}
-        <ConcertTicket concert={concert} seat={account?.account?.kind === "registered" ? selectSeatApplication(applications, account.account.user.userId)?.seatOrEntryNumber ?? null : null} />
+        <ConcertOverview concert={concert} daysRemaining={daysRemaining} seat={seat} />
         <Notice message={attendanceLoadError} />
         {attendanceList !== null && currentUser !== null && daysRemaining !== null && <section aria-label="参戦" className="space-y-3">
           {attendanceList.invitedBy.length > 0 && <section aria-label="同行者に入れられた知らせ" className="rounded-md bg-accent-soft p-4 text-accent-ink">
@@ -228,7 +205,7 @@ export function ConcertDetail() {
               {attendanceAction.pending ? <ActionProgress>参戦を作っています</ActionProgress> : "行ったにする"}
             </Button>
           </section>}
-          <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center justify-between gap-4 rounded-2xl bg-card p-4">
             <div className="flex min-w-0 items-center gap-3">
               {attendingMembers.length > 0 && <div className="flex shrink-0 -space-x-2">
                 {attendingMembers.slice(0, 5).map((member) => {
@@ -274,69 +251,163 @@ export function ConcertDetail() {
           setCancelConfirmOpen(false);
           if (ownAttendanceId !== null) void attendanceAction.run(() => cancelAttendance(ownAttendanceId));
         }} />
-        <section aria-label="公演の操作" className="grid grid-cols-2 gap-2">
-          <Link to="setlist" className="flex min-h-16 items-center justify-between gap-3 rounded-2xl bg-card px-4 py-3 focus-visible:outline-2 focus-visible:outline-ring">
+        <section aria-label="公演の操作">
+          <Link to="setlist" className="flex min-h-[64px] items-center justify-between gap-3 rounded-2xl bg-card px-4 py-3 focus-visible:outline-2 focus-visible:outline-ring">
             <span className="flex min-w-0 items-center gap-3">
-              <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-secondary"><svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M5 8v8m4-11v14m4-10v6m4-9v12m4-7v4" /></svg></span>
-              <span className="font-bold">セトリ</span>
+              <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5 shrink-0 text-accent-ink" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18V5l10-2v13" /><circle cx="6.5" cy="18" r="2.5" /><circle cx="16.5" cy="16" r="2.5" /></svg>
+              <span className="font-bold">セトリ{concert.setlistCount > 0 && <span className={`${detailClass} ml-2 font-normal`}>{concert.setlistCount}曲</span>}</span>
             </span>
-            {concert.setlistCount > 0 ? <span className={detailClass}>{concert.setlistCount}曲</span> : <span aria-hidden="true" className={detailClass}>›</span>}
-          </Link>
-          <Link to="edit" className="flex min-h-16 items-center justify-between gap-3 rounded-2xl bg-card px-4 py-3 focus-visible:outline-2 focus-visible:outline-ring">
-            <span className="flex min-w-0 items-center gap-3">
-              <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-secondary"><svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m14 5 5 5L8 21H3v-5z" /><path d="m12 7 5 5" /></svg></span>
-              <span className="font-bold">編集</span>
-            </span>
-            <span aria-hidden="true" className={detailClass}>›</span>
+            <ChevronRightIcon />
           </Link>
         </section>
         <section className="space-y-3" aria-labelledby="concert-applications">
           <div className="flex items-center justify-between gap-3">
-            <h2 id="concert-applications" className="text-xl font-bold">申込</h2>
-            <Button asChild variant="outline" className="min-h-9 px-3 text-[13px]"><Link to={`../ticket-applications/new?concertId=${encodeURIComponent(concert.id)}`}>申込を足す</Link></Button>
+            <h2 id="concert-applications" className="text-xl font-bold">チケット申込</h2>
+            <Link aria-label="申込を足す" to={`../ticket-applications/new?concertId=${encodeURIComponent(concert.id)}`} className="flex min-h-11 shrink-0 items-center gap-1 px-1 text-[15px] font-bold text-accent-ink focus-visible:outline-2 focus-visible:outline-ring">
+              <span aria-hidden="true" className="text-xl leading-none">+</span>申込を足す
+            </Link>
           </div>
-          {applications.length === 0 ? <p className="rounded-md bg-card p-4 text-[13px] text-muted-foreground">申込はまだありません。</p> : (
-            <ul className="grid gap-2">
-              {applications.map((application) => <li key={application.id}>
-                <Link to={`../ticket-applications/${application.id}`} className="flex min-h-14 items-center gap-3 rounded-2xl bg-card px-4 py-3 focus-visible:outline-2 focus-visible:outline-ring">
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-bold wrap-anywhere text-pretty [line-break:strict] [word-break:auto-phrase]">{application.saleName ?? "受付名なし"}</span>
-                    <span className={`${detailClass} mt-1 block`}>{application.applicantDisplayName}・{application.quantity}枚</span>
-                  </span>
-                  <span className={`shrink-0 rounded-full px-2.5 py-1 text-[13px] font-bold ${application.displayStatus === "expired" || application.displayStatus === "lost" ? "bg-secondary text-destructive" : "bg-accent-soft text-accent-ink"}`}>
-                    {ticketStatusLabels[application.displayStatus]}
-                  </span>
-                </Link>
-              </li>)}
+          {applications.length === 0 ? <p className="rounded-2xl bg-card p-4 text-[13px] text-muted-foreground">申込はまだありません。</p> : (
+            <ul className="overflow-hidden rounded-2xl bg-card">
+              {applications.map((application) => <TicketApplicationRow key={application.id} application={application} />)}
             </ul>
           )}
-        </section>
-        <section className="space-y-4 rounded-md bg-card p-4">
-          <div>
-            <p className="font-bold wrap-anywhere">{concert.venue.name}</p>
-            {concert.venue.nearestStation !== null && <p className={detailClass}>{concert.venue.nearestStation}</p>}
-          </div>
-          {concert.artists.length > 0 && <ul className="flex flex-wrap gap-2">
-            {concert.artists.map((artist) => <li key={artist.id} className="flex items-center gap-2 rounded-full bg-secondary px-3 py-2 text-[13px] font-bold">
-              <span aria-hidden="true" className="size-3 rounded-full" style={{ backgroundColor: artist.color }} />
-              {artist.name}
-            </li>)}
-          </ul>}
-          <div className="grid grid-cols-2 gap-2">
-            {concert.doorsOpenAt !== null && <TimeCard label="開場" value={concert.doorsOpenAt} />}
-            {concert.startsAt !== null && <TimeCard label="開演" value={concert.startsAt} />}
-          </div>
-          {hasTourInformation && tour !== null && <div className="rounded-xl bg-secondary p-4">
-            <p className={detailClass}>ツアー</p>
-            <p className="mt-1 font-bold wrap-anywhere">{tour.name}</p>
-            {merchSalesInfo !== null && <p className="mt-2 text-[13px]">グッズ販売: {merchSalesInfo}</p>}
-            {tourOfficialUrl !== null && <a href={tourOfficialUrl} className="mt-3 block font-bold text-accent-ink focus-visible:outline-2 focus-visible:outline-ring">ツアーの公式サイト</a>}
-          </div>}
-          {concert.officialUrl !== null && <a href={concert.officialUrl} className="block rounded-xl bg-secondary px-4 py-3 font-bold text-accent-ink focus-visible:outline-2 focus-visible:outline-ring">公式サイト</a>}
         </section>
       </>}
     </RegistrationScreen>
   );
+}
+
+function ConcertDetailHeader() {
+  return (
+    <div className="flex items-center gap-3">
+      <Link to=".." aria-label="戻る" className="grid size-11 shrink-0 place-items-center rounded-full bg-card text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+        <ChevronLeftIcon />
+      </Link>
+      <p className="min-w-0 flex-1 text-xl font-bold">公演</p>
+      <Link to="edit" aria-label="編集" className="flex min-h-11 shrink-0 items-center justify-end gap-1.5 px-1 text-[15px] font-bold text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+        <PencilIcon className="size-4" />編集
+      </Link>
+    </div>
+  );
+}
+
+const japaneseWeekdays = ["日", "月", "火", "水", "木", "金", "土"] as const;
+
+function japaneseConcertDate(date: string) {
+  const year = Number(date.slice(0, 4));
+  const month = Number(date.slice(5, 7));
+  const day = Number(date.slice(8, 10));
+  const weekday = japaneseWeekdays[new Date(Date.UTC(year, month - 1, day)).getUTCDay()] ?? "";
+  return `${month}月${day}日（${weekday}）`;
+}
+
+function ConcertOverview({ concert, daysRemaining, seat }: { concert: ConcertDetailResponse; daysRemaining: number | null; seat: string | null }) {
+  const tour = concert.tour;
+  const merchSalesInfo = tour === null ? null : filled(tour.merchSalesInfo);
+  const tourOfficialUrl = tour === null ? null : filled(tour.officialUrl);
+  const hasTourInformation = tour !== null && (merchSalesInfo !== null || tourOfficialUrl !== null);
+  const eyebrow = daysRemaining === 0 ? "TODAY" : daysRemaining !== null && daysRemaining > 0 ? "NEXT LIVE" : null;
+  const remainingText = daysRemaining === 0 ? "本日" : daysRemaining !== null && daysRemaining > 0 ? `あと${daysRemaining}日` : null;
+  const hasTimeOrSeat = concert.doorsOpenAt !== null || concert.startsAt !== null || seat !== null;
+  return (
+    <section aria-label="公演の概要" className="overflow-hidden rounded-2xl bg-card">
+      <ConcertArt shape="banner" artistColor={concertColor(concert)} overlay className="h-auto rounded-b-none">
+        <div className="flex min-h-[140px] flex-col justify-between gap-5 p-4">
+          <p className="flex min-h-5 items-center gap-2 font-latin text-[13px] font-extrabold tracking-[0.14em] text-white/90">
+            {eyebrow !== null && <><SmallWaveformIcon />{eyebrow}</>}
+          </p>
+          <div className="flex items-end justify-between gap-3">
+            <h1 className="min-w-0 text-[28px] leading-none font-extrabold tracking-tight text-balance text-white wrap-anywhere">{concert.title}</h1>
+            {remainingText !== null && <StatusBadge tone="accent" className="mb-0.5 shrink-0 bg-black/60 text-white">{remainingText}</StatusBadge>}
+          </div>
+        </div>
+      </ConcertArt>
+      <div className="space-y-4 p-4">
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex min-w-0 items-start gap-2">
+            <LocationIcon className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
+            <div className="min-w-0">
+              <p className="font-bold wrap-anywhere">{concert.venue.name}</p>
+              {concert.venue.nearestStation !== null && <p className={`${detailClass} mt-0.5`}>{concert.venue.nearestStation}</p>}
+            </div>
+          </div>
+          <time dateTime={concert.date} className="shrink-0 pt-0.5 text-[15px] font-bold">{japaneseConcertDate(concert.date)}</time>
+        </div>
+        {hasTimeOrSeat && <dl className="grid auto-cols-fr grid-flow-col divide-x divide-border border-t border-border py-2">
+          {concert.doorsOpenAt !== null && <OverviewFact label="開場" value={concert.doorsOpenAt} latin stacked={seat !== null} />}
+          {concert.startsAt !== null && <OverviewFact label="開演" value={concert.startsAt} latin stacked={seat !== null} />}
+          {seat !== null && <OverviewFact label="座席・整理番号" value={seat} stacked />}
+        </dl>}
+        {concert.artists.length > 0 && <ul aria-label="出演者" className="flex flex-wrap gap-2 border-t border-border pt-3">
+          {concert.artists.map((artist) => <li key={artist.id} className="flex items-center gap-2 rounded-full bg-secondary px-3 py-2 text-[13px] font-bold">
+            <span aria-hidden="true" className="size-3 rounded-full" style={{ backgroundColor: artist.color }} />
+            {artist.name}
+          </li>)}
+        </ul>}
+        {hasTourInformation && tour !== null && <div className="rounded-xl bg-secondary p-4">
+          <p className={detailClass}>ツアー</p>
+          <p className="mt-1 font-bold wrap-anywhere">{tour.name}</p>
+          {merchSalesInfo !== null && <p className="mt-2 text-[13px]">グッズ販売: {merchSalesInfo}</p>}
+          {tourOfficialUrl !== null && <a href={tourOfficialUrl} className="mt-1 flex min-h-11 items-center font-bold text-accent-ink focus-visible:outline-2 focus-visible:outline-ring">ツアーの公式サイト</a>}
+        </div>}
+        {concert.officialUrl !== null && <a href={concert.officialUrl} className="block rounded-xl bg-secondary px-4 py-3 font-bold text-accent-ink focus-visible:outline-2 focus-visible:outline-ring">公式サイト</a>}
+      </div>
+    </section>
+  );
+}
+
+function OverviewFact({ label, value, latin = false, stacked = false }: { label: string; value: string; latin?: boolean; stacked?: boolean }) {
+  return (
+    <div className={`flex min-w-0 px-2 ${stacked ? "flex-col items-center gap-0.5 text-center" : "items-baseline justify-center gap-2"}`}>
+      <dt className="shrink-0 text-[13px] font-bold text-muted-foreground">{label}</dt>
+      <dd className={`min-w-0 text-xl font-bold wrap-anywhere ${latin ? "font-latin tabular-nums" : ""}`}>{value}</dd>
+    </div>
+  );
+}
+
+function ticketApplicationBadgeTone(status: TicketApplication["displayStatus"]): StatusBadgeTone {
+  if (status === "applied") return "info";
+  if (status === "lost") return "neutral";
+  if (status === "expired") return "danger";
+  return "success";
+}
+
+function TicketApplicationRow({ application }: { application: TicketApplication }) {
+  const color = memberColor(application.applicantUserId);
+  return (
+    <li className="border-b border-border last:border-b-0">
+      <Link to={`../ticket-applications/${application.id}`} className="flex min-h-[72px] items-center gap-3 px-4 py-3 focus-visible:outline-2 focus-visible:outline-ring">
+        <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full text-[13px] font-bold" style={{ backgroundColor: color, color: ticketTextColor(color, false) }}>{firstCharacter(application.applicantDisplayName)}</span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-bold wrap-anywhere text-pretty [line-break:strict] [word-break:auto-phrase]">{application.saleName ?? "受付名なし"}</span>
+          <span className={`${detailClass} mt-1 block`}>{application.applicantDisplayName}・{application.quantity}枚</span>
+        </span>
+        <StatusBadge tone={ticketApplicationBadgeTone(application.displayStatus)} className="shrink-0">{ticketStatusLabels[application.displayStatus]}</StatusBadge>
+        <ChevronRightIcon />
+      </Link>
+    </li>
+  );
+}
+
+function ChevronLeftIcon() {
+  return <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m15 6-6 6 6 6" /></svg>;
+}
+
+function ChevronRightIcon() {
+  return <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5 shrink-0 text-muted-foreground" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 6 6 6-6 6" /></svg>;
+}
+
+function PencilIcon({ className = "size-5" }: { className?: string }) {
+  return <svg aria-hidden="true" viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 20h4l11-11a2.4 2.4 0 0 0-4-4L4 16v4" /><path d="m13 7 4 4" /></svg>;
+}
+
+function SmallWaveformIcon() {
+  return <svg aria-hidden="true" width="18" height="15" viewBox="0 0 19 17" stroke="var(--accent)" strokeWidth="2" strokeLinecap="round"><path d="M1.5 7v3m4-6v9m4-12v15m4-11v7m4-5v3" /></svg>;
+}
+
+function LocationIcon({ className }: { className: string }) {
+  return <svg aria-hidden="true" viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 21s-7-5.5-7-11a7 7 0 1 1 14 0c0 5.5-7 11-7 11" /><circle cx="12" cy="10" r="2.5" /></svg>;
 }
 
 function CancelAttendanceDialog({ open, pending, onClose, onConfirm }: {
@@ -406,8 +477,4 @@ function MissingConcert({ groupId }: { groupId: string }) {
       <Button asChild className="w-full"><Link to={`/groups/${groupId}/concerts`}>公演一覧へ戻る</Link></Button>
     </RegistrationScreen>
   );
-}
-
-function TimeCard({ label, value }: { label: string; value: string }) {
-  return <div className="rounded-xl bg-secondary p-3"><p className={detailClass}>{label}</p><p className="font-latin text-xl font-bold tabular-nums">{value}</p></div>;
 }

@@ -1,10 +1,9 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { countdownParts, countdownTarget } from "../../src/app/concert-utils";
 import { memberColor } from "../../src/app/member-color";
 import { RegistrationError } from "../../src/app/registration";
-import type { AttendanceRecord, ConcertAttendance, ConcertAttendanceList } from "../../src/app/registration";
+import type { AttendanceRecord, ConcertAttendance, ConcertAttendanceList, TicketApplication } from "../../src/app/registration";
 import { concertDetail, concertListItem, renderConcertApp } from "./concert-test-utils";
 
 
@@ -42,6 +41,30 @@ function attendanceCreated(id: string, userId = userB) {
   return { id, userId, groupId: "band", concertId: "concert", createdAt: "2027-01-08T12:00:00+09:00" };
 }
 
+function ticketApplication(overrides: Partial<TicketApplication> = {}): TicketApplication {
+  return {
+    id: "application-1",
+    concertId: "concert",
+    applicantUserId: "user",
+    saleName: "FC先行",
+    quantity: 2,
+    pickupMethod: "convenience",
+    status: "won",
+    displayStatus: "won",
+    pickupAvailable: false,
+    resultAnnouncedAt: null,
+    paymentDeadline: null,
+    pickupStartsAt: null,
+    seatOrEntryNumber: null,
+    concertTitle: "Spring Live",
+    concertDate: "2027-01-10",
+    applicantDisplayName: "User",
+    createdAt: "2027-01-01T10:00:00.000+09:00",
+    updatedAt: "2027-01-01T10:00:00.000+09:00",
+    ...overrides,
+  };
+}
+
 function deferred<T>() {
   let resolve: (value: T) => void = () => undefined;
   let reject: (error: unknown) => void = () => undefined;
@@ -69,41 +92,130 @@ afterEach(() => {
 });
 
 describe("W03 concert detail", () => {
-  it("uses the first artist color, hides empty fields, and shows seven countdown ticks under seven days", async () => {
+  it("uses the first artist artwork, hides empty fields, and shows a days-remaining badge without a countdown", async () => {
     vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-08T12:00:00+09:00"));
     renderConcertApp("/groups/band/concerts/concert", {
       concert: async () => concertDetail({ doorsOpenAt: null, officialUrl: null, venue: { id: "venue", name: "Hall", nearestStation: null, memo: null } }),
       ...attendanceOverrides(),
     });
     expect((await screen.findByRole("heading", { name: "Spring Live" }))).toBeTruthy();
-    expect(screen.getByLabelText("開演まで")).toBeTruthy();
-    expect(document.querySelectorAll("[data-countdown-tick]")).toHaveLength(7);
-    const ticket = screen.getByLabelText("公演の券");
-    expect(ticket.getAttribute("style")).toContain("--ticket-color: #1565C0");
-    expect(within(ticket).queryByText("OPEN")).toBeNull();
-    expect(within(ticket).getByText("START")).toBeTruthy();
+    const overview = screen.getByLabelText("公演の概要");
+    expect(overview.querySelector("[data-artwork=orbit][data-shape=banner]")).not.toBeNull();
+    expect(within(overview).getByText("NEXT LIVE")).toBeTruthy();
+    expect(within(overview).getByText("あと2日")).toBeTruthy();
+    expect(document.querySelectorAll("[data-countdown-tick]")).toHaveLength(0);
+    expect(within(overview).queryByText("開場")).toBeNull();
+    expect(within(overview).getByText("開演")).toBeTruthy();
+    expect(within(overview).getByLabelText("出演者").textContent).toContain("First Act");
     expect(screen.queryByRole("link", { name: "公式サイト" })).toBeNull();
     expect(screen.queryByText("Shibuya")).toBeNull();
+    expect(screen.queryByLabelText("公演の券")).toBeNull();
     expect(within(screen.getByRole("navigation", { name: "グループのナビゲーション" })).getByRole("link", { name: /自分/u }).getAttribute("href"))
       .toBe("/groups/band/account");
   });
 
-  it("uses the default color without artists and does not show a countdown exactly seven days before", async () => {
+  it("uses the default artwork without artists and still shows the badge seven days before", async () => {
     vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-03T00:00:00+09:00"));
     renderConcertApp("/groups/band/concerts/concert", {
       concert: async () => concertDetail({ artists: [], startsAt: null, doorsOpenAt: null }),
       ...attendanceOverrides(),
     });
     await screen.findByRole("heading", { name: "Spring Live" });
-    expect(screen.queryByLabelText("開演まで")).toBeNull();
-    expect(screen.queryByLabelText("開場まで")).toBeNull();
-    expect(screen.queryByLabelText("公演日まで")).toBeNull();
-    expect(screen.getByLabelText("公演の券").getAttribute("style")).toContain("--ticket-color: #C2185B");
-    expect(screen.queryByText("START")).toBeNull();
-    expect(screen.queryByText("OPEN")).toBeNull();
+    const overview = screen.getByLabelText("公演の概要");
+    expect(overview.querySelector("[data-artwork=bloom][data-shape=banner]")).not.toBeNull();
+    expect(within(overview).getByText("あと7日")).toBeTruthy();
+    expect(within(overview).queryByText("本日")).toBeNull();
+    expect(within(overview).queryByText("開演")).toBeNull();
+    expect(within(overview).queryByText("開場")).toBeNull();
+    expect(within(overview).queryByLabelText("出演者")).toBeNull();
   });
 
-  it("shows tour information, setlist and edit entries, and the saved song count", async () => {
+  it("shows TODAY and the same-day badge on the concert date", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-10T00:00:00+09:00"));
+    renderConcertApp("/groups/band/concerts/concert", {
+      concert: async () => concertDetail(),
+      ...attendanceOverrides(),
+    });
+    await screen.findByRole("heading", { name: "Spring Live" });
+    const overview = screen.getByLabelText("公演の概要");
+    expect(within(overview).getByText("TODAY")).toBeTruthy();
+    expect(within(overview).getByText("本日")).toBeTruthy();
+    expect(within(overview).queryByText(/あと\d+日/u)).toBeNull();
+  });
+
+  it.each([
+    ["2027-01-09T23:59:59.999+09:00", "NEXT LIVE", "あと1日"],
+    ["2027-01-10T00:00:00+09:00", "TODAY", "本日"],
+    ["2027-01-10T23:59:59.999+09:00", "TODAY", "本日"],
+  ] as const)("shows the correct badge around the Japan-local midnight boundary at %s", async (now, eyebrow, badge) => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse(now));
+    renderConcertApp("/groups/band/concerts/concert", {
+      concert: async () => concertDetail(),
+      ...attendanceOverrides(),
+    });
+    await screen.findByRole("heading", { name: "Spring Live" });
+    const overview = screen.getByLabelText("公演の概要");
+    expect(within(overview).getByText(eyebrow)).toBeTruthy();
+    expect(within(overview).getByText(badge)).toBeTruthy();
+  });
+
+  it("shows neither a remaining nor same-day badge after the concert date", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-11T00:00:00+09:00"));
+    renderConcertApp("/groups/band/concerts/concert", {
+      concert: async () => concertDetail(),
+      ...attendanceOverrides(),
+    });
+    await screen.findByRole("heading", { name: "Spring Live" });
+    const overview = screen.getByLabelText("公演の概要");
+    expect(within(overview).queryByText("TODAY")).toBeNull();
+    expect(within(overview).queryByText("NEXT LIVE")).toBeNull();
+    expect(within(overview).queryByText("本日")).toBeNull();
+    expect(within(overview).queryByText(/あと\d+日/u)).toBeNull();
+  });
+
+  it("shows the paid applicant seat and omits the field without one", async () => {
+    renderConcertApp("/groups/band/concerts/concert", {
+      concert: async () => concertDetail(),
+      ticketApplications: async () => [ticketApplication({ status: "paid", displayStatus: "paid", seatOrEntryNumber: "1階A12列34・35番" })],
+      ...attendanceOverrides(),
+    });
+    await screen.findByRole("heading", { name: "Spring Live" });
+    expect(within(screen.getByLabelText("公演の概要")).getByText("座席・整理番号")).toBeTruthy();
+    expect(within(screen.getByLabelText("公演の概要")).getByText("1階A12列34・35番")).toBeTruthy();
+
+    cleanup();
+    renderConcertApp("/groups/band/concerts/concert", {
+      concert: async () => concertDetail(),
+      ticketApplications: async () => [ticketApplication({ status: "applied", displayStatus: "applied" })],
+      ...attendanceOverrides(),
+    });
+    await screen.findByRole("heading", { name: "Spring Live" });
+    expect(within(screen.getByLabelText("公演の概要")).queryByText("座席・整理番号")).toBeNull();
+  });
+
+  it("shows applications with the applicant, count, and shared status badge", async () => {
+    renderConcertApp("/groups/band/concerts/concert", {
+      concert: async () => concertDetail(),
+      ticketApplications: async () => [
+        ticketApplication(),
+        ticketApplication({ id: "application-2", saleName: "一般発売", displayStatus: "expired", applicantDisplayName: "Ben", applicantUserId: userB, quantity: 1 }),
+      ],
+      ...attendanceOverrides(),
+    });
+    await screen.findByRole("heading", { name: "Spring Live" });
+    const first = screen.getByRole("link", { name: /FC先行/u });
+    expect(within(first).getByText("User・2枚")).toBeTruthy();
+    const wonBadge = within(first).getByText("当選");
+    expect(wonBadge.getAttribute("data-slot")).toBe("status-badge");
+    expect(wonBadge.className).toContain("bg-status-success-soft");
+    const second = screen.getByRole("link", { name: /一般発売/u });
+    expect(within(second).getByText("Ben・1枚")).toBeTruthy();
+    const expiredBadge = within(second).getByText("期限切れ");
+    expect(expiredBadge.getAttribute("data-slot")).toBe("status-badge");
+    expect(expiredBadge.className).toContain("bg-status-danger-soft");
+  });
+
+  it("shows tour information, the setlist entry, the header edit entry, and the saved song count", async () => {
     renderConcertApp(`/groups/band/concerts/${concertListItem().id}`, {
       concert: async () => concertDetail({
         setlistCount: 3,
@@ -137,7 +249,7 @@ describe("W03 concert detail", () => {
     expect(within(setlist).queryByText("0曲")).toBeNull();
   });
 
-  it("shows changed fields above the ticket and clears the notice once with the received changedAt", async () => {
+  it("shows changed fields above the concert overview and clears the notice once with the received changedAt", async () => {
     const changedAt = "2027-01-09T12:00:00+09:00";
     const clearChangeNotice = vi.fn(async () => null);
     renderConcertApp("/groups/band/concerts/concert", {
@@ -148,7 +260,7 @@ describe("W03 concert detail", () => {
     const notice = await screen.findByLabelText("変更あり");
     expect(within(notice).getByText("変更あり")).toBeTruthy();
     expect(within(notice).getByText("日付・会場が変わりました")).toBeTruthy();
-    expect(notice.compareDocumentPosition(screen.getByLabelText("公演の券")) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    expect(notice.compareDocumentPosition(screen.getByLabelText("公演の概要")) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
     expect(screen.queryByText(/前の値/u)).toBeNull();
     await waitFor(() => expect(clearChangeNotice).toHaveBeenCalledTimes(1));
     expect(clearChangeNotice).toHaveBeenCalledWith("band", "concert", changedAt);
@@ -164,7 +276,7 @@ describe("W03 concert detail", () => {
     expect((await screen.findByLabelText("変更あり"))).toBeTruthy();
     await waitFor(() => expect(clearChangeNotice).toHaveBeenCalledTimes(1));
     expect(screen.getByRole("heading", { name: "Spring Live" })).toBeTruthy();
-    expect(screen.getByLabelText("公演の券")).toBeTruthy();
+    expect(screen.getByLabelText("公演の概要")).toBeTruthy();
   });
 
   it("reports a deleted concert and returns to the concert list", async () => {
@@ -177,17 +289,7 @@ describe("W03 concert detail", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("公演が見つかりません");
     expect(screen.getByRole("link", { name: "公演一覧へ戻る" })).toBeTruthy();
     await waitFor(() => expect(view.router.state.location.pathname).toBe("/groups/band/concerts"), { timeout: 2000 });
-    expect((await screen.findByRole("heading", { name: "公演一覧" }))).toBeTruthy();
-  });
-
-  it("chooses the countdown target in start, open, then concert-date order and stops at exactly seven days", () => {
-    const base = { date: "2027-01-10", doorsOpenAt: "17:30", startsAt: "18:00" };
-    expect(countdownTarget(base)).toBe(Date.parse("2027-01-10T18:00:00+09:00"));
-    expect(countdownTarget({ ...base, startsAt: null })).toBe(Date.parse("2027-01-10T17:30:00+09:00"));
-    expect(countdownTarget({ ...base, startsAt: null, doorsOpenAt: null })).toBe(Date.parse("2027-01-10T00:00:00+09:00"));
-    const target = Date.parse("2027-01-10T18:00:00+09:00");
-    expect(countdownParts(target, target - 7 * 24 * 60 * 60_000)).toBeNull();
-    expect(countdownParts(target, target - (7 * 24 * 60 * 60_000 - 1))).toMatchObject({ days: 6, ticks: 6 });
+    expect((await screen.findByRole("heading", { name: "公演" }))).toBeTruthy();
   });
 });
 
