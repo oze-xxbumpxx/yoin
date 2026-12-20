@@ -471,8 +471,8 @@ describe("attendance API wiring", () => {
     const summary = await api("artistSummary");
     expect(summary.status).toBe(200);
     expect(summary.body).toEqual([
-      { nameKey: "firstact", displayName: "First Act", count: 3, dates: ["2026-12-20", "2026-12-10", "2024-05-01"] },
-      { nameKey: "secondact", displayName: "Second Act", count: 1, dates: ["2026-11-01"] },
+      { nameKey: "firstact", displayName: "First Act", count: 3, dates: ["2026-12-20", "2026-12-10", "2024-05-01"], artistColor: "#C2185B" },
+      { nameKey: "secondact", displayName: "Second Act", count: 1, dates: ["2026-11-01"], artistColor: "#1565C0" },
     ]);
     const names = await api("companionNames");
     expect(names.status).toBe(200);

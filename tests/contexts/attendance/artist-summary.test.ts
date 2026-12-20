@@ -78,6 +78,7 @@ describe("getArtistSummary", () => {
       groupId: fixture.otherGroupId,
       name: "First Act Revisited",
       nameKey: "firstact",
+      color: "#6A1B9A",
     });
     const thirdArtistId = fixture.id();
     insertArtist(fixture.sqlite, {
@@ -85,6 +86,7 @@ describe("getArtistSummary", () => {
       groupId: fixture.groupId,
       name: "Third Act",
       nameKey: "thirdact",
+      color: "#00838F",
     });
 
     attend(insertConcertWithArtists("2026-12-20", [fixture.artistId]));
@@ -107,18 +109,21 @@ describe("getArtistSummary", () => {
         displayName: "First Act Revisited",
         count: 2,
         dates: ["2026-12-25", "2026-12-20"],
+        artistColor: "#6A1B9A",
       },
       {
         nameKey: "thirdact",
         displayName: "Third Act",
         count: 1,
         dates: ["2026-12-26"],
+        artistColor: "#00838F",
       },
       {
         nameKey: "secondact",
         displayName: "Second Act",
         count: 1,
         dates: ["2026-12-24"],
+        artistColor: "#1565C0",
       },
     ]);
   });
@@ -149,12 +154,45 @@ describe("getArtistSummary", () => {
         displayName: "First Act Snapshot",
         count: 2,
         dates: ["2026-12-21", "2026-12-20"],
+        artistColor: null,
       },
       {
         nameKey: "snapshotact",
         displayName: "Snapshot Act",
         count: 1,
         dates: ["2026-12-21"],
+        artistColor: null,
+      },
+    ]);
+  });
+
+  it("uses the latest attendance color when the latest row is a normal concert", async () => {
+    fixture.setNow(Date.UTC(2027, 0, 11, 15, 0, 0));
+    attend(insertConcertWithArtists("2026-12-25", [fixture.artistId]));
+    const snapshotAttendanceId = fixture.id();
+    insertAttendance(fixture.sqlite, {
+      id: snapshotAttendanceId,
+      userId: fixture.users.a.user,
+      groupId: null,
+      concertId: null,
+    });
+    insertConcertSnapshot(fixture.sqlite, {
+      attendanceId: snapshotAttendanceId,
+      title: "Old Live",
+      date: "2026-12-20",
+      venueName: "Old Hall",
+      artistNames: ["First Act Snapshot"],
+      artistNameKeys: ["firstact"],
+      setlist: [],
+    });
+
+    await expect(summary()).resolves.toEqual([
+      {
+        nameKey: "firstact",
+        displayName: "First Act",
+        count: 2,
+        dates: ["2026-12-25", "2026-12-20"],
+        artistColor: "#C2185B",
       },
     ]);
   });
@@ -178,6 +216,7 @@ describe("getArtistSummary", () => {
         displayName: "First Act",
         count: 1,
         dates: ["2027-01-10"],
+        artistColor: "#C2185B",
       },
     ]);
   });
