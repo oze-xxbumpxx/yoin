@@ -6,5 +6,9 @@ export {
   catalogSetlists, catalogTours, catalogVenues,
 } from "../src/contexts/catalog/index.ts";
 export { groupInviteLinks, groupMembers, groupRecoveryLinks, groups, groupSetupState, groupUsers, writeGuards } from "../src/contexts/group/index.ts";
+export {
+  merchBuyers, merchDrafts, merchImageConfirmations, merchItems, merchLists, merchObjectDeletions, merchPrefixSweeps,
+  merchR2Usage, merchRequests, merchUploadGrants,
+} from "../src/contexts/merch/index.ts";
 export { notificationPushSubscriptions, notificationReminderDeliveries, notificationReminders } from "../src/contexts/notification/index.ts";
 export { ticketTicketApplications } from "../src/contexts/ticket/index.ts";
