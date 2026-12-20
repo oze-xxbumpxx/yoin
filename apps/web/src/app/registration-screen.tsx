@@ -25,6 +25,7 @@ const messages: Record<string, string> = {
   stale_version: "ほかの画面で内容が変わっています。最新の内容を読み直して、もう一度やり直してください。",
   in_use: "ほかのデータが使っているため、いまは消せません。",
   limit_reached: "今は写真を追加できません。",
+  retry_later: "しばらくしてから試してください。",
   unavailable: "写真を読み書きできませんでした。しばらくしてからやり直してください。",
   maintenance: "ただいまメンテナンス中です。",
   internal: "処理できませんでした。しばらくしてからやり直してください。",
