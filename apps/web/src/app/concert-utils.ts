@@ -52,6 +52,10 @@ export function mixHexColors(from: string, to: string, ratio: number) {
   return colorHex([mixed[0] ?? 0, mixed[1] ?? 0, mixed[2] ?? 0]);
 }
 
+export function artistBarColor(color: string) {
+  return contrastRatio(color, "#0D0E14") >= 3 ? color : mixHexColors(color, "#FFFFFF", 0.35);
+}
+
 function japanDateString(now: number) {
   const shifted = new Date(now + 9 * hour);
   const month = String(shifted.getUTCMonth() + 1).padStart(2, "0");
