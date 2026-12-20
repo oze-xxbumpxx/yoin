@@ -37,9 +37,11 @@ export const problems = {
   reminder_conflict: [409, "Conflict"],
   stale_version: [409, "Conflict"],
   in_use: [409, "Conflict"],
+  limit_reached: [409, "Conflict"],
   too_many_attempts: [429, "Too Many Requests"],
   internal: [500, "Internal Server Error"],
   maintenance: [503, "Service Unavailable"],
+  unavailable: [503, "Service Unavailable"],
 } as const;
 
 type Operation = "verifySetup" | "completeSetup" | "readInvite" | "restartInvite" | "acceptInvite" | "issueInvite" |
