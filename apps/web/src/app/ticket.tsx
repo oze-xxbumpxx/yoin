@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { Button } from "../components/ui/button";
+import { ConcertArt } from "../components/ui/concert-art";
 import { StatusBadge } from "../components/ui/status-badge";
 import type { StatusBadgeTone } from "../components/ui/status-badge";
 import { useAccount } from "./account-provider";
+import { concertColor } from "./concert-utils";
 import { NavigationBlocker } from "./navigation-blocker";
 import type { LeaveBlocker } from "./navigation-blocker";
 import type { Concert, PushSubscription, TicketApplication, TicketApplicationInput } from "./registration";
@@ -489,9 +491,12 @@ function formatConcertDate(date: string) {
 
 function ConcertLine({ concert }: { concert: Concert }) {
   return (
-    <div className="min-w-0">
-      <p className="font-bold wrap-anywhere [line-break:strict] [word-break:auto-phrase]">{concert.title}</p>
-      <p className="mt-1 text-[13px] text-muted-foreground"><time dateTime={concert.date}>{formatConcertDate(concert.date)}</time></p>
+    <div className="flex min-w-0 items-center gap-3">
+      <ConcertArt shape="thumbnail" artistColor={concertColor(concert)} className="size-14 shrink-0 rounded-xl" />
+      <div className="min-w-0 flex-1">
+        <p className="font-bold wrap-anywhere [line-break:strict] [word-break:auto-phrase]">{concert.title}</p>
+        <p className="mt-1 text-[13px] text-muted-foreground"><time dateTime={concert.date}>{formatConcertDate(concert.date)}</time></p>
+      </div>
     </div>
   );
 }
