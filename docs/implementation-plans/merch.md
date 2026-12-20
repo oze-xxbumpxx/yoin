@@ -42,7 +42,7 @@
 | MC09 | `merch-requests` | 欲しい数を入れる・消す | high | MC01 | `src/contexts/merch/requests.ts`、`tests/contexts/merch/requests.test.ts` |
 | MC10 | `buyers-purchase-status` | 購入担当と印 | high | MC01 | `src/contexts/merch/buyers.ts`、`tests/contexts/merch/buyers.test.ts` |
 | MC11 | `purchase-request-calculations` | 買う物と頼んだ物の計算 | high | MC01 | `src/contexts/merch/purchase-lists.ts`、`tests/contexts/merch/purchase-lists.test.ts` |
-| MC12 | `catalog-delete-blockers` | 公演を消せない条件 | high | MC01 | `src/contexts/merch/concert-counts.ts`、`src/contexts/catalog/concerts.ts`、`src/contexts/catalog/shared.ts`、`tests/contexts/catalog/concerts.test.ts`、`tests/contexts/catalog/api.test.ts`、`tests/contexts/catalog/concert-write.test.ts`、`tests/contexts/catalog/concert-delete-property.test.ts` |
+| MC12 | `catalog-delete-blockers` | 公演を消せない条件と下書きの片づけ | high | MC01 | `src/contexts/merch/concert-counts.ts`、`src/contexts/catalog/concerts.ts`、`src/contexts/catalog/shared.ts`、`tests/contexts/catalog/concerts.test.ts`、`tests/contexts/catalog/api.test.ts`、`tests/contexts/catalog/concert-write.test.ts`、`tests/contexts/catalog/concert-delete-property.test.ts` |
 | MC13 | `api-image-draft-wiring` | 画像と下書きのAPI配線 | high | MC04、MC06 | `src/contexts/merch/index.ts`、`routes/api/_group.ts`、`routes/api/_merch-input.ts`、`routes/api/groups/[groupId]/image-uploads.ts`、`routes/api/groups/[groupId]/images/[...key].ts`、`routes/api/groups/[groupId]/merch-drafts/`、`tests/contexts/merch/api-image-draft.test.ts` |
 | MC14 | `api-merch-list-wiring` | リストと品目のAPI配線 | high | MC07〜MC13 | `src/contexts/merch/index.ts`、`routes/api/_group.ts`、`routes/api/_merch-input.ts`、`routes/api/groups/[groupId]/merch-items/`、`routes/api/groups/[groupId]/concerts/[concertId]/merch-*.ts`、`tests/contexts/merch/api-list.test.ts`、`tests/contexts/merch/merch-delete-property.test.ts` |
 | MC15 | `web-api-client` | WebのAPIクライアント | medium | なし | `apps/web/src/app/registration.ts`、`apps/web/src/app/merch-api.ts`、`apps/web/src/app/merch-utils.ts`、`apps/web/tests/app/merch-api-client.test.ts` |
@@ -88,9 +88,9 @@ MC02〜MC04は画像の道だけを扱い、MC05〜MC12は品目とリストの�
 | `listMyPurchases` | 自分が買う物と2つの合計を返す |
 | `listMyRequests` | 自分が頼んだ物と合計を返す |
 | `countMerchByConcert` | `blockers.merchItems`と`blockers.merchLists`に使う数を返す |
-| `deleteEmptyMerchListsStatement` | 欲しい数も担当も無いグッズリストを消す文を返す |
+| `concertMerchDeletionStatements` | 空のグッズリストを消す文、その公演あての下書きを消す文、下書きの画像キーを`object_deletions`へ入れる文を返す |
 
-catalogは`countMerchByConcert`と`deleteEmptyMerchListsStatement`を注入で受け、merchの表やSQLを直接読まない。これはticketとattendanceの件数と同じ形にする。merchは公演のグループとツアーをcatalogの公開関数から受け取り、SQLでcatalogの表を読まない。
+catalogは`countMerchByConcert`と`concertMerchDeletionStatements`を注入で受け、merchの表やSQLを直接読まない。これはticketとattendanceの件数と同じ形にする。merchは公演のグループとツアーをcatalogの公開関数から受け取り、SQLでcatalogの表を読まない。
 
 `storage.ts`では、Voidの`storage`に直接依存する薄い口と、文脈の試験で使う差し替え口を分ける。文脈の関数は`put`、`get`、`delete`、`list`だけを持つ小さいinterfaceを受ける。こうすると、R2に繋がない単体試験で、コピーと削除の失敗を再現できる。
 
@@ -127,7 +127,7 @@ catalogは`countMerchByConcert`と`deleteEmptyMerchListsStatement`を注入で�
 | `src/contexts/merch/requests.ts` | 欲しい数（MC09） |
 | `src/contexts/merch/buyers.ts` | 購入担当と印（MC10） |
 | `src/contexts/merch/purchase-lists.ts` | 買う物と頼んだ物の計算（MC11） |
-| `src/contexts/merch/concert-counts.ts` | 公演ごとの数と空のリストを消す文（MC12） |
+| `src/contexts/merch/concert-counts.ts` | 公演ごとの数、空のリストと公演あての下書きを消す文（MC12） |
 | `src/contexts/catalog/concert-placement.ts` | merchが読む公演とツアーの所属（MC01） |
 | `src/contexts/merch/index.ts` | merchの公開関数の出口（MC01で作り、MC13とMC14が直列に出口を足す） |
 | `routes/api/_merch-input.ts` | merchのZod schema（MC13、MC14） |
@@ -506,24 +506,26 @@ API設計の全体の決まりを当てる。JSONはcamelCaseで、別のグル�
 
 <!-- delegation-task:catalog-delete-blockers -->
 
-### MC12: 公演を消せない条件
+### MC12: 公演を消せない条件と下書きの片づけ
 
-- 目的: グッズが残っている公演を消せないようにし、画面に理由を返す。
+- 目的: グッズが残っている公演を消せないようにし、消える公演では空のリストとその公演あての下書きを片づけ、画面に理由を返す。
 - 変更内容:
-  - `src/contexts/merch/concert-counts.ts`に`countMerchByConcert`と`deleteEmptyMerchListsStatement`を作る。
-  - `countMerchByConcert`は、公演限定グッズの数と、欲しい数か担当が1つでも入ったグッズリストの数を返す。
-  - `deleteEmptyMerchListsStatement`は、欲しい数も担当も無いグッズリストだけを消す文を返す。
-  - catalogの`blockers`に`merchItems`と`merchLists`を足し、`readConcert`の応答に入れる。`CatalogServiceOptions`には`(groupId, concertId)`を受ける任意の注入を足し、注入が無いときは0を返し、空のリストを消す文は入れない。catalogは注入された関数を呼び、merchの表を直接読まない。本番のAPIでは、MC14が`db`を閉じ込めた関数を渡す。
-  - `deleteConcert`の`batch()`では、既存のsetlist削除の前に`deleteEmptyMerchListsStatement`を入れる。公演限定グッズか中身の入ったリストが残ればRESTRICTが断り、`handleDeleteFailure`が409 `in_use`と`blockers`を返す。`handleDeleteFailure`が`in_use`へ読み替える条件には`merchItems`と`merchLists`も入れる。
+  - `src/contexts/merch/concert-counts.ts`に`countMerchByConcert`と`concertMerchDeletionStatements`を作る。
+  - `countMerchByConcert`は、公演限定グッズの数と、欲しい数か担当が1つでも入ったグッズリストの数を返す。下書きは`blockers`に数えない。
+  - `concertMerchDeletionStatements`は3種類の文を返す。1つ目は、その公演を`owner`に持つ下書きの画像キーを`INSERT … ON CONFLICT(object_key) DO NOTHING`で`object_deletions`へ入れる文。2つ目は、作った人に関係なくその公演を`owner`に持つ下書きを消す文。3つ目は、欲しい数も担当も無いグッズリストだけを消す文。下書きの判定は`group_id`と、`payload`の`owner.kind = "concert"`、`owner.id = concertId`で行う。画像キーは`payload`の`imageKey`を読み、nullは入れない。
+  - catalogの`blockers`に`merchItems`と`merchLists`を足し、`readConcert`の応答に入れる。`CatalogServiceOptions`には`(groupId, concertId)`を受ける任意の注入を足し、注入が無いときは0を返し、merchを消す文は入れない。catalogは注入された関数を呼び、merchの表を直接読まない。本番のAPIでは、MC14が`db`を閉じ込めた関数を渡す。
+  - `deleteConcert`の`batch()`では、既存のsetlist削除の前に`concertMerchDeletionStatements`の文を入れる。画像キーを削除待ちへ入れる文は下書きを消す文より前に置く。公演限定グッズか中身の入ったリストが残ればRESTRICTが断り、`handleDeleteFailure`が409 `in_use`と`blockers`を返す。このとき下書きの削除も`batch()`ごと取り消される。`handleDeleteFailure`が`in_use`へ読み替える条件には`merchItems`と`merchLists`も入れる。
   - `blockers`の表示文に使う数は、再読み込みした現在値にする。
 - 完了条件:
   - 空のグッズリストだけなら公演を消せる。
+  - その公演あての下書きだけなら公演を消せ、誰の下書きでも消える。画像つきの下書きのキーは`object_deletions`に入り、ほかの公演とツアーの下書きは残る。
+  - 同じ片づけの文を2回流しても、`object_deletions`に同じキーが重ならない。
   - 公演限定グッズが1つでもあれば消せない。
   - ツアーグッズだけでも、その公演のリストに欲しい数か担当があれば消せない。
   - `blockers`に既存の申込、参戦と一緒にグッズの2数が入る。
   - `bash .claude/scripts/run-quality-gates.sh`が通る。
 - 依存: MC01
-- テスト: MP-18、ME-10、MB-07
+- テスト: MP-18、MP-19、ME-10、MB-07、MF-09
 - 新しい画面: なし
 <!-- /delegation-task -->
 
@@ -561,7 +563,7 @@ API設計の全体の決まりを当てる。JSONはcamelCaseで、別のグル�
   - `routes/api/_group.ts`に残りのmerch operationを足し、write operationへ入れる。`src/contexts/merch/index.ts`に品目、リスト、計算、catalogへ渡す公開関数を足す。`group_closing`では書き込みを断る。
   - 品目の更新、削除、削除の影響、リスト、入口の数、欲しい数、担当、印、買う物、頼んだ物のルートを足す。
   - APIの応答を「APIの形」の表に合わせる。空のDELETEは204にし、問題応答は`application/problem+json`のままにする。品目と計算の応答でも、contextの`imageKey`を`imageUrl`へ変換し、`imageKey`の欄は出さない。
-  - `routes/api/_group.ts`で`catalogService`を作るところに、`countMerchByConcert`と`deleteEmptyMerchListsStatement`を注入する。catalogがmerchをimportしない形を保つ。
+  - `routes/api/_group.ts`で`catalogService`を作るところに、`countMerchByConcert`と`concertMerchDeletionStatements`を注入する。catalogがmerchをimportしない形を保つ。
   - `blockers`の`merchItems`と`merchLists`が公演の応答に載ることを、catalog側の型まで通す。
 - 完了条件:
   - ブラウザが使う14本の口がすべて応答する。
@@ -890,18 +892,18 @@ API設計の全体の決まりを当てる。JSONはcamelCaseで、別のグル�
 
 ## 未決事項
 
-1. 設計書の`POST /merch-drafts`の例には`id`が無いが、API設計の全体の決まりでは作成のIDは画面がUUIDv7で作る。この計画は全体の決まりを優先し、`id`を必須にする。API設計の例を直すかは人が決める。
+1. 文書のPRで直す。設計書の`POST /merch-drafts`の例には`id`が無いが、API設計の全体の決まりでは作成のIDは画面がUUIDv7で作る。この計画は全体の決まりを優先し、`id`を必須にする。
 2. `merch-summary.myPurchaseCount`は、担当品目の件数か、買う個数の合計かが文言だけでは読み分けにくい。要件の「自分が買う物の数」に合わせ、この計画では買う物の一覧に出る品目の件数（購入担当の品目。欲しい数が無くても一覧に出る）とした。設計書は`merch_buyers`を左に読むので、欲しい数0点の品目も出る形にした。0点の品目を隠したいなら、画面とAPIの決まりを別PRで変える。個数の合計がよいなら、要件の言葉とAPI名を別PRでそろえる。
-3. `docs/api.md`の買う物と頼んだ物の説明は「価格の無い品目があるか」だが、設計書は`unpricedCount`で数を返す。この計画は設計書に従い、合計に入らない品目の件数を返す。真偽にするか件数にするかをAPI設計へ写すときに人が決める。
+3. 文書のPRで直す。`docs/api.md`の買う物と頼んだ物の説明は「価格の無い品目があるか」だが、設計書は`unpricedCount`で数を返す。この計画は設計書に従い、合計に入らない品目の件数を返す。
 4. 画面見本の切り替えは「ツアー」「この公演」だが、設計書の見出しは「ツアーグッズ」「公演限定グッズ」である。要件のメモにも同じ食い違いがある。この計画は設計書のフロントエンド設計を優先し、切り替えは見本の短い言葉、見出しは「ツアーグッズ」「公演限定グッズ」にする。統一するなら別PRで要件か見本を直す。
 5. `AGENTS.md`と`REVIEW.md`には署名付きURLの言い回しが残るが、PR #421で直している最中なので、この計画はADR-0008の2026-12-19の追記と設計書に従う。PR #421が変わっても、この計画は追記を変えない。
 6. `merch_requests`には`updated_at`が無い。欲しい数はPUTの全体置き換えなので、この計画では足さない。2つの端末で同時に直したときはあとの書き込みが残るが、利用者へ見せる決まりは無い。版を持たせるかは人が決める。
 7. `imagesPaused`は`merch-list`にだけある。買う物と頼んだ物の応答にも同じ案内が要るなら、画面は`merch-list`の値を使うか、API設計を変えるかを決める。計画では画面が`merch-list`を先に読み、その値を使う。
-8. `docs/api.md`のグッズリストの行には自分の下書きの数が無いが、設計書のAPIの表には「自分の下書きの数も返す」とある。この計画は設計書に従い`myDraftCount`を返す。API設計へ足すかは別の文書PRで決める。
-9. 要件の対象範囲には「12時間後の片づけのCron」とあるが、設計書は`prefix_sweeps`の行を作る解散・退会・外す処理がまだ無く、Queuesへ流す受け手を後の回にしている。この計画は設計書に従い、表だけを作り、受け手は作らない。要件の範囲を狭めるかは人が決める。
-10. E-05は「担当を決める要求とメンバーが抜ける処理が重なっても、抜けた人が担当に残らない」と書く。設計書は担当を決める時点の`users`と`members`の確かめだけを書き、既に担当になった人を抜ける処理でどう消すかはグループの管理の回である。この計画では確かめの文までを実装し、既存の担当を消す処理は作らない。重なったときの最終状態をどう保証するかは人が決める。
-11. 下書きの`owner`はJSONなので外部キーが無く、公演を消せない条件にも下書きは入っていない。公演を消したあとの下書きは確定できないが残る。この計画では確定時に属する先が無ければ`not_found`にし、下書きは消さない。下書きでも公演を消せないようにするか、消えた公演の下書きをどう片づけるかは人が決める。
+8. 文書のPRで直す。`docs/api.md`のグッズリストの行には自分の下書きの数が無いが、設計書のAPIの表には「自分の下書きの数も返す」とある。この計画は設計書に従い`myDraftCount`を返す。
+9. 決定（論点mp-leave-cleanup、A）: この回では`prefix_sweeps`の表だけを作り、12時間後の片づけをQueuesへ流す受け手は作らない。受け手はグループの管理の回の受け入れ条件に移す。
+10. 決定（論点mp-leave-cleanup、A）: この回では、担当を決める時点の`users`と`members`の確かめまでを実装し、既に担当になった人を抜ける処理で消す片づけは作らない。E-05の後半はグループの管理の回の受け入れ条件に移す。
+11. 決定（論点mp-draft-concert-delete、A）: 公演を消す`batch()`で、誰の下書きでも、その公演を`owner`に持つ下書きを消す。写真があれば同じ`batch()`で画像キーを`object_deletions`へ入れる。`blockers`には数えない。確定のときに属する先が無ければ`not_found`にする扱いは、重なったときの守りとして残す。
 12. B-07のうち、公演の日付を変えてもグッズリストを変えないことはこの計画で確かめる。公演のツアーをあとから変えるAPIは今無いので、外れたツアーグッズの欲しい数と担当の扱いは実装しない。ツアーを変えられるようにする回で決める。
-13. 要件の画像のAPIには署名付きURLと5分の期限が残る。設計の「移行とリリース」と「未決事項」には画像の口が未決定でADR-0008へ追記する前提が残る。データモデルの`upload_grants`と`r2_usage.class_b`、R25、R12の説明、API設計の冪等の表の「画像を上げる準備」にも「URLを出す」前提の言い回しが残る（API設計の「画像」の節とR27は直っている）。PR #420でADR-0008に追記済みなので、この計画はAPIを通す形に従う。古い言い回しをどこで消すかは別の回にする。
-14. 設計書には仮決定4つ（公演を消す守りと空のリストを消す文、画像は5分しまう、切り抜きは自作、画面の言い方）が残る。この計画はマージ済みの設計どおりに進めるが、決定の台帳や設計書の「仮決定」の表記をどう更新するかは人が決める。
-15. データモデルR21は、確定の最後の`batch()`の確かめを「1と同じ条件に加えて」と書く。枚数を文字どおり数え直すと、4,000枚目を確保したコピーは自分自身を数に含めて必ず失敗する。この計画は、枚数と操作回数を手順1で確保済みの予約と読み、最後は`object_deletions`の有無と所属だけを確かめる。R21の文章をこの読みに直すかは人が決める。
+13. 文書のPRで直す。要件の画像のAPIには署名付きURLと5分の期限が残り、データモデルとAPI設計の一部にも古い「URLを出す」前提の言い回しが残る。PR #420でADR-0008に追記済みなので、この計画はAPIを通す形に従う。
+14. 文書のPRで直す。設計書には仮決定4つ（公演を消す守りと空のリストを消す文、画像は5分しまう、切り抜きは自作、画面の言い方）が残る。この計画はマージ済みの設計どおりに進める。
+15. 決定（論点mp-r21-recount、A）: 確定の最後の`batch()`では枚数を数え直さない。枚数と操作回数は手順1で確保済みの予約とし、最後は`object_deletions`の有無と所属だけを確かめる。

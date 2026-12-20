@@ -15,7 +15,7 @@ AC-04とE-07の文言には署名付きURLが残るが、画像はADR-0008の202
 |---|---|---|
 | migration | 10表が空のD1へ流せ、外部キー・一意制約・索引・CHECKが設計どおり | `tests/contexts/merch/migration.test.ts` |
 | APIとドメイン | 本番と同じ`groupRequest`と、merchの公開関数。認可、正常系、異常系、境界、冪等、R2の失敗 | `tests/contexts/merch/*.test.ts`、`tests/contexts/catalog/concerts.test.ts` |
-| fast-check | AC-03の「決して破れない決まり」と「2回流しても同じ」 | `tests/contexts/merch/merch-r2-property.test.ts`、`tests/contexts/merch/merch-confirm-property.test.ts`、`tests/contexts/merch/merch-delete-property.test.ts` |
+| fast-check | AC-03の「決して破れない決まり」と「2回流しても同じ」 | `tests/contexts/merch/merch-r2-property.test.ts`、`tests/contexts/merch/merch-confirm-property.test.ts`、`tests/contexts/merch/merch-delete-property.test.ts`、`tests/contexts/catalog/concert-delete-property.test.ts` |
 | 画面 | 4画面とS-07、S-09の表示、送信する本文、エラー表示、切り抜き部品 | `apps/web/tests/app/*.test.tsx`、`apps/web/tests/components/merch/*.test.tsx` |
 | E2E | AC-05の2人の流れ。画像は手元のR2を通す。既存の流れの回帰 | `tests/e2e/`、`tests/support/` |
 | 人が見る項目 | iPhoneの切り抜きとHEIC、2人での印 | 本番で大関さん |
@@ -83,6 +83,7 @@ HTTP試験は本番と同じ組み立ての`groupRequest`を通す。拒否で�
 | MP-16 | Aが1点、Bが2点、Cが1点を頼み、Aが担当。価格5,000円。Aが担当だが欲しい数の無いタオルもある | Aが買う物を読む | Tシャツは合計4点、20,000円。内訳はA 1、B 2、C 1で、頼んだ人ごとの行に`userId`と表示名が入る。タオルは合計0点、内訳なしで出る。全品の合計と売り切れを除いた合計が返る | 正常 | P-04〜P-06、F-16、F-19、F-20 |
 | MP-17 | BがTシャツを2点頼み、Aが担当で`bought` | Bが頼んだ物を読む | Tシャツ2点、担当A、10,000円、`bought`が出る。価格なしの品目は`unpricedCount`に入る | 正常 | P-05、F-25、F-26 |
 | MP-18 | 空のリストだけの公演と、公演限定グッズか中身のあるリストがある公演がある | それぞれ公演を消す | 空のリストだけなら消せる。グッズが残る公演は409 `in_use`で、`blockers.merchItems`か`merchLists`が1以上になる | 正常 | P-07、F-27、E-09 |
+| MP-19 | 画像つきと画像なしの下書きが対象の公演にあり、別の人の下書き、ほかの公演の下書き、ツアーの下書きもある | グッズの無い対象の公演を消す | 下書きだけでは`blockers`が増えず公演を消せる。対象の公演の下書きは誰のものでも消え、対象の画像キーが`object_deletions`に入り、同じキーの行は1件だけになる。ほかの公演とツアーの下書きは残る | 正常 | F-27、R21 |
 
 ## APIの異常系
 
@@ -92,7 +93,7 @@ HTTP試験は本番と同じ組み立ての`groupRequest`を通す。拒否で�
 | ME-02 | Bが作った下書きがある。確定済みの品目の`itemId`も知っている | Aが下書きを直す、消す、確定する。確定では既存の`itemId`を添える | 404 `not_found`で断る。既存品目があっても他人の下書きを確定したことにしない。payload、画像、storageは変わらない | 異常・認可 | E-02 |
 | ME-03 | BがTシャツに2点を入れている | Aが`requestedBy`や`userId`を添えてBの数を直す・消そうとする | 欲しい数のAPIは余分な欄を422 `invalid_input`で断る。Bの行は変わらず、Aの行も増えない | 異常・認可 | E-03 |
 | ME-04 | ほかの公演の公演限定グッズ、ほかのツアーのツアーグッズ、別グループの品目がある | 大阪のリストで欲しい数と担当を入れる | 404 `not_found`で断る。グッズリストと書き込みの行は増えない | 異常・認可 | E-04 |
-| ME-05 | Dが抜けている途中、Eはメンバーでない | DやEを担当にする。担当を決める要求の確かめの前後でDの状態を変える | `invalid_input`で断る。確かめの文は、書き込み時点でも`users`と`members`が`active`かを見る。既に担当になった人があとで抜けたときの片づけは、この回の範囲外として別に書く | 異常・認可 | E-05 |
+| ME-05 | Dが抜けている途中、Eはメンバーでない | DやEを担当にする。担当を決める要求の確かめの前後でDの状態を変える | `invalid_input`で断る。確かめの文は、書き込み時点でも`users`と`members`が`active`かを見る。既に担当になった人があとで抜けたときの片づけは、論点mp-leave-cleanupの決定Aによりグループの管理の回の受け入れ条件に移す | 異常・認可 | E-05 |
 | ME-06 | SVG、HTML、種類違い、2MB+1バイトの画像がある | 画像を上げる | 422 `invalid_input`。`upload_grants`とR2のオブジェクトは増えない | 異常・境界 | E-10、B-05 |
 | ME-07 | 枚数かclass Aが8割に達している。class Bが8割に達している月がある | 画像を上げる、画像を読む | 上げる口は409 `limit_reached`。class Bの停止中はR2を読まず404になり、一覧の`imagesPaused`はtrue。写真なしの下書きと品目は保存できる | 異常・費用 | E-07、F-06、B-05 |
 | ME-08 | 欲しい数か担当を入れる要求と品目を消す要求がある | 先後を変えて流す | 品目が先に消えれば書き込みは404。書き込みが先なら品目と一緒に消える。どちらでも消えた品目に行が残らない | 異常・競合 | E-08 |
@@ -136,7 +137,7 @@ HTTP試験は本番と同じ組み立ての`groupRequest`を通す。拒否で�
 | MI-14 | コピー先と同じキーが`object_deletions`にある | 確定する | 409 `retry_later`。`image_confirmations`とR2のコピーは増えない | 異常・競合 | R21 |
 | MI-15 | 確定の最後の`batch()`が失敗する | APIの後始末を流す | 無条件には消さない。ほかの確定や利用が無いことの確かめが通ったときだけ`object_deletions`に入り、deleteをclass Aに数えてR2から消す。消せたら行も消え、失敗なら行が残る。別の要求が同じキーで確定し直していれば何も消さない | 異常・競合 | R21 |
 | MI-16 | 一時置き場に画像がある | 確定のコピーを行い、getとputも別々に失敗させる | `image_confirmations`を書く`batch()`でclass Bを1つ、class Aを1つ数えてからgetとputを行う。コピーの前に枚数とclass A/Bの上限を確かめる。getかputの失敗は503 `unavailable`で、品目や下書きは確定せず、例外の`message`が応答に出ない | 正常・異常・費用 | R25 |
-| MI-17 | 品目、下書き、upload_grants、確定中、削除待ちの合計が3,999と4,000になる | 新しい画像を上げる場合と、画像つきの下書きを確定する場合を別々に流す | 3,999ならどちらも1件分を確保できる。4,000ならどちらも409 `limit_reached`。数えは全部のグループを合わせる。画像なしの下書きと品目は保存できる | 境界・費用 | B-05、E-07、AC-03 |
+| MI-17 | 品目、下書き、upload_grants、確定中、削除待ちの合計が3,999と4,000になる | 新しい画像を上げる場合と、画像つきの下書きを確定する場合を別々に流す | 3,999ならどちらも1件分を確保でき、確定では4,000枚目のコピーと最後の`batch()`まで通る。4,000ならどちらも409 `limit_reached`。数えは全部のグループを合わせる。画像なしの下書きと品目は保存できる | 境界・費用 | B-05、E-07、AC-03 |
 | MI-18 | 品目に古い画像がある | 写真を替える | 新しい画像は別の`uploadId`のキーで読め、古いキーは`object_deletions`に入りすぐ404になる。R2から消すのはCronに回る | 正常 | F-07、リスク |
 | MI-19 | `object_deletions`に行がある | 片づけを流す | R2から消せたキーだけ行が消える。deleteの回数をclass Aに足す | 正常 | R21 |
 | MI-20 | storageのdeleteが失敗する | 片づけを2回流す | 失敗したキーの行は残り、`attempts`が増える。次に成功すれば行が消える | 異常・冪等 | R21 |
@@ -168,6 +169,7 @@ HTTP試験は本番と同じ組み立ての`groupRequest`を通す。拒否で�
 | MF-06 | 同じPUTを2回送っても欲しい数、担当、印は同じ | 数、担当、印、再送回数 | 最後の中身が同じならDBの最終状態も同じ。DELETEの再送は404でも副作用が重ならない | 電波、F-13、F-17、F-21 |
 | MF-07 | 片づけを2回流しても最終状態は同じ | 削除の成否、確定中の年齢、期限切れの有無 | 同じキーの行が重ならず、消せたものだけが消える。失敗したものは`attempts`が増えて残る | R21 |
 | MF-08 | 同じIDと中身の下書き作成を2回送っても1件 | 再送回数、payload、画像の有無 | 同じ中身なら200で1件。違う中身なら409 `id_conflict`で1件のまま | 電波、AC-01 |
+| MF-09 | 公演を消すmerchの片づけを2回流しても同じ | 下書きの作成者、画像の有無、片づけの再送回数、途中失敗 | 対象の公演の下書きは消え、同じ画像キーが`object_deletions`に重ならない。ほかの公演とツアーの下書きは残る。グッズが残る公演では片づけも`batch()`ごと取り消される | R21、F-27 |
 
 ## 画面
 
@@ -253,8 +255,8 @@ E2Eは`YOIN_VOID_PERSIST_TO`の中の手元D1と手元R2だけを使う。Cloudf
 | `putMerchPurchaseStatus` | MP-14、ME-09、MF-04、MF-06 |
 | `listMyPurchases` | MP-16、MB-02、MB-06、MW-21〜MW-24 |
 | `listMyRequests` | MP-17、MB-02、MB-06、MW-25、MW-26 |
-| `countMerchByConcert` | MP-18、ME-10 |
-| `deleteEmptyMerchListsStatement` | MP-18、ME-10 |
+| `countMerchByConcert` | MP-18、MP-19、ME-10 |
+| `concertMerchDeletionStatements` | MP-18、MP-19、ME-10、MF-09 |
 
 ### 変える既存の関数と画面
 
@@ -263,8 +265,8 @@ E2Eは`YOIN_VOID_PERSIST_TO`の中の手元D1と手元R2だけを使う。Cloudf
 | `readConcertGroupAndTour` | MP-06、MP-11、ME-04、ME-13 |
 | `readTourGroup` | MP-01、MP-06、ME-04、ME-13 |
 | `catalogService.readConcert` | MP-18、ME-10 |
-| `catalogService.deleteConcert` | MP-18、ME-10、MF-01 |
-| `groupRequest`とmerchのルート | MP-01〜MP-18、ME-01〜ME-10、MI-01〜MI-11 |
+| `catalogService.deleteConcert` | MP-18、MP-19、ME-10、MF-01、MF-09 |
+| `groupRequest`とmerchのルート | MP-01〜MP-19、ME-01〜ME-10、MI-01〜MI-11 |
 | `crons/first-slice.ts` | MI-19〜MI-24 |
 | 公演の画面（S-07） | MW-07、MX-01、MX-05 |
 | 公演の編集（S-09） | MW-08、MX-01、MX-03 |
@@ -303,7 +305,7 @@ E2Eは`YOIN_VOID_PERSIST_TO`の中の手元D1と手元R2だけを使う。Cloudf
 | B-05 | MB-05、MI-17、MF-03 |
 | B-06 | MB-06、MP-16、MP-17、MW-21、MW-26 |
 | B-07 | MB-07（公演の日付の変更。ツアーの変更は今のAPIで起きない） |
-| AC-01 | MP-01〜MP-18、ME-01〜ME-10 |
+| AC-01 | MP-01〜MP-19、ME-01〜ME-10 |
 | AC-02 | MP-16、MP-17、MB-02、MB-06 |
 | AC-03 | MF-01〜MF-03、MF-05 |
 | AC-04 | MI-05〜MI-09、MI-11 |
@@ -317,10 +319,10 @@ E2Eは`YOIN_VOID_PERSIST_TO`の中の手元D1と手元R2だけを使う。Cloudf
 
 | 論点 | この計画での扱い |
 |---|---|
-| R10（メンバーを外す・抜ける） | 処理そのものはグループの管理の回。ME-05では、担当を決める書き込みが`users`と`members`の`active`だけを通すことを確かめる。既に担当になった人をあとで消す処理は「確かめないこと」に書く |
+| R10（メンバーを外す・抜ける） | 処理そのものはグループの管理の回。ME-05では、担当を決める書き込みが`users`と`members`の`active`だけを通すことを確かめる。既に担当になった人をあとで消す処理は、論点mp-leave-cleanupの決定Aによりグループの管理の回の受け入れ条件に移し、「確かめないこと」に書く |
 | R14（物販の印） | MP-13〜MP-15、ME-09、MF-04、MF-06で確かめる |
 | R20（D1の書き込みの順番） | MP-12〜MP-15、ME-08、ME-11、MF-01、MF-06で、確かめの文つきの書き込み、読んだ値が変わらないことの確かめ、削除の競合を確かめる。`merch_requests`は全体置き換えのPUTなので`updated_at`なしで扱う |
-| R21（画像の確定と片づけ） | MI-12〜MI-24、MF-02、MF-05、MF-07で確かめる。12時間後の`prefix_sweeps`をQueuesへ流す受け手は後の回 |
+| R21（画像の確定と片づけ） | MI-12〜MI-24、MF-02、MF-05、MF-07、MF-09で確かめる。12時間後の`prefix_sweeps`をQueuesへ流す受け手は、論点mp-leave-cleanupの決定Aによりグループの管理の回の受け入れ条件に移す |
 | R22（リマインド） | グッズの印では通知を送らないことをMP-14で確かめる。リマインドの送信そのものは既存の回帰MX-02に任せる |
 | R24（招待リンク） | 招待の回数と片づけはグッズで変えない。E2Eの2人準備と既存の回帰MX-02で既存の流れが壊れないことを見る |
 | R25（R2の上限） | MI-04、MI-11、MI-16、MI-17、ME-07、MF-03で確かめる |
@@ -359,7 +361,7 @@ E2Eは`pnpm exec playwright test tests/e2e/first-slice/merch*.spec.ts`で実行�
 - 1枚の画像を複数の品目で使い回すこと。品目ごとに画像を持つ決まりなので、共有画像の参照数は試さない。
 - 複数の品目を1つの下書きにまとめること。下書きは1品目に1つなので、まとめて確定するAPIは試さない。
 - ホームの「今日の買う物」の入口。今の回は公演の画面にだけ入口を置く。
-- 解散、退会、メンバーを外すときの品目と画像の片づけ。グループの管理の回で試す。この回は品目と下書きを消すとき、確定中に止まったとき、期限切れの一時置き場の片づけまでを試す。同じ理由で、既に購入担当になった人があとで抜けたときに担当の行を消す処理も試さない。ME-05では、担当を決める書き込みの時点で`active`かを確かめるところまでを試す。
+- 解散、退会、メンバーを外すときの品目と画像の片づけ。グループの管理の回で試す。この回は品目と下書きを消すとき、確定中に止まったとき、期限切れの一時置き場の片づけまでを試す。同じ理由で、既に購入担当になった人があとで抜けたときに担当の行を消す処理も試さない。E-05の後半は、論点mp-leave-cleanupの決定Aによりグループの管理の回の受け入れ条件に移す。ME-05では、担当を決める書き込みの時点で`active`かを確かめるところまでを試す。
 - 公演のツアーを変えたときの、外れたツアーグッズの欲しい数と担当。今のAPIではツアーを変えられない。日付を変えてもリストが変わらないことだけをMB-07で確かめる。
 - EntityやValue Objectの防御的コピー。この設計は独立したEntityやValue Objectを置かず、公開関数と応答の型で実装する。
 - 画面の楽観的更新のロールバック。欲しい数、担当、印はサーバーの応答を待って表示を変える。代わりに、送信中の二重送信、エラー表示、読み込み中の画面をMW-09〜MW-11とMW-27で確かめる。
