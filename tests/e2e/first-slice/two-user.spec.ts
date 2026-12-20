@@ -45,6 +45,7 @@ type SharedFlow = {
   concertTitle: string;
   concertUrl: string;
   firstSaleName: string;
+  firstApplicationId: string;
   draftTitle: string;
   tourConcertTitle: string;
   tourConcertUrl: string;
@@ -73,6 +74,7 @@ test.beforeAll(async ({ browser }) => {
     concertTitle: "",
     concertUrl: "",
     firstSaleName: "",
+    firstApplicationId: "",
     draftTitle: "",
     tourConcertTitle: "",
     tourConcertUrl: "",
@@ -394,6 +396,15 @@ test("X01: オーナーと2人目が公演と申込を受取済みまで進め�
     pickupStartsAt: japanDateTimeInput(-e2eHour),
     seatOrEntryNumber: "E2E-1",
   });
+  flow.firstApplicationId = applicationUrl.split("/").at(-1) ?? "";
+  if (flow.firstApplicationId === "") throw new Error("ticket application id is missing");
+  await flow.member.page.goto(`${origin}/groups/${flow.groupId}`);
+  await expect(flow.member.page.getByRole("heading", { name: flow.groupName })).toBeVisible();
+  await expect(flow.member.page.getByText("NEXT LIVE")).toBeVisible();
+  await expect(flow.member.page.getByRole("region", { name: "次にすること" }).getByText("結果発表")).toBeVisible();
+  await captureMobilePrScreen(flow.member.page, "home-next");
+  await flow.member.page.goto(applicationUrl);
+  await expect(flow.member.page.getByRole("heading", { name: "チケット申込" })).toBeVisible();
   await progressTicketToPickedUp(flow.member.page);
   for (const width of [390, 375] as const) await expectTicketApplicationMobileLayout(flow.member.page, width);
 
@@ -442,6 +453,26 @@ test("X01: オーナーと2人目が公演と申込を受取済みまで進め�
   await logout(flow.owner.page);
   await captureMobilePrScreen(flow.owner.page, "login");
   await loginWithPasskey(flow.owner.page, flow.groupName);
+});
+
+test("S26: 止めたリマインドを開いて撮り、送らないに決める", async () => {
+  const flow = requireShared();
+  const { origin } = voidServerInfo();
+  if (flow.firstApplicationId === "") throw new Error("X01 did not create the first ticket application");
+  const applicationPath = `/groups/${flow.groupId}/ticket-applications/${flow.firstApplicationId}`;
+  const rows = executeD1("DB", `SELECT id, status FROM notification_reminders WHERE url = ${sqlText(applicationPath)} AND status = 'canceled' ORDER BY send_at LIMIT 1`)[0]?.results ?? [];
+  const row = rows[0];
+  if (row === undefined || typeof row.id !== "string") throw new Error("canceled reminder fixture is missing");
+  executeD1("DB", `UPDATE notification_reminders SET status = 'held' WHERE id = ${sqlText(row.id)}`);
+
+  await flow.owner.page.goto(`${origin}/groups/${flow.groupId}/members`);
+  await expect(flow.owner.page.getByRole("heading", { name: "メンバーと招待" })).toBeVisible();
+  await flow.owner.page.getByRole("link", { name: "止めたリマインドを決める" }).click();
+  await expect(flow.owner.page.getByRole("heading", { name: "止めたリマインド" })).toBeVisible();
+  await expect(flow.owner.page.getByText(flow.memberName, { exact: false })).toBeVisible();
+  await captureMobilePrScreen(flow.owner.page, "held-reminders");
+  await flow.owner.page.getByRole("button", { name: "送らない" }).click();
+  await expect(flow.owner.page.getByText(flow.memberName, { exact: false })).toHaveCount(0);
 });
 
 test("L01: グループ画面ではmainに縦paddingが残らない", async () => {
@@ -551,13 +582,13 @@ test("CX-01: ツアーと2公演を確定し、会場の変更ありが開いた
   await concertSaved;
 
   await flow.owner.page.goto(`${origin}/groups/${flow.groupId}`);
-  const ownerHomeTicket = flow.owner.page.getByLabel("公演の券");
+  const ownerHomeTicket = flow.owner.page.getByRole("link", { name: `次の公演 ${flow.tourConcertTitle}` });
   await expect(ownerHomeTicket).toContainText(flow.tourConcertTitle);
   await expect(ownerHomeTicket.getByText("変更あり")).toBeVisible();
   await capturePrScreen(flow.owner.page, "cx01-home-change-notice");
 
   await flow.member.page.goto(`${origin}/groups/${flow.groupId}`);
-  const memberHomeTicket = flow.member.page.getByLabel("公演の券");
+  const memberHomeTicket = flow.member.page.getByRole("link", { name: `次の公演 ${flow.tourConcertTitle}` });
   await expect(memberHomeTicket).toContainText(flow.tourConcertTitle);
   await expect(memberHomeTicket.getByText("変更あり")).toHaveCount(0);
   await flow.member.page.goto(`${origin}/groups/${flow.groupId}/concerts`);
@@ -578,7 +609,7 @@ test("CX-01: ツアーと2公演を確定し、会場の変更ありが開いた
   await noticeCleared;
 
   await flow.owner.page.goto(`${origin}/groups/${flow.groupId}`);
-  const clearedHomeTicket = flow.owner.page.getByLabel("公演の券");
+  const clearedHomeTicket = flow.owner.page.getByRole("link", { name: `次の公演 ${flow.tourConcertTitle}` });
   await expect(clearedHomeTicket).toContainText(flow.tourConcertTitle);
   await expect(clearedHomeTicket.getByText("変更あり")).toHaveCount(0);
   await flow.owner.page.goto(`${origin}/groups/${flow.groupId}/concerts`);
