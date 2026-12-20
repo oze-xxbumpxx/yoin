@@ -565,6 +565,58 @@ describe("listMerchList and getMerchSummary", () => {
     });
   });
 
+  it("omits requests and buyers whose users are no longer active members", async () => {
+    const { sqlite, ids } = fixture;
+    const leavingUser = fixedId(5);
+    insertUser(sqlite, {
+      id: leavingUser,
+      authUserId: "auth-e",
+      displayName: "Eri",
+    });
+    insertMember(sqlite, {
+      groupId: ids.group,
+      userId: leavingUser,
+      joinedAt: 4,
+      status: "leaving",
+    });
+    insertMerchItem(sqlite, {
+      id: ids.tourShirt,
+      groupId: ids.group,
+      tourId: ids.tour,
+      name: "Tour shirt",
+      price: 5_000,
+      position: 1,
+    });
+    insertMerchList(sqlite, {
+      id: ids.osakaList,
+      groupId: ids.group,
+      concertId: ids.osaka,
+    });
+    insertMerchRequest(sqlite, {
+      id: ids.requestBShirt,
+      merchListId: ids.osakaList,
+      merchItemId: ids.tourShirt,
+      requestedBy: leavingUser,
+      quantity: 2,
+    });
+    insertMerchBuyer(sqlite, {
+      merchListId: ids.osakaList,
+      merchItemId: ids.tourShirt,
+      userId: leavingUser,
+      purchaseStatus: "bought",
+    });
+
+    const result = await list(fixture.auth.a);
+
+    expect(result.tourItems[0]).toMatchObject({
+      totalQuantity: 0,
+      myQuantity: 0,
+      requests: [],
+      buyer: null,
+      purchaseStatus: null,
+    });
+  });
+
   it("pauses images exactly at the class B monthly limit", async () => {
     const month = merchR2UsageMonth(now);
     insertMerchR2Usage(fixture.sqlite, {

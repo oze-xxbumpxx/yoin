@@ -49,13 +49,12 @@ type MerchListQueryRow = {
   position: number;
   requestId: string | null;
   requestUserId: string | null;
-  requestDisplayName: string | null;
   requestQuantity: number | null;
   buyerUserId: string | null;
-  buyerDisplayName: string | null;
   purchaseStatus: MerchPurchaseStatus | null;
 };
 type UsageAndDraftCountRow = { classB: number | null; myDraftCount: number };
+type MemberLookup = { displayName: string; order: number };
 
 function ownerFrom(
   row: Pick<MerchListQueryRow, "tourId" | "concertOwnerId">,
@@ -82,11 +81,15 @@ function emptyItem(row: MerchListQueryRow): MerchListItem {
   };
 }
 
-function addBuyer(item: MerchListItem, row: MerchListQueryRow) {
+function addBuyer(
+  item: MerchListItem,
+  row: MerchListQueryRow,
+  members: ReadonlyMap<string, MemberLookup>,
+) {
   if (row.buyerUserId === null) return;
-  if (row.buyerDisplayName === null)
-    throw new Error("Merch buyer display name missing");
-  item.buyer = { userId: row.buyerUserId, displayName: row.buyerDisplayName };
+  const member = members.get(row.buyerUserId);
+  if (member === undefined) return;
+  item.buyer = { userId: row.buyerUserId, displayName: member.displayName };
   item.purchaseStatus = row.purchaseStatus;
 }
 
@@ -94,18 +97,17 @@ function addRequest(
   item: MerchListItem,
   row: MerchListQueryRow,
   actorUserId: string,
+  members: ReadonlyMap<string, MemberLookup>,
 ) {
   if (row.requestId === null) return;
-  if (
-    row.requestUserId === null ||
-    row.requestDisplayName === null ||
-    row.requestQuantity === null
-  ) {
+  if (row.requestUserId === null || row.requestQuantity === null) {
     throw new Error("Merch request row inconsistent");
   }
+  const member = members.get(row.requestUserId);
+  if (member === undefined) return;
   item.requests.push({
     userId: row.requestUserId,
-    displayName: row.requestDisplayName,
+    displayName: member.displayName,
     quantity: row.requestQuantity,
   });
   item.totalQuantity += row.requestQuantity;
@@ -118,10 +120,11 @@ async function readPlacement(
   groupId: string,
   concertId: string,
 ) {
-  const { actor } = await groupAccess(db).requireGroup(authUserId, groupId);
+  const access = groupAccess(db);
+  const { actor } = await access.requireGroup(authUserId, groupId);
   const placement = await readConcertGroupAndTour(db, groupId, concertId);
   if (placement === null) throw new GroupError("not_found");
-  return { actor, placement };
+  return { access, actor, placement };
 }
 
 /**
@@ -137,11 +140,18 @@ export async function listMerchList(
 ): Promise<MerchListResponse> {
   const { db, now = Date.now } = options;
   const query: Query = (sql, ...values) => db.prepare(sql).bind(...values);
-  const { actor, placement } = await readPlacement(
+  const { access, actor, placement } = await readPlacement(
     db,
     authUserId,
     groupId,
     concertId,
+  );
+  const memberList = await access.members(authUserId, groupId);
+  const members = new Map<string, MemberLookup>(
+    memberList.map((member, order) => [
+      member.userId,
+      { displayName: member.displayName, order },
+    ]),
   );
 
   const { results } = await query(
@@ -155,20 +165,15 @@ export async function listMerchList(
       i.position,
       r.id AS requestId,
       r.requested_by AS requestUserId,
-      ru.display_name AS requestDisplayName,
       r.quantity AS requestQuantity,
       b.user_id AS buyerUserId,
-      bu.display_name AS buyerDisplayName,
       b.purchase_status AS purchaseStatus
     FROM merch_items i
     LEFT JOIN merch_lists l ON l.concert_id = ? AND l.group_id = i.group_id
     LEFT JOIN merch_buyers b ON b.merch_list_id = l.id AND b.merch_item_id = i.id
-    LEFT JOIN groups_users bu ON bu.id = b.user_id
     LEFT JOIN merch_requests r ON r.merch_list_id = l.id AND r.merch_item_id = i.id
-    LEFT JOIN groups_users ru ON ru.id = r.requested_by
-    LEFT JOIN groups_members rm ON rm.group_id = i.group_id AND rm.user_id = r.requested_by
     WHERE i.group_id = ? AND (i.concert_id = ? OR i.tour_id = ?)
-    ORDER BY i.position, i.id, rm.joined_at, r.requested_by`,
+    ORDER BY i.position, i.id`,
     concertId,
     groupId,
     concertId,
@@ -184,8 +189,17 @@ export async function listMerchList(
       byId.set(row.id, item);
       items.push(item);
     }
-    addBuyer(item, row);
-    addRequest(item, row, actor.id);
+    addBuyer(item, row, members);
+    addRequest(item, row, actor.id, members);
+  }
+  const orderOf = (userId: string) =>
+    members.get(userId)?.order ?? Number.MAX_SAFE_INTEGER;
+  for (const item of items) {
+    item.requests.sort(
+      (a, b) =>
+        orderOf(a.userId) - orderOf(b.userId) ||
+        a.userId.localeCompare(b.userId),
+    );
   }
 
   const usageAndDraftCount = await query(
