@@ -1,6 +1,30 @@
 import { passkeyClient } from "@better-auth/passkey/client";
 import { createAuthClient } from "void/client";
 import { sameOriginFetch } from "./api";
+import { merchApiPaths } from "./merch-api";
+import type {
+  MerchBuyerInput,
+  MerchBuyerResult,
+  MerchDeletionImpact,
+  MerchDraft,
+  MerchDraftConfirmInput,
+  MerchDraftConfirmation,
+  MerchDraftCreateInput,
+  MerchDraftPatchInput,
+  MerchImage,
+  MerchImageContentType,
+  MerchImageUpload,
+  MerchItem,
+  MerchItemPatchInput,
+  MerchList,
+  MerchPurchaseList,
+  MerchPurchaseStatusInput,
+  MerchPurchaseStatusResult,
+  MerchRequestedList,
+  MerchRequestInput,
+  MerchRequestResult,
+  MerchSummary,
+} from "./merch-api";
 import type { SessionStore } from "./session";
 
 type CurrentUser = { userId: string; displayName: string; personalGroupId: string; canIssueRecoveryLinks: boolean };
@@ -180,6 +204,24 @@ function setlistCurrent(value: unknown): SetlistCurrent | null {
     ? { version: record.version, items: record.items as SetlistItem[] } : null;
 }
 
+async function registrationErrorFromResponse(response: Response): Promise<RegistrationError> {
+  const problem: unknown = await response.json().catch(() => null);
+  const errors = problem !== null && typeof problem === "object" && "errors" in problem && Array.isArray(problem.errors)
+    ? problem.errors.flatMap((entry: unknown) => {
+      if (entry === null || typeof entry !== "object" || !("path" in entry) || !("code" in entry) ||
+        typeof entry.path !== "string" || typeof entry.code !== "string") return [];
+      return [{ path: entry.path, code: entry.code }];
+    }) : [];
+  const details = problem !== null && typeof problem === "object"
+    ? {
+      blockers: "blockers" in problem ? concertBlockers(problem.blockers) : null,
+      current: "current" in problem ? setlistCurrent(problem.current) : null,
+      existingId: "existingId" in problem && typeof problem.existingId === "string" ? problem.existingId : null,
+    }
+    : {};
+  return new RegistrationError(response.status, errorCode(problem, "request_failed"), errors, details);
+}
+
 export function inviteNextStep(invite: Invite, account: Account) {
   if (invite.member) return "open_group";
   if (!invite.usable) return "unusable";
@@ -206,21 +248,17 @@ export function createRegistrationApi(baseUrl: string, fetcher: typeof fetch = f
       }),
     });
     if (response.ok) return (response.status === 204 ? null : await response.json()) as T;
-    const problem: unknown = await response.json().catch(() => null);
-    const errors = problem !== null && typeof problem === "object" && "errors" in problem && Array.isArray(problem.errors)
-      ? problem.errors.flatMap((entry: unknown) => {
-        if (entry === null || typeof entry !== "object" || !("path" in entry) || !("code" in entry) ||
-          typeof entry.path !== "string" || typeof entry.code !== "string") return [];
-        return [{ path: entry.path, code: entry.code }];
-      }) : [];
-    const details = problem !== null && typeof problem === "object"
-      ? {
-        blockers: "blockers" in problem ? concertBlockers(problem.blockers) : null,
-        current: "current" in problem ? setlistCurrent(problem.current) : null,
-        existingId: "existingId" in problem && typeof problem.existingId === "string" ? problem.existingId : null,
-      }
-      : {};
-    throw new RegistrationError(response.status, errorCode(problem, "request_failed"), errors, details);
+    throw await registrationErrorFromResponse(response);
+  }
+
+  async function callBinary<T>(
+    path: string,
+    init: RequestInit,
+    read: (response: Response) => Promise<T>,
+  ): Promise<T> {
+    const response = await request(origin + path, init);
+    if (response.ok) return read(response);
+    throw await registrationErrorFromResponse(response);
   }
 
   async function readAccount(): Promise<Account> {
@@ -382,6 +420,50 @@ export function createRegistrationApi(baseUrl: string, fetcher: typeof fetch = f
       call<TicketApplication>(`/api/groups/${encodeURIComponent(id)}/ticket-applications/${encodeURIComponent(applicationId)}/status`, "PUT", { status }),
     deleteTicketApplication: (id: string, applicationId: string) =>
       call<null>(`/api/groups/${encodeURIComponent(id)}/ticket-applications/${encodeURIComponent(applicationId)}`, "DELETE", {}),
+    uploadMerchImage: (id: string, data: Blob | ArrayBuffer, contentType: MerchImageContentType) =>
+      callBinary<MerchImageUpload>(merchApiPaths.imageUploads(id), {
+        method: "POST",
+        headers: { "Content-Type": contentType },
+        body: data,
+      }, async (response) => (await response.json()) as MerchImageUpload),
+    readMerchImage: (id: string, key: string) =>
+      callBinary<MerchImage>(merchApiPaths.image(id, key), { method: "GET" }, async (response) => ({
+        body: await response.blob(),
+        contentType: response.headers.get("content-type"),
+      })),
+    merchDrafts: (id: string) => call<MerchDraft[]>(merchApiPaths.drafts(id), "GET"),
+    createMerchDraft: (id: string, data: MerchDraftCreateInput) =>
+      call<MerchDraft>(merchApiPaths.drafts(id), "POST", data),
+    updateMerchDraft: (id: string, draftId: string, data: MerchDraftPatchInput) =>
+      call<MerchDraft>(merchApiPaths.draft(id, draftId), "PATCH", data),
+    deleteMerchDraft: (id: string, draftId: string) =>
+      call<null>(merchApiPaths.draft(id, draftId), "DELETE"),
+    confirmMerchDraft: (id: string, draftId: string, data: MerchDraftConfirmInput) =>
+      call<MerchDraftConfirmation>(merchApiPaths.confirmDraft(id, draftId), "POST", data),
+    updateMerchItem: (id: string, itemId: string, data: MerchItemPatchInput) =>
+      call<MerchItem>(merchApiPaths.item(id, itemId), "PATCH", data),
+    deleteMerchItem: (id: string, itemId: string) =>
+      call<null>(merchApiPaths.item(id, itemId), "DELETE"),
+    merchItemDeletionImpact: (id: string, itemId: string) =>
+      call<MerchDeletionImpact>(merchApiPaths.itemDeletionImpact(id, itemId), "GET"),
+    merchSummary: (id: string, concertId: string) =>
+      call<MerchSummary>(merchApiPaths.summary(id, concertId), "GET"),
+    merchList: (id: string, concertId: string) =>
+      call<MerchList>(merchApiPaths.list(id, concertId), "GET"),
+    putMerchRequest: (id: string, concertId: string, itemId: string, data: MerchRequestInput) =>
+      call<MerchRequestResult>(merchApiPaths.request(id, concertId, itemId), "PUT", data),
+    deleteMerchRequest: (id: string, concertId: string, itemId: string) =>
+      call<null>(merchApiPaths.request(id, concertId, itemId), "DELETE"),
+    putMerchBuyer: (id: string, concertId: string, itemId: string, data: MerchBuyerInput) =>
+      call<MerchBuyerResult>(merchApiPaths.buyer(id, concertId, itemId), "PUT", data),
+    deleteMerchBuyer: (id: string, concertId: string, itemId: string) =>
+      call<null>(merchApiPaths.buyer(id, concertId, itemId), "DELETE"),
+    putMerchPurchaseStatus: (id: string, concertId: string, itemId: string, data: MerchPurchaseStatusInput) =>
+      call<MerchPurchaseStatusResult>(merchApiPaths.purchaseStatus(id, concertId, itemId), "PUT", data),
+    myMerchPurchases: (id: string, concertId: string) =>
+      call<MerchPurchaseList>(merchApiPaths.myPurchases(id, concertId), "GET"),
+    myMerchRequests: (id: string, concertId: string) =>
+      call<MerchRequestedList>(merchApiPaths.myRequests(id, concertId), "GET"),
     issueInvite: (id: string, data: { id: string; expiresInDays: number; maxUses: number }) =>
       call<{ url: string }>(`/api/groups/${encodeURIComponent(id)}/invite-links`, "POST", data),
     verifySetup: (passphrase: string) =>
