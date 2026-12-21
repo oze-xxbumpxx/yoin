@@ -1,6 +1,6 @@
 import { GroupError, groupAccess, groupQueries, isGuardFailure } from "../group/index.ts";
 import type { GroupDatabase, GroupStatement } from "../group/index.ts";
-import { confirmImageCopy, merchImageCopyDestinationKey } from "./image-copy.ts";
+import { confirmImageCopy, merchImageCopyDestinationKey, merchImageKeyMatchesBase } from "./image-copy.ts";
 import type { MerchImageCopyFinalizeContext } from "./image-copy.ts";
 import type { MerchBuyer, MerchRequestEntry } from "./list.ts";
 import type { MerchOwner } from "./shared.ts";
@@ -14,6 +14,7 @@ export type MerchItemWriteOptions = {
   db: GroupDatabase;
   storage: MerchStorage;
   now?: () => number;
+  newGeneration?: (timestamp: number) => string;
 };
 export type MerchItemDeleteOptions = {
   db: GroupDatabase;
@@ -301,7 +302,7 @@ export async function updateMerchItem(
     joinedAt,
   );
   if (destinationKey === null) throw new GroupError("not_found");
-  if (destinationKey === row.imageKey) {
+  if (merchImageKeyMatchesBase(row.imageKey, destinationKey)) {
     await writeDirectUpdate({ imageKey: undefined, deleteOldImage: false, checkImageKey: true });
     return responseFrom(updatedRow(row, patch, row.imageKey));
   }
@@ -329,7 +330,7 @@ export async function updateMerchItem(
 
   try {
     const copied = await confirmImageCopy(
-      { db, storage, now },
+      { db, storage, now, newGeneration: options.newGeneration },
       authUserId,
       groupId,
       {

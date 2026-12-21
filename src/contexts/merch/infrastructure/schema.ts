@@ -66,6 +66,8 @@ export const merchObjectDeletions = sqliteTable("merch_object_deletions", {
   objectKey: text("object_key").primaryKey(),
   requestedAt: integer("requested_at").notNull(),
   attempts: integer().notNull(),
+  claimToken: text("claim_token"),
+  claimExpiresAt: integer("claim_expires_at"),
 }, (t) => [check("merch_object_deletions_attempts", sql`${t.attempts} >= 0`)]);
 
 export const merchImageConfirmations = sqliteTable("merch_image_confirmations", {

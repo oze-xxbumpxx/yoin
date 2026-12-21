@@ -249,12 +249,18 @@ function createFixture() {
   insertMerchList(sqlite, { id: ids.osakaList, groupId: ids.group, concertId: ids.osaka });
   insertMerchList(sqlite, { id: ids.nagoyaList, groupId: ids.group, concertId: ids.nagoya });
   let clock = start;
+  let generationIndex = 0;
   return {
     sqlite,
     db,
     storage,
     dependencies(): MerchItemWriteOptions {
-      return { db, storage: storage.storage, now: () => clock };
+      return {
+        db,
+        storage: storage.storage,
+        now: () => clock,
+        newGeneration: () => fixedId(1_000 + generationIndex++),
+      };
     },
     deleteOptions() {
       return { db, now: () => clock };
@@ -323,6 +329,10 @@ function itemImageKey(uploadId = ids.upload, itemId = ids.item): string {
   return merchItemObjectKey(ids.group, itemId, uploadId);
 }
 
+function generatedItemKey(uploadId = ids.upload, itemId = ids.item, generationIndex = 0): string {
+  return `${itemImageKey(uploadId, itemId)}/${fixedId(1_000 + generationIndex)}`;
+}
+
 function seedUpload(uploadId = ids.upload, bytes = png, userId = ids.userB, groupId = ids.group): string {
   const key = uploadKey(uploadId, userId, groupId);
   insertMerchUploadGrant(fixture.sqlite, { objectKey: key, expiresAt: start + 60_000 });
@@ -355,7 +365,7 @@ describe("MC07 merch item update and delete", () => {
     const input = { name: "新しいTシャツ", price: 0, uploadKey: source };
 
     const result = await updateMerchItem(fixture.dependencies(), "auth-b", ids.group, ids.item, input);
-    const newKey = itemImageKey(ids.upload);
+    const newKey = generatedItemKey(ids.upload);
     expect(result).toEqual({
       id: ids.item,
       name: "新しいTシャツ",
@@ -450,7 +460,7 @@ describe("MC07 merch item update and delete", () => {
     const oldKey = itemImageKey(ids.oldUpload);
     addItem(ids.item, oldKey);
     const source = seedUpload();
-    const destination = itemImageKey(ids.upload);
+    const destination = generatedItemKey(ids.upload);
     fixture.storage.onPut((key) => {
       if (key === destination) {
         fixture.sqlite.prepare("UPDATE merch_items SET image_key = ? WHERE id = ?").run("groups/changed-image", ids.item);

@@ -1,4 +1,4 @@
-import { GroupError, groupAccess, groupQueries, isGuardFailure, isUuid7 } from "../group/index.ts";
+import { GroupError, groupAccess, groupQueries, isGuardFailure, isUuid7, newUuid7 } from "../group/index.ts";
 import type { GroupDatabase, GroupStatement } from "../group/index.ts";
 import {
   merchDraftObjectKey,
@@ -9,6 +9,11 @@ import {
   merchR2ObjectLimit,
   merchR2UsageMonth,
 } from "./shared.ts";
+import {
+  claimMerchObjectDeletions,
+  completeMerchObjectDeletionClaims,
+  releaseMerchObjectDeletionClaims,
+} from "./object-deletion-claims.ts";
 import type { MerchStorage, MerchStorageObject } from "./storage.ts";
 
 type BindValue = string | number | null;
@@ -41,13 +46,14 @@ export type MerchImageCopyDependencies = {
   db: GroupDatabase;
   storage: MerchStorage;
   now?: () => number;
+  newGeneration?: (timestamp: number) => string;
 };
 
 type MemberRow = { joinedAt: number };
 type UsageRow = { classA: number; classB: number };
 type ConfirmationRow = { objectKey: string; joinedAt: number; startedAt: number };
 
-/** コピー元の末尾がUUIDv7でないときはnullを返す。下書き用は`joinedAt`をUTCミリ秒の10進数としてキーへ入れる。 */
+/** 論理的なコピー先の基底キーを返す。実際のコピー先は、古い削除が届かないよう、この後ろに世代のUUIDv7を付ける。 */
 export function merchImageCopyDestinationKey(
   target: MerchImageCopyTarget,
   sourceKey: string,
@@ -55,7 +61,10 @@ export function merchImageCopyDestinationKey(
   userId: string,
   joinedAt: number,
 ): string | null {
-  const uploadId = sourceKey.split("/").at(-1) ?? null;
+  const parts = sourceKey.split("/");
+  const uploadId = parts[0] === "uploads" ? parts[3] ?? null
+    : parts[0] === "groups" && parts[2] === "drafts" ? parts[6] ?? null
+    : null;
   if (uploadId === null || !isUuid7(uploadId)) return null;
   if (target.kind === "draft") {
     if (!isUuid7(target.draftId)) return null;
@@ -74,12 +83,13 @@ function keyParts(key: string): string[] | null {
 function sourceKeyHasValidShape(source: MerchImageCopySource, groupId: string, userId: string): boolean {
   const parts = keyParts(source.key);
   if (parts === null) return false;
-  const uploadId = parts.at(-1) ?? "";
-  if (!isUuid7(uploadId)) return false;
   if (source.kind === "upload") {
-    return parts.length === 4 && parts[0] === "uploads" && parts[1] === groupId && parts[2] === userId;
+    return parts.length === 4 && parts[0] === "uploads" && parts[1] === groupId && parts[2] === userId && isUuid7(parts[3]);
   }
-  return parts.length === 7 && parts[0] === "groups" && parts[1] === groupId && parts[2] === "drafts";
+  if (parts.length !== 7 && parts.length !== 8) return false;
+  if (parts[0] !== "groups" || parts[1] !== groupId || parts[2] !== "drafts") return false;
+  if (!isUuid7(parts[6])) return false;
+  return parts.length === 7 || isUuid7(parts[7]);
 }
 
 function incrementUsage(query: Query, month: string, column: "class_a" | "class_b"): GroupStatement {
@@ -108,6 +118,45 @@ async function readConfirmation(query: Query, key: string): Promise<Confirmation
     FROM merch_image_confirmations WHERE object_key = ?`, key).first<ConfirmationRow>();
 }
 
+export function merchImageKeyMatchesBase(imageKey: string | null, baseKey: string): boolean {
+  if (imageKey === null) return false;
+  if (imageKey === baseKey) return true;
+  const prefix = `${baseKey}/`;
+  return imageKey.startsWith(prefix) && isUuid7(imageKey.slice(prefix.length));
+}
+
+async function readFinalizedImageKey(
+  query: Query,
+  target: MerchImageCopyTarget,
+  groupId: string,
+): Promise<string | null> {
+  if (target.kind === "item") {
+    const row = await query("SELECT image_key AS imageKey FROM merch_items WHERE id = ? AND group_id = ?", target.itemId, groupId)
+      .first<{ imageKey: string | null }>();
+    return row?.imageKey ?? null;
+  }
+  const row = await query(`SELECT json_extract(payload, '$.imageKey') AS imageKey
+    FROM merch_drafts WHERE id = ? AND group_id = ?`, target.draftId, groupId)
+    .first<{ imageKey: string | null }>();
+  return row?.imageKey ?? null;
+}
+
+async function readLogicalConfirmations(
+  query: Query,
+  baseKey: string,
+  groupId: string,
+  userId: string,
+  joinedAt: number,
+): Promise<ConfirmationRow[]> {
+  const rows = await query(`SELECT object_key AS objectKey, joined_at AS joinedAt, started_at AS startedAt
+    FROM merch_image_confirmations
+    WHERE group_id = ? AND user_id = ? AND joined_at = ?
+      AND (object_key = ? OR object_key LIKE ?)
+    ORDER BY object_key ASC LIMIT 2`, groupId, userId, joinedAt, baseKey, `${baseKey}/%`)
+    .all<ConfirmationRow>();
+  return rows.results;
+}
+
 async function requireCopyActor(db: GroupDatabase, authUserId: string | null, groupId: string) {
   const result = await groupAccess(db).requireGroup(authUserId, groupId);
   if (result.group.status !== "active") throw new GroupError("group_closing");
@@ -130,11 +179,36 @@ function noObjectDeletionGuard(guard: Guard, key: string): GroupStatement {
   return guard("SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM merch_object_deletions WHERE object_key = ?)", key);
 }
 
-function copyCapacityGuard(guard: Guard, destinationKey: string): GroupStatement {
+function logicalConfirmationGuard(
+  guard: Guard,
+  baseKey: string,
+  groupId: string,
+  userId: string,
+  joinedAt: number,
+  exceptKey: string | null,
+): GroupStatement {
+  const values: BindValue[] = [groupId, userId, joinedAt, baseKey, `${baseKey}/%`];
+  if (exceptKey !== null) values.push(exceptKey);
+  return guard(`SELECT 1 WHERE NOT EXISTS (
+    SELECT 1 FROM merch_image_confirmations
+    WHERE group_id = ? AND user_id = ? AND joined_at = ?
+      AND (object_key = ? OR object_key LIKE ?)${exceptKey === null ? "" : " AND object_key <> ?"}
+  )`, ...values);
+}
+
+function unusedImageGuard(guard: Guard, key: string): GroupStatement {
   return guard(`SELECT 1 WHERE
-    EXISTS (SELECT 1 FROM merch_image_confirmations WHERE object_key = ?)
+    NOT EXISTS (SELECT 1 FROM merch_items WHERE image_key = ?)
+    AND NOT EXISTS (SELECT 1 FROM merch_drafts WHERE json_extract(payload, '$.imageKey') = ?)`,
+  key, key);
+}
+
+function copyCapacityGuard(guard: Guard, destinationKey: string, reusedKey: string | null): GroupStatement {
+  const keys = reusedKey === null ? [destinationKey] : [destinationKey, reusedKey];
+  return guard(`SELECT 1 WHERE
+    EXISTS (SELECT 1 FROM merch_image_confirmations WHERE object_key IN (${keys.map(() => "?").join(", ")}))
     OR (${merchImageObjectCountSql}) < ?`,
-  destinationKey, merchR2ObjectLimit);
+  ...keys, merchR2ObjectLimit);
 }
 
 function copyUsageGuard(guard: Guard, month: string): GroupStatement {
@@ -194,16 +268,15 @@ async function sourceIsUsable(
 
 async function copyCapacityIsAvailable(
   query: Query,
-  destinationKey: string,
+  hasConfirmation: boolean,
   month: string,
 ): Promise<boolean> {
-  const [confirmation, count, usage] = await Promise.all([
-    readConfirmation(query, destinationKey),
+  const [count, usage] = await Promise.all([
     objectCount(query),
     readUsage(query, month),
   ]);
   if (usage.classA >= merchR2ClassAMonthlyLimit || usage.classB >= merchR2ClassBMonthlyLimit) return false;
-  return confirmation !== null || count < merchR2ObjectLimit;
+  return hasConfirmation || count < merchR2ObjectLimit;
 }
 
 async function ensureCopyCanStart(
@@ -214,10 +287,11 @@ async function ensureCopyCanStart(
   userId: string,
   timestamp: number,
   month: string,
+  hasConfirmation: boolean,
 ): Promise<void> {
   if (await objectDeletionExists(query, destinationKey)) throw new GroupError("retry_later");
   if (!await sourceIsUsable(query, source, groupId, userId, timestamp)) throw new GroupError("not_found");
-  if (!await copyCapacityIsAvailable(query, destinationKey, month)) throw new GroupError("limit_reached");
+  if (!await copyCapacityIsAvailable(query, hasConfirmation, month)) throw new GroupError("limit_reached");
 }
 
 async function classifyStartGuardFailure(
@@ -227,16 +301,32 @@ async function classifyStartGuardFailure(
   authUserId: string | null,
   groupId: string,
   source: MerchImageCopySource,
+  baseKey: string,
   destinationKey: string,
   timestamp: number,
   month: string,
   expectedJoinedAt: number,
+  stoppedConfirmation: ConfirmationRow | null,
 ): Promise<never> {
   if (!isGuardFailure(error)) throw error;
   const current = await requireCopyActor(db, authUserId, groupId);
   if (current.joinedAt !== expectedJoinedAt) throw new GroupError("not_found");
-  await ensureCopyCanStart(query, source, destinationKey, groupId, current.actor.id, timestamp, month);
-  throw error;
+  const currentConfirmations = await readLogicalConfirmations(query, baseKey, groupId, current.actor.id, expectedJoinedAt);
+  const sameStoppedConfirmation = stoppedConfirmation !== null && currentConfirmations.length === 1 &&
+    currentConfirmations[0]?.objectKey === stoppedConfirmation.objectKey &&
+    currentConfirmations[0]?.startedAt === stoppedConfirmation.startedAt;
+  if (!sameStoppedConfirmation && currentConfirmations.length > 0) throw new GroupError("retry_later");
+  await ensureCopyCanStart(
+    query,
+    source,
+    destinationKey,
+    groupId,
+    current.actor.id,
+    timestamp,
+    month,
+    stoppedConfirmation !== null,
+  );
+  throw new GroupError("retry_later");
 }
 
 function confirmationGuard(
@@ -272,25 +362,56 @@ async function cleanupFailedFinalCopy(
   now: () => number,
   destinationKey: string,
   startedAt: number,
+  target: MerchImageCopyTarget,
+  baseKey: string,
+  groupId: string,
 ): Promise<void> {
   const timestamp = now();
+  let removeConfirmation = false;
+  try {
+    const finalizedImageKey = await readFinalizedImageKey(query, target, groupId);
+    removeConfirmation = finalizedImageKey !== null && merchImageKeyMatchesBase(finalizedImageKey, baseKey);
+  } catch {
+    return;
+  }
   try {
     await db.batch([
       cleanupSafetyGuard(guard, destinationKey, startedAt),
-      query("INSERT INTO merch_object_deletions (object_key, requested_at, attempts) VALUES (?, ?, 0)",
-        destinationKey, timestamp),
-      incrementUsage(query, merchR2UsageMonth(timestamp), "class_a"),
+      query(`INSERT INTO merch_object_deletions (object_key, requested_at, attempts) VALUES (?, ?, 0)
+        ON CONFLICT(object_key) DO NOTHING`, destinationKey, timestamp),
+      ...(removeConfirmation
+        ? [query("DELETE FROM merch_image_confirmations WHERE object_key = ?", destinationKey)]
+        : []),
     ]);
   } catch {
     return;
   }
+  let claims;
   try {
-    await storage.delete(destinationKey);
+    claims = await claimMerchObjectDeletions(db, [destinationKey], now);
   } catch {
     return;
   }
+  const claim = claims[0];
+  if (claim === undefined) return;
   try {
-    await db.batch([query("DELETE FROM merch_object_deletions WHERE object_key = ?", destinationKey)]);
+    await db.batch([incrementUsage(query, merchR2UsageMonth(timestamp), "class_a")]);
+  } catch {
+    return;
+  }
+  let deleted = false;
+  try {
+    await storage.delete(destinationKey);
+    deleted = true;
+  } catch {
+    deleted = false;
+  }
+  try {
+    if (deleted) {
+      await completeMerchObjectDeletionClaims(db, [claim], now);
+    } else {
+      await releaseMerchObjectDeletionClaims(db, [claim], now);
+    }
   } catch {
     // 行が残ってもCronが同じ削除をやり直す。元の失敗を隠さない。
   }
@@ -305,6 +426,8 @@ async function classifyFinalFailure(
   destinationKey: string,
   startedAt: number,
   expectedJoinedAt: number,
+  target: MerchImageCopyTarget,
+  baseKey: string,
 ): Promise<unknown> {
   if (!isGuardFailure(error)) return error;
   try {
@@ -313,6 +436,8 @@ async function classifyFinalFailure(
   } catch (accessError) {
     return accessError;
   }
+  const finalizedImageKey = await readFinalizedImageKey(query, target, groupId);
+  if (finalizedImageKey !== null && merchImageKeyMatchesBase(finalizedImageKey, baseKey)) return error;
   if (await objectDeletionExists(query, destinationKey)) return new GroupError("retry_later");
   const confirmation = await readConfirmation(query, destinationKey);
   if (confirmation === null || confirmation.startedAt !== startedAt || confirmation.joinedAt !== expectedJoinedAt) {
@@ -324,7 +449,7 @@ async function classifyFinalFailure(
 /**
  * コピー先を`image_confirmations`で確保してからR2をgetとputで複写し、最後の`batch()`に呼び出し側の更新を乗せる。
  * `finalizeStatements`は`image_confirmations`とコピー先の`object_deletions`を触れない文だけを返す。
- * 同じコピー先の確定中の行が残っているときは重複して作らず、その回の`started_at`へ更新する。R2の例外は`unavailable`に読み替え、元の`message`は渡さない。
+ * 実際のコピー先は論理キーに世代のUUIDv7を付け、確定中のやり直しでは古い世代を削除待ちへ移して新しい世代へ進める。R2の例外は`unavailable`に読み替え、元の`message`は渡さない。
  */
 export async function confirmImageCopy(
   dependencies: MerchImageCopyDependencies,
@@ -337,34 +462,53 @@ export async function confirmImageCopy(
   const { query, guard } = groupQueries(db);
   const access = groupAccess(db);
   const { actor, joinedAt } = await requireCopyActor(db, authUserId, groupId);
-  const destinationKey = merchImageCopyDestinationKey(input.target, input.source.key, groupId, actor.id, joinedAt);
-  if (destinationKey === null || !sourceKeyHasValidShape(input.source, groupId, actor.id)) {
+  const baseKey = merchImageCopyDestinationKey(input.target, input.source.key, groupId, actor.id, joinedAt);
+  if (baseKey === null || !sourceKeyHasValidShape(input.source, groupId, actor.id)) {
     throw new GroupError("not_found");
+  }
+  const finalizedImageKey = await readFinalizedImageKey(query, input.target, groupId);
+  if (finalizedImageKey !== null && merchImageKeyMatchesBase(finalizedImageKey, baseKey)) {
+    return { imageKey: finalizedImageKey };
   }
 
   const timestamp = now();
   const month = merchR2UsageMonth(timestamp);
-  await ensureCopyCanStart(query, input.source, destinationKey, groupId, actor.id, timestamp, month);
+  const logicalConfirmations = await readLogicalConfirmations(query, baseKey, groupId, actor.id, joinedAt);
+  if (logicalConfirmations.length > 1) throw new GroupError("retry_later");
+  const stoppedConfirmation = logicalConfirmations[0] ?? null;
+  const generation = (dependencies.newGeneration ?? newUuid7)(timestamp);
+  const destinationKey = `${baseKey}/${generation}`;
+  await ensureCopyCanStart(query, input.source, destinationKey, groupId, actor.id, timestamp, month, stoppedConfirmation !== null);
   try {
     await db.batch([
       access.membershipGuard(actor.id, groupId),
       joinedAtGuard(guard, groupId, actor.id, joinedAt),
       noObjectDeletionGuard(guard, destinationKey),
-      copyCapacityGuard(guard, destinationKey),
+      logicalConfirmationGuard(guard, baseKey, groupId, actor.id, joinedAt, stoppedConfirmation?.objectKey ?? null),
+      copyCapacityGuard(guard, destinationKey, stoppedConfirmation?.objectKey ?? null),
       copyUsageGuard(guard, month),
       input.source.kind === "upload"
         ? uploadSourceGuard(guard, input.source.key, groupId, actor.id, timestamp)
         : draftSourceGuard(guard, input.source.key),
-      query(`INSERT INTO merch_image_confirmations (object_key, group_id, user_id, joined_at, started_at)
-        VALUES (?, ?, ?, ?, ?)
-        ON CONFLICT(object_key) DO UPDATE SET started_at = excluded.started_at`,
-      destinationKey, groupId, actor.id, joinedAt, timestamp),
+      ...(stoppedConfirmation === null ? [
+        query(`INSERT INTO merch_image_confirmations (object_key, group_id, user_id, joined_at, started_at)
+          VALUES (?, ?, ?, ?, ?)`,
+        destinationKey, groupId, actor.id, joinedAt, timestamp),
+      ] : [
+        confirmationGuard(guard, stoppedConfirmation.objectKey, groupId, actor.id, joinedAt, stoppedConfirmation.startedAt),
+        unusedImageGuard(guard, stoppedConfirmation.objectKey),
+        query(`UPDATE merch_image_confirmations SET object_key = ?, started_at = ? WHERE object_key = ?`,
+          destinationKey, timestamp, stoppedConfirmation.objectKey),
+        query(`INSERT INTO merch_object_deletions (object_key, requested_at, attempts) VALUES (?, ?, 0)
+          ON CONFLICT(object_key) DO NOTHING`, stoppedConfirmation.objectKey, timestamp),
+      ]),
       incrementUsage(query, month, "class_b"),
       incrementUsage(query, month, "class_a"),
     ]);
   } catch (error) {
     await classifyStartGuardFailure(
-      error, db, query, authUserId, groupId, input.source, destinationKey, timestamp, month, joinedAt,
+      error, db, query, authUserId, groupId, input.source, baseKey, destinationKey, timestamp, month, joinedAt,
+      stoppedConfirmation,
     );
   }
 
@@ -413,9 +557,9 @@ export async function confirmImageCopy(
       query("DELETE FROM merch_image_confirmations WHERE object_key = ?", destinationKey),
     ]);
   } catch (error) {
-    await cleanupFailedFinalCopy(db, query, guard, storage, now, destinationKey, startedAt);
+    await cleanupFailedFinalCopy(db, query, guard, storage, now, destinationKey, startedAt, input.target, baseKey, groupId);
     throw await classifyFinalFailure(
-      error, db, query, authUserId, groupId, destinationKey, startedAt, joinedAt,
+      error, db, query, authUserId, groupId, destinationKey, startedAt, joinedAt, input.target, baseKey,
     );
   }
   return { imageKey: destinationKey };

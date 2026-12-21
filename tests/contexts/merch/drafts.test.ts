@@ -305,12 +305,18 @@ function createFixture() {
     tourId: ids.otherTour,
   });
   let clock = start;
+  let generationIndex = 0;
   return {
     sqlite,
     db,
     memory,
     dependencies() {
-      return { db, storage: memory.storage, now: () => clock };
+      return {
+        db,
+        storage: memory.storage,
+        now: () => clock,
+        newGeneration: () => fixedId(1_000 + generationIndex++),
+      };
     },
     setNow(value: number) {
       clock = value;
@@ -371,6 +377,14 @@ function draftKey(
   joinedAt = joinedAtA,
 ): string {
   return merchDraftObjectKey(ids.group, userId, joinedAt, draftId, uploadId);
+}
+
+function generatedDraftKey(
+  uploadId = ids.upload1,
+  draftId = ids.draft1,
+  generationIndex = 0,
+): string {
+  return `${draftKey(uploadId, draftId)}/${fixedId(1_000 + generationIndex)}`;
 }
 
 function ownerTour(): MerchOwner {
@@ -459,7 +473,7 @@ describe("merch draft CRUD", () => {
       ids.group,
       createInput(ids.draft1, { uploadKey: key, price: 3_000 }),
     );
-    const imageKey = draftKey();
+    const imageKey = generatedDraftKey();
 
     expect(result.status).toBe(201);
     expect(result.draft.imageKey).toBe(imageKey);
@@ -491,7 +505,7 @@ describe("merch draft CRUD", () => {
       ids.group,
       createInput(ids.draft1, { uploadKey: firstUpload }),
     );
-    const firstImageKey = draftKey(ids.upload1);
+    const firstImageKey = generatedDraftKey(ids.upload1);
     const secondUpload = seedUpload(ids.upload2, png, "image/png");
     const patch = {
       name: "新しいタオル",
@@ -507,7 +521,7 @@ describe("merch draft CRUD", () => {
       ids.draft1,
       patch,
     );
-    const secondImageKey = draftKey(ids.upload2);
+    const secondImageKey = generatedDraftKey(ids.upload2, ids.draft1, 1);
     expect(updated).toMatchObject({
       name: "新しいタオル",
       price: 4_500,
@@ -547,7 +561,7 @@ describe("merch draft CRUD", () => {
       ids.group,
       createInput(ids.draft2, { name: "Bの下書き" }),
     );
-    const imageKey = draftKey();
+    const imageKey = generatedDraftKey();
 
     await expect(
       deleteMerchDraft(fixture.dependencies(), "auth-a", ids.group, ids.draft1),
@@ -796,7 +810,7 @@ describe("merch draft CRUD", () => {
 
   it("同じIDが既にある画像つき作成は中身を正規化して比べ、コピーしない", async () => {
     const key = seedUpload();
-    const imageKey = draftKey();
+    const imageKey = generatedDraftKey();
     insertMerchDraft(fixture.sqlite, {
       id: ids.draft1,
       groupId: ids.group,
@@ -857,14 +871,16 @@ describe("merch draft CRUD", () => {
 
   it("画像つき作成の最終batchで同じ中身を見つけたら200と保存済みの時刻を返す", async () => {
     const key = seedUpload();
-    const imageKey = draftKey();
+    const imageKey = generatedDraftKey();
+    const winningImageKey = `${draftKey()}/${fixedId(1_999)}`;
+    fixture.memory.seed(winningImageKey, jpeg, "image/jpeg");
     fixture.memory.onPut((copiedKey) => {
       if (copiedKey !== imageKey) return;
       insertMerchDraft(fixture.sqlite, {
         id: ids.draft1,
         groupId: ids.group,
         createdBy: ids.userA,
-        payload: draftPayload({ imageKey }),
+        payload: draftPayload({ imageKey: winningImageKey }),
         createdAt: start - 1,
       });
     });
@@ -878,9 +894,11 @@ describe("merch draft CRUD", () => {
     fixture.memory.onPut(null);
     expect(result.status).toBe(200);
     expect(result.draft.createdAt).toBe(start - 1);
+    expect(result.draft.imageKey).toBe(winningImageKey);
     expect(count("merch_drafts", "WHERE id = ?", [ids.draft1])).toBe(1);
     expect(count("merch_image_confirmations")).toBe(0);
-    expect(fixture.memory.objects.has(imageKey)).toBe(true);
+    expect(fixture.memory.objects.has(imageKey)).toBe(false);
+    expect(fixture.memory.objects.has(winningImageKey)).toBe(true);
   });
 
   it("写真なし作成の最終batchでownerのツアーが消えたらnot_foundにし下書きを残さない", async () => {
@@ -906,7 +924,7 @@ describe("merch draft CRUD", () => {
 
   it("画像つき作成の最終batchでownerの公演が消えたらnot_foundにしコピーを片づける", async () => {
     const key = seedUpload();
-    const imageKey = draftKey();
+    const imageKey = generatedDraftKey();
     const owner: MerchOwner = { kind: "concert", id: ids.concert };
     fixture.memory.onPut((copiedKey) => {
       if (copiedKey === imageKey) deleteOwner(owner);
@@ -955,7 +973,7 @@ describe("merch draft CRUD", () => {
     await createMerchDraft(fixture.dependencies(), "auth-a", ids.group, createInput());
     const owner: MerchOwner = { kind: "concert", id: ids.concert };
     const key = seedUpload(ids.upload2, png, "image/png");
-    const imageKey = draftKey(ids.upload2);
+    const imageKey = generatedDraftKey(ids.upload2);
     fixture.memory.onPut((copiedKey) => {
       if (copiedKey === imageKey) deleteOwner(owner);
     });
@@ -979,7 +997,7 @@ describe("merch draft CRUD", () => {
 
   it("画像つき作成の最終batchで違う中身を見つけたらid_conflictにし、コピーを片づける", async () => {
     const key = seedUpload();
-    const imageKey = draftKey();
+    const imageKey = generatedDraftKey();
     fixture.memory.onPut((copiedKey) => {
       if (copiedKey !== imageKey) return;
       insertMerchDraft(fixture.sqlite, {
@@ -1009,7 +1027,7 @@ describe("merch draft CRUD", () => {
 
   it("削除の最終batchでpayloadが変わっていたらnot_foundにし、新しい画像を取りこぼさない", async () => {
     await createMerchDraft(fixture.dependencies(), "auth-a", ids.group, createInput());
-    const newImageKey = draftKey(ids.upload2);
+    const newImageKey = generatedDraftKey(ids.upload2);
     const db: GroupDatabase = {
       prepare: (sql) => fixture.db.prepare(sql),
       batch: (statements) => {
@@ -1044,7 +1062,7 @@ describe("merch draft CRUD", () => {
       ids.group,
       createInput(ids.draft1, { uploadKey: key }),
     );
-    const imageKey = draftKey();
+    const imageKey = generatedDraftKey();
 
     const updated = await updateMerchDraft(
       fixture.dependencies(),
@@ -1067,7 +1085,7 @@ describe("merch draft CRUD", () => {
       createInput(ids.draft1, { uploadKey: firstUpload }),
     );
     const secondUpload = seedUpload(ids.upload2, png, "image/png");
-    const secondImageKey = draftKey(ids.upload2);
+    const secondImageKey = generatedDraftKey(ids.upload2, ids.draft1, 1);
     fixture.memory.onPut((copiedKey) => {
       if (copiedKey !== secondImageKey) return;
       fixture.sqlite.prepare("UPDATE merch_drafts SET payload = ? WHERE id = ?")
