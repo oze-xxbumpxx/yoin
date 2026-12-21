@@ -104,7 +104,7 @@ function browserKind(userAgent: string): string {
   return "ブラウザ";
 }
 
-export function pushSubscriptionLabel(userAgent: string | null): string {
+function pushSubscriptionLabel(userAgent: string | null): string {
   if (userAgent === null || userAgent.trim() === "") return "この端末";
   return `${deviceKind(userAgent)} ${browserKind(userAgent)}`;
 }
