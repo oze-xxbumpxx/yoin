@@ -281,9 +281,8 @@ describe("merch draft confirm properties", () => {
     await fc.assert(fc.asyncProperty(
       fc.boolean(),
       fc.boolean(),
-      fc.integer({ min: 1, max: 3 }),
       fc.array(fc.constantFrom("retry" as const, "other" as const), { minLength: 1, maxLength: 4 }),
-      async (hasImage, failFirstPut, otherItemsBeforeRetry, operations) => {
+      async (hasImage, failFirstPut, operations) => {
         const fixture = createFixture();
         try {
           const draftId = insertDraft(fixture);
@@ -323,7 +322,7 @@ describe("merch draft confirm properties", () => {
           const objectDeletionsAfterSuccess = count(fixture, "merch_object_deletions");
           const putsAfterSuccess = fixture.memory.puts.length;
           for (const [index, operation] of operations.entries()) {
-            if (operation === "other" && index < otherItemsBeforeRetry + 1) {
+            if (operation === "other") {
               const otherDraftId = insertDraft(fixture, null, `Other ${index}`);
               const other = await confirmMerchDraft(
                 fixture.dependencies(),
