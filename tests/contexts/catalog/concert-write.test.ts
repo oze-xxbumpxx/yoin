@@ -9,6 +9,7 @@ import {
   insertMerchDraft,
   insertMerchItem,
   insertMerchList,
+  insertMerchObjectDeletion,
   insertMerchRequest,
   insertTour,
 } from "../merch/write-test-utils.ts";
@@ -769,11 +770,20 @@ describe("MC12 merch concert deletion blockers", () => {
       createdBy: "a",
     });
     insertMerchList(fixture.sqlite, { id: listId, groupId: fixture.groupId, concertId: fixture.concertId });
+    insertMerchObjectDeletion(fixture.sqlite, {
+      objectKey: "groups/g/drafts/a/1/repeated/upload",
+      requestedAt: fixture.now - 10,
+      attempts: 2,
+    });
 
     await fixture.db.batch(concertMerchDeletionStatements(fixture.db, fixture.groupId, fixture.concertId, () => fixture.now));
     await fixture.db.batch(concertMerchDeletionStatements(fixture.db, fixture.groupId, fixture.concertId, () => fixture.now));
 
-    expect(fixture.count("merch_object_deletions", "object_key = 'groups/g/drafts/a/1/repeated/upload'")).toBe(1);
+    const deletions = fixture.sqlite.prepare(`SELECT object_key AS objectKey, requested_at AS requestedAt, attempts
+      FROM merch_object_deletions WHERE object_key = 'groups/g/drafts/a/1/repeated/upload'`).all();
+    expect(deletions).toEqual([
+      { objectKey: "groups/g/drafts/a/1/repeated/upload", requestedAt: fixture.now - 10, attempts: 2 },
+    ]);
     expect(fixture.count("merch_drafts", `id = '${draftId}'`)).toBe(0);
     expect(fixture.count("merch_lists", `id = '${listId}'`)).toBe(0);
   });
