@@ -1,0 +1,137 @@
+import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { newUuid7 } from "../../../src/contexts/group/index.ts";
+import { japanDateInput } from "../../support/first-slice/dates.ts";
+import { createUserSession } from "../../support/first-slice/flows.ts";
+import type { UserSession } from "../../support/first-slice/flows.ts";
+import { createTestPushDevice } from "../../support/first-slice/push.ts";
+import { capturePrScreen, savePrVideo } from "../../support/pr-media.ts";
+import type { SeededOwner } from "../../support/first-slice/seeded-owner.ts";
+import { cleanupFirstSliceOwner, seedFirstSliceOwner } from "../../support/first-slice/seeded-owner.ts";
+import { voidServerInfo } from "../../support/first-slice/void-runtime.ts";
+
+const ownerUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36";
+const passkeyTimeout = 15_000;
+const seededGroupName = `E2E参戦グループ ${japanDateInput(0)}`;
+
+let owner: UserSession | null = null;
+let seeded: SeededOwner | null = null;
+
+test.beforeAll(async ({ browser }) => {
+  owner = await createUserSession(browser, ownerUserAgent, await createTestPushDevice("attendance-routes-owner"));
+  seeded = await seedFirstSliceOwner(owner.context, { displayName: "E2E参戦オーナー", groupName: seededGroupName });
+});
+
+test.afterAll(async () => {
+  const current = owner;
+  const seededOwner = seeded;
+  owner = null;
+  seeded = null;
+  if (seededOwner !== null) cleanupFirstSliceOwner(seededOwner);
+  if (current !== null) {
+    await current.context.close();
+    await savePrVideo(current.page, "attendance-routes-owner");
+  }
+});
+
+function requireOwner(): UserSession {
+  if (owner === null) throw new Error("owner session is missing");
+  return owner;
+}
+
+function requireSeeded(): SeededOwner {
+  if (seeded === null) throw new Error("seeded owner is missing");
+  return seeded;
+}
+
+async function createPastConcert(page: Page, groupId: string, title: string): Promise<string> {
+  await page.getByRole("navigation", { name: "グループのナビゲーション" }).getByRole("link", { name: "公演" }).click();
+  await expect(page.getByRole("heading", { name: "公演", exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "公演を追加" }).click();
+  await expect(page.getByRole("heading", { name: "公演の下書き" })).toBeVisible();
+  const row = page.getByRole("region", { name: "1行目の公演" });
+  await row.getByLabel("公演名").fill(title);
+  await row.getByLabel("公演日").fill(japanDateInput(-1));
+  await row.getByLabel("開場").fill("17:30");
+  await row.getByLabel("開演").fill("18:00");
+  await row.getByLabel("公演の公式サイトのURL").fill("https://example.invalid/concert");
+  await row.getByLabel("会場の選択").selectOption("new");
+  await row.getByLabel("会場名").fill("E2E参戦ホール");
+  await row.getByLabel("最寄り駅").fill("E2E駅");
+  await row.getByRole("button", { name: "アーティストを足す" }).click();
+  const inputMethod = row.getByLabel("入力方法");
+  if ((await inputMethod.count()) > 0) await inputMethod.selectOption("new");
+  await row.getByLabel("アーティスト名").fill("E2E参戦アーティスト");
+  await page.getByRole("button", { name: "公演を確定する" }).click();
+  await expect(page).toHaveURL(new RegExp(`/groups/${groupId}/concerts/[0-9a-f-]+$`, "u"), { timeout: passkeyTimeout });
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  return page.url();
+}
+
+async function createAttendance(page: Page, groupId: string, concertId: string): Promise<string> {
+  const result = await page.evaluate(async ({ path, id }) => {
+    const response = await fetch(path, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id }),
+    });
+    const body = await response.json() as { id?: unknown };
+    return { status: response.status, body };
+  }, { path: `/api/groups/${encodeURIComponent(groupId)}/concerts/${encodeURIComponent(concertId)}/attendances`, id: newUuid7(Date.now()) });
+  expect(result.status, JSON.stringify(result.body)).toBe(201);
+  if (typeof result.body.id !== "string") throw new Error("attendance id is missing");
+  return result.body.id;
+}
+
+test("AT16: S-11、S-18、S-19をルートと画面のつながりで開く", async () => {
+  const session = requireOwner();
+  const page = session.page;
+  const { origin } = voidServerInfo();
+  const groupId = requireSeeded().groupId;
+  const concertTitle = `E2E参戦公演 ${japanDateInput(-1)}`;
+  await page.goto(`${origin}/groups/${groupId}`);
+  await expect(page.getByRole("heading", { name: seededGroupName })).toBeVisible();
+  const concertUrl = await createPastConcert(page, groupId, concertTitle);
+  const concertId = concertUrl.split("/").at(-1);
+  if (concertId === undefined) throw new Error("concert id is missing");
+  const attendanceId = await createAttendance(page, groupId, concertId);
+
+  await page.goto(`${origin}/groups/${groupId}/attendances/${attendanceId}/record`);
+  await expect(page.getByRole("heading", { name: `${concertTitle}の記録` })).toBeVisible();
+  await expect(page.getByLabel("座席")).toBeVisible();
+  await page.getByLabel("座席").fill("アリーナA1");
+  await page.getByLabel("ひとこと").fill("E2Eの参戦記録");
+  await capturePrScreen(page, "attendance-record");
+  await page.getByRole("button", { name: "記録を保存" }).click();
+  await expect(page).toHaveURL(new RegExp(`/groups/${groupId}/concerts/${concertId}$`, "u"));
+  await expect(page.getByText("E2Eの参戦記録")).toBeVisible();
+
+  await page.goto(`${origin}/groups/${groupId}`);
+  await expect(page.getByRole("heading", { name: seededGroupName })).toBeVisible();
+  const shelf = page.getByRole("region", { name: "行った公演" });
+  await expect(shelf.getByText(concertTitle)).toBeVisible();
+  await shelf.getByRole("link", { name: "すべての半券（1）" }).click();
+  await expect(page).toHaveURL(new RegExp(`/me/attendances\\?tab=past$`, "u"));
+  await expect(page.getByRole("heading", { name: "自分の参戦" })).toBeVisible();
+  await expect(page.getByRole("link", { name: new RegExp(concertTitle, "u") })).toBeVisible();
+  await expect(page.getByText("記録あり")).toBeVisible();
+  const attendanceNavigation = page.getByRole("navigation", { name: "グループのナビゲーション" });
+  await expect(attendanceNavigation.getByRole("link", { name: "ホーム" })).toHaveAttribute("href", `/groups/${groupId}`);
+  await expect(attendanceNavigation.getByRole("link", { name: "自分" })).toHaveAttribute("aria-current", "page");
+  await capturePrScreen(page, "my-attendances");
+
+  await page.getByRole("link", { name: "アーティストごと" }).click();
+  await expect(page).toHaveURL(/\/me\/artist-summary$/u);
+  await expect(page.getByRole("heading", { name: "アーティストごと" })).toBeVisible();
+  await expect(page.getByText("E2E参戦アーティスト")).toBeVisible();
+  await expect(page.getByText("1 回")).toBeVisible();
+  const summaryNavigation = page.getByRole("navigation", { name: "グループのナビゲーション" });
+  await expect(summaryNavigation.getByRole("link", { name: "ホーム" })).toHaveAttribute("href", `/groups/${groupId}`);
+  await expect(summaryNavigation.getByRole("link", { name: "自分" })).toHaveAttribute("aria-current", "page");
+  await capturePrScreen(page, "artist-summary");
+
+  await page.getByRole("button", { name: "自分の参戦へ戻る" }).click();
+  await expect(page).toHaveURL(new RegExp(`/me/attendances\\?tab=past$`, "u"));
+  await expect(page.getByRole("link", { name: new RegExp(concertTitle, "u") })).toBeVisible();
+});

@@ -101,6 +101,7 @@ type ServerInfo = {
   origin: string;
   persistRoot: string;
   setupPassphrase: string;
+  authSecret: string;
 };
 
 function writeInfo(info: ServerInfo) {
@@ -120,7 +121,7 @@ async function main() {
   const setupPassphrase = testSecret("setup");
   const port = await unusedPort();
   const origin = `http://localhost:${port}`;
-  writeInfo({ ready: false, pid: process.pid, port, origin, persistRoot, setupPassphrase });
+  writeInfo({ ready: false, pid: process.pid, port, origin, persistRoot, setupPassphrase, authSecret });
 
   process.stdout.write(migrateSendLogDatabase(root));
 
@@ -180,7 +181,7 @@ async function main() {
     for (const output of migrateLocalDatabases(root)) process.stdout.write(output);
     const devTriggerToken = readFileSync(join(root, ".void", "dev-trigger-token"), "utf8").trim();
     if (devTriggerToken === "") throw new Error("Void dev trigger token is empty");
-    writeInfo({ ready: true, pid: process.pid, port, origin, persistRoot, setupPassphrase });
+    writeInfo({ ready: true, pid: process.pid, port, origin, persistRoot, setupPassphrase, authSecret });
     process.stdout.write(`YOIN_E2E_LISTENING_ON_PORT=${port}\n`);
   } catch (error) {
     if (viteOutput !== "") process.stderr.write(redactDevTriggerTokens(viteOutput));

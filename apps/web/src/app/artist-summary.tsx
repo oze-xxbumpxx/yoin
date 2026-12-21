@@ -1,10 +1,9 @@
 import { useEffect, useId, useState } from "react";
-import { useNavigate, useNavigationType } from "react-router";
-import type { NavigationType } from "react-router";
-import { BackButton } from "../components/ui/back-button";
 import { ConcertArt } from "../components/ui/concert-art";
 import { EmptyState } from "../components/ui/empty-state";
 import { useCatalogApi } from "./concert-screen-utils";
+import { HistoryBackButton, myGroupNavigationProps, useMyGroupDestination } from "./my-navigation";
+import type { MyGroupNavigationState } from "./my-navigation";
 import { artistBarColor, defaultConcertColor } from "./concert-utils";
 import type { ArtistSummary as ArtistSummaryEntry } from "./registration";
 import {
@@ -25,39 +24,15 @@ function formatSummaryDate(date: string) {
   return `${year}年${month}月${day}日（${weekday}）`;
 }
 
-function hasVoidHistoryEntry() {
-  if (typeof window === "undefined") return false;
-  const state: unknown = window.history.state;
-  if (state === null || typeof state !== "object" || !("yoinHistoryIndex" in state)) {
-    return false;
-  }
-  return typeof state.yoinHistoryIndex === "number" && state.yoinHistoryIndex > 0;
-}
-
-function canReturnWithHistory(navigationType: NavigationType) {
-  return navigationType !== "POP" || hasVoidHistoryEntry();
-}
-
-function ArtistSummaryHeader() {
-  const navigate = useNavigate();
-  const navigationType = useNavigationType();
-
-  function goBack() {
-    if (canReturnWithHistory(navigationType)) void navigate(-1);
-    else void navigate("/me/attendances");
-  }
-
+function ArtistSummaryHeader({ navigationState }: { navigationState: MyGroupNavigationState | null }) {
   return (
     <div className="flex items-center gap-4">
-      <BackButton
+      <HistoryBackButton
         label="自分の参戦へ戻る"
+        fallback="/me/attendances"
+        fallbackState={navigationState}
         className="size-11"
-        onClick={goBack}
-      >
-        <span aria-hidden="true" className="-mt-0.5 text-[26px] leading-none">
-          ‹
-        </span>
-      </BackButton>
+      />
       <div className="min-w-0">
         <h1
           tabIndex={-1}
@@ -72,6 +47,7 @@ function ArtistSummaryHeader() {
 
 export function ArtistSummary() {
   const api = useCatalogApi();
+  const groupDestination = useMyGroupDestination();
   const [items, setItems] = useState<ArtistSummaryEntry[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -97,7 +73,11 @@ export function ArtistSummary() {
   }, [api]);
 
   return (
-    <RegistrationScreen title="アーティストごと" header={<ArtistSummaryHeader />}>
+    <RegistrationScreen
+      title="アーティストごと"
+      header={<ArtistSummaryHeader navigationState={groupDestination.navigationState} />}
+      {...myGroupNavigationProps(groupDestination)}
+    >
       <Notice message={loadError} />
       <h2 className="text-[15px] font-bold">参戦回数の多い順</h2>
       {items === null && loadError === null ? (

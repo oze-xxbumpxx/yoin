@@ -1,19 +1,52 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AccountProvider } from "../../src/app/account-provider";
 import { createRegistrationApi, RegistrationError } from "../../src/app/registration";
+import type { MyAttendance, MyAttendanceListItem } from "../../src/app/registration";
 import { safeNotificationReturnPath, safeReturnPath } from "../../src/app/return-path";
 import { appRoutes } from "../../src/app/routes";
 import { createSessionStore } from "../../src/app/session";
 import { SessionProvider } from "../../src/app/session-provider";
+import { myGroupNavigationState } from "../../src/app/my-navigation";
 import { concertAccount, concertDetail } from "./concert-test-utils";
 
 afterEach(cleanup);
 const origin = window.location.origin;
 
 type RegistrationApi = ReturnType<typeof createRegistrationApi>;
+
+
+function groupEntry(id: string, kind: "shared" | "personal" = "shared", status = "active") {
+  return { id, name: id, kind, status, isOwner: false };
+}
+
+function attendanceListItem(overrides: Partial<MyAttendanceListItem> = {}): MyAttendanceListItem {
+  return {
+    attendanceId: "attendance",
+    title: "Past Live",
+    date: "2026-12-20",
+    venueName: "Hall",
+    artistColor: null,
+    concertId: "concert",
+    groupId: "shared",
+    groupName: "Shared",
+    hasRecord: false,
+    snapshot: false,
+    ...overrides,
+  };
+}
+
+function myAttendanceFixture(): MyAttendance {
+  return {
+    ...attendanceListItem({ groupId: "band", groupName: "Band" }),
+    artistNames: ["First Act"],
+    snapshot: false,
+    setlist: null,
+    record: null,
+  };
+}
 
 function catalogApiOverrides(overrides: Partial<RegistrationApi> = {}): Partial<RegistrationApi> {
   return {
@@ -27,9 +60,10 @@ function catalogApiOverrides(overrides: Partial<RegistrationApi> = {}): Partial<
   };
 }
 
-function renderApp(path: string, withAccount = false, apiOverrides: Partial<RegistrationApi> = {}) {
+function renderApp(path: string | { pathname: string; search?: string; state?: unknown }, withAccount = false, apiOverrides: Partial<RegistrationApi> = {}, sessionUser?: string) {
   const router = createMemoryRouter(appRoutes, { initialEntries: [path] });
   const store = createSessionStore();
+  if (sessionUser !== undefined) store.startSession(sessionUser);
   const tree = <SessionProvider store={store}><RouterProvider router={router} /></SessionProvider>;
   if (!withAccount) {
     render(tree);
@@ -40,6 +74,11 @@ function renderApp(path: string, withAccount = false, apiOverrides: Partial<Regi
   const api = {
     ...createRegistrationApi(window.location.origin),
     groups: async () => [],
+    myAttendances: async () => [],
+    attendanceYears: async () => [],
+    artistSummary: async () => [],
+    myAttendance: async () => { throw new RegistrationError(404, "not_found"); },
+    companionNames: async () => [],
     group: async () => ({ id: "shared", name: "Shared", kind: "shared" as const, status: "active" as const, isOwner: false }),
     members: async () => [],
     concerts: async () => [],
@@ -231,5 +270,218 @@ describe("W01 routes and return paths", () => {
     const { router, store } = renderApp("/login?returnTo=%2Fgroups%2Fshared%2Fsettings");
     act(() => { store.startSession("member"); });
     await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+  });
+});
+
+describe("AW-21 attendance routes", () => {
+  it("opens the attendance record URL directly", async () => {
+    const concert = concertDetail({ id: "concert", date: "2026-12-20" });
+    renderApp("/groups/band/attendances/attendance/record", true, catalogApiOverrides({
+      concert: async () => concert,
+      myAttendance: async () => myAttendanceFixture(),
+      members: async () => [],
+    }));
+
+    expect(await screen.findByLabelText("座席")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Past Liveの記録" })).toBeTruthy();
+    const navigation = screen.getByRole("navigation", { name: "グループのナビゲーション" });
+    expect(within(navigation).getByRole("link", { name: "公演" }).getAttribute("aria-current")).toBe("page");
+  });
+
+  it.each([
+    ["/groups/band?stub=concert&q=rock&year=2026", "/groups/band/concerts/concert", ""],
+    ["/groups/band?album&q=rock&year=2026", "/me/attendances", "?tab=past"],
+    ["/groups/band?album&stub=concert", "/groups/band/concerts/concert", ""],
+  ])("moves the old home URL %s without carrying list filters", async (oldPath, pathname, search) => {
+    const { router, initialAccountReady } = renderApp(oldPath, true, catalogApiOverrides({
+      concert: async () => concertDetail({ id: "concert" }),
+    }));
+    await initialAccountReady;
+
+    await waitFor(() => expect(router.state.location.pathname).toBe(pathname));
+    expect(router.state.location.search).toBe(search);
+    if (pathname === "/me/attendances") expect(router.state.location.state).toEqual(myGroupNavigationState("band"));
+  });
+
+  it("guides back to the concert list when an old stub URL names a missing concert", async () => {
+    const { router, initialAccountReady } = renderApp("/groups/band?stub=missing", true, catalogApiOverrides({
+      concert: async () => { throw new RegistrationError(404, "not_found"); },
+    }));
+    await initialAccountReady;
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band/concerts/missing"));
+    expect((await screen.findByRole("alert")).textContent).toContain("公演が見つかりません");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band/concerts"), { timeout: 2000 });
+  });
+
+  it("protects the attendance record route behind the session boundary and returns after login", async () => {
+    const destination = "/groups/band/attendances/attendance/record?from=direct#form";
+    const concert = concertDetail({ id: "concert", date: "2026-12-20" });
+    const { router, store, initialAccountReady } = renderApp(destination, true, {
+      ...catalogApiOverrides({
+        concert: async () => concert,
+        myAttendance: async () => myAttendanceFixture(),
+        members: async () => [],
+      }),
+      readAccount: undefined,
+    });
+    await initialAccountReady;
+
+    await screen.findByRole("heading", { name: "ログイン" });
+    await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
+    expect(new URLSearchParams(router.state.location.search).get("returnTo")).toBe(destination);
+    act(() => { store.startSession("member"); });
+    expect((await screen.findByRole("heading", { name: "参戦記録" }))).toBeTruthy();
+    const { pathname, search, hash } = router.state.location;
+    expect(pathname + search + hash).toBe(destination);
+  });
+
+  it.each([
+    ["/me/attendances", "自分の参戦"],
+    ["/me/artist-summary", "アーティストごと"],
+  ] as const)("protects %s behind the session boundary and returns after login", async (path, heading) => {
+    const { router, store, initialAccountReady } = renderApp(path, true, {
+      ...catalogApiOverrides(),
+      readAccount: undefined,
+    });
+    await initialAccountReady;
+
+    await screen.findByRole("heading", { name: "ログイン" });
+    await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
+    expect(new URLSearchParams(router.state.location.search).get("returnTo")).toBe(path);
+    act(() => { store.startSession("member"); });
+    expect((await screen.findByRole("heading", { name: heading }))).toBeTruthy();
+    expect(router.state.location.pathname).toBe(path);
+  });
+
+  it.each(["/me/attendances", "/me/artist-summary"])("uses the first active shared group for a direct link to %s", async (path) => {
+    renderApp(path, true, catalogApiOverrides({
+      groups: async () => [
+        groupEntry("disbanding", "shared", "disbanding"),
+        groupEntry("shared"),
+        groupEntry("personal", "personal"),
+      ],
+    }));
+
+    const navigation = await screen.findByRole("navigation", { name: "グループのナビゲーション" });
+    expect(within(navigation).getByRole("link", { name: "ホーム" }).getAttribute("href")).toBe("/groups/shared");
+    expect(within(navigation).getByRole("link", { name: "公演" }).getAttribute("href")).toBe("/groups/shared/concerts");
+    const own = within(navigation).getByRole("link", { name: "自分" });
+    expect(own.getAttribute("href")).toBe("/groups/shared/account");
+    expect(own.getAttribute("aria-current")).toBe("page");
+  });
+
+  it("keeps the valid origin group across S-18, its filters, S-19, and back", async () => {
+    const { router, initialAccountReady } = renderApp(
+      { pathname: "/me/attendances", search: "?tab=past", state: myGroupNavigationState("origin") },
+      true,
+      catalogApiOverrides({
+        groups: async () => [groupEntry("shared"), groupEntry("origin")],
+        attendanceYears: async () => [{ year: 2026, upcomingCount: 0, pastCount: 1 }],
+      }),
+    );
+    await initialAccountReady;
+
+    let navigation = await screen.findByRole("navigation", { name: "グループのナビゲーション" });
+    expect(within(navigation).getByRole("link", { name: "ホーム" }).getAttribute("href")).toBe("/groups/origin");
+
+    fireEvent.click(screen.getByRole("button", { name: "これから" }));
+    await waitFor(() => expect(router.state.location.search).toBe("?tab=upcoming"));
+    expect(router.state.location.state).toEqual(myGroupNavigationState("origin"));
+
+    fireEvent.click(screen.getByRole("link", { name: "アーティストごと" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/me/artist-summary"));
+    expect(router.state.location.state).toEqual(myGroupNavigationState("origin"));
+    navigation = await screen.findByRole("navigation", { name: "グループのナビゲーション" });
+    expect(within(navigation).getByRole("link", { name: "ホーム" }).getAttribute("href")).toBe("/groups/origin");
+
+    fireEvent.click(screen.getByRole("button", { name: "自分の参戦へ戻る" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/me/attendances"));
+    expect(router.state.location.state).toEqual(myGroupNavigationState("origin"));
+    navigation = await screen.findByRole("navigation", { name: "グループのナビゲーション" });
+    expect(within(navigation).getByRole("link", { name: "ホーム" }).getAttribute("href")).toBe("/groups/origin");
+  });
+
+  it("prefers an active personal origin group because it is still a valid belonging group", async () => {
+    renderApp(
+      { pathname: "/me/attendances", state: myGroupNavigationState("personal-origin") },
+      true,
+      catalogApiOverrides({
+        groups: async () => [groupEntry("shared"), groupEntry("personal-origin", "personal")],
+      }),
+    );
+
+    const navigation = await screen.findByRole("navigation", { name: "グループのナビゲーション" });
+    expect(within(navigation).getByRole("link", { name: "ホーム" }).getAttribute("href")).toBe("/groups/personal-origin");
+  });
+
+  it("keeps S-18 contents cross-group while the tabs point to the origin group", async () => {
+    const myAttendances = vi.fn(async (filter: { when?: "upcoming" | "past" } = {}) => filter.when === "past" ? [] : [
+      attendanceListItem({ attendanceId: "a", title: "Group A Live", groupId: "group-a", groupName: "Group A" }),
+      attendanceListItem({ attendanceId: "b", title: "Group B Live", groupId: "group-b", groupName: "Group B" }),
+    ]);
+    renderApp(
+      { pathname: "/me/attendances", state: myGroupNavigationState("origin") },
+      true,
+      catalogApiOverrides({
+        groups: async () => [groupEntry("origin")],
+        myAttendances,
+      }),
+    );
+
+    expect(await screen.findByRole("link", { name: /Group A Live/u })).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Group B Live/u })).toBeTruthy();
+    expect(screen.getByText("Group A")).toBeTruthy();
+    expect(screen.getByText("Group B")).toBeTruthy();
+    expect(myAttendances).toHaveBeenCalledWith({ when: "upcoming" });
+    expect(myAttendances).not.toHaveBeenCalledWith({ when: "upcoming", groupId: "origin" });
+  });
+
+  it.each([
+    ["the origin group is gone", [groupEntry("shared")]],
+    ["the origin group is disbanding", [groupEntry("shared"), groupEntry("origin", "shared", "disbanding")]],
+  ])("falls back to the first active shared group when %s", async (_case, groups) => {
+    renderApp(
+      { pathname: "/me/attendances", state: myGroupNavigationState("origin") },
+      true,
+      catalogApiOverrides({ groups: async () => groups }),
+    );
+
+    const navigation = await screen.findByRole("navigation", { name: "グループのナビゲーション" });
+    expect(within(navigation).getByRole("link", { name: "ホーム" }).getAttribute("href")).toBe("/groups/shared");
+  });
+
+  it.each(["/me/attendances", "/me/artist-summary"])("hides the tabs but keeps back when no active shared group exists for %s", async (path) => {
+    renderApp(path, true, catalogApiOverrides({
+      groups: async () => [groupEntry("personal", "personal"), groupEntry("old", "shared", "disbanding")],
+    }));
+
+    expect(await screen.findByRole("button", { name: /戻る/u })).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("navigation", { name: "グループのナビゲーション" })).toBeNull());
+  });
+
+  it("uses the fallback group home as the direct S-18 back destination", async () => {
+    const { router } = renderApp("/me/attendances", true, catalogApiOverrides({
+      groups: async () => [groupEntry("shared")],
+    }));
+
+    fireEvent.click(await screen.findByRole("button", { name: "戻る" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/groups/shared"));
+  });
+
+  it("carries the home group from the all-tickets shelf link into S-18", async () => {
+    const past = attendanceListItem();
+    const { router } = renderApp("/groups/shared", true, catalogApiOverrides({
+      groups: async () => [groupEntry("shared")],
+      myAttendances: async (filter: { when?: "upcoming" | "past"; groupId?: string } = {}) =>
+        filter.when === "past" ? [past] : [],
+    }));
+
+    fireEvent.click(await screen.findByRole("link", { name: /すべての半券/u }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/me/attendances"));
+    expect(router.state.location.search).toBe("?tab=past");
+    expect(router.state.location.state).toEqual(myGroupNavigationState("shared"));
+    const navigation = await screen.findByRole("navigation", { name: "グループのナビゲーション" });
+    expect(within(navigation).getByRole("link", { name: "ホーム" }).getAttribute("href")).toBe("/groups/shared");
   });
 });

@@ -61,18 +61,24 @@ export const labelClass = "block min-w-0 text-[13px] font-bold";
 export const detailClass = "text-[13px] text-muted-foreground";
 const headingClass = "font-bold text-balance wrap-anywhere [line-break:strict] focus-visible:outline-none";
 
-export function RegistrationScreen({ title, headingRef, eyebrow, description, invitation = false, group = false, back = false, header, children }: {
+type GroupNavigationTab = "home" | "concerts" | "account";
+
+export function RegistrationScreen({ title, headingRef, eyebrow, description, invitation = false, group = false, groupNavGroupId, groupNavActive, back = false, header, children }: {
   title: string; headingRef?: (heading: HTMLHeadingElement | null) => void; eyebrow?: string; description?: string;
-  invitation?: boolean; group?: boolean; back?: boolean; header?: ReactNode; children: ReactNode;
+  invitation?: boolean; group?: boolean; groupNavGroupId?: string; groupNavActive?: GroupNavigationTab; back?: boolean; header?: ReactNode; children: ReactNode;
 }) {
   const { groupId } = useParams();
+  const bottomNavGroupId = groupNavGroupId ?? groupId;
   const { pathname } = useLocation();
-  const groupHome = groupId === undefined ? ".." : `/groups/${groupId}`;
-  const groupConcerts = groupId === undefined ? "../concerts" : `/groups/${groupId}/concerts`;
-  const groupAccount = groupId === undefined ? "../account" : `/groups/${groupId}/account`;
-  const concertsActive = pathname.includes("/concerts") || pathname.includes("/ticket-applications") || pathname.includes("/concert-drafts");
-  const accountActive = pathname.includes("/account") || pathname.includes("/push");
-  const homeActive = !concertsActive && !accountActive;
+  const groupHome = bottomNavGroupId === undefined ? ".." : `/groups/${bottomNavGroupId}`;
+  const groupConcerts = bottomNavGroupId === undefined ? "../concerts" : `/groups/${bottomNavGroupId}/concerts`;
+  const groupAccount = bottomNavGroupId === undefined ? "../account" : `/groups/${bottomNavGroupId}/account`;
+  const currentConcertsActive = pathname.includes("/concerts") || pathname.includes("/ticket-applications") || pathname.includes("/concert-drafts");
+  const currentAccountActive = pathname.includes("/account") || pathname.includes("/push");
+  const currentHomeActive = !currentConcertsActive && !currentAccountActive;
+  const concertsActive = groupNavActive === undefined ? currentConcertsActive : groupNavActive === "concerts";
+  const accountActive = groupNavActive === undefined ? currentAccountActive : groupNavActive === "account";
+  const homeActive = groupNavActive === undefined ? currentHomeActive : groupNavActive === "home";
   return (
     <section data-registration-screen="" data-group-shell={group ? "" : undefined} className={`flex w-full flex-col gap-6 [&_[data-slot=button]]:min-h-12 [&_[aria-busy=true]:disabled]:opacity-70 ${group ? "pb-36" : ""}`}>
       {header ?? <div className={back ? "flex items-center gap-4" : invitation ? "rounded-md bg-card p-4" : undefined}>

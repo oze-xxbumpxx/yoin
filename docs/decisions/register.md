@@ -64,6 +64,7 @@
 | [attendance/screen-my-attendances](../discussions/attendance.md) | 画面の体験 | 自分の参戦の画面（S-18）のデザイン | A）大関さんのデザイン（PDF）の画面を見本にする | 同じ | 2026-12-18 |
 | [attendance/screen-artist-summary](../discussions/attendance.md) | 画面の体験 | アーティストごとの画面（S-19）のデザイン | A）大関さんのデザイン（PDF）の画面を見本にする | 同じ | 2026-12-18 |
 | [attendance/at-ticket-color](../discussions/attendance.md) | 画面の体験 | 自分の参戦の半券を、アーティストの色で塗るか | A）色で塗る（APIに色を足す） | 同じ | 2026-12-18 |
+| [attendance/at16-tab-destination](../discussions/attendance.md) | 画面の体験 | 自分の参戦とアーティストごとを開いたとき、下のタブはどのグループへ戻すか | A）移動元のグループが有効ならそこへ戻す。直リンクや移動元が無効なときはホームと同じく最初の有効な共有グループを使う。該当がなければタブを隠し、戻る操作を残す | 同じ | 2026-12-21 |
 | [cloudflare-migration/cf-cost](../discussions/cloudflare-migration.md) | 設計判断 | 費用は、月5ドルの有料プランまで払ってよいか | B）0円で動かす（Cloudflareの無料プラン）／決定の補足: （2026-11-27の夜に、Aから変えた） | 違う | 2026-11-27 |
 | [cloudflare-migration/cf-scope](../discussions/cloudflare-migration.md) | 設計判断 | どこまでCloudflareに移し、DBをどうするか | B）DBもD1に替えて、全部Cloudflareにする | 違う | 2026-11-27 |
 | [cloudflare-migration/cf-auth](../discussions/cloudflare-migration.md) | 設計判断 | ログインを何で作るか | A）Better Auth（TypeScriptの認証ライブラリ）をWorkersで動かし、メールのコードでログインする。メールはCloudflareのEmail Serviceで送る。Voidを使うなら、Voidに入っているBetter Authにメールのコードの機能を足す／決定の補足: ただし、メールのコードでなくパスキーでログインする（2026-11-27の夜に変えた） | Better Authは同じ。ログインの方法は、無料プランにしたあとに出し直した決定カードの推奨（パスキー）と同じ | 2026-11-27 |

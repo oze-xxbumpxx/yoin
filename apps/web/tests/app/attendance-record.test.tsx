@@ -82,6 +82,7 @@ function renderRecordScreen(overrides: Partial<ReturnType<typeof createRegistrat
   const router = createMemoryRouter([
     { path: "/groups/:groupId/attendances/:attendanceId/record", element: <AttendanceRecordScreen /> },
     { path: "/groups/:groupId/concerts/:concertId", element: <p>公演の画面</p> },
+    { path: "/me/attendances", element: <p>自分の参戦の画面</p> },
   ], { initialEntries: [initialEntry] });
   const store = createSessionStore();
   const api = {
@@ -363,6 +364,15 @@ describe("AW-11 delete attendance record", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band/concerts/concert"));
     expect(await screen.findByText("公演の画面")).toBeTruthy();
   });
+
+  it("uses the concert as the direct-link back destination", async () => {
+    mockNow();
+    const { router } = renderRecordScreen();
+
+    expect(await screen.findByLabelText("座席")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "戻る" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band/concerts/concert"));
+  });
 });
 
 describe("attendance record loading boundaries", () => {
@@ -388,9 +398,12 @@ describe("attendance record loading boundaries", () => {
   });
 
   it("shows a safe notice when the attendance is missing", async () => {
-    renderRecordScreen({ myAttendance: async () => { throw new RegistrationError(404, "not_found"); } });
+    const { router } = renderRecordScreen({ myAttendance: async () => { throw new RegistrationError(404, "not_found"); } });
 
-    expect((await screen.findByRole("alert")).textContent).toContain("参戦が見つかりません");
+    expect((await screen.findByRole("alert")).textContent).toContain("参戦または公演が見つかりません");
+    expect(screen.getByRole("link", { name: "自分の参戦へ戻る" })).toBeTruthy();
     expect(screen.queryByLabelText("座席")).toBeNull();
+    await waitFor(() => expect(router.state.location.pathname).toBe("/me/attendances"), { timeout: 2000 });
+    expect(screen.getByText("自分の参戦の画面")).toBeTruthy();
   });
 });

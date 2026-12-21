@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import { Link } from "react-router";
 import { usePrefersDark } from "./concert-ticket";
 import { defaultConcertColor, fadedTicketColors, formatTicketDate } from "./concert-utils";
+import { myGroupNavigationState } from "./my-navigation";
 import type { MyAttendanceListItem } from "./registration";
 import { detailClass, Notice } from "./registration-screen";
 
@@ -55,7 +56,7 @@ export function ConcertShelf({ attendances, groupId, loading = false, loadError 
   return <section aria-labelledby="home-past-concerts">
     <div className="-mt-1 flex min-h-11 items-center justify-between gap-2">
       <h2 id="home-past-concerts" className="text-lg font-bold">行った公演</h2>
-      {linkedAttendances.length > 0 && <Link to="/me/attendances?tab=past" className={`flex min-h-11 items-center gap-1 ${detailClass}`}>
+      {linkedAttendances.length > 0 && <Link to="/me/attendances?tab=past" state={myGroupNavigationState(groupId)} className={`flex min-h-11 items-center gap-1 ${detailClass}`}>
         すべての半券（{linkedAttendances.length}）<span aria-hidden="true">›</span>
       </Link>}
     </div>

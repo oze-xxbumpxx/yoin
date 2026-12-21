@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, Navigate, Outlet, useLocation, useRoutes } from "react-router";
+import { Link, Navigate, Outlet, useLocation, useParams, useRoutes, useSearchParams } from "react-router";
 import type { RouteObject } from "react-router";
 import { Button } from "../components/ui/button";
 import { useAccount } from "./account-provider";
+import { ArtistSummary } from "./artist-summary";
+import { AttendanceList } from "./attendance-list";
+import { AttendanceRecordScreen } from "./attendance-record";
 import { FirstRun, Join } from "./join";
 import { AccountSettings, Login } from "./login";
 import { ConcertDetail } from "./concert-detail";
@@ -14,6 +17,7 @@ import { PushDevices } from "./push";
 import { NewTicketApplicationScreen, TicketApplicationScreen } from "./ticket";
 import { MembersAndInvites } from "./members-and-invites";
 import { HeldReminders } from "./held-reminders";
+import { myGroupNavigationState } from "./my-navigation";
 import { Recovery } from "./recovery";
 import { safeLoginReturnPath } from "./return-path";
 import { useSession } from "./session-provider";
@@ -76,6 +80,19 @@ function Welcome() {
   );
 }
 
+function LegacyGroupHome() {
+  const { groupId } = useParams();
+  const [params] = useSearchParams();
+  const stub = params.get("stub");
+  if (groupId !== undefined && stub !== null && stub !== "") {
+    return <Navigate replace to={`/groups/${encodeURIComponent(groupId)}/concerts/${encodeURIComponent(stub)}`} />;
+  }
+  if (params.has("album")) {
+    return <Navigate replace to="/me/attendances?tab=past" state={groupId === undefined ? null : myGroupNavigationState(groupId)} />;
+  }
+  return <GroupHome />;
+}
+
 function RequireSession() {
   const { pathname, search, hash } = useLocation();
   const session = useSession();
@@ -113,7 +130,7 @@ export const appRoutes: RouteObject[] = [{
       path: "groups/:groupId",
       element: <RequireSession />,
       children: [
-        { index: true, element: <GroupHome /> },
+        { index: true, element: <LegacyGroupHome /> },
         { path: "members", element: <MembersAndInvites /> },
         { path: "held-reminders", element: <HeldReminders /> },
         { path: "concerts", element: <ConcertList /> },
@@ -127,11 +144,21 @@ export const appRoutes: RouteObject[] = [{
         },
         { path: "ticket-applications/new", element: <NewTicketApplicationScreen /> },
         { path: "ticket-applications/:applicationId", element: <TicketApplicationScreen /> },
+        { path: "attendances/:attendanceId/record", element: <AttendanceRecordScreen /> },
         { path: "concert-drafts/new", element: <ConcertDraftScreen /> },
         { path: "concert-drafts/:draftId", element: <ConcertDraftScreen /> },
         { path: "account", element: <AccountSettings /> },
         { path: "push", element: <PushDevices /> },
         { path: "first-run", element: <FirstRun /> },
+        { path: "*", element: <NotFound /> },
+      ],
+    },
+    {
+      path: "me",
+      element: <RequireSession />,
+      children: [
+        { path: "attendances", element: <AttendanceList /> },
+        { path: "artist-summary", element: <ArtistSummary /> },
         { path: "*", element: <NotFound /> },
       ],
     },

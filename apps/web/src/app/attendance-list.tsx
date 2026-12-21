@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useCatalogApi } from "./concert-screen-utils";
+import { HistoryBackButton, myGroupNavigationProps, useMyGroupDestination } from "./my-navigation";
+import type { MyGroupDestination, MyGroupNavigationState } from "./my-navigation";
 import { RegistrationError } from "./registration";
 import type {
   AttendanceYear,
@@ -29,6 +31,18 @@ const rowClass =
   "block min-w-0 rounded-md bg-card px-4 py-3 focus-visible:outline-2 focus-visible:outline-ring";
 const filterButtonClass =
   "min-h-11 shrink-0 rounded-full bg-secondary px-4 text-sm font-bold text-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground focus-visible:outline-2 focus-visible:outline-ring";
+
+function AttendanceListHeader({ destination }: { destination: MyGroupDestination }) {
+  const fallback = destination.groupId === null || destination.groupId === undefined
+    ? "/"
+    : `/groups/${destination.groupId}`;
+  return (
+    <div className="flex items-center gap-4">
+      <HistoryBackButton fallback={fallback} />
+      <h1 tabIndex={-1} className="min-w-0 text-lg font-bold text-balance wrap-anywhere [line-break:strict] focus-visible:outline-none">自分の参戦</h1>
+    </div>
+  );
+}
 
 function attendanceErrorText(error: unknown) {
   if (error instanceof RegistrationError && error.code === "not_found") {
@@ -92,6 +106,7 @@ function attendanceGroups(attendances: MyAttendanceListItem[]) {
 export function AttendanceList() {
   const [params, setParams] = useSearchParams();
   const api = useCatalogApi();
+  const groupDestination = useMyGroupDestination();
   const tabParam = params.get("tab");
   const yearParam = params.get("year");
   const invalidTab =
@@ -136,7 +151,7 @@ export function AttendanceList() {
     const target = new URLSearchParams(params);
     target.set("tab", next);
     target.delete("attendance");
-    setParams(target, { replace: true });
+    setParams(target, { replace: true, state: groupDestination.navigationState });
   }
 
   function selectYear(next: number | null) {
@@ -145,11 +160,11 @@ export function AttendanceList() {
     target.delete("attendance");
     if (next === null) target.delete("year");
     else target.set("year", String(next).padStart(4, "0"));
-    setParams(target, { replace: true });
+    setParams(target, { replace: true, state: groupDestination.navigationState });
   }
 
   if (attendanceId !== null)
-    return <SnapshotAttendanceDetail attendanceId={attendanceId} />;
+    return <SnapshotAttendanceDetail attendanceId={attendanceId} destination={groupDestination} />;
 
   const queryMessages = [
     invalidTab
@@ -161,7 +176,11 @@ export function AttendanceList() {
   ].filter((message): message is string => message !== null);
 
   return (
-    <RegistrationScreen title="自分の参戦">
+    <RegistrationScreen
+      title="自分の参戦"
+      header={<AttendanceListHeader destination={groupDestination} />}
+      {...myGroupNavigationProps(groupDestination)}
+    >
       {queryMessages.map((message) => (
         <Notice key={message} message={message} />
       ))}
@@ -190,6 +209,7 @@ export function AttendanceList() {
         </div>
         <Link
           to="/me/artist-summary"
+          state={groupDestination.navigationState}
           className="flex min-h-11 shrink-0 items-center rounded-full px-2 font-bold text-accent-ink focus-visible:outline-2 focus-visible:outline-ring"
         >
           アーティストごと
@@ -199,7 +219,7 @@ export function AttendanceList() {
         <p className={detailClass}>読み込んでいます。</p>
       ) : null}
       {data !== null && tab === "upcoming" && (
-        <UpcomingAttendances attendances={data.upcoming} params={params} />
+        <UpcomingAttendances attendances={data.upcoming} params={params} navigationState={groupDestination.navigationState} />
       )}
       {data !== null && tab === "past" && (
         <PastAttendances
@@ -208,6 +228,7 @@ export function AttendanceList() {
           selectedYear={year}
           onSelectYear={selectYear}
           params={params}
+          navigationState={groupDestination.navigationState}
         />
       )}
     </RegistrationScreen>
@@ -217,9 +238,11 @@ export function AttendanceList() {
 function UpcomingAttendances({
   attendances,
   params,
+  navigationState,
 }: {
   attendances: MyAttendanceListItem[];
   params: URLSearchParams;
+  navigationState: MyGroupNavigationState | null;
 }) {
   if (attendances.length === 0)
     return <p className={detailClass}>これからの参戦はありません。</p>;
@@ -230,6 +253,7 @@ function UpcomingAttendances({
           key={attendance.attendanceId}
           attendance={attendance}
           params={params}
+          navigationState={navigationState}
         />
       ))}
     </ul>
@@ -242,12 +266,14 @@ function PastAttendances({
   selectedYear,
   onSelectYear,
   params,
+  navigationState,
 }: {
   attendances: MyAttendanceListItem[];
   years: AttendanceYear[];
   selectedYear: number | null;
   onSelectYear: (year: number | null) => void;
   params: URLSearchParams;
+  navigationState: MyGroupNavigationState | null;
 }) {
   const filterGroups = yearFilterGroups(years, selectedYear);
   const groups = attendanceGroups(attendances);
@@ -332,6 +358,7 @@ function PastAttendances({
                         key={attendance.attendanceId}
                         attendance={attendance}
                         params={params}
+                        navigationState={navigationState}
                       />
                     ))}
                   </ul>
@@ -348,9 +375,11 @@ function PastAttendances({
 function AttendanceRow({
   attendance,
   params,
+  navigationState,
 }: {
   attendance: MyAttendanceListItem;
   params: URLSearchParams;
+  navigationState: MyGroupNavigationState | null;
 }) {
   const body = (
     <>
@@ -383,7 +412,7 @@ function AttendanceRow({
     target.set("attendance", attendance.attendanceId);
     return (
       <li>
-        <Link to={`?${target}`} className={rowClass}>
+        <Link to={`?${target}`} state={navigationState} className={rowClass}>
           {body}
         </Link>
       </li>
@@ -408,7 +437,7 @@ function AttendanceRow({
   );
 }
 
-function SnapshotAttendanceDetail({ attendanceId }: { attendanceId: string }) {
+function SnapshotAttendanceDetail({ attendanceId, destination }: { attendanceId: string; destination: MyGroupDestination }) {
   const api = useCatalogApi();
   const [params] = useSearchParams();
   const [detail, setDetail] = useState<MyAttendance | null>(null);
@@ -439,9 +468,10 @@ function SnapshotAttendanceDetail({ attendanceId }: { attendanceId: string }) {
   backParams.delete("attendance");
   const backSearch = backParams.toString();
   return (
-    <RegistrationScreen title={detail?.title ?? "写しの参戦"}>
+    <RegistrationScreen title={detail?.title ?? "写しの参戦"} {...myGroupNavigationProps(destination)}>
       <Link
         to={backSearch === "" ? "." : `?${backSearch}`}
+        state={destination.navigationState}
         className="flex min-h-11 items-center font-bold text-accent-ink focus-visible:outline-2 focus-visible:outline-ring"
       >
         参戦の一覧へ戻る

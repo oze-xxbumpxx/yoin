@@ -52,6 +52,7 @@ function renderAttendanceList(
   const api = {
     ...createRegistrationApi(window.location.origin),
     readAccount: async () => concertAccount,
+    groups: async () => [],
     myAttendances: async () => [],
     attendanceYears: async () => [],
     myAttendance: async () => {
