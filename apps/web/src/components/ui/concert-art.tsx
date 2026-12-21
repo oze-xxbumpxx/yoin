@@ -76,7 +76,7 @@ export function concertArtworkForColor(color: string, shape: ConcertArtShape = "
   );
 }
 
-export function concertArtworkUrl(artwork: ConcertArtworkId, shape: ConcertArtShape): string {
+function concertArtworkUrl(artwork: ConcertArtworkId, shape: ConcertArtShape): string {
   const orientation = orientationForShape(shape);
   return artworkUrls[artwork][orientation] ?? artworkUrls[artwork].square ?? "";
 }

@@ -8,7 +8,7 @@ function base64UrlToBytes(value: string): Uint8Array {
   return bytes;
 }
 
-export function pushSupported(): boolean {
+function pushSupported(): boolean {
   return typeof window !== "undefined" && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 }
 

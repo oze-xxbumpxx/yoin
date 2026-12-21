@@ -38,7 +38,7 @@ export type ConcertDraftPayload = {
 };
 export type ConcertDraft = ConcertDraftPayload & { id: string; createdAt: number };
 
-export const draftFields = ["title", "date", "doorsOpenAt", "startsAt", "officialUrl", "venue", "artists"] as const;
+const draftFields = ["title", "date", "doorsOpenAt", "startsAt", "officialUrl", "venue", "artists"] as const;
 export const createFields = ["id", "tour", "concerts", ...draftFields] as const;
 export const draftUpdateFields = ["tour", "concerts", ...draftFields] as const;
 export const concertsMaxLength = 50;
