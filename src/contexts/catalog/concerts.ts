@@ -32,7 +32,9 @@ export type Concert = {
   tour: { id: string; name: string; merchSalesInfo: string | null; officialUrl: string | null } | null;
 };
 export type ConcertChange = "date" | "time" | "venue";
-export type ConcertBlockers = { ticketApplications: number; setlistItems: number; attendances: number };
+export type ConcertBlockers = {
+  ticketApplications: number; setlistItems: number; attendances: number; merchItems: number; merchLists: number;
+};
 export type ConcertListItem = Concert & { changed: ConcertChange[] | null };
 export type ConcertDetail = Concert & {
   changed: ConcertChange[] | null; changedAt: number | null; setlistCount: number; blockers: ConcertBlockers;
@@ -106,6 +108,8 @@ export function catalogConcertsModule(options: CatalogServiceOptions) {
   const now = options.now ?? Date.now;
   const countTicketApplications = options.countTicketApplications ?? (async () => 0);
   const countAttendances = options.countAttendances ?? (async () => 0);
+  const countMerchByConcert = options.countMerchByConcert ?? (async () => ({ merchItems: 0, merchLists: 0 }));
+  const concertMerchDeletionStatements = options.concertMerchDeletionStatements ?? (() => []);
   const { access, query, readGroup, checkGuardFailure } = catalogShared({ ...options, now });
 
   async function concertArtists(concertId: string) {
@@ -136,19 +140,27 @@ export function catalogConcertsModule(options: CatalogServiceOptions) {
   }
 
   async function blockers(groupId: string, concertId: string): Promise<ConcertBlockers> {
-    const [ticketApplicationCount, itemCount, attendanceCount] = await Promise.all([
+    const [ticketApplicationCount, itemCount, attendanceCount, merchCounts] = await Promise.all([
       countTicketApplications(groupId, concertId),
       setlistItemCount(concertId),
       countAttendances(groupId, concertId),
+      countMerchByConcert(groupId, concertId),
     ]);
-    return { ticketApplications: ticketApplicationCount, setlistItems: itemCount, attendances: attendanceCount };
+    return {
+      ticketApplications: ticketApplicationCount,
+      setlistItems: itemCount,
+      attendances: attendanceCount,
+      merchItems: merchCounts.merchItems,
+      merchLists: merchCounts.merchLists,
+    };
   }
 
   async function detailFrom(row: ConcertRow, artists: ConcertArtist[], notice: NoticeRow | null): Promise<ConcertDetail> {
-    const [itemCount, ticketApplicationCount, attendanceCount] = await Promise.all([
+    const [itemCount, ticketApplicationCount, attendanceCount, merchCounts] = await Promise.all([
       setlistItemCount(row.id),
       countTicketApplications(row.groupId, row.id),
       countAttendances(row.groupId, row.id),
+      countMerchByConcert(row.groupId, row.id),
     ]);
     return {
       ...mapConcert(row, artists),
@@ -159,6 +171,8 @@ export function catalogConcertsModule(options: CatalogServiceOptions) {
         ticketApplications: ticketApplicationCount,
         setlistItems: itemCount,
         attendances: attendanceCount,
+        merchItems: merchCounts.merchItems,
+        merchLists: merchCounts.merchLists,
       },
     };
   }
@@ -378,7 +392,9 @@ export function catalogConcertsModule(options: CatalogServiceOptions) {
       await checkGuardFailure(error, authUserId, groupId);
       if (!await concertExists(groupId, concertId)) throw new GroupError("not_found");
       const counts = await blockers(groupId, concertId);
-      if (counts.setlistItems > 0 || counts.attendances > 0) throw new GroupError("in_use", { blockers: counts });
+      if (counts.setlistItems > 0 || counts.attendances > 0 || counts.merchItems > 0 || counts.merchLists > 0) {
+        throw new GroupError("in_use", { blockers: counts });
+      }
     }
     if (isForeignKeyFailure(error)) {
       throw new GroupError("in_use", { blockers: await blockers(groupId, concertId) });
@@ -389,6 +405,7 @@ export function catalogConcertsModule(options: CatalogServiceOptions) {
   async function deleteConcert(authUserId: string | null, groupId: string, concertId: string) {
     const { actor } = await readGroup(authUserId, groupId, true);
     if (!await concertExists(groupId, concertId)) throw new GroupError("not_found");
+    const merchDeletionStatements = concertMerchDeletionStatements(groupId, concertId);
     try {
       await db.batch([
         access.membershipGuard(actor.id, groupId),
@@ -396,6 +413,7 @@ export function catalogConcertsModule(options: CatalogServiceOptions) {
         query(`INSERT INTO write_guards (ok) SELECT 0 WHERE EXISTS (
           SELECT 1 FROM catalog_setlist_items WHERE concert_id = ?
         )`, concertId),
+        ...merchDeletionStatements,
         query("DELETE FROM catalog_setlists WHERE concert_id = ?", concertId),
         query("DELETE FROM catalog_concerts WHERE id = ? AND group_id = ?", concertId, groupId),
       ]);

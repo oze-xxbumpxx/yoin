@@ -26,7 +26,9 @@ type ConcertListItem = {
 type ConcertDetail = ConcertListItem & {
   changedAt: string | null;
   setlistCount: number;
-  blockers: { ticketApplications: number; setlistItems: number; attendances: number };
+  blockers: {
+    ticketApplications: number; setlistItems: number; attendances: number; merchItems: number; merchLists: number;
+  };
 };
 type SetlistItemResponse = { id: string; position: number; title: string; artistId: string | null; note: string | null };
 type SetlistResponseBody = {
@@ -432,7 +434,7 @@ describe("catalog API wiring", () => {
     expect(blocked.status).toBe(409);
     const blockedProblem = problemBody(blocked.body);
     expect(blockedProblem.code).toBe("in_use");
-    expect(blockedProblem.blockers).toEqual({ ticketApplications: 2, setlistItems: 3, attendances: 0 });
+    expect(blockedProblem.blockers).toEqual({ ticketApplications: 2, setlistItems: 3, attendances: 0, merchItems: 0, merchLists: 0 });
     expect(countRows("catalog_concerts", "id = ?", [fixture.concertId])).toBe(1);
     expect(countRows("catalog_setlist_items", "concert_id = ?", [fixture.concertId])).toBe(3);
 

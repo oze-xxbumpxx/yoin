@@ -6,11 +6,16 @@ export type Query = (sql: string, ...values: BindValue[]) => GroupStatement;
 export type LimitValidation = "strict" | "lenient";
 export type CountTicketApplications = (groupId: string, concertId: string) => Promise<number>;
 export type CountAttendances = (groupId: string, concertId: string) => Promise<number>;
+export type MerchConcertCounts = { merchItems: number; merchLists: number };
+export type CountMerchByConcert = (groupId: string, concertId: string) => Promise<MerchConcertCounts>;
+export type ConcertMerchDeletionStatements = (groupId: string, concertId: string) => GroupStatement[];
 export type CatalogServiceOptions = {
   db: GroupDatabase;
   now?: () => number;
   countTicketApplications?: CountTicketApplications;
   countAttendances?: CountAttendances;
+  countMerchByConcert?: CountMerchByConcert;
+  concertMerchDeletionStatements?: ConcertMerchDeletionStatements;
 };
 
 export const nameMaxLength = 200;
