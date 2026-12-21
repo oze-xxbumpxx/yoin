@@ -49,3 +49,30 @@ export {
   merchUploadObjectKey,
 } from "./shared.ts";
 export type { MerchDraftPayload, MerchOwner } from "./shared.ts";
+export {
+  createImageUpload,
+  readMerchImage,
+} from "./images.ts";
+export type {
+  CreateImageUploadInput,
+  MerchImageContent,
+  MerchImageDependencies,
+} from "./images.ts";
+export {
+  createMerchDraft,
+  deleteMerchDraft,
+  listMerchDrafts,
+  updateMerchDraft,
+} from "./drafts.ts";
+export type {
+  MerchDraft,
+  MerchDraftCreateResult,
+  MerchDraftServiceOptions,
+} from "./drafts.ts";
+export { confirmMerchDraft } from "./draft-confirm.ts";
+export type {
+  MerchDraftConfirmOptions,
+  MerchDraftConfirmResult,
+} from "./draft-confirm.ts";
+export type { MerchItemResponse } from "./items.ts";
+export type { MerchStorage } from "./storage.ts";
