@@ -52,6 +52,13 @@ function attachTourToConcert(target: CatalogFixture) {
   return tourId;
 }
 
+function insertBareConcert(target: CatalogFixture, groupId: string, venueId: string, title: string) {
+  const concertId = target.id();
+  target.sqlite.prepare("INSERT INTO catalog_concerts (id, group_id, venue_id, title, date) VALUES (?, ?, ?, ?, '2027-01-11')")
+    .run(concertId, groupId, venueId, title);
+  return concertId;
+}
+
 function insertDraft(
   target: CatalogFixture,
   { id, owner, imageKey, createdBy }: {
@@ -590,6 +597,29 @@ describe("MC12 merch concert deletion blockers", () => {
       imageKey: "groups/g/drafts/a/1/draft/upload",
       createdBy: "a",
     });
+    for (const noise of [
+      { groupId: fixture.groupId, venueId: fixture.secondVenueId, requestedBy: fixture.users.b.user, title: "Same Group Noise" },
+      { groupId: fixture.otherGroupId, venueId: fixture.otherVenueId, requestedBy: fixture.users.c.user, title: "Other Group Noise" },
+    ]) {
+      const noiseConcertId = insertBareConcert(fixture, noise.groupId, noise.venueId, noise.title);
+      const noiseItemId = fixture.id();
+      const noiseListId = fixture.id();
+      insertMerchItem(fixture.sqlite, {
+        id: noiseItemId,
+        groupId: noise.groupId,
+        concertId: noiseConcertId,
+        name: "Noise item",
+        position: 1,
+      });
+      insertMerchList(fixture.sqlite, { id: noiseListId, groupId: noise.groupId, concertId: noiseConcertId });
+      insertMerchRequest(fixture.sqlite, {
+        id: fixture.id(),
+        merchListId: noiseListId,
+        merchItemId: noiseItemId,
+        requestedBy: noise.requestedBy,
+        quantity: 1,
+      });
+    }
 
     expect(await countMerchByConcert(fixture.db, fixture.groupId, fixture.concertId))
       .toEqual({ merchItems: 1, merchLists: 0 });
@@ -620,12 +650,20 @@ describe("MC12 merch concert deletion blockers", () => {
       position: 1,
     });
     insertMerchList(fixture.sqlite, { id: listId, groupId: fixture.groupId, concertId: fixture.concertId });
+    const sameGroupConcertId = insertBareConcert(fixture, fixture.groupId, fixture.secondVenueId, "Same Group Other Live");
+    const otherGroupConcertId = insertBareConcert(fixture, fixture.otherGroupId, fixture.otherVenueId, "Other Group Live");
+    const sameGroupListId = fixture.id();
+    const otherGroupListId = fixture.id();
+    insertMerchList(fixture.sqlite, { id: sameGroupListId, groupId: fixture.groupId, concertId: sameGroupConcertId });
+    insertMerchList(fixture.sqlite, { id: otherGroupListId, groupId: fixture.otherGroupId, concertId: otherGroupConcertId });
 
     await expect(merchCatalogService(fixture).deleteConcert(auth("a"), fixture.groupId, fixture.concertId))
       .resolves.toBeUndefined();
 
     expect(fixture.count("catalog_concerts", `id = '${fixture.concertId}'`)).toBe(0);
     expect(fixture.count("merch_lists", `id = '${listId}'`)).toBe(0);
+    expect(fixture.count("merch_lists", `id = '${sameGroupListId}'`)).toBe(1);
+    expect(fixture.count("merch_lists", `id = '${otherGroupListId}'`)).toBe(1);
     expect(fixture.count("merch_items", `id = '${tourItemId}'`)).toBe(1);
   });
 
