@@ -4,6 +4,7 @@ import { Button } from "../components/ui/button";
 import { useAccount } from "./account-provider";
 import { formatConcertDate } from "./concert-utils";
 import { memberColor } from "./member-color";
+import { HistoryBackButton } from "./my-navigation";
 import { RegistrationError } from "./registration";
 import type { AttendanceCompanionInput, AttendanceRecord, ConcertDetail, Member, MyAttendance } from "./registration";
 import {
@@ -112,6 +113,32 @@ function editableAttendance(attendance: MyAttendance): NormalAttendance | null {
   return attendance as NormalAttendance;
 }
 
+function AttendanceRecordHeader({ title, eyebrow, fallback }: { title: string; eyebrow?: string; fallback: string }) {
+  return (
+    <div className="flex items-center gap-4">
+      <HistoryBackButton fallback={fallback} />
+      <div className="min-w-0">
+        {eyebrow !== undefined && <p className="mb-2 font-latin text-[11px] font-bold tracking-[0.14em] text-muted-foreground">{eyebrow}</p>}
+        <h1 tabIndex={-1} className="text-lg font-bold text-balance wrap-anywhere [line-break:strict] focus-visible:outline-none">{title}</h1>
+      </div>
+    </div>
+  );
+}
+
+function MissingAttendance() {
+  const navigate = useNavigate();
+  useEffect(() => {
+    const timer = window.setTimeout(() => void navigate("/me/attendances", { replace: true }), 1200);
+    return () => window.clearTimeout(timer);
+  }, [navigate]);
+  return (
+    <RegistrationScreen title="参戦記録" group groupNavActive="concerts" header={<AttendanceRecordHeader title="参戦記録" fallback="/me/attendances" />}>
+      <Notice message="参戦または公演が見つかりません。すでに消されている可能性があります。自分の参戦へ戻ります。" />
+      <Button asChild className="w-full"><Link to="/me/attendances">自分の参戦へ戻る</Link></Button>
+    </RegistrationScreen>
+  );
+}
+
 export function AttendanceRecordScreen() {
   const { groupId = "", attendanceId = "" } = useParams();
   const api = useApi();
@@ -119,6 +146,7 @@ export function AttendanceRecordScreen() {
   const [data, setData] = useState<ScreenData | null>(null);
   const [snapshot, setSnapshot] = useState<MyAttendance | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [notFound, setNotFound] = useState(false);
 
   useEffect(() => {
     if (api === null) return;
@@ -126,6 +154,7 @@ export function AttendanceRecordScreen() {
     setData(null);
     setSnapshot(null);
     setLoadError(null);
+    setNotFound(false);
     void api.myAttendance(attendanceId).then(async (attendance) => {
       const editable = editableAttendance(attendance);
       if (editable === null) return { attendance, editable: null, concert: null, members: null, companionNames: null };
@@ -145,18 +174,30 @@ export function AttendanceRecordScreen() {
       }
     }).catch((error: unknown) => {
       if (!active) return;
-      setLoadError(error instanceof RegistrationError && error.code === "not_found"
-        ? "参戦が見つかりません。すでに消されている可能性があります。"
-        : registrationMessage(error));
+      const missing = error instanceof RegistrationError && error.code === "not_found";
+      setNotFound(missing);
+      setLoadError(missing ? null : registrationMessage(error));
     });
     return () => { active = false; };
   }, [api, groupId, attendanceId]);
 
-  const loading = <RegistrationScreen title="参戦記録" group back><p className={detailClass}>読み込んでいます。</p></RegistrationScreen>;
-  if (loadError !== null) return <RegistrationScreen title="参戦記録" group back><Notice message={loadError} /></RegistrationScreen>;
+  const concertListPath = `/groups/${groupId}/concerts`;
+  const loading = (
+    <RegistrationScreen title="参戦記録" group groupNavActive="concerts" header={<AttendanceRecordHeader title="参戦記録" fallback={concertListPath} />}>
+      <p className={detailClass}>読み込んでいます。</p>
+    </RegistrationScreen>
+  );
+  if (notFound) return <MissingAttendance />;
+  if (loadError !== null) {
+    return (
+      <RegistrationScreen title="参戦記録" group groupNavActive="concerts" header={<AttendanceRecordHeader title="参戦記録" fallback="/me/attendances" />}>
+        <Notice message={loadError} />
+      </RegistrationScreen>
+    );
+  }
   if (snapshot !== null) {
     return (
-      <RegistrationScreen title={`${snapshot.title}の記録`} eyebrow="参戦記録" group back>
+      <RegistrationScreen title={`${snapshot.title}の記録`} group groupNavActive="concerts" header={<AttendanceRecordHeader title={`${snapshot.title}の記録`} eyebrow="参戦記録" fallback="/me/attendances" />}>
         <section className="rounded-md bg-card p-4">
           <p>グループを離れたあとの参戦なので、この画面では記録を書き換えられません。</p>
         </section>
@@ -167,7 +208,7 @@ export function AttendanceRecordScreen() {
   if (api === null || account?.loading !== false || currentUserId === null || data === null) return loading;
   if (data.concert.date > japanToday(Date.now())) {
     return (
-      <RegistrationScreen title={`${data.attendance.title}の記録`} eyebrow="参戦記録" group back>
+      <RegistrationScreen title={`${data.attendance.title}の記録`} group groupNavActive="concerts" header={<AttendanceRecordHeader title={`${data.attendance.title}の記録`} eyebrow="参戦記録" fallback={`/groups/${groupId}/concerts/${data.concert.id}`} />}>
         <section className="rounded-md bg-card p-4">
           <p>公演日の前なので、記録はまだ書けません。公演日に開いてください。</p>
           <p className={`${detailClass} mt-2`}><time dateTime={data.concert.date}>{formatConcertDate(data.concert.date)}</time>・{data.concert.venue.name}</p>
@@ -270,7 +311,7 @@ function AttendanceRecordForm({ groupId, attendance, concert, members, companion
   }
 
   return (
-    <RegistrationScreen title={`${attendance.title}の記録`} eyebrow="参戦記録" group back>
+    <RegistrationScreen title={`${attendance.title}の記録`} group groupNavActive="concerts" header={<AttendanceRecordHeader title={`${attendance.title}の記録`} eyebrow="参戦記録" fallback={`/groups/${groupId}/concerts/${concert.id}`} />}>
       <section className="rounded-md bg-card p-4">
         <p className="font-bold wrap-anywhere">{concert.venue.name}</p>
         <p className={detailClass}><time dateTime={concert.date}>{formatConcertDate(concert.date)}</time></p>

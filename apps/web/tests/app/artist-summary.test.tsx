@@ -41,6 +41,7 @@ function renderArtistSummary(
   const api = {
     ...createRegistrationApi(window.location.origin),
     readAccount: async () => concertAccount,
+    groups: async () => [],
     artistSummary: async () => [],
     myAttendances: async () => [],
     attendanceYears: async () => [],
