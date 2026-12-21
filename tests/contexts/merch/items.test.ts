@@ -505,6 +505,36 @@ describe("MC07 merch item update and delete", () => {
     });
   });
 
+  it("keeps requests and buyers in the deletion impact while member cleanup is still running", async () => {
+    addItem();
+    insertMerchRequest(fixture.sqlite, {
+      id: fixedId(95),
+      merchListId: ids.osakaList,
+      merchItemId: ids.item,
+      requestedBy: ids.userC,
+      quantity: 3,
+    });
+    insertMerchBuyer(fixture.sqlite, {
+      merchListId: ids.osakaList,
+      merchItemId: ids.item,
+      userId: ids.userC,
+    });
+    fixture.sqlite.prepare("UPDATE groups_members SET status = 'leaving' WHERE group_id = ? AND user_id = ?")
+      .run(ids.group, ids.userC);
+    fixture.sqlite.prepare("UPDATE groups_users SET status = 'withdrawing' WHERE id = ?").run(ids.userC);
+
+    const result = await getMerchItemDeletionImpact(fixture.readOptions(), "auth-b", ids.group, ids.item);
+    expect(result).toEqual({
+      impacts: [
+        {
+          concertId: ids.osaka,
+          requests: [{ userId: ids.userC, displayName: "Coco", quantity: 3 }],
+          buyer: { userId: ids.userC, displayName: "Coco" },
+        },
+      ],
+    });
+  });
+
   it("MP-09 deletes an item without requests or buyers, and a repeated delete is not_found", async () => {
     addItem();
     await expect(getMerchItemDeletionImpact(fixture.readOptions(), "auth-b", ids.group, ids.item)).resolves.toEqual({ impacts: [] });

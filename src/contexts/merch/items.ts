@@ -380,7 +380,7 @@ export async function deleteMerchItem(
 }
 
 /**
- * 返すのはactiveなメンバーの欲しい数か購入担当が残る公演だけ。`requests`はメンバー順に並べ、担当の無い行では`buyer`をnullにする。
+ * 返すのは欲しい数か購入担当が残る公演だけ。`requests`はメンバー順に並べ、担当の無い行では`buyer`をnullにする。
  * @throws {GroupError} `not_found`（品目が無いか別グループ）。
  */
 export async function getMerchItemDeletionImpact(
@@ -394,7 +394,7 @@ export async function getMerchItemDeletionImpact(
   await helpers.readGroup(authUserId, groupId, false);
   const row = await helpers.readItem(groupId, itemId);
   if (row === null) throw new GroupError("not_found");
-  const memberList = await helpers.access.members(authUserId, groupId);
+  const memberList = await helpers.access.memberDirectory(authUserId, groupId);
   const membersById = new Map(memberList.map((member) => [member.userId, member]));
   const memberOrder = new Map(memberList.map((member, index) => [member.userId, index]));
   const requestRows = await helpers.query(
