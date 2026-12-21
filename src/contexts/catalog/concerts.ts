@@ -163,11 +163,6 @@ export function catalogConcertsModule(options: CatalogServiceOptions) {
     };
   }
 
-  async function concertRow(groupId: string, concertId: string) {
-    return query(`${concertSelect}
-      WHERE c.group_id = ? AND c.id = ?`, groupId, concertId).first<ConcertRow>();
-  }
-
   async function concertDetailRow(groupId: string, concertId: string, userId: string) {
     return query(`SELECT base.*, n.changed AS noticeChanged, n.changed_at AS noticeChangedAt
       FROM (${concertSelect}) base
