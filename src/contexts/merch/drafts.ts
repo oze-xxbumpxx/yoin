@@ -504,8 +504,7 @@ export async function deleteMerchDraft(
   const imageKey = parsePayload(row.payload).imageKey;
   const statements: GroupStatement[] = [
     access.membershipGuard(actor.id, groupId),
-    guard(`SELECT 1 FROM merch_drafts WHERE id = ? AND group_id = ? AND created_by = ?`,
-      draftId, groupId, actor.id),
+    samePayloadGuard(guard, draftId, groupId, actor.id, row.payload),
   ];
   if (imageKey !== null) statements.push(insertObjectDeletion(query, imageKey, now()));
   const deleteIndex = statements.length;

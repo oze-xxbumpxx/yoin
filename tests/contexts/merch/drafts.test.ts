@@ -850,6 +850,35 @@ describe("merch draft CRUD", () => {
     expect(count("merch_object_deletions", "WHERE object_key = ?", [imageKey])).toBe(0);
   });
 
+  it("削除の最終batchでpayloadが変わっていたらnot_foundにし、新しい画像を取りこぼさない", async () => {
+    await createMerchDraft(fixture.dependencies(), "auth-a", ids.group, createInput());
+    const newImageKey = draftKey(ids.upload2);
+    const db: GroupDatabase = {
+      prepare: (sql) => fixture.db.prepare(sql),
+      batch: (statements) => {
+        fixture.sqlite.prepare("UPDATE merch_drafts SET payload = ? WHERE id = ?")
+          .run(JSON.stringify(draftPayload({ imageKey: newImageKey })), ids.draft1);
+        return fixture.db.batch(statements);
+      },
+    };
+
+    await expectGroupError(
+      deleteMerchDraft(
+        { db, storage: fixture.memory.storage, now: () => start },
+        "auth-a",
+        ids.group,
+        ids.draft1,
+      ),
+      "not_found",
+    );
+    expect(count("merch_drafts", "WHERE id = ?", [ids.draft1])).toBe(1);
+    expect(count("merch_object_deletions", "WHERE object_key = ?", [newImageKey])).toBe(0);
+
+    await deleteMerchDraft(fixture.dependencies(), "auth-a", ids.group, ids.draft1);
+    expect(count("merch_drafts", "WHERE id = ?", [ids.draft1])).toBe(0);
+    expect(count("merch_object_deletions", "WHERE object_key = ?", [newImageKey])).toBe(1);
+  });
+
   it("uploadKeyにnullを送ると画像だけを外し、前の画像を削除待ちへ入れる", async () => {
     const key = seedUpload();
     await createMerchDraft(
