@@ -587,6 +587,30 @@ describe("merch image and draft API wiring", () => {
 
     const draft = await createDraft();
     expect(draft.status).toBe(201);
+    const draftId = String(objectBody(draft.body).id);
+    const confirmed = await api("confirmMerchDraft", { resourceId: draftId, input: { itemId: fixture.catalog.id() } });
+    expect(confirmed.status).toBe(201);
+  });
+
+  it("MC13: disbandingでは書き込みを409 group_closingにし、一覧は読める", async () => {
+    const created = await createDraft();
+    const draftId = String(objectBody(created.body).id);
+    fixture.catalog.sqlite.prepare("UPDATE groups_groups SET status = 'disbanding' WHERE id = ?").run(fixture.catalog.groupId);
+
+    const writes = [
+      await api("createImageUpload", { binary: { bytes: jpeg, contentType: "image/jpeg" } }),
+      await api("createMerchDraft", { input: draftInput() }),
+      await api("updateMerchDraft", { method: "PATCH", resourceId: draftId, input: { name: "変更" } }),
+      await api("deleteMerchDraft", { method: "DELETE", resourceId: draftId }),
+      await api("confirmMerchDraft", { resourceId: draftId, input: { itemId: fixture.catalog.id() } }),
+    ];
+    for (const result of writes) expectProblem(result, 409, "group_closing");
+    const listed = await api("listMerchDrafts");
+    expect(listed.status).toBe(200);
+    expect(count("merch_upload_grants")).toBe(0);
+    expect(count("merch_drafts")).toBe(1);
+    expect(count("merch_items")).toBe(0);
+    expect(fixture.memory.objects.size).toBe(0);
   });
 
   it("MB-01: 品名はコードポイントで数え、空と201字を422にする", async () => {
