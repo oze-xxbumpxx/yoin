@@ -151,6 +151,10 @@ export async function processImageConfirmations(
       joined_at AS joinedAt, started_at AS startedAt
     FROM merch_image_confirmations
     WHERE started_at < ?
+      AND NOT EXISTS (SELECT 1 FROM merch_items WHERE image_key = merch_image_confirmations.object_key)
+      AND NOT EXISTS (
+        SELECT 1 FROM merch_drafts WHERE json_extract(payload, '$.imageKey') = merch_image_confirmations.object_key
+      )
     ORDER BY started_at ASC, object_key ASC LIMIT ?`, cutoff, limit).all<ImageConfirmationRow>();
   const result: ImageConfirmationCleanupResult = {
     processed: rows.results.length,

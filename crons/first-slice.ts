@@ -52,13 +52,13 @@ export default defineScheduled(async (_controller, env) => {
         subject: env.VAPID_SUBJECT as string,
       },
     }).sendDueReminders({ cleanup }));
+    if (cleanup) await step("registration_cleanup_failed", () => deleteAbandonedAuthUsers(db, () => Date.now()));
     await step("merch_image_cleanup_failed", async () => {
       const storage = env.STORAGE as MerchImageCleanupDependencies["storage"];
       await processImageDeletions({ db, storage });
       await processImageConfirmations({ db, storage });
       await cleanupExpiredUploads({ db });
     });
-    if (cleanup) await step("registration_cleanup_failed", () => deleteAbandonedAuthUsers(db, () => Date.now()));
   }
   if (failures.length > 0) throw new Error("first_slice_cron_failed");
 });

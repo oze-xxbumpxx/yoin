@@ -16,15 +16,17 @@ let db: GroupDatabase;
 let sendDb: GroupDatabase;
 let sqlLog: string[];
 
-function database(target: DatabaseSync): GroupDatabase {
+function database(target: DatabaseSync, shouldFail: (sql: string) => boolean = () => false): GroupDatabase {
   class Statement implements GroupStatement {
     constructor(readonly sql: string, readonly values: (string | number | null)[] = []) {}
     bind(...values: (string | number | null)[]): Statement { return new Statement(this.sql, values); }
     async first<T>(): Promise<T | null> {
+      if (shouldFail(this.sql)) throw new Error("d1_query_budget_exceeded");
       return (target.prepare(this.sql).get(...this.values) as T | undefined) ?? null;
     }
     async all<T>(): Promise<{ results: T[] }> { return this.execute<T>(); }
     execute<T>(): { results: T[] } {
+      if (shouldFail(this.sql)) throw new Error("d1_query_budget_exceeded");
       return { results: target.prepare(this.sql).all(...this.values) as T[] };
     }
   }
@@ -234,13 +236,44 @@ describe("abandoned registration auth users", () => {
     }
     const recoveryDelete = sqlLog.findIndex((sql) => sql.includes("DELETE FROM groups_recovery_links"));
     const authDelete = sqlLog.findIndex((sql) => sql.includes("DELETE FROM auth_user"));
+    const imageCleanup = sqlLog.findIndex((sql) => sql.includes("FROM merch_object_deletions"));
     expect(recoveryDelete).toBeGreaterThanOrEqual(0);
     expect(authDelete).toBeGreaterThan(recoveryDelete);
+    expect(imageCleanup).toBeGreaterThanOrEqual(0);
+    expect(authDelete).toBeLessThan(imageCleanup);
     expect(ids("groups_recovery_links")).toEqual([]);
     expect(ids("auth_user")).toEqual(["owner", "subject", "young"]);
     expect(ids("auth_passkey")).toEqual(["passkey-owner", "passkey-subject", "passkey-young"]);
     expect(ids("groups_users")).toEqual(["member-owner", "member-subject"]);
   });
+  it("deletes abandoned auth users before image cleanup can exhaust the invocation query budget", async () => {
+    const now = Date.now();
+    insertAuth("orphan-before-merch", now - 2 * hour);
+    const limitedDb = database(sqlite, (sql) => sql.includes("FROM merch_object_deletions"));
+    const env = {
+      DB: limitedDb,
+      SEND_LOG_DB: sendDb,
+      BETTER_AUTH_SECRET: "fixture-auth",
+      RECOVERY_TOKEN_SECRET: "fixture-recovery",
+      VAPID_PRIVATE_KEY: "broken-vapid-fixture",
+      VAPID_PUBLIC_KEY: "",
+      VAPID_SUBJECT: "mailto:fixture@example.invalid",
+      MAINTENANCE: "0",
+      STORAGE: objectlessStorage,
+    };
+    const clock = vi.spyOn(Date, "now").mockReturnValue(Math.floor(now / hour) * hour);
+    try {
+      await expect(runFirstSlice(
+        {} as Parameters<typeof runFirstSlice>[0],
+        env as unknown as Parameters<typeof runFirstSlice>[1],
+        {} as Parameters<typeof runFirstSlice>[2],
+      )).rejects.toThrow("first_slice_cron_failed");
+    } finally {
+      clock.mockRestore();
+    }
+    expect(ids("auth_user")).toEqual([]);
+  });
+
   it("cleans an expired recovery attempt outside the first minute of an hour", async () => {
     const now = Date.now();
     insertAuth("subject", now - 2 * hour, "active");

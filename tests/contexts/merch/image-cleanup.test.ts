@@ -378,13 +378,50 @@ describe("MC04 image cleanup", () => {
 
     const result = await processImageConfirmations(fixture.dependencies());
 
-    expect(result).toEqual({ processed: 2, moved: 0, skipped: 2, deleted: 0, failed: 0 });
+    expect(result).toEqual({ processed: 0, moved: 0, skipped: 0, deleted: 0, failed: 0 });
     expect(confirmation(itemKey)).toMatchObject({ objectKey: itemKey });
     expect(confirmation(draftKey)).toMatchObject({ objectKey: draftKey });
     expect(count("merch_object_deletions")).toBe(0);
     expect(fixture.storage.objects.has(itemKey)).toBe(true);
     expect(fixture.storage.objects.has(draftKey)).toBe(true);
     expect(usage()).toBeNull();
+  });
+
+  it("does not let confirmations used by items or drafts block later orphaned confirmations", async () => {
+    const usedKeys: string[] = [];
+    for (let index = 0; index < 5; index += 1) {
+      const key = `groups/g/items/used-${index}`;
+      usedKeys.push(key);
+      insertConfirmation(key, start - (20 + index) * minute);
+      fixture.storage.seed(key);
+    }
+    insertImageItem(usedKeys[0]);
+    insertImageDraft(usedKeys[1]);
+    for (const key of usedKeys.slice(2)) {
+      insertMerchItem(fixture.sqlite, {
+        id: `${key}-item`,
+        groupId: ids.group,
+        concertId: ids.concert,
+        name: "Fixture",
+        imageKey: key,
+        position: 100 + usedKeys.indexOf(key),
+      });
+    }
+    const orphan = "groups/g/items/orphan-after-used";
+    insertConfirmation(orphan, start - 16 * minute);
+    fixture.storage.seed(orphan);
+
+    const result = await processImageConfirmations(fixture.dependencies());
+
+    expect(result).toEqual({ processed: 1, moved: 1, skipped: 0, deleted: 1, failed: 0 });
+    expect(confirmation(orphan)).toBeUndefined();
+    expect(deletion(orphan)).toBeUndefined();
+    expect(fixture.storage.objects.has(orphan)).toBe(false);
+    for (const key of usedKeys) {
+      expect(confirmation(key)).toMatchObject({ objectKey: key });
+      expect(fixture.storage.objects.has(key)).toBe(true);
+    }
+    expect(count("merch_object_deletions")).toBe(0);
   });
 
   it("keeps the deletion row when R2 deletion fails after moving a confirmation", async () => {
