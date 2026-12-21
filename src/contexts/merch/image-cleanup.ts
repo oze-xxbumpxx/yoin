@@ -1,5 +1,11 @@
 import { groupQueries, isGuardFailure } from "../group/index.ts";
 import type { GroupDatabase, GroupStatement } from "../group/index.ts";
+import {
+  claimMerchObjectDeletions,
+  completeMerchObjectDeletionClaims,
+  releaseMerchObjectDeletionClaims,
+} from "./object-deletion-claims.ts";
+import type { MerchObjectDeletionClaim } from "./object-deletion-claims.ts";
 import { merchR2UsageMonth } from "./shared.ts";
 import type { MerchStorage } from "./storage.ts";
 
@@ -74,30 +80,23 @@ async function countDeleteOperations(
 
 async function deleteStorageObjects(
   db: GroupDatabase,
-  query: Query,
   storage: MerchStorage,
-  rows: ObjectDeletionRow[],
+  claims: MerchObjectDeletionClaim[],
+  now: () => number,
 ): Promise<{ deleted: number; failed: number }> {
-  const deletedKeys: string[] = [];
-  const failedKeys: string[] = [];
-  for (const row of rows) {
+  const deletedClaims: MerchObjectDeletionClaim[] = [];
+  const failedClaims: MerchObjectDeletionClaim[] = [];
+  for (const claim of claims) {
     try {
-      await storage.delete(row.objectKey);
-      deletedKeys.push(row.objectKey);
+      await storage.delete(claim.objectKey);
+      deletedClaims.push(claim);
     } catch {
-      failedKeys.push(row.objectKey);
+      failedClaims.push(claim);
     }
   }
-  await db.batch([
-    ...(deletedKeys.length === 0 ? [] : [
-      query(`DELETE FROM merch_object_deletions WHERE object_key IN (${placeholders(deletedKeys.length)})`, ...deletedKeys),
-    ]),
-    ...(failedKeys.length === 0 ? [] : [
-      query(`UPDATE merch_object_deletions SET attempts = attempts + 1
-        WHERE object_key IN (${placeholders(failedKeys.length)})`, ...failedKeys),
-    ]),
-  ]);
-  return { deleted: deletedKeys.length, failed: failedKeys.length };
+  await completeMerchObjectDeletionClaims(db, deletedClaims, now);
+  await releaseMerchObjectDeletionClaims(db, failedClaims, now);
+  return { deleted: deletedClaims.length, failed: failedClaims.length };
 }
 
 /** R2から消せたキーだけ削除待ちの行を消す。deleteを呼ぶ前にclass Aを数え、失敗したキーは`attempts`を足して残す。 */
@@ -108,12 +107,15 @@ export async function processImageDeletions(
   const { db, storage } = dependencies;
   const now = dependencies.now ?? Date.now;
   const { query } = groupQueries(db);
+  const timestamp = now();
   const rows = await query(`SELECT object_key AS objectKey FROM merch_object_deletions
-    ORDER BY attempts ASC, requested_at ASC, object_key ASC LIMIT ?`, limit).all<ObjectDeletionRow>();
-  const result: ImageDeletionCleanupResult = { processed: rows.results.length, deleted: 0, failed: 0 };
-  if (rows.results.length === 0) return result;
-  await countDeleteOperations(db, query, now(), rows.results.length);
-  const deleted = await deleteStorageObjects(db, query, storage, rows.results);
+    WHERE claim_token IS NULL OR claim_expires_at <= ?
+    ORDER BY attempts ASC, requested_at ASC, object_key ASC LIMIT ?`, timestamp, limit).all<ObjectDeletionRow>();
+  const claims = await claimMerchObjectDeletions(db, rows.results.map((row) => row.objectKey), now);
+  const result: ImageDeletionCleanupResult = { processed: claims.length, deleted: 0, failed: 0 };
+  if (claims.length === 0) return result;
+  await countDeleteOperations(db, query, timestamp, claims.length);
+  const deleted = await deleteStorageObjects(db, storage, claims, now);
   result.deleted = deleted.deleted;
   result.failed = deleted.failed;
   return result;
@@ -181,8 +183,10 @@ export async function processImageConfirmations(
     movedRows.push({ objectKey: row.objectKey });
   }
   if (movedRows.length === 0) return result;
-  await countDeleteOperations(db, query, timestamp, movedRows.length);
-  const deleted = await deleteStorageObjects(db, query, storage, movedRows);
+  const claims = await claimMerchObjectDeletions(db, movedRows.map((row) => row.objectKey), now);
+  if (claims.length === 0) return result;
+  await countDeleteOperations(db, query, timestamp, claims.length);
+  const deleted = await deleteStorageObjects(db, storage, claims, now);
   result.deleted = deleted.deleted;
   result.failed = deleted.failed;
   return result;

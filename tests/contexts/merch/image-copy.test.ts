@@ -7,6 +7,7 @@ import {
   confirmImageCopy,
   merchImageCopyDestinationKey,
 } from "../../../src/contexts/merch/image-copy.ts";
+import { processImageDeletions } from "../../../src/contexts/merch/image-cleanup.ts";
 import type {
   MerchImageCopyDependencies,
   MerchImageCopyFinalizeContext,
@@ -40,6 +41,7 @@ import {
 const migrations = "db/migrations";
 const migrationFiles = readdirSync(migrations).filter((file) => file.endsWith(".sql")).sort();
 const start = Date.UTC(2027, 0, 10, 12);
+const minute = 60_000;
 const month = merchR2UsageMonth(start);
 const joinedAtA = 1_711_111;
 const encoder = new TextEncoder();
@@ -65,6 +67,12 @@ const ids = {
   upload3: fixedId(62),
   upload4: fixedId(63),
   oldUpload: fixedId(64),
+};
+
+const generations = {
+  old: fixedId(999),
+  first: fixedId(1_000),
+  second: fixedId(1_001),
 };
 
 function sqliteDatabase(sqliteDatabaseSync: DatabaseSync): GroupDatabase {
@@ -235,13 +243,19 @@ function createFixture() {
     date: "2027-01-20",
   });
   let clock = start;
+  let generationIndex = 0;
   return {
     sqlite,
     db,
     storage,
     ids,
     dependencies(): MerchImageCopyDependencies {
-      return { db, storage: storage.storage, now: () => clock };
+      return {
+        db,
+        storage: storage.storage,
+        now: () => clock,
+        newGeneration: () => fixedId(1_000 + generationIndex++),
+      };
     },
     setNow(value: number) { clock = value; },
     close() { sqlite.close(); },
@@ -264,6 +278,11 @@ const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0
 
 function count(table: string): number {
   return Number(fixture.sqlite.prepare(`SELECT count(*) AS n FROM ${table}`).get()?.n);
+}
+
+function deletionCount(objectKey: string): number {
+  return Number(fixture.sqlite.prepare("SELECT count(*) AS n FROM merch_object_deletions WHERE object_key = ?")
+    .get(objectKey)?.n);
 }
 
 function usage() {
@@ -298,12 +317,14 @@ function seedUpload(
   return key;
 }
 
-function draftDestination(uploadId = ids.upload, draftId = ids.draft): string {
-  return merchDraftObjectKey(ids.group, ids.userA, joinedAtA, draftId, uploadId);
+function draftDestination(uploadId = ids.upload, draftId = ids.draft, generation: string | null = null): string {
+  const baseKey = merchDraftObjectKey(ids.group, ids.userA, joinedAtA, draftId, uploadId);
+  return generation === null ? baseKey : `${baseKey}/${generation}`;
 }
 
-function itemDestination(uploadId = ids.upload, itemId = ids.item): string {
-  return merchItemObjectKey(ids.group, itemId, uploadId);
+function itemDestination(uploadId = ids.upload, itemId = ids.item, generation: string | null = null): string {
+  const baseKey = merchItemObjectKey(ids.group, itemId, uploadId);
+  return generation === null ? baseKey : `${baseKey}/${generation}`;
 }
 
 function draftPayload(imageKey: string): string {
@@ -365,6 +386,27 @@ function confirmation(objectKey: string): { startedAt: number; joinedAt: number 
   return row ?? null;
 }
 
+function gatedDeleteStorage(key: string) {
+  let markStarted!: () => void;
+  let releaseDelete!: () => void;
+  const started = new Promise<void>((resolve) => { markStarted = resolve; });
+  const gate = new Promise<void>((resolve) => { releaseDelete = resolve; });
+  const base = fixture.storage.storage;
+  const storage: MerchStorage = {
+    ...base,
+    async delete(keys) {
+      for (const deleteKey of Array.isArray(keys) ? keys : [keys]) {
+        if (deleteKey === key) {
+          markStarted();
+          await gate;
+        }
+      }
+      await base.delete(keys);
+    },
+  };
+  return { storage, started, release: () => releaseDelete() };
+}
+
 function insertObjectCountFillers(total: number): void {
   fixture.sqlite.exec("BEGIN");
   try {
@@ -383,7 +425,7 @@ describe("MC03 image copy confirmation", () => {
   it("MI-12 copies an upload to draft and item keys with the same bytes and content type", async () => {
     const draftSource = seedUpload(ids.upload, jpeg, "image/jpeg");
     const draftResult = await copyUploadToDraft(draftSource);
-    const expectedDraftKey = draftDestination(ids.upload);
+    const expectedDraftKey = draftDestination(ids.upload, ids.draft, generations.first);
     expect(draftResult.imageKey).toBe(expectedDraftKey);
     expect(fixture.storage.objects.get(expectedDraftKey)?.bytes).toEqual(jpeg);
     expect(fixture.storage.objects.get(expectedDraftKey)?.contentType).toBe("image/jpeg");
@@ -395,7 +437,7 @@ describe("MC03 image copy confirmation", () => {
 
     const itemSource = seedUpload(ids.upload2, png, "image/png");
     const itemResult = await copyUploadToItem(itemSource);
-    const expectedItemKey = itemDestination(ids.upload2);
+    const expectedItemKey = itemDestination(ids.upload2, ids.item, generations.second);
     expect(itemResult.imageKey).toBe(expectedItemKey);
     expect(fixture.storage.objects.get(expectedItemKey)?.bytes).toEqual(png);
     expect(fixture.storage.objects.get(expectedItemKey)?.contentType).toBe("image/png");
@@ -420,7 +462,7 @@ describe("MC03 image copy confirmation", () => {
 
   it("MI-14 rejects a destination waiting for deletion without copying or accounting operations", async () => {
     const source = seedUpload();
-    const destination = draftDestination();
+    const destination = draftDestination(ids.upload, ids.draft, generations.first);
     insertMerchObjectDeletion(fixture.sqlite, { objectKey: destination });
     await expectGroupError(copyUploadToDraft(source), "retry_later");
     expect(count("merch_image_confirmations")).toBe(0);
@@ -431,7 +473,7 @@ describe("MC03 image copy confirmation", () => {
 
   it("MI-15 cleans a failed final batch only after the safety checks and can retry with the same confirmation row", async () => {
     const source = seedUpload();
-    const destination = draftDestination();
+    const destination = draftDestination(ids.upload, ids.draft, generations.first);
     const failingFinalize = (): GroupStatement[] => [
       fixture.db.prepare("INSERT INTO write_guards (ok) VALUES (0)").bind(),
     ];
@@ -445,15 +487,16 @@ describe("MC03 image copy confirmation", () => {
     expect(usage()).toMatchObject({ classA: 2, classB: 1 });
 
     const retry = await copyUploadToDraft(source);
-    expect(retry.imageKey).toBe(destination);
-    expect(fixture.storage.objects.get(destination)?.bytes).toEqual(jpeg);
+    const retryDestination = draftDestination(ids.upload, ids.draft, generations.second);
+    expect(retry.imageKey).toBe(retryDestination);
+    expect(fixture.storage.objects.get(retryDestination)?.bytes).toEqual(jpeg);
     expect(count("merch_drafts")).toBe(1);
     expect(count("merch_image_confirmations")).toBe(0);
   });
 
   it("MI-15 leaves the deletion row when R2 delete fails during cleanup", async () => {
     const source = seedUpload();
-    const destination = draftDestination();
+    const destination = draftDestination(ids.upload, ids.draft, generations.first);
     const failingFinalize = (): GroupStatement[] => [
       fixture.db.prepare("INSERT INTO write_guards (ok) VALUES (0)").bind(),
     ];
@@ -470,7 +513,7 @@ describe("MC03 image copy confirmation", () => {
 
   it("MI-15 does not delete a copied object that an item or draft has started using", async () => {
     const source = seedUpload();
-    const destination = draftDestination();
+    const destination = draftDestination(ids.upload, ids.draft, generations.first);
     fixture.storage.onPut((key) => {
       if (key !== destination) return;
       insertMerchItem(fixture.sqlite, {
@@ -495,7 +538,7 @@ describe("MC03 image copy confirmation", () => {
 
   it("MI-15 does not delete the copied object when another confirmation owns the key again", async () => {
     const source = seedUpload();
-    const destination = draftDestination();
+    const destination = draftDestination(ids.upload, ids.draft, generations.first);
     fixture.storage.onPut((key) => {
       if (key !== destination) return;
       fixture.sqlite.prepare("DELETE FROM merch_image_confirmations WHERE object_key = ?").run(destination);
@@ -520,7 +563,7 @@ describe("MC03 image copy confirmation", () => {
 
   it("MI-16 counts class B and class A before copy, hides get and put failures, and leaves a retryable confirmation", async () => {
     const source = seedUpload();
-    const destination = draftDestination();
+    const destination = draftDestination(ids.upload, ids.draft, generations.first);
     const secret = "copy-get-secret";
     fixture.storage.failGet(new Error(`get failed with ${secret}`));
     const getFailure = await expectGroupError(copyUploadToDraft(source), "unavailable");
@@ -539,9 +582,14 @@ describe("MC03 image copy confirmation", () => {
     expect(putFailure.message).toBe("unavailable");
     expect(String(putFailure)).not.toContain("copy-put-secret");
     expect(usage()).toMatchObject({ classA: 2, classB: 2 });
-    expect(confirmation(destination)).toMatchObject({ startedAt: start + 5_000 });
+    const retryDestination = draftDestination(ids.upload, ids.draft, generations.second);
+    expect(confirmation(destination)).toBeNull();
+    expect(confirmation(retryDestination)).toMatchObject({ startedAt: start + 5_000 });
     expect(count("merch_drafts")).toBe(0);
-    expect(count("merch_object_deletions")).toBe(0);
+    expect(
+      fixture.sqlite.prepare("SELECT object_key AS objectKey FROM merch_object_deletions WHERE object_key = ?")
+        .get(destination),
+    ).toMatchObject({ objectKey: destination });
   });
 
   it("MI-17 allows the 4,000th object and still rejects the next new copy", async () => {
@@ -563,7 +611,7 @@ describe("MC03 image copy confirmation", () => {
     expect(usage()).toBeNull();
   });
 
-  it("MI-17 lets a retry reuse its existing confirmation even when the object count has reached the limit", async () => {
+  it("MI-17 lets a retry reuse its logical confirmation even when the object count has reached the limit", async () => {
     insertObjectCountFillers(merchR2ObjectLimit - 2);
     const source = seedUpload();
     fixture.storage.failGet(new Error("first get failed"));
@@ -571,7 +619,7 @@ describe("MC03 image copy confirmation", () => {
     fixture.storage.clearFailures();
 
     const result = await copyUploadToDraft(source);
-    expect(result.imageKey).toBe(draftDestination());
+    expect(result.imageKey).toBe(draftDestination(ids.upload, ids.draft, generations.second));
     expect(count("merch_drafts")).toBe(1);
   });
 
@@ -608,7 +656,7 @@ describe("MC03 image copy confirmation", () => {
         VALUES (?, ?, 0) ON CONFLICT(object_key) DO NOTHING`).bind(oldKey, start),
     ];
     const result = await copyUploadToItem(source, finalize);
-    expect(result.imageKey).toBe(itemDestination(ids.upload2));
+    expect(result.imageKey).toBe(itemDestination(ids.upload2, ids.item, generations.first));
     expect(result.imageKey).not.toBe(oldKey);
     expect(fixture.storage.objects.get(result.imageKey)?.contentType).toBe("image/png");
     expect(
@@ -624,9 +672,12 @@ describe("MC03 image copy confirmation", () => {
 
   it("MI-25 does not delete again when the destination enters deletion wait before the final batch", async () => {
     const source = seedUpload();
-    const destination = draftDestination();
+    const destination = draftDestination(ids.upload, ids.draft, generations.first);
     fixture.storage.onPut((key) => {
-      if (key === destination) insertMerchObjectDeletion(fixture.sqlite, { objectKey: destination });
+      if (key !== destination) return;
+      insertMerchObjectDeletion(fixture.sqlite, { objectKey: destination });
+      fixture.sqlite.prepare(`UPDATE merch_object_deletions SET claim_token = ?, claim_expires_at = ?
+        WHERE object_key = ?`).run("another-claimant", start + 20 * minute, destination);
     });
     await expectGroupError(copyUploadToDraft(source), "retry_later");
     fixture.storage.onPut(null);
@@ -639,7 +690,7 @@ describe("MC03 image copy confirmation", () => {
 
   it("MI-25 fails the final batch when joined_at changes after copying, then cleans only the unused copy", async () => {
     const source = seedUpload();
-    const destination = draftDestination();
+    const destination = draftDestination(ids.upload, ids.draft, generations.first);
     fixture.storage.onPut((key) => {
       if (key === destination) {
         fixture.sqlite.prepare("UPDATE groups_members SET joined_at = ? WHERE group_id = ? AND user_id = ?")
@@ -656,7 +707,7 @@ describe("MC03 image copy confirmation", () => {
 
   it("MI-25 fails the final batch when the confirmation disappears after copying", async () => {
     const source = seedUpload();
-    const destination = draftDestination();
+    const destination = draftDestination(ids.upload, ids.draft, generations.first);
     fixture.storage.onPut((key) => {
       if (key === destination) {
         fixture.sqlite.prepare("DELETE FROM merch_image_confirmations WHERE object_key = ?").run(destination);
@@ -667,6 +718,51 @@ describe("MC03 image copy confirmation", () => {
     expect(fixture.storage.objects.has(destination)).toBe(false);
     expect(count("merch_object_deletions")).toBe(0);
     expect(count("merch_drafts")).toBe(0);
+  });
+
+  it("moves a legacy confirmation without a generation suffix to a new generation on retry", async () => {
+    const source = seedUpload();
+    const legacyKey = draftDestination(ids.upload);
+    insertMerchImageConfirmation(fixture.sqlite, {
+      objectKey: legacyKey,
+      groupId: ids.group,
+      userId: ids.userA,
+      joinedAt: joinedAtA,
+      startedAt: start - minute,
+    });
+
+    const result = await copyUploadToDraft(source);
+
+    expect(result.imageKey).toBe(draftDestination(ids.upload, ids.draft, generations.first));
+    expect(confirmation(legacyKey)).toBeNull();
+    expect(deletionCount(legacyKey)).toBe(1);
+    expect(fixture.storage.objects.get(result.imageKey)?.bytes).toEqual(jpeg);
+  });
+
+  it("keeps the reconfirmed generation when an expired claimant's delete finishes late", async () => {
+    const source = seedUpload(ids.upload, jpeg, "image/jpeg", start + 30 * minute);
+    const baseKey = itemDestination(ids.upload);
+    const oldKey = `${baseKey}/${generations.old}`;
+    insertMerchObjectDeletion(fixture.sqlite, { objectKey: oldKey, requestedAt: start - minute });
+    fixture.storage.seed(oldKey, jpeg, "image/jpeg");
+    const gated = gatedDeleteStorage(oldKey);
+
+    const stopped = processImageDeletions({ ...fixture.dependencies(), storage: gated.storage });
+    await gated.started;
+    fixture.setNow(start + 20 * minute + 1);
+    const takeover = await processImageDeletions(fixture.dependencies());
+    expect(takeover).toEqual({ processed: 1, deleted: 1, failed: 0 });
+    expect(deletionCount(oldKey)).toBe(0);
+
+    const confirmed = await copyUploadToItem(source);
+    expect(confirmed.imageKey).toBe(`${baseKey}/${generations.first}`);
+    expect(confirmed.imageKey).not.toBe(oldKey);
+    gated.release();
+    await stopped;
+
+    expect(fixture.storage.objects.has(oldKey)).toBe(false);
+    expect(fixture.storage.objects.has(confirmed.imageKey)).toBe(true);
+    expect(fixture.storage.objects.get(confirmed.imageKey)?.bytes).toEqual(jpeg);
   });
 
   it("MI-26 rejects upload keys without a live grant for the actor and group before copying", async () => {
@@ -702,23 +798,34 @@ describe("MC03 image copy confirmation", () => {
     expect(usage()).toBeNull();
   });
 
-  it("copies from a draft key for an item target and rejects a draft source waiting for deletion", async () => {
-    const source = draftDestination(ids.upload, ids.draft);
-    fixture.storage.seed(source, jpeg, "image/jpeg");
-    const result = await confirmImageCopy(fixture.dependencies(), "auth-a", ids.group, {
-      source: { kind: "draft", key: source },
+  it("copies legacy and generated draft keys for item targets and rejects a draft source waiting for deletion", async () => {
+    const legacySource = draftDestination(ids.upload, ids.draft);
+    fixture.storage.seed(legacySource, jpeg, "image/jpeg");
+    const legacyResult = await confirmImageCopy(fixture.dependencies(), "auth-a", ids.group, {
+      source: { kind: "draft", key: legacySource },
       target: { kind: "item", itemId: ids.item },
       finalizeStatements: itemFinalizeStatements(),
     });
-    expect(result.imageKey).toBe(itemDestination(ids.upload));
-    expect(fixture.storage.objects.get(result.imageKey)?.bytes).toEqual(jpeg);
+    expect(legacyResult.imageKey).toBe(itemDestination(ids.upload, ids.item, generations.first));
+    expect(fixture.storage.objects.get(legacyResult.imageKey)?.bytes).toEqual(jpeg);
 
-    insertMerchObjectDeletion(fixture.sqlite, { objectKey: source });
+    const generatedSource = draftDestination(ids.upload2, ids.draft, generations.old);
+    fixture.storage.seed(generatedSource, png, "image/png");
+    insertMerchObjectDeletion(fixture.sqlite, { objectKey: generatedSource });
     await expectGroupError(confirmImageCopy(fixture.dependencies(), "auth-a", ids.group, {
-      source: { kind: "draft", key: source },
+      source: { kind: "draft", key: generatedSource },
       target: { kind: "item", itemId: ids.item2 },
       finalizeStatements: itemFinalizeStatements(ids.item2),
     }), "not_found");
+
+    fixture.sqlite.prepare("DELETE FROM merch_object_deletions WHERE object_key = ?").run(generatedSource);
+    const generatedResult = await confirmImageCopy(fixture.dependencies(), "auth-a", ids.group, {
+      source: { kind: "draft", key: generatedSource },
+      target: { kind: "item", itemId: ids.item2 },
+      finalizeStatements: itemFinalizeStatements(ids.item2),
+    });
+    expect(generatedResult.imageKey.startsWith(`${itemDestination(ids.upload2, ids.item2)}/`)).toBe(true);
+    expect(fixture.storage.objects.get(generatedResult.imageKey)?.bytes).toEqual(png);
   });
 
   it("MF-02/MF-05 keep one item and the same result for the same itemId across copy retries", async () => {
@@ -792,7 +899,8 @@ describe("MC03 image copy confirmation", () => {
               .toMatchObject({ n: 0 });
             expect(local.sqlite.prepare("SELECT count(*) AS n FROM merch_object_deletions WHERE object_key = ?").get(source))
               .toMatchObject({ n: 1 });
-            const imageKey = itemDestination(ids.upload);
+            const imageKey = firstResult;
+            expect(imageKey.startsWith(`${itemDestination(ids.upload)}/`)).toBe(true);
             expect(local.sqlite.prepare("SELECT image_key AS imageKey FROM merch_items WHERE id = ?").get(ids.item))
               .toMatchObject({ imageKey });
             expect([...local.storage.objects.keys()].sort()).toEqual([source, imageKey].sort());

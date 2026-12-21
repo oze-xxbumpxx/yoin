@@ -95,7 +95,7 @@ sequenceDiagram
   API-->>P: { uploadKey }
   P->>API: POST /merch-drafts { …, uploadKey }
   API->>D1: batch: 確定中の記録（コピー先 drafts/…）
-  API->>R2: get uploads/… → put groups/<g>/drafts/<u>/<joinedAt>/…
+  API->>R2: get uploads/… → put groups/<g>/drafts/<u>/<joinedAt>/…/<generation>
   API->>D1: batch: 下書きのimage_keyを書き、確定中の記録を消す
 ```
 
@@ -103,6 +103,7 @@ sequenceDiagram
 - 2MBは、`Content-Length`と、読んだバイト数の両方で確かめる。超えたらR2に置かずに`invalid_input`にする。
 - `upload_grants`の行は、R2に置く前に書く。置けなかったときも行は残り、1日後に片づける。数えすぎになるが、上限を超えることは無い。
 - R2の結び付け（バインディング）には、R2の中のコピーが無い。確定のコピーは、getした本体をそのままputに流す。class Bを1つ、class Aを1つ数える。
+- 実際のコピー先は論理キーの末尾に新しいUUIDv7の`generation`を付ける（2026-12-21、論点mc04-image-deletion-claimの決定D）。失敗したあとのやり直しは古い世代を削除待ちへ移し、新しい世代へコピーする。期限切れの引き受けから遅れて届いたR2の削除が、再確定した画像を消さないためである。
 - 確定のときの手順（確定中の記録、`joined_at`の確かめ、失敗したときの後始末）は、データモデル「画像の確定と、解散・退会・外す」のとおりにする。
 
 ### 見る
@@ -118,8 +119,8 @@ sequenceDiagram
 
 | 片づけるもの | 条件 | すること |
 |---|---|---|
-| 削除待ち（`object_deletions`） | 行がある | R2から消し、消せたら行を消す。失敗したら`attempts`を足して次の回に |
-| 確定中に止まった記録（`image_confirmations`） | `started_at`が15分より前 | データモデルのとおり、記録を消してキーを`object_deletions`に書く`batch()`のあとに、R2から消す |
+| 削除待ち（`object_deletions`） | 引き受けられる行がある | `claim_token`を原子的に書いた1つの実行だけがR2から消し、同じ実行だけが消せた行を消す。失敗したら同じ実行だけが`attempts`を足して引き受けを戻し、次の回に。引き受けは20分で切れ、切れた行は次の実行が引き受け直す |
+| 確定中に止まった記録（`image_confirmations`） | `started_at`が15分より前 | データモデルのとおり、記録を消してキーを`object_deletions`に書く`batch()`のあとに、削除待ちと同じ引き受けでR2から消す |
 | 期限の来た一時置き場（`upload_grants`） | `expires_at`を過ぎた | 行を消してキーを`object_deletions`に書く。R2から消すのは削除待ちの段 |
 
 ADR-0008は、一時置き場をR2のライフサイクルの設定で1日後に消すと決めた。Voidの`void.config.ts`にはR2のライフサイクルを書く欄が無い。そこで、Cronで`upload_grants`の期限から消す。ライフサイクルの設定は使わない。
@@ -273,7 +274,7 @@ TanStack Queryのキーは、グッズリストを`["merch-list", groupId, conce
 | 下書きを作った人でない、担当でない人が印を付ける | 403 `forbidden` |
 | 載せられない品目、字数・価格・数・品目の数を超える、種類か大きさの合わない画像 | 422 `invalid_input` |
 | R2の枚数か回数が上限 | 409 `limit_reached` |
-| 削除待ちのキーで確定し直す | 409 `retry_later`（データモデル「画像の確定」。画面は「しばらくしてから試してください」） |
+| 確定中の記録や削除の片づけと確定が重なった | 409 `retry_later`（データモデル「画像の確定」。画面は「しばらくしてから試してください」） |
 | R2への置き・読みに失敗 | 503 `unavailable`。応答とログに例外の`message`を出さない（AGENTS.md「境界」） |
 | グッズのある公演を消す | 409 `in_use`と`blockers` |
 

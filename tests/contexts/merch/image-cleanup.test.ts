@@ -206,6 +206,7 @@ function createFixture() {
     title: "Concert",
     date: "2027-01-20",
   });
+  let clock = start;
   return {
     sqlite,
     sendSqlite,
@@ -214,8 +215,9 @@ function createFixture() {
     storage,
     queryCount,
     dependencies(): MerchImageCleanupDependencies {
-      return { db, storage: storage.storage, now: () => start };
+      return { db, storage: storage.storage, now: () => clock };
     },
+    setNow(value: number) { clock = value; },
     close() {
       sqlite.close();
       sendSqlite.close();
@@ -246,9 +248,31 @@ function usage() {
 }
 
 function deletion(key: string) {
-  return fixture.sqlite.prepare(`SELECT object_key AS objectKey, requested_at AS requestedAt, attempts
+  return fixture.sqlite.prepare(`SELECT object_key AS objectKey, requested_at AS requestedAt, attempts,
+      claim_token AS claimToken, claim_expires_at AS claimExpiresAt
     FROM merch_object_deletions WHERE object_key = ?`).get(key) as
-    { objectKey: string; requestedAt: number; attempts: number } | undefined;
+    { objectKey: string; requestedAt: number; attempts: number; claimToken: string | null; claimExpiresAt: number | null } | undefined;
+}
+
+function gatedDeleteStorage(key: string) {
+  let markStarted!: () => void;
+  let releaseDelete!: () => void;
+  const started = new Promise<void>((resolve) => { markStarted = resolve; });
+  const gate = new Promise<void>((resolve) => { releaseDelete = resolve; });
+  const base = fixture.storage.storage;
+  const storage: MerchStorage = {
+    ...base,
+    async delete(keys) {
+      for (const deleteKey of Array.isArray(keys) ? keys : [keys]) {
+        if (deleteKey === key) {
+          markStarted();
+          await gate;
+        }
+      }
+      await base.delete(keys);
+    },
+  };
+  return { storage, started, release: () => releaseDelete() };
 }
 
 function confirmation(key: string) {
@@ -393,6 +417,67 @@ describe("MC04 image cleanup", () => {
       expect(fixture.storage.deletes.filter((deletedKey) => deletedKey === key).length).toBeGreaterThanOrEqual(2);
     }
     expect(usage()).toMatchObject({ classA: 30, classB: 0 });
+  });
+
+  it("claims deletion rows so overlapping cleanup does not delete the same key twice", async () => {
+    const key = "groups/g/items/claimed";
+    insertMerchObjectDeletion(fixture.sqlite, { objectKey: key, requestedAt: start - minute });
+    fixture.storage.seed(key);
+    const gated = gatedDeleteStorage(key);
+
+    const first = processImageDeletions({ ...fixture.dependencies(), storage: gated.storage });
+    await gated.started;
+    const overlapping = await processImageDeletions(fixture.dependencies());
+
+    expect(overlapping).toEqual({ processed: 0, deleted: 0, failed: 0 });
+    gated.release();
+    await expect(first).resolves.toEqual({ processed: 1, deleted: 1, failed: 0 });
+    expect(fixture.storage.deletes.filter((deletedKey) => deletedKey === key)).toHaveLength(1);
+    expect(deletion(key)).toBeUndefined();
+    expect(fixture.storage.objects.has(key)).toBe(false);
+  });
+
+  it("takes over an expired claim after a stopped cleanup without reviving the row", async () => {
+    const key = "groups/g/items/expired-claim";
+    insertMerchObjectDeletion(fixture.sqlite, { objectKey: key, requestedAt: start - minute });
+    fixture.storage.seed(key);
+    const gated = gatedDeleteStorage(key);
+
+    const stopped = processImageDeletions({ ...fixture.dependencies(), storage: gated.storage });
+    await gated.started;
+    expect(await processImageDeletions(fixture.dependencies())).toEqual({ processed: 0, deleted: 0, failed: 0 });
+    fixture.setNow(start + 20 * minute + 1);
+
+    const takeover = await processImageDeletions(fixture.dependencies());
+
+    expect(takeover).toEqual({ processed: 1, deleted: 1, failed: 0 });
+    expect(deletion(key)).toBeUndefined();
+    expect(fixture.storage.objects.has(key)).toBe(false);
+    gated.release();
+    await expect(stopped).resolves.toMatchObject({ deleted: 1, failed: 0 });
+    expect(deletion(key)).toBeUndefined();
+  });
+
+  it("does not let an expired claimant record its result over a newer claim", async () => {
+    const key = "groups/g/items/stale-result";
+    insertMerchObjectDeletion(fixture.sqlite, { objectKey: key, requestedAt: start - minute });
+    fixture.storage.seed(key);
+    const gated = gatedDeleteStorage(key);
+
+    const stale = processImageDeletions({ ...fixture.dependencies(), storage: gated.storage });
+    await gated.started;
+    fixture.setNow(start + 20 * minute + 1);
+    const failingStorage: MerchStorage = {
+      ...fixture.storage.storage,
+      async delete() { throw new Error("delete failed"); },
+    };
+    const takeover = await processImageDeletions({ ...fixture.dependencies(), storage: failingStorage });
+
+    expect(takeover).toEqual({ processed: 1, deleted: 0, failed: 1 });
+    expect(deletion(key)).toMatchObject({ objectKey: key, attempts: 1, claimToken: null, claimExpiresAt: null });
+    gated.release();
+    await expect(stale).resolves.toMatchObject({ deleted: 1, failed: 0 });
+    expect(deletion(key)).toMatchObject({ objectKey: key, attempts: 1, claimToken: null, claimExpiresAt: null });
   });
 
   it("MI-21 moves only confirmations started more than 15 minutes ago", async () => {
