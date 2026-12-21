@@ -27,7 +27,6 @@ import {
   insertMerchBuyer,
   insertMerchItem,
   insertMerchList,
-  insertMerchObjectDeletion,
   insertMerchRequest,
   insertMerchUploadGrant,
   insertTour,

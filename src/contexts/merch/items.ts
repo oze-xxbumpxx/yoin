@@ -54,17 +54,14 @@ type MerchItemPatch = {
   price?: number | null;
   uploadKey?: string | null;
 };
-type MemberRow = { joinedAt: number };
 type RequestImpactRow = {
   concertId: string;
   userId: string;
-  displayName: string;
   quantity: number;
 };
 type BuyerImpactRow = {
   concertId: string;
   userId: string;
-  displayName: string;
 };
 
 const patchFields = ["name", "price", "uploadKey"] as const;
@@ -147,17 +144,7 @@ function itemHelpers(db: GroupDatabase) {
     ).first<MerchItemRow>();
   }
 
-  async function readMemberJoinedAt(groupId: string, userId: string): Promise<number> {
-    const member = await query(
-      "SELECT joined_at AS joinedAt FROM groups_members WHERE group_id = ? AND user_id = ?",
-      groupId,
-      userId,
-    ).first<MemberRow>();
-    if (member === null) throw new GroupError("not_found");
-    return member.joinedAt;
-  }
-
-  return { access, query, guard, readGroup, readItem, readMemberJoinedAt };
+  return { access, query, guard, readGroup, readItem };
 }
 
 function itemStateGuard(
@@ -301,7 +288,11 @@ export async function updateMerchItem(
     return responseFrom(updatedRow(row, patch, null));
   }
 
-  const joinedAt = await helpers.readMemberJoinedAt(groupId, actor.id);
+  const actorMember = (await helpers.access.members(authUserId, groupId)).find(
+    (member) => member.userId === actor.id,
+  );
+  if (actorMember === undefined) throw new GroupError("not_found");
+  const joinedAt = actorMember.joinedAt;
   const destinationKey = merchImageCopyDestinationKey(
     { kind: "item", itemId },
     patch.uploadKey,
@@ -389,7 +380,7 @@ export async function deleteMerchItem(
 }
 
 /**
- * 返すのは欲しい数か購入担当が残る公演だけ。`requests`はメンバー順に並べ、担当の無い行では`buyer`をnullにする。
+ * 返すのはactiveなメンバーの欲しい数か購入担当が残る公演だけ。`requests`はメンバー順に並べ、担当の無い行では`buyer`をnullにする。
  * @throws {GroupError} `not_found`（品目が無いか別グループ）。
  */
 export async function getMerchItemDeletionImpact(
@@ -403,23 +394,22 @@ export async function getMerchItemDeletionImpact(
   await helpers.readGroup(authUserId, groupId, false);
   const row = await helpers.readItem(groupId, itemId);
   if (row === null) throw new GroupError("not_found");
+  const memberList = await helpers.access.members(authUserId, groupId);
+  const membersById = new Map(memberList.map((member) => [member.userId, member]));
+  const memberOrder = new Map(memberList.map((member, index) => [member.userId, index]));
   const requestRows = await helpers.query(
-    `SELECT l.concert_id AS concertId, r.requested_by AS userId,
-      u.display_name AS displayName, r.quantity
+    `SELECT l.concert_id AS concertId, r.requested_by AS userId, r.quantity
     FROM merch_requests r
     JOIN merch_lists l ON l.id = r.merch_list_id
-    JOIN groups_users u ON u.id = r.requested_by
-    LEFT JOIN groups_members m ON m.group_id = l.group_id AND m.user_id = r.requested_by
     WHERE l.group_id = ? AND r.merch_item_id = ?
-    ORDER BY l.concert_id, m.joined_at IS NULL, m.joined_at, r.requested_by`,
+    ORDER BY l.concert_id, r.requested_by`,
     groupId,
     itemId,
   ).all<RequestImpactRow>();
   const buyerRows = await helpers.query(
-    `SELECT l.concert_id AS concertId, b.user_id AS userId, u.display_name AS displayName
+    `SELECT l.concert_id AS concertId, b.user_id AS userId
     FROM merch_buyers b
     JOIN merch_lists l ON l.id = b.merch_list_id
-    JOIN groups_users u ON u.id = b.user_id
     WHERE l.group_id = ? AND b.merch_item_id = ?
     ORDER BY l.concert_id`,
     groupId,
@@ -436,15 +426,25 @@ export async function getMerchItemDeletionImpact(
     return entry;
   };
   for (const row of requestRows.results) {
+    const member = membersById.get(row.userId);
+    if (member === undefined) continue;
     entryFor(row.concertId).requests.push({
       userId: row.userId,
-      displayName: row.displayName,
+      displayName: member.displayName,
       quantity: row.quantity,
     });
   }
   for (const row of buyerRows.results) {
-    entryFor(row.concertId).buyer = { userId: row.userId, displayName: row.displayName };
+    const member = membersById.get(row.userId);
+    if (member === undefined) continue;
+    entryFor(row.concertId).buyer = { userId: row.userId, displayName: member.displayName };
   }
-  const impacts = [...byConcert.values()];
+  const orderOf = (userId: string) => memberOrder.get(userId) ?? Number.MAX_SAFE_INTEGER;
+  const impacts = [...byConcert.values()].map((entry) => ({
+    ...entry,
+    requests: entry.requests.sort(
+      (a, b) => orderOf(a.userId) - orderOf(b.userId) || a.userId.localeCompare(b.userId),
+    ),
+  }));
   return { impacts };
 }
