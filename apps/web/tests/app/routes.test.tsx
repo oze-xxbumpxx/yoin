@@ -314,6 +314,46 @@ describe("AW-21 attendance routes", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band/concerts"), { timeout: 2000 });
   });
 
+  it("protects the attendance record route behind the session boundary and returns after login", async () => {
+    const destination = "/groups/band/attendances/attendance/record?from=direct#form";
+    const concert = concertDetail({ id: "concert", date: "2026-12-20" });
+    const { router, store, initialAccountReady } = renderApp(destination, true, {
+      ...catalogApiOverrides({
+        concert: async () => concert,
+        myAttendance: async () => myAttendanceFixture(),
+        members: async () => [],
+      }),
+      readAccount: undefined,
+    });
+    await initialAccountReady;
+
+    await screen.findByRole("heading", { name: "ログイン" });
+    await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
+    expect(new URLSearchParams(router.state.location.search).get("returnTo")).toBe(destination);
+    act(() => { store.startSession("member"); });
+    expect((await screen.findByRole("heading", { name: "参戦記録" }))).toBeTruthy();
+    const { pathname, search, hash } = router.state.location;
+    expect(pathname + search + hash).toBe(destination);
+  });
+
+  it.each([
+    ["/me/attendances", "自分の参戦"],
+    ["/me/artist-summary", "アーティストごと"],
+  ] as const)("protects %s behind the session boundary and returns after login", async (path, heading) => {
+    const { router, store, initialAccountReady } = renderApp(path, true, {
+      ...catalogApiOverrides(),
+      readAccount: undefined,
+    });
+    await initialAccountReady;
+
+    await screen.findByRole("heading", { name: "ログイン" });
+    await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
+    expect(new URLSearchParams(router.state.location.search).get("returnTo")).toBe(path);
+    act(() => { store.startSession("member"); });
+    expect((await screen.findByRole("heading", { name: heading }))).toBeTruthy();
+    expect(router.state.location.pathname).toBe(path);
+  });
+
   it.each(["/me/attendances", "/me/artist-summary"])("uses the first active shared group for a direct link to %s", async (path) => {
     renderApp(path, true, catalogApiOverrides({
       groups: async () => [

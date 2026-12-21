@@ -25,6 +25,8 @@ export function safeLoginReturnPath(value: string | null, origin: string): strin
   const { pathname } = new URL(path, origin);
   if (pathname === "/join"
     || /^\/groups\/[^/]+(?:\/(?:members|account|first-run))?\/?$/u.test(pathname)
-    || /^\/groups\/[^/]+\/concerts\/[^/]+\/(?:edit|setlist)\/?$/u.test(pathname)) return path;
+    || /^\/groups\/[^/]+\/concerts\/[^/]+\/(?:edit|setlist)\/?$/u.test(pathname)
+    || /^\/groups\/[^/]+\/attendances\/[^/]+\/record\/?$/u.test(pathname)
+    || /^\/me\/(?:attendances|artist-summary)\/?$/u.test(pathname)) return path;
   return safeNotificationReturnPath(path, origin);
 }
