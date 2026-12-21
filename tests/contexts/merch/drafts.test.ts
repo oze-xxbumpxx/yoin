@@ -820,6 +820,60 @@ describe("merch draft CRUD", () => {
     expect(fixture.memory.puts).toEqual([]);
   });
 
+  it("写真なし作成の最終batchで同じ中身を見つけたら200と保存済みの時刻を返す", async () => {
+    const db: GroupDatabase = {
+      prepare: (sql) => fixture.db.prepare(sql),
+      batch: (statements) => {
+        insertMerchDraft(fixture.sqlite, {
+          id: ids.draft1,
+          groupId: ids.group,
+          createdBy: ids.userA,
+          payload: draftPayload(),
+          createdAt: start - 1,
+        });
+        return fixture.db.batch(statements);
+      },
+    };
+
+    const result = await createMerchDraft(
+      { db, storage: fixture.memory.storage, now: () => start },
+      "auth-a",
+      ids.group,
+      createInput(),
+    );
+    expect(result.status).toBe(200);
+    expect(result.draft.createdAt).toBe(start - 1);
+    expect(count("merch_drafts", "WHERE id = ?", [ids.draft1])).toBe(1);
+  });
+
+  it("画像つき作成の最終batchで同じ中身を見つけたら200と保存済みの時刻を返す", async () => {
+    const key = seedUpload();
+    const imageKey = draftKey();
+    fixture.memory.onPut((copiedKey) => {
+      if (copiedKey !== imageKey) return;
+      insertMerchDraft(fixture.sqlite, {
+        id: ids.draft1,
+        groupId: ids.group,
+        createdBy: ids.userA,
+        payload: draftPayload({ imageKey }),
+        createdAt: start - 1,
+      });
+    });
+
+    const result = await createMerchDraft(
+      fixture.dependencies(),
+      "auth-a",
+      ids.group,
+      createInput(ids.draft1, { uploadKey: key }),
+    );
+    fixture.memory.onPut(null);
+    expect(result.status).toBe(200);
+    expect(result.draft.createdAt).toBe(start - 1);
+    expect(count("merch_drafts", "WHERE id = ?", [ids.draft1])).toBe(1);
+    expect(count("merch_image_confirmations")).toBe(0);
+    expect(fixture.memory.objects.has(imageKey)).toBe(true);
+  });
+
   it("画像つき作成の最終batchで違う中身を見つけたらid_conflictにし、コピーを片づける", async () => {
     const key = seedUpload();
     const imageKey = draftKey();

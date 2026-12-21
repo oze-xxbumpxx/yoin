@@ -251,7 +251,7 @@ function insertDraft(
   createdAt: number,
 ): GroupStatement {
   return query(`INSERT INTO merch_drafts (id, group_id, created_by, source, payload, created_at)
-    VALUES (?, ?, ?, 'manual', ?, ?) ON CONFLICT(id) DO NOTHING`,
+    VALUES (?, ?, ?, 'manual', ?, ?) ON CONFLICT(id) DO NOTHING RETURNING id`,
   id, groupId, userId, payload, createdAt);
 }
 
@@ -283,6 +283,40 @@ function draftImageKey(
   );
   if (key === null) throw new GroupError("not_found");
   return key;
+}
+
+function watchInsert(db: GroupDatabase, insert: GroupStatement) {
+  let inserted: boolean | null = null;
+  const watching: GroupDatabase = {
+    prepare: (sql) => db.prepare(sql),
+    async batch<T>(statements: GroupStatement[]) {
+      const results = await db.batch<T>(statements);
+      const index = statements.indexOf(insert);
+      if (index !== -1) inserted = results[index]?.results.length === 1;
+      return results;
+    },
+  };
+  return {
+    db: watching,
+    inserted: () => inserted,
+  };
+}
+
+async function createResultAfterBatch(
+  query: Query,
+  id: string,
+  groupId: string,
+  userId: string,
+  payload: DraftPayload,
+  inserted: boolean,
+  draft: MerchDraft,
+): Promise<MerchDraftCreateResult> {
+  if (inserted) return { draft, status: 201 };
+  const row = await draftById(query, id);
+  if (row !== null && sameRow(row, groupId, userId, payload)) {
+    return { draft: mapDraft(row), status: 200 };
+  }
+  throw new GroupError("id_conflict");
 }
 
 async function rethrowAccessFailure(
@@ -368,31 +402,40 @@ export async function createMerchDraft(
   const verify = samePayloadGuard(guard, data.id, groupId, actor.id, text);
   const draft: MerchDraft = { id: data.id, createdAt, ...payload };
   if (data.uploadKey === null) {
+    let inserted = false;
     try {
-      await db.batch([
+      const result = await db.batch<{ id: string }>([
         access.membershipGuard(actor.id, groupId),
         insert,
         verify,
       ]);
+      inserted = result[1]?.results.length === 1;
     } catch (error) {
       return classifyCreateFailure(error, db, authUserId, groupId, actor.id, data.id, payload);
     }
-    return { draft, status: 201 };
+    return createResultAfterBatch(query, data.id, groupId, actor.id, payload, inserted, draft);
   }
 
+  const copyDb = watchInsert(db, insert);
   try {
-    await confirmImageCopy({ db, storage: requireStorage(options.storage), now }, authUserId, groupId, {
-      source: { kind: "upload", key: data.uploadKey },
-      target: { kind: "draft", draftId: data.id },
-      finalizeStatements: (copy) => {
-        if (copy.destinationKey !== imageKey) throw new GroupError("not_found");
-        return [insert, verify];
+    await confirmImageCopy(
+      { db: copyDb.db, storage: requireStorage(options.storage), now },
+      authUserId,
+      groupId,
+      {
+        source: { kind: "upload", key: data.uploadKey },
+        target: { kind: "draft", draftId: data.id },
+        finalizeStatements: (copy) => {
+          if (copy.destinationKey !== imageKey) throw new GroupError("not_found");
+          return [insert, verify];
+        },
       },
-    });
+    );
   } catch (error) {
     return classifyCreateFailure(error, db, authUserId, groupId, actor.id, data.id, payload);
   }
-  return { draft, status: 201 };
+  if (copyDb.inserted() === null) throw new Error("Could not determine whether the draft insert wrote a row");
+  return createResultAfterBatch(query, data.id, groupId, actor.id, payload, copyDb.inserted() === true, draft);
 }
 
 /** 自分が作った下書きだけを作成時刻とIDの順で返す。 */
