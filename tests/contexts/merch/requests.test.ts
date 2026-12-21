@@ -245,10 +245,6 @@ function auth(user: "a" | "b" | "c") {
   return { a: "auth-a", b: "auth-b", c: "auth-c" }[user];
 }
 
-function userId(user: "a" | "b" | "c") {
-  return { a: ids.userA, b: ids.userB, c: ids.userC }[user];
-}
-
 function put(
   fixture: Fixture,
   user: "a" | "b" | "c",
@@ -542,16 +538,6 @@ describe("putMerchRequest and deleteMerchRequest", () => {
   });
 
   it("MF-01 never leaves requests or buyers for a deleted item while keeping other items writable", async () => {
-    type Operation =
-      | {
-          type: "put";
-          user: "b" | "c";
-          quantity: number;
-        }
-      | {
-          type: "delete";
-          user: "b" | "c";
-        };
     await fc.assert(
       fc.asyncProperty(
         fc.array(

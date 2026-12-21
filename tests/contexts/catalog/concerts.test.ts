@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { groupRequest } from "../../../routes/api/_group.ts";
-import { artistColors, catalogService } from "../../../src/contexts/catalog/index.ts";
+import { catalogService } from "../../../src/contexts/catalog/index.ts";
 import { newUuid7 } from "../../../src/contexts/group/index.ts";
 import type { GroupDatabase, GroupStatement, RegistrationSession } from "../../../src/contexts/group/index.ts";
 import { countAttendancesByConcert, createAttendanceFixture, insertConcert } from "../attendance/write-test-utils.ts";
@@ -129,10 +129,6 @@ async function api(operation: Parameters<typeof groupRequest>[0], options: {
     body: response.status === 204 ? null : await response.json() as Record<string, unknown> | unknown[],
     headers: response.headers,
   };
-}
-
-function count(table: string) {
-  return Number(sqlite.prepare(`SELECT count(*) AS n FROM ${table}`).get()?.n);
 }
 
 function insertOtherCatalog() {
