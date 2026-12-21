@@ -6,20 +6,28 @@ import { createUserSession } from "../../support/first-slice/flows.ts";
 import type { UserSession } from "../../support/first-slice/flows.ts";
 import { createTestPushDevice } from "../../support/first-slice/push.ts";
 import { capturePrScreen, savePrVideo } from "../../support/pr-media.ts";
+import type { SeededOwner } from "../../support/first-slice/seeded-owner.ts";
+import { cleanupFirstSliceOwner, seedFirstSliceOwner } from "../../support/first-slice/seeded-owner.ts";
 import { voidServerInfo } from "../../support/first-slice/void-runtime.ts";
 
 const ownerUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36";
 const passkeyTimeout = 15_000;
+const seededGroupName = `E2E参戦グループ ${japanDateInput(0)}`;
 
 let owner: UserSession | null = null;
+let seeded: SeededOwner | null = null;
 
 test.beforeAll(async ({ browser }) => {
   owner = await createUserSession(browser, ownerUserAgent, await createTestPushDevice("attendance-routes-owner"));
+  seeded = await seedFirstSliceOwner(owner.context, { displayName: "E2E参戦オーナー", groupName: seededGroupName });
 });
 
 test.afterAll(async () => {
   const current = owner;
+  const seededOwner = seeded;
   owner = null;
+  seeded = null;
+  if (seededOwner !== null) cleanupFirstSliceOwner(seededOwner);
   if (current !== null) {
     await current.context.close();
     await savePrVideo(current.page, "attendance-routes-owner");
@@ -31,20 +39,9 @@ function requireOwner(): UserSession {
   return owner;
 }
 
-async function registerOwner(page: Page, origin: string, passphrase: string, groupName: string): Promise<string> {
-  await page.goto(`${origin}/setup`);
-  await expect(page.getByRole("heading", { name: "はじめの登録" })).toBeVisible();
-  await page.getByLabel("はじめの合言葉").fill(passphrase);
-  await page.getByRole("button", { name: "確かめる" }).click();
-  await expect(page.getByRole("heading", { name: "最初のオーナーになる" })).toBeVisible();
-  await page.getByLabel("グループ名").fill(groupName);
-  await page.getByLabel("表示名").fill("E2E参戦オーナー");
-  await page.getByRole("button", { name: "パスキーを登録して始める" }).click();
-  await expect(page).toHaveURL(/\/groups\/[0-9a-f-]+$/u, { timeout: passkeyTimeout });
-  await expect(page.getByRole("heading", { name: groupName })).toBeVisible({ timeout: passkeyTimeout });
-  const match = /\/groups\/([0-9a-f-]+)$/u.exec(page.url());
-  if (match === null) throw new Error("owner registration did not reach a group");
-  return match[1] as string;
+function requireSeeded(): SeededOwner {
+  if (seeded === null) throw new Error("seeded owner is missing");
+  return seeded;
 }
 
 async function createPastConcert(page: Page, groupId: string, title: string): Promise<string> {
@@ -90,10 +87,11 @@ async function createAttendance(page: Page, groupId: string, concertId: string):
 test("AT16: S-11、S-18、S-19をルートと画面のつながりで開く", async () => {
   const session = requireOwner();
   const page = session.page;
-  const { origin, setupPassphrase } = voidServerInfo();
-  const groupName = `E2E参戦グループ ${japanDateInput(0)}`;
+  const { origin } = voidServerInfo();
+  const groupId = requireSeeded().groupId;
   const concertTitle = `E2E参戦公演 ${japanDateInput(-1)}`;
-  const groupId = await registerOwner(page, origin, setupPassphrase, groupName);
+  await page.goto(`${origin}/groups/${groupId}`);
+  await expect(page.getByRole("heading", { name: seededGroupName })).toBeVisible();
   const concertUrl = await createPastConcert(page, groupId, concertTitle);
   const concertId = concertUrl.split("/").at(-1);
   if (concertId === undefined) throw new Error("concert id is missing");
@@ -110,7 +108,7 @@ test("AT16: S-11、S-18、S-19をルートと画面のつながりで開く", as
   await expect(page.getByText("E2Eの参戦記録")).toBeVisible();
 
   await page.goto(`${origin}/groups/${groupId}`);
-  await expect(page.getByRole("heading", { name: groupName })).toBeVisible();
+  await expect(page.getByRole("heading", { name: seededGroupName })).toBeVisible();
   const shelf = page.getByRole("region", { name: "行った公演" });
   await expect(shelf.getByText(concertTitle)).toBeVisible();
   await shelf.getByRole("link", { name: "すべての半券（1）" }).click();

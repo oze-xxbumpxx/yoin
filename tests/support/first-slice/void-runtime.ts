@@ -12,6 +12,7 @@ type VoidServerInfo = {
   origin: string;
   persistRoot: string;
   setupPassphrase: string;
+  authSecret: string;
 };
 
 export type D1Output = { results: Record<string, unknown>[]; success?: boolean }[];
@@ -19,7 +20,7 @@ export type D1Output = { results: Record<string, unknown>[]; success?: boolean }
 export function voidServerInfo(): VoidServerInfo {
   const parsed = JSON.parse(readFileSync(infoPath, "utf8")) as Partial<VoidServerInfo>;
   if (parsed.ready !== true || typeof parsed.origin !== "string" || typeof parsed.persistRoot !== "string" ||
-    typeof parsed.setupPassphrase !== "string" || typeof parsed.port !== "number") {
+    typeof parsed.setupPassphrase !== "string" || typeof parsed.authSecret !== "string" || typeof parsed.port !== "number") {
     throw new Error("Void E2E server is not ready");
   }
   const portFromOutput = process.env.YOIN_E2E_PORT;
