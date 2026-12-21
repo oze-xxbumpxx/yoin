@@ -122,6 +122,7 @@ function createMemoryStorage() {
   type Stored = { bytes: Uint8Array; contentType: string };
   const objects = new Map<string, Stored>();
   const deletes: string[] = [];
+  const failingDeleteKeys = new Set<string>();
   let deleteError: Error | null = null;
   const storage: MerchStorage = {
     async put(key, value, options) {
@@ -146,7 +147,7 @@ function createMemoryStorage() {
     async delete(keys) {
       for (const key of Array.isArray(keys) ? keys : [keys]) {
         deletes.push(key);
-        if (deleteError !== null) throw deleteError;
+        if (deleteError !== null || failingDeleteKeys.has(key)) throw deleteError ?? new Error("delete failed");
         objects.delete(key);
       }
     },
@@ -166,7 +167,13 @@ function createMemoryStorage() {
       objects.set(key, { bytes: encoder.encode("image"), contentType: "image/jpeg" });
     },
     failDelete(error: Error) { deleteError = error; },
-    clearFailures() { deleteError = null; },
+    failDeleteKeys(keys: string[]) {
+      for (const key of keys) failingDeleteKeys.add(key);
+    },
+    clearFailures() {
+      deleteError = null;
+      failingDeleteKeys.clear();
+    },
   };
 }
 
@@ -297,6 +304,24 @@ function insertConfirmation(key: string, startedAt: number) {
   });
 }
 
+async function runFirstSliceCron() {
+  await runFirstSlice(
+    {} as Parameters<typeof runFirstSlice>[0],
+    {
+      DB: fixture.db,
+      SEND_LOG_DB: fixture.sendDb,
+      BETTER_AUTH_SECRET: "fixture-auth",
+      RECOVERY_TOKEN_SECRET: "fixture-recovery",
+      VAPID_PRIVATE_KEY: "broken-vapid-fixture",
+      VAPID_PUBLIC_KEY: "",
+      VAPID_SUBJECT: "mailto:fixture@example.invalid",
+      MAINTENANCE: "0",
+      STORAGE: fixture.storage.storage,
+    } as unknown as Parameters<typeof runFirstSlice>[1],
+    {} as Parameters<typeof runFirstSlice>[2],
+  );
+}
+
 function cleanupSnapshot() {
   const read = (table: string) => fixture.sqlite.prepare(`SELECT * FROM ${table} ORDER BY 1`).all();
   return JSON.stringify({
@@ -342,6 +367,32 @@ describe("MC04 image cleanup", () => {
     expect(deletion(key)).toBeUndefined();
     expect(fixture.storage.objects.has(key)).toBe(false);
     expect(usage()).toMatchObject({ classA: 2, classB: 0 });
+  });
+
+  it("retries failed deletions without letting the first ten block later rows", async () => {
+    const failingKeys = Array.from({ length: 10 }, (_, index) => `groups/g/items/stuck-${String(index).padStart(2, "0")}`);
+    const laterKey = "groups/g/items/stuck-10";
+    for (const key of [...failingKeys, laterKey]) {
+      insertMerchObjectDeletion(fixture.sqlite, { objectKey: key, requestedAt: start - minute });
+      fixture.storage.seed(key);
+    }
+    fixture.storage.failDeleteKeys(failingKeys);
+    vi.spyOn(Date, "now").mockReturnValue(start);
+
+    for (let invocation = 0; invocation < 3; invocation += 1) {
+      await runFirstSliceCron();
+    }
+
+    expect(deletion(laterKey)).toBeUndefined();
+    expect(fixture.storage.objects.has(laterKey)).toBe(false);
+    expect(fixture.storage.deletes.filter((key) => key === laterKey)).toHaveLength(1);
+    for (const key of failingKeys) {
+      expect(deletion(key)).toMatchObject({ objectKey: key });
+      expect(deletion(key)?.attempts).toBeGreaterThanOrEqual(1);
+      expect(fixture.storage.objects.has(key)).toBe(true);
+      expect(fixture.storage.deletes.filter((deletedKey) => deletedKey === key).length).toBeGreaterThanOrEqual(2);
+    }
+    expect(usage()).toMatchObject({ classA: 30, classB: 0 });
   });
 
   it("MI-21 moves only confirmations started more than 15 minutes ago", async () => {
@@ -487,23 +538,8 @@ describe("MC04 image cleanup", () => {
     }
     vi.spyOn(Date, "now").mockReturnValue(start);
     fixture.queryCount.count = 0;
-    const env = {
-      DB: fixture.db,
-      SEND_LOG_DB: fixture.sendDb,
-      BETTER_AUTH_SECRET: "fixture-auth",
-      RECOVERY_TOKEN_SECRET: "fixture-recovery",
-      VAPID_PRIVATE_KEY: "broken-vapid-fixture",
-      VAPID_PUBLIC_KEY: "",
-      VAPID_SUBJECT: "mailto:fixture@example.invalid",
-      MAINTENANCE: "0",
-      STORAGE: fixture.storage.storage,
-    };
 
-    await runFirstSlice(
-      {} as Parameters<typeof runFirstSlice>[0],
-      env as unknown as Parameters<typeof runFirstSlice>[1],
-      {} as Parameters<typeof runFirstSlice>[2],
-    );
+    await runFirstSliceCron();
 
     expect(count("merch_object_deletions")).toBe(11);
     expect(count("merch_image_confirmations")).toBe(1);

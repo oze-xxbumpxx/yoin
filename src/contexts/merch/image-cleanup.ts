@@ -109,7 +109,7 @@ export async function processImageDeletions(
   const now = dependencies.now ?? Date.now;
   const { query } = groupQueries(db);
   const rows = await query(`SELECT object_key AS objectKey FROM merch_object_deletions
-    ORDER BY requested_at ASC, object_key ASC LIMIT ?`, limit).all<ObjectDeletionRow>();
+    ORDER BY attempts ASC, requested_at ASC, object_key ASC LIMIT ?`, limit).all<ObjectDeletionRow>();
   const result: ImageDeletionCleanupResult = { processed: rows.results.length, deleted: 0, failed: 0 };
   if (rows.results.length === 0) return result;
   await countDeleteOperations(db, query, now(), rows.results.length);
