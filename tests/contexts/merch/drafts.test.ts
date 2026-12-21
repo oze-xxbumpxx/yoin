@@ -397,6 +397,15 @@ function draftPayload(overrides: Record<string, unknown> = {}) {
   };
 }
 
+function deleteOwner(owner: MerchOwner): void {
+  if (owner.kind === "concert") {
+    fixture.sqlite.prepare("DELETE FROM catalog_concerts WHERE id = ?").run(owner.id);
+    return;
+  }
+  fixture.sqlite.prepare("DELETE FROM catalog_concerts WHERE tour_id = ?").run(owner.id);
+  fixture.sqlite.prepare("DELETE FROM catalog_tours WHERE id = ?").run(owner.id);
+}
+
 function storedPayload(id: string): Record<string, unknown> {
   const row = fixture.sqlite
     .prepare("SELECT payload FROM merch_drafts WHERE id = ?")
@@ -872,6 +881,100 @@ describe("merch draft CRUD", () => {
     expect(count("merch_drafts", "WHERE id = ?", [ids.draft1])).toBe(1);
     expect(count("merch_image_confirmations")).toBe(0);
     expect(fixture.memory.objects.has(imageKey)).toBe(true);
+  });
+
+  it("写真なし作成の最終batchでownerのツアーが消えたらnot_foundにし下書きを残さない", async () => {
+    const db: GroupDatabase = {
+      prepare: (sql) => fixture.db.prepare(sql),
+      batch: (statements) => {
+        deleteOwner(ownerTour());
+        return fixture.db.batch(statements);
+      },
+    };
+
+    await expectGroupError(
+      createMerchDraft(
+        { db, storage: fixture.memory.storage, now: () => start },
+        "auth-a",
+        ids.group,
+        createInput(),
+      ),
+      "not_found",
+    );
+    expect(count("merch_drafts", "WHERE id = ?", [ids.draft1])).toBe(0);
+  });
+
+  it("画像つき作成の最終batchでownerの公演が消えたらnot_foundにしコピーを片づける", async () => {
+    const key = seedUpload();
+    const imageKey = draftKey();
+    const owner: MerchOwner = { kind: "concert", id: ids.concert };
+    fixture.memory.onPut((copiedKey) => {
+      if (copiedKey === imageKey) deleteOwner(owner);
+    });
+
+    await expectGroupError(
+      createMerchDraft(
+        fixture.dependencies(),
+        "auth-a",
+        ids.group,
+        createInput(ids.draft1, { owner, uploadKey: key }),
+      ),
+      "not_found",
+    );
+    fixture.memory.onPut(null);
+    expect(count("merch_drafts", "WHERE id = ?", [ids.draft1])).toBe(0);
+    expect(fixture.memory.objects.has(imageKey)).toBe(false);
+    expect(count("merch_object_deletions", "WHERE object_key = ?", [imageKey])).toBe(0);
+  });
+
+  it("画像の無い保存先変更の最終batchでownerが消えたらnot_foundにし元の下書きを残す", async () => {
+    await createMerchDraft(fixture.dependencies(), "auth-a", ids.group, createInput());
+    const owner: MerchOwner = { kind: "concert", id: ids.concert };
+    const db: GroupDatabase = {
+      prepare: (sql) => fixture.db.prepare(sql),
+      batch: (statements) => {
+        deleteOwner(owner);
+        return fixture.db.batch(statements);
+      },
+    };
+
+    await expectGroupError(
+      updateMerchDraft(
+        { db, storage: fixture.memory.storage, now: () => start },
+        "auth-a",
+        ids.group,
+        ids.draft1,
+        { owner },
+      ),
+      "not_found",
+    );
+    expect(storedPayload(ids.draft1).owner).toEqual(ownerTour());
+  });
+
+  it("画像つき保存先変更の最終batchでownerが消えたらnot_foundにしコピーを片づける", async () => {
+    await createMerchDraft(fixture.dependencies(), "auth-a", ids.group, createInput());
+    const owner: MerchOwner = { kind: "concert", id: ids.concert };
+    const key = seedUpload(ids.upload2, png, "image/png");
+    const imageKey = draftKey(ids.upload2);
+    fixture.memory.onPut((copiedKey) => {
+      if (copiedKey === imageKey) deleteOwner(owner);
+    });
+
+    await expectGroupError(
+      updateMerchDraft(
+        fixture.dependencies(),
+        "auth-a",
+        ids.group,
+        ids.draft1,
+        { owner, uploadKey: key },
+      ),
+      "not_found",
+    );
+    fixture.memory.onPut(null);
+    expect(storedPayload(ids.draft1).owner).toEqual(ownerTour());
+    expect(storedPayload(ids.draft1).imageKey).toBeNull();
+    expect(fixture.memory.objects.has(imageKey)).toBe(false);
+    expect(count("merch_object_deletions", "WHERE object_key = ?", [imageKey])).toBe(0);
   });
 
   it("画像つき作成の最終batchで違う中身を見つけたらid_conflictにし、コピーを片づける", async () => {

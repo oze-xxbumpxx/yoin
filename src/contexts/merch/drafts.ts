@@ -242,6 +242,13 @@ function samePayloadGuard(
   id, groupId, userId, payload);
 }
 
+function ownerGuard(guard: Guard, groupId: string, owner: MerchOwner): GroupStatement {
+  if (owner.kind === "concert") {
+    return guard("SELECT 1 FROM catalog_concerts WHERE group_id = ? AND id = ?", groupId, owner.id);
+  }
+  return guard("SELECT 1 FROM catalog_tours WHERE group_id = ? AND id = ?", groupId, owner.id);
+}
+
 function insertDraft(
   query: Query,
   id: string,
@@ -400,16 +407,19 @@ export async function createMerchDraft(
   const createdAt = now();
   const insert = insertDraft(query, data.id, groupId, actor.id, text, createdAt);
   const verify = samePayloadGuard(guard, data.id, groupId, actor.id, text);
+  const ownerCheck = ownerGuard(guard, groupId, data.owner);
   const draft: MerchDraft = { id: data.id, createdAt, ...payload };
   if (data.uploadKey === null) {
     let inserted = false;
     try {
-      const result = await db.batch<{ id: string }>([
+      const statements = [
         access.membershipGuard(actor.id, groupId),
+        ownerCheck,
         insert,
         verify,
-      ]);
-      inserted = result[1]?.results.length === 1;
+      ];
+      const result = await db.batch<{ id: string }>(statements);
+      inserted = result[statements.indexOf(insert)]?.results.length === 1;
     } catch (error) {
       return classifyCreateFailure(error, db, authUserId, groupId, actor.id, data.id, payload);
     }
@@ -427,7 +437,7 @@ export async function createMerchDraft(
         target: { kind: "draft", draftId: data.id },
         finalizeStatements: (copy) => {
           if (copy.destinationKey !== imageKey) throw new GroupError("not_found");
-          return [insert, verify];
+          return [ownerCheck, insert, verify];
         },
       },
     );
@@ -493,6 +503,7 @@ export async function updateMerchDraft(
   };
   const nextText = payloadText(next);
   const optimisticGuard = samePayloadGuard(guard, draftId, groupId, actor.id, row.payload);
+  const ownerChecks = patch.owner === undefined ? [] : [ownerGuard(guard, groupId, patch.owner)];
   const update = query(`UPDATE merch_drafts SET payload = ?
     WHERE id = ? AND group_id = ? AND created_by = ?`, nextText, draftId, groupId, actor.id);
   const deletion = current.imageKey !== null && current.imageKey !== imageKey
@@ -505,6 +516,7 @@ export async function updateMerchDraft(
       await db.batch([
         access.membershipGuard(actor.id, groupId),
         optimisticGuard,
+        ...ownerChecks,
         update,
         ...deletion,
       ]);
@@ -520,7 +532,7 @@ export async function updateMerchDraft(
       target: { kind: "draft", draftId },
       finalizeStatements: (copy) => {
         if (copy.destinationKey !== imageKey) throw new GroupError("not_found");
-        return [optimisticGuard, update, ...deletion];
+        return [optimisticGuard, ...ownerChecks, update, ...deletion];
       },
     });
   } catch (error) {
