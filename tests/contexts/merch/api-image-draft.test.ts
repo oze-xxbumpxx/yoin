@@ -452,7 +452,7 @@ describe("merch image and draft API wiring", () => {
     for (const [index, draftId] of drafts.entries()) {
       const confirmed = await api("confirmMerchDraft", { resourceId: draftId, input: { itemId: itemIds[index] } });
       expect(confirmed.status).toBe(201);
-      const item = objectBody(confirmed.body);
+      const item = objectBody(objectBody(confirmed.body).item);
       expect(item).not.toHaveProperty("imageKey");
       expect(item).toMatchObject({ id: itemIds[index], imageUrl: null });
     }
@@ -468,7 +468,7 @@ describe("merch image and draft API wiring", () => {
 
     const repeated = await api("confirmMerchDraft", { resourceId: drafts[0] ?? "", input: { itemId: itemIds[0] } });
     expect(repeated.status).toBe(200);
-    expect(objectBody(repeated.body).id).toBe(itemIds[0]);
+    expect(objectBody(objectBody(repeated.body).item).id).toBe(itemIds[0]);
     expect(count("merch_items")).toBe(3);
   });
 
@@ -706,7 +706,7 @@ describe("merch image and draft API wiring", () => {
     const itemId = fixture.catalog.id();
     const confirmed = await api("confirmMerchDraft", { resourceId: draftId, input: { itemId } });
     expect(confirmed.status).toBe(201);
-    const imageUrl = objectBody(confirmed.body).imageUrl;
+    const imageUrl = objectBody(objectBody(confirmed.body).item).imageUrl;
     expect(typeof imageUrl).toBe("string");
     expect(imageUrl).not.toMatch(/[?&]/u);
     const key = imageKeyFromUrl(imageUrl);
@@ -719,6 +719,7 @@ describe("merch image and draft API wiring", () => {
     expect(read.headers.get("X-Content-Type-Options")).toBe("nosniff");
     expect(read.headers.get("Content-Disposition")).toBe("attachment");
     expect(read.headers.get("Cache-Control")).toBe("private, max-age=300");
+    expect(read.headers.get("Vary")).toBe("Cookie");
     expect(new Uint8Array(await read.arrayBuffer())).toEqual(jpeg);
     const usage = fixture.catalog.sqlite.prepare("SELECT class_b AS classB FROM merch_r2_usage WHERE month = ?")
       .get(month) as { classB: number } | undefined;

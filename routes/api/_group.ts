@@ -198,6 +198,7 @@ function merchImageResponse(image: MerchImageContent) {
     "X-Content-Type-Options": "nosniff",
     "Content-Disposition": "attachment",
     "Cache-Control": "private, max-age=300",
+    "Vary": "Cookie",
   });
   if (image.contentType !== null) headers.set("Content-Type", image.contentType);
   return new Response(image.body, { status: 200, headers });
@@ -499,7 +500,7 @@ export async function groupRequest(
         return empty(204);
       case "confirmMerchDraft": {
         const result = await confirmMerchDraft(merchDependencies(db, env.STORAGE), actor, id, resourceId, validated.body);
-        return json(merchItemResponse(id, result.item), result.status);
+        return json({ item: merchItemResponse(id, result.item) }, result.status);
       }
       case "ticketApplications": {
         const search = new URL(request.url).searchParams;
