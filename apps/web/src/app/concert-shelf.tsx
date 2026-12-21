@@ -1,55 +1,9 @@
 import type { CSSProperties } from "react";
 import { Link } from "react-router";
 import { usePrefersDark } from "./concert-ticket";
-import { concertColor, defaultConcertColor, fadedTicketColors, formatTicketDate, shade, ticketTextColor } from "./concert-utils";
-import type { Concert, MyAttendanceListItem } from "./registration";
+import { defaultConcertColor, fadedTicketColors, formatTicketDate } from "./concert-utils";
+import type { MyAttendanceListItem } from "./registration";
 import { detailClass, Notice } from "./registration-screen";
-
-export function TicketScene({ concert, expanded = false }: { concert: Concert; expanded?: boolean }) {
-  const dark = usePrefersDark();
-  const color = concertColor(concert);
-  const style = {
-    "--past-ticket-color": dark ? shade(color, -0.32) : color,
-    "--past-ticket-ink": ticketTextColor(color, dark),
-  } as CSSProperties;
-  const weekday = "日月火水木金土"[new Date(concert.date).getUTCDay()];
-  return <div className="ticket-scene relative" style={style}>
-    <time dateTime={concert.date} style={{ height: "auto", color: "var(--past-ticket-ink)", background: "none", textShadow: "none" }}
-      className={`relative block font-latin font-bold tracking-wide ${expanded ? "p-5 text-lg" : "px-3 py-2 text-[13px]"}`}>
-      {formatTicketDate(concert.date)}{expanded && `（${weekday}）`}
-    </time>
-  </div>;
-}
-
-export function Tickets({ concerts, albumParams }: { concerts: Concert[]; albumParams?: URLSearchParams }) {
-  const dark = usePrefersDark();
-  const shelf = albumParams === undefined;
-  return <ul className={shelf
-    ? "-mr-4 flex snap-x snap-mandatory gap-3 overflow-x-auto pr-4 [scrollbar-width:none]"
-    : "grid grid-cols-2 gap-x-3 gap-y-4"}>
-    {concerts.map((concert) => {
-      const target = new URLSearchParams(albumParams);
-      target.set("stub", concert.id);
-      const color = concertColor(concert);
-      const style = {
-        "--past-ticket-color": dark ? shade(color, -0.32) : color,
-        "--past-ticket-ink": ticketTextColor(color, dark),
-      } as CSSProperties;
-      return <li key={concert.id} data-past-concert-ticket="" style={style} className={shelf ? "w-[45%] shrink-0 snap-start" : "min-w-0"}>
-        <Link to={`?${target}`} state={{ fromConcertShelf: true }}
-          className="block rounded-xl focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
-          <div className={`past-concert-ticket ${shelf ? "ticket-preview" : ""}`}>
-            <TicketScene concert={concert} />
-            <div className="px-3 py-2.5">
-              <p className="truncate font-latin font-bold">{concert.title}</p>
-              <p className="mt-0.5 truncate text-xs text-muted-foreground">{concert.venue.name}</p>
-            </div>
-          </div>
-        </Link>
-      </li>;
-    })}
-  </ul>;
-}
 
 type ShelfAttendance = Pick<MyAttendanceListItem, "attendanceId" | "title" | "date" | "concertId" | "hasRecord" | "artistColor">;
 
@@ -93,7 +47,6 @@ function AttendanceTickets({ attendances, groupId }: {
 
 export function ConcertShelf({ attendances, groupId, loading = false, loadError = false }: {
   attendances: ShelfAttendance[];
-  concerts: readonly Concert[];
   groupId: string;
   loading?: boolean;
   loadError?: boolean;

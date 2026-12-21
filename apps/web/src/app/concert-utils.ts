@@ -44,7 +44,7 @@ export function contrastRatio(left: string, right: string) {
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 }
 
-export function mixHexColors(from: string, to: string, ratio: number) {
+function mixHexColors(from: string, to: string, ratio: number) {
   const amount = Math.min(Math.max(ratio, 0), 1);
   const start = colorChannels(from);
   const end = colorChannels(to);

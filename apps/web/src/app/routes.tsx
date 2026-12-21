@@ -25,12 +25,7 @@ function AppLayout() {
   const account = useAccount();
   const remoteSignOut = account?.remoteSignOut;
   const main = useRef<HTMLElement>(null);
-  const focusSearch = new URLSearchParams(search);
-  if (focusSearch.has("album")) {
-    focusSearch.delete("q");
-    focusSearch.delete("year");
-  }
-  const focusTarget = focusSearch.toString();
+  const focusTarget = search;
   useEffect(() => {
     main.current?.querySelector("h1")?.focus();
   }, [pathname, focusTarget, remoteSignOut]);

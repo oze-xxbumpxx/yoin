@@ -19,7 +19,7 @@ export type D1ReconciliationResult = {
   reminders: ReminderReconciliationSummary | null;
 };
 
-export const d1ReconciliationQueryLimit = 40;
+const d1ReconciliationQueryLimit = 40;
 
 export function d1Reconciliation({ db, sendLogDb, secrets, now = Date.now, queryLimit = d1ReconciliationQueryLimit }: {
   db: GroupDatabase;

@@ -9,7 +9,6 @@ vi.mock("../../src/app/push-client", async (importOriginal) => {
   return { ...actual, registerCurrentPushDevice: registerCurrentPushDeviceMock };
 });
 import { AccountProvider } from "../../src/app/account-provider";
-import { FirstRun } from "../../src/app/join";
 import { PushDevices } from "../../src/app/push";
 import type { PushSubscription } from "../../src/app/registration";
 import { createRegistrationApi, RegistrationError } from "../../src/app/registration";

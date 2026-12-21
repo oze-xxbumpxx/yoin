@@ -7,7 +7,7 @@ export function useCatalogApi() {
   return account?.api ?? null;
 }
 
-export const concertRowFields = ["title", "date", "doorsOpenAt", "startsAt", "officialUrl", "venue", "artists"] as const;
+const concertRowFields = ["title", "date", "doorsOpenAt", "startsAt", "officialUrl", "venue", "artists"] as const;
 export type ConcertRowField = typeof concertRowFields[number];
 
 const concertRowFieldLabels: Record<ConcertRowField, string> = {

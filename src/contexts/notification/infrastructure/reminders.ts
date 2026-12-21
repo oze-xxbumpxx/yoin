@@ -36,7 +36,7 @@ function reminderKindFromKey(applicationId: string, key: string): ReminderKind |
   return null;
 }
 
-export function reminderDisplay(row: ReminderRow, now: number) {
+function reminderDisplay(row: ReminderRow, now: number) {
   const status = row.status === "sent" || ((row.status === "scheduled" || row.status === "sending") && now >= row.recoverUntil)
     ? "sent"
     : row.status === "sending" || row.status === "held" ? "scheduled"

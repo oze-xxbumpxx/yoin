@@ -4,9 +4,9 @@ import { prepareVapidCredentials, sendWebPush } from "./web-push.ts";
 import type { PushMessage, PushSendResult, PreparedVapidCredentials, VapidCredentials } from "./web-push.ts";
 
 const minute = 60_000;
-export const reminderClaimTimeout = 10 * minute;
-export const reminderRetryDelay = 5 * minute;
-export const sendLogRetention = 90 * 24 * 60 * minute;
+const reminderClaimTimeout = 10 * minute;
+const reminderRetryDelay = 5 * minute;
+const sendLogRetention = 90 * 24 * 60 * minute;
 
 type ReminderClaimRow = {
   id: string;
