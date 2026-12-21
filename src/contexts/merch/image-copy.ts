@@ -118,7 +118,7 @@ async function readConfirmation(query: Query, key: string): Promise<Confirmation
     FROM merch_image_confirmations WHERE object_key = ?`, key).first<ConfirmationRow>();
 }
 
-function sameLogicalImageKey(imageKey: string | null, baseKey: string): boolean {
+export function merchImageKeyMatchesBase(imageKey: string | null, baseKey: string): boolean {
   if (imageKey === null) return false;
   if (imageKey === baseKey) return true;
   const prefix = `${baseKey}/`;
@@ -301,17 +301,32 @@ async function classifyStartGuardFailure(
   authUserId: string | null,
   groupId: string,
   source: MerchImageCopySource,
+  baseKey: string,
   destinationKey: string,
   timestamp: number,
   month: string,
   expectedJoinedAt: number,
-  hasConfirmation: boolean,
+  stoppedConfirmation: ConfirmationRow | null,
 ): Promise<never> {
   if (!isGuardFailure(error)) throw error;
   const current = await requireCopyActor(db, authUserId, groupId);
   if (current.joinedAt !== expectedJoinedAt) throw new GroupError("not_found");
-  await ensureCopyCanStart(query, source, destinationKey, groupId, current.actor.id, timestamp, month, hasConfirmation);
-  throw error;
+  const currentConfirmations = await readLogicalConfirmations(query, baseKey, groupId, current.actor.id, expectedJoinedAt);
+  const sameStoppedConfirmation = stoppedConfirmation !== null && currentConfirmations.length === 1 &&
+    currentConfirmations[0]?.objectKey === stoppedConfirmation.objectKey &&
+    currentConfirmations[0]?.startedAt === stoppedConfirmation.startedAt;
+  if (!sameStoppedConfirmation && currentConfirmations.length > 0) throw new GroupError("retry_later");
+  await ensureCopyCanStart(
+    query,
+    source,
+    destinationKey,
+    groupId,
+    current.actor.id,
+    timestamp,
+    month,
+    stoppedConfirmation !== null,
+  );
+  throw new GroupError("retry_later");
 }
 
 function confirmationGuard(
@@ -347,13 +362,26 @@ async function cleanupFailedFinalCopy(
   now: () => number,
   destinationKey: string,
   startedAt: number,
+  target: MerchImageCopyTarget,
+  baseKey: string,
+  groupId: string,
 ): Promise<void> {
   const timestamp = now();
+  let removeConfirmation = false;
+  try {
+    const finalizedImageKey = await readFinalizedImageKey(query, target, groupId);
+    removeConfirmation = finalizedImageKey !== null && merchImageKeyMatchesBase(finalizedImageKey, baseKey);
+  } catch {
+    return;
+  }
   try {
     await db.batch([
       cleanupSafetyGuard(guard, destinationKey, startedAt),
       query(`INSERT INTO merch_object_deletions (object_key, requested_at, attempts) VALUES (?, ?, 0)
         ON CONFLICT(object_key) DO NOTHING`, destinationKey, timestamp),
+      ...(removeConfirmation
+        ? [query("DELETE FROM merch_image_confirmations WHERE object_key = ?", destinationKey)]
+        : []),
     ]);
   } catch {
     return;
@@ -398,6 +426,8 @@ async function classifyFinalFailure(
   destinationKey: string,
   startedAt: number,
   expectedJoinedAt: number,
+  target: MerchImageCopyTarget,
+  baseKey: string,
 ): Promise<unknown> {
   if (!isGuardFailure(error)) return error;
   try {
@@ -406,6 +436,8 @@ async function classifyFinalFailure(
   } catch (accessError) {
     return accessError;
   }
+  const finalizedImageKey = await readFinalizedImageKey(query, target, groupId);
+  if (finalizedImageKey !== null && merchImageKeyMatchesBase(finalizedImageKey, baseKey)) return error;
   if (await objectDeletionExists(query, destinationKey)) return new GroupError("retry_later");
   const confirmation = await readConfirmation(query, destinationKey);
   if (confirmation === null || confirmation.startedAt !== startedAt || confirmation.joinedAt !== expectedJoinedAt) {
@@ -435,7 +467,7 @@ export async function confirmImageCopy(
     throw new GroupError("not_found");
   }
   const finalizedImageKey = await readFinalizedImageKey(query, input.target, groupId);
-  if (finalizedImageKey !== null && sameLogicalImageKey(finalizedImageKey, baseKey)) {
+  if (finalizedImageKey !== null && merchImageKeyMatchesBase(finalizedImageKey, baseKey)) {
     return { imageKey: finalizedImageKey };
   }
 
@@ -475,8 +507,8 @@ export async function confirmImageCopy(
     ]);
   } catch (error) {
     await classifyStartGuardFailure(
-      error, db, query, authUserId, groupId, input.source, destinationKey, timestamp, month, joinedAt,
-      stoppedConfirmation !== null,
+      error, db, query, authUserId, groupId, input.source, baseKey, destinationKey, timestamp, month, joinedAt,
+      stoppedConfirmation,
     );
   }
 
@@ -525,9 +557,9 @@ export async function confirmImageCopy(
       query("DELETE FROM merch_image_confirmations WHERE object_key = ?", destinationKey),
     ]);
   } catch (error) {
-    await cleanupFailedFinalCopy(db, query, guard, storage, now, destinationKey, startedAt);
+    await cleanupFailedFinalCopy(db, query, guard, storage, now, destinationKey, startedAt, input.target, baseKey, groupId);
     throw await classifyFinalFailure(
-      error, db, query, authUserId, groupId, destinationKey, startedAt, joinedAt,
+      error, db, query, authUserId, groupId, destinationKey, startedAt, joinedAt, input.target, baseKey,
     );
   }
   return { imageKey: destinationKey };

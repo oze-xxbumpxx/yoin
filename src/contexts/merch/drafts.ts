@@ -10,6 +10,7 @@ import type { GroupDatabase, GroupStatement } from "../group/index.ts";
 import {
   confirmImageCopy,
   merchImageCopyDestinationKey,
+  merchImageKeyMatchesBase,
 } from "./image-copy.ts";
 import type { MerchOwner } from "./shared.ts";
 import type { MerchStorage } from "./storage.ts";
@@ -22,6 +23,7 @@ export type MerchDraftServiceOptions = {
   db: GroupDatabase;
   storage?: MerchStorage;
   now?: () => number;
+  newGeneration?: (timestamp: number) => string;
 };
 export type MerchDraft = {
   id: string;
@@ -174,10 +176,16 @@ function parsePayload(text: string): DraftPayload {
   };
 }
 
-function samePayload(left: DraftPayload, right: DraftPayload): boolean {
+function sameImageKey(left: string | null, right: string | null, baseKey: string | null): boolean {
+  if (left === null || right === null) return left === right;
+  if (baseKey === null) return left === right;
+  return merchImageKeyMatchesBase(left, baseKey) && merchImageKeyMatchesBase(right, baseKey);
+}
+
+function samePayload(left: DraftPayload, right: DraftPayload, imageBaseKey: string | null = null): boolean {
   return left.name === right.name && left.price === right.price &&
     left.owner.kind === right.owner.kind && left.owner.id === right.owner.id &&
-    left.imageKey === right.imageKey;
+    sameImageKey(left.imageKey, right.imageKey, imageBaseKey);
 }
 
 function helpers(db: GroupDatabase) {
@@ -225,9 +233,15 @@ function mapDraft(row: DraftRow): MerchDraft {
   return { id: row.id, createdAt: row.createdAt, ...parsePayload(row.payload) };
 }
 
-function sameRow(row: DraftRow, groupId: string, userId: string, payload: DraftPayload): boolean {
+function sameRow(
+  row: DraftRow,
+  groupId: string,
+  userId: string,
+  payload: DraftPayload,
+  imageBaseKey: string | null = null,
+): boolean {
   return row.groupId === groupId && row.createdBy === userId && row.source === "manual" &&
-    samePayload(parsePayload(row.payload), payload);
+    samePayload(parsePayload(row.payload), payload, imageBaseKey);
 }
 
 function samePayloadGuard(
@@ -292,13 +306,14 @@ function draftImageKey(
   return key;
 }
 
-function watchInsert(db: GroupDatabase, insert: GroupStatement) {
+function watchInsert(db: GroupDatabase, insert: () => GroupStatement | null) {
   let inserted: boolean | null = null;
   const watching: GroupDatabase = {
     prepare: (sql) => db.prepare(sql),
     async batch<T>(statements: GroupStatement[]) {
       const results = await db.batch<T>(statements);
-      const index = statements.indexOf(insert);
+      const current = insert();
+      const index = current === null ? -1 : statements.indexOf(current);
       if (index !== -1) inserted = results[index]?.results.length === 1;
       return results;
     },
@@ -317,10 +332,11 @@ async function createResultAfterBatch(
   payload: DraftPayload,
   inserted: boolean,
   draft: MerchDraft,
+  imageBaseKey: string | null = null,
 ): Promise<MerchDraftCreateResult> {
   if (inserted) return { draft, status: 201 };
   const row = await draftById(query, id);
-  if (row !== null && sameRow(row, groupId, userId, payload)) {
+  if (row !== null && sameRow(row, groupId, userId, payload, imageBaseKey)) {
     return { draft: mapDraft(row), status: 200 };
   }
   throw new GroupError("id_conflict");
@@ -343,12 +359,13 @@ async function classifyCreateFailure(
   userId: string,
   draftId: string,
   payload: DraftPayload,
+  imageBaseKey: string | null = null,
 ): Promise<MerchDraftCreateResult> {
   if (!isGuardFailure(error)) throw error;
   await rethrowAccessFailure(db, authUserId, groupId);
   const { query } = helpers(db);
   const row = await draftById(query, draftId);
-  if (row !== null && sameRow(row, groupId, userId, payload)) {
+  if (row !== null && sameRow(row, groupId, userId, payload, imageBaseKey)) {
     return { draft: mapDraft(row), status: 200 };
   }
   if (row !== null) throw new GroupError("id_conflict");
@@ -363,13 +380,14 @@ async function classifyUpdateFailure(
   userId: string,
   draftId: string,
   payload: DraftPayload,
+  imageBaseKey: string | null = null,
 ): Promise<MerchDraft> {
   if (!isGuardFailure(error)) throw error;
   await rethrowAccessFailure(db, authUserId, groupId);
   const { query } = helpers(db);
   const row = await draftById(query, draftId);
   if (row !== null && row.groupId === groupId && row.createdBy === userId &&
-    samePayload(parsePayload(row.payload), payload)) {
+    samePayload(parsePayload(row.payload), payload, imageBaseKey)) {
     return mapDraft(row);
   }
   throw new GroupError("not_found");
@@ -388,28 +406,28 @@ export async function createMerchDraft(
   const { actor, joinedAt } = await writeActor(db, authUserId, groupId);
   const data = createInput(input);
   await requireOwner(db, groupId, data.owner);
-  const imageKey = data.uploadKey === null
+  const imageBaseKey = data.uploadKey === null
     ? null
     : draftImageKey(data.uploadKey, groupId, actor.id, joinedAt, data.id);
   const payload: DraftPayload = {
     name: data.name,
     price: data.price,
     owner: data.owner,
-    imageKey,
+    imageKey: imageBaseKey,
   };
-  const text = payloadText(payload);
   const existing = await draftById(query, data.id);
   if (existing !== null) {
-    if (!sameRow(existing, groupId, actor.id, payload)) throw new GroupError("id_conflict");
+    if (!sameRow(existing, groupId, actor.id, payload, imageBaseKey)) throw new GroupError("id_conflict");
     return { draft: mapDraft(existing), status: 200 };
   }
 
   const createdAt = now();
-  const insert = insertDraft(query, data.id, groupId, actor.id, text, createdAt);
-  const verify = samePayloadGuard(guard, data.id, groupId, actor.id, text);
   const ownerCheck = ownerGuard(guard, groupId, data.owner);
-  const draft: MerchDraft = { id: data.id, createdAt, ...payload };
   if (data.uploadKey === null) {
+    const text = payloadText(payload);
+    const insert = insertDraft(query, data.id, groupId, actor.id, text, createdAt);
+    const verify = samePayloadGuard(guard, data.id, groupId, actor.id, text);
+    const draft: MerchDraft = { id: data.id, createdAt, ...payload };
     let inserted = false;
     try {
       const statements = [
@@ -426,26 +444,52 @@ export async function createMerchDraft(
     return createResultAfterBatch(query, data.id, groupId, actor.id, payload, inserted, draft);
   }
 
-  const copyDb = watchInsert(db, insert);
+  let finalPayload: DraftPayload | null = null;
+  let insert: GroupStatement | null = null;
+  const copyDb = watchInsert(db, () => insert);
+  let copied: { imageKey: string };
   try {
-    await confirmImageCopy(
-      { db: copyDb.db, storage: requireStorage(options.storage), now },
+    copied = await confirmImageCopy(
+      {
+        db: copyDb.db,
+        storage: requireStorage(options.storage),
+        now,
+        newGeneration: options.newGeneration,
+      },
       authUserId,
       groupId,
       {
         source: { kind: "upload", key: data.uploadKey },
         target: { kind: "draft", draftId: data.id },
         finalizeStatements: (copy) => {
-          if (copy.destinationKey !== imageKey) throw new GroupError("not_found");
+          finalPayload = {
+            name: data.name,
+            price: data.price,
+            owner: data.owner,
+            imageKey: copy.destinationKey,
+          };
+          const finalText = payloadText(finalPayload);
+          insert = insertDraft(query, data.id, groupId, actor.id, finalText, createdAt);
+          const verify = samePayloadGuard(guard, data.id, groupId, actor.id, finalText);
           return [ownerCheck, insert, verify];
         },
       },
     );
   } catch (error) {
-    return classifyCreateFailure(error, db, authUserId, groupId, actor.id, data.id, payload);
+    return classifyCreateFailure(error, db, authUserId, groupId, actor.id, data.id, payload, imageBaseKey);
   }
-  if (copyDb.inserted() === null) throw new Error("Could not determine whether the draft insert wrote a row");
-  return createResultAfterBatch(query, data.id, groupId, actor.id, payload, copyDb.inserted() === true, draft);
+  const storedPayload = finalPayload ?? { ...payload, imageKey: copied.imageKey };
+  const draft: MerchDraft = { id: data.id, createdAt, ...storedPayload };
+  return createResultAfterBatch(
+    query,
+    data.id,
+    groupId,
+    actor.id,
+    payload,
+    copyDb.inserted() === true,
+    draft,
+    imageBaseKey,
+  );
 }
 
 /** 自分が作った下書きだけを作成時刻とIDの順で返す。 */
@@ -486,11 +530,13 @@ export async function updateMerchDraft(
 
   let imageKey = current.imageKey;
   let copyUploadKey: string | null = null;
+  let imageBaseKey: string | null = null;
   if (patch.image.kind === "clear") {
     imageKey = null;
   } else if (patch.image.kind === "upload") {
     const destination = draftImageKey(patch.image.key, groupId, actor.id, joinedAt, draftId);
-    if (destination !== current.imageKey) {
+    imageBaseKey = destination;
+    if (!merchImageKeyMatchesBase(current.imageKey, destination)) {
       imageKey = destination;
       copyUploadKey = patch.image.key;
     }
@@ -501,17 +547,19 @@ export async function updateMerchDraft(
     owner: patch.owner ?? current.owner,
     imageKey,
   };
-  const nextText = payloadText(next);
   const optimisticGuard = samePayloadGuard(guard, draftId, groupId, actor.id, row.payload);
   const ownerChecks = patch.owner === undefined ? [] : [ownerGuard(guard, groupId, patch.owner)];
-  const update = query(`UPDATE merch_drafts SET payload = ?
-    WHERE id = ? AND group_id = ? AND created_by = ?`, nextText, draftId, groupId, actor.id);
-  const deletion = current.imageKey !== null && current.imageKey !== imageKey
+  const deleteCurrentImage = current.imageKey !== null &&
+    (patch.image.kind === "clear" || copyUploadKey !== null);
+  const deletion = deleteCurrentImage && current.imageKey !== null
     ? [insertObjectDeletion(query, current.imageKey, now())]
     : [];
-  const draft: MerchDraft = { id: draftId, createdAt: row.createdAt, ...next };
 
   if (copyUploadKey === null) {
+    const nextText = payloadText(next);
+    const update = query(`UPDATE merch_drafts SET payload = ?
+      WHERE id = ? AND group_id = ? AND created_by = ?`, nextText, draftId, groupId, actor.id);
+    const draft: MerchDraft = { id: draftId, createdAt: row.createdAt, ...next };
     try {
       await db.batch([
         access.membershipGuard(actor.id, groupId),
@@ -521,24 +569,46 @@ export async function updateMerchDraft(
         ...deletion,
       ]);
     } catch (error) {
-      return classifyUpdateFailure(error, db, authUserId, groupId, actor.id, draftId, next);
+      return classifyUpdateFailure(error, db, authUserId, groupId, actor.id, draftId, next, imageBaseKey);
     }
     return draft;
   }
 
+  const copiedState: { payload: DraftPayload | null } = { payload: null };
   try {
-    await confirmImageCopy({ db, storage: requireStorage(options.storage), now }, authUserId, groupId, {
-      source: { kind: "upload", key: copyUploadKey },
-      target: { kind: "draft", draftId },
-      finalizeStatements: (copy) => {
-        if (copy.destinationKey !== imageKey) throw new GroupError("not_found");
-        return [optimisticGuard, ...ownerChecks, update, ...deletion];
+    await confirmImageCopy(
+      {
+        db,
+        storage: requireStorage(options.storage),
+        now,
+        newGeneration: options.newGeneration,
       },
-    });
+      authUserId,
+      groupId,
+      {
+        source: { kind: "upload", key: copyUploadKey },
+        target: { kind: "draft", draftId },
+        finalizeStatements: (copy) => {
+          copiedState.payload = { ...next, imageKey: copy.destinationKey };
+          const copiedText = payloadText(copiedState.payload);
+          const update = query(`UPDATE merch_drafts SET payload = ?
+            WHERE id = ? AND group_id = ? AND created_by = ?`, copiedText, draftId, groupId, actor.id);
+          return [optimisticGuard, ...ownerChecks, update, ...deletion];
+        },
+      },
+    );
   } catch (error) {
-    return classifyUpdateFailure(error, db, authUserId, groupId, actor.id, draftId, next);
+    return classifyUpdateFailure(error, db, authUserId, groupId, actor.id, draftId, next, imageBaseKey);
   }
-  return draft;
+  if (copiedState.payload === null) {
+    const latest = await draftById(query, draftId);
+    if (latest !== null && latest.groupId === groupId && latest.createdBy === actor.id &&
+      latest.source === "manual" && samePayload(parsePayload(latest.payload), next, imageBaseKey)) {
+      return mapDraft(latest);
+    }
+    throw new GroupError("not_found");
+  }
+  return { id: draftId, createdAt: row.createdAt, ...copiedState.payload };
 }
 
 /** 下書きの削除と画像の削除待ちを同じ`batch()`に入れ、R2からの削除はCronへ任せる。 */

@@ -471,6 +471,40 @@ describe("MC03 image copy confirmation", () => {
     expect(usage()).toBeNull();
   });
 
+  it("returns retry_later when another execution writes the logical confirmation first", async () => {
+    const source = seedUpload();
+    const otherKey = draftDestination(ids.upload, ids.draft, generations.second);
+    let inserted = false;
+    const db: GroupDatabase = {
+      prepare: (sql) => fixture.db.prepare(sql),
+      batch: (statements) => {
+        if (!inserted && statements.some((statement) => (statement as { sql?: string }).sql?.includes("INSERT INTO merch_image_confirmations") === true)) {
+          insertMerchImageConfirmation(fixture.sqlite, {
+            objectKey: otherKey,
+            groupId: ids.group,
+            userId: ids.userA,
+            joinedAt: joinedAtA,
+            startedAt: start + 1_000,
+          });
+          inserted = true;
+        }
+        return fixture.db.batch(statements);
+      },
+    };
+
+    await expectGroupError(
+      confirmImageCopy({ ...fixture.dependencies(), db }, "auth-a", ids.group, {
+        source: { kind: "upload", key: source },
+        target: { kind: "draft", draftId: ids.draft },
+        finalizeStatements: draftFinalizeStatements(),
+      }),
+      "retry_later",
+    );
+    expect(confirmation(otherKey)).toMatchObject({ startedAt: start + 1_000 });
+    expect(fixture.storage.puts).toEqual([]);
+    expect(count("merch_drafts")).toBe(0);
+  });
+
   it("MI-15 cleans a failed final batch only after the safety checks and can retry with the same confirmation row", async () => {
     const source = seedUpload();
     const destination = draftDestination(ids.upload, ids.draft, generations.first);
