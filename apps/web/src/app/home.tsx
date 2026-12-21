@@ -18,7 +18,6 @@ type HomeData = {
   group: Group;
   members: Member[];
   upcoming: ConcertListItem[];
-  past: ConcertListItem[];
   attendances: MyAttendanceListItem[];
   attendancesLoaded: boolean;
   attendancesLoadError: boolean;
@@ -55,8 +54,7 @@ function HomeContent({ groupId }: { groupId: string }) {
     if (api === null) return;
     let active = true;
     const core = Promise.all([
-      api.group(groupId), api.members(groupId), api.concerts(groupId, "upcoming"), api.concerts(groupId, "past"),
-      api.ticketApplications(groupId, { applicant: "me" }),
+      api.group(groupId), api.members(groupId), api.concerts(groupId, "upcoming"), api.ticketApplications(groupId, { applicant: "me" }),
     ]);
     let myAttendances: MyAttendanceListItem[] = [];
     let attendancesLoaded = false;
@@ -67,9 +65,9 @@ function HomeContent({ groupId }: { groupId: string }) {
     }).catch(() => { attendancesLoaded = true; attendancesLoadError = true; });
     const pushSubscriptions = api.pushSubscriptions().catch(() => [] as PushSubscription[]);
     const sortedAttendances = () => [...myAttendances].sort((left, right) => right.date.localeCompare(left.date));
-    void Promise.all([core, pushSubscriptions]).then(([[group, members, upcoming, past, applications], subscriptions]) => {
+    void Promise.all([core, pushSubscriptions]).then(([[group, members, upcoming, applications], subscriptions]) => {
       if (active) {
-        setData({ group, members, upcoming, past, attendances: sortedAttendances(), attendancesLoaded, attendancesLoadError, applications, pushSubscriptions: subscriptions });
+        setData({ group, members, upcoming, attendances: sortedAttendances(), attendancesLoaded, attendancesLoadError, applications, pushSubscriptions: subscriptions });
         setLoadError(null);
       }
     }).catch((error: unknown) => { if (active) setLoadError(registrationMessage(error)); });
@@ -146,7 +144,7 @@ function HomeContent({ groupId }: { groupId: string }) {
         </Link>
       )}
 
-      <ConcertShelf attendances={data.attendances} concerts={data.past} groupId={groupId} loading={!data.attendancesLoaded} loadError={data.attendancesLoadError} />
+      <ConcertShelf attendances={data.attendances} groupId={groupId} loading={!data.attendancesLoaded} loadError={data.attendancesLoadError} />
     </RegistrationScreen>
   );
 }

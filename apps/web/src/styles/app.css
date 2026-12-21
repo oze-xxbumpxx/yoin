@@ -308,7 +308,6 @@
   }
 
   .ticket-preview { --image-height: 91px; }
-  .ticket-expanded { --image-height: clamp(208px, 66vw, 290px); border-radius: 15px; }
 
   .ticket-scene {
     height: var(--image-height);
