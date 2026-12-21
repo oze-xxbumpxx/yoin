@@ -63,6 +63,21 @@ function applyMigrations(target: DatabaseSync, directory: string) {
   }
 }
 
+function objectlessStorage() {
+  const deletes: string[] = [];
+  return {
+    deletes,
+    storage: {
+      async put() {},
+      async get() { return null; },
+      async delete(keys: string | string[]) {
+        deletes.push(...(Array.isArray(keys) ? keys : [keys]));
+      },
+      async list() { return { objects: [], truncated: false }; },
+    },
+  };
+}
+
 function id() {
   idClock += 1;
   return newUuid7(start + idClock);
@@ -270,6 +285,7 @@ describe("D01 and D02 reminder reconciliation", () => {
       VAPID_PUBLIC_KEY: "",
       VAPID_SUBJECT: "mailto:fixture@example.invalid",
       MAINTENANCE: "1",
+      STORAGE: objectlessStorage().storage,
     };
     await runFirstSlice(
       {} as Parameters<typeof runFirstSlice>[0],
@@ -278,6 +294,39 @@ describe("D01 and D02 reminder reconciliation", () => {
     );
     expect(control()).toMatchObject({ pausedAt: now, reconciledAt: null });
     expect(reminderStatus(due.id).status).toBe("scheduled");
+  });
+
+  it("does not delete merch images while rollback reconciliation remains", async () => {
+    const pausedAt = now - 2 * minute;
+    sendSqlite.prepare("INSERT INTO control (id, paused_at, reconciled_at) VALUES (1, ?, NULL)").run(pausedAt);
+    for (let index = 0; index < 20; index += 1) {
+      insertReminder({ sendAt: pausedAt - minute - index });
+    }
+    const key = "groups/group/items/rollback-waiting";
+    sqlite.prepare("INSERT INTO merch_object_deletions (object_key, requested_at, attempts) VALUES (?, ?, 0)")
+      .run(key, now - minute);
+    const storage = objectlessStorage();
+    const env = {
+      DB: db,
+      SEND_LOG_DB: sendDb,
+      BETTER_AUTH_SECRET: "fixture-auth",
+      RECOVERY_TOKEN_SECRET: "fixture-recovery",
+      VAPID_PRIVATE_KEY: "broken-vapid-fixture",
+      VAPID_PUBLIC_KEY: "",
+      VAPID_SUBJECT: "mailto:fixture@example.invalid",
+      MAINTENANCE: "0",
+      STORAGE: storage.storage,
+    };
+
+    await runFirstSlice(
+      {} as Parameters<typeof runFirstSlice>[0],
+      env as unknown as Parameters<typeof runFirstSlice>[1],
+      {} as Parameters<typeof runFirstSlice>[2],
+    );
+
+    expect(control()).toMatchObject({ pausedAt, reconciledAt: null });
+    expect(storage.deletes).toEqual([]);
+    expect(sqlite.prepare("SELECT count(*) AS count FROM merch_object_deletions WHERE object_key = ?").get(key)?.count).toBe(1);
   });
 
   it("does not run normal sending in the cron that finishes reconciliation", async () => {
@@ -293,6 +342,7 @@ describe("D01 and D02 reminder reconciliation", () => {
       VAPID_PUBLIC_KEY: "",
       VAPID_SUBJECT: "mailto:fixture@example.invalid",
       MAINTENANCE: "0",
+      STORAGE: objectlessStorage().storage,
     };
 
     await runFirstSlice(

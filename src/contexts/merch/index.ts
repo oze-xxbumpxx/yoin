@@ -23,6 +23,18 @@ export type {
   MerchUploadGrantRow,
 } from "./infrastructure/schema.ts";
 export {
+  cleanupExpiredUploads,
+  processImageConfirmations,
+  processImageDeletions,
+} from "./image-cleanup.ts";
+export type {
+  ExpiredUploadCleanupResult,
+  ImageConfirmationCleanupResult,
+  ImageDeletionCleanupResult,
+  MerchImageCleanupDatabaseDependencies,
+  MerchImageCleanupDependencies,
+} from "./image-cleanup.ts";
+export {
   merchDraftObjectKey,
   merchDraftObjectsPrefix,
   merchGroupObjectsPrefix,

@@ -54,6 +54,13 @@ function applyMigrations(target: DatabaseSync, directory: string) {
   }
 }
 
+const objectlessStorage = {
+  async put() {},
+  async get() { return null; },
+  async delete() {},
+  async list() { return { objects: [], truncated: false }; },
+};
+
 beforeEach(() => {
   sqlLog = [];
   sqlite = new DatabaseSync(":memory:");
@@ -175,6 +182,7 @@ describe("abandoned registration auth users", () => {
       SEND_LOG_DB: sendDb,
       BETTER_AUTH_SECRET: "fixture-auth",
       RECOVERY_TOKEN_SECRET: "fixture-recovery",
+      STORAGE: objectlessStorage,
     };
     const hourStart = Math.floor(now / hour) * hour;
     const clock = vi.spyOn(Date, "now").mockReturnValue(hourStart + 60_000);
@@ -212,6 +220,7 @@ describe("abandoned registration auth users", () => {
       SEND_LOG_DB: sendDb,
       BETTER_AUTH_SECRET: "fixture-auth",
       RECOVERY_TOKEN_SECRET: "fixture-recovery",
+      STORAGE: objectlessStorage,
     };
     const clock = vi.spyOn(Date, "now").mockReturnValue(Math.floor(now / hour) * hour);
     try {
@@ -250,6 +259,7 @@ describe("abandoned registration auth users", () => {
       SEND_LOG_DB: sendDb,
       BETTER_AUTH_SECRET: "fixture-auth",
       RECOVERY_TOKEN_SECRET: "fixture-recovery",
+      STORAGE: objectlessStorage,
     };
     const hourStart = Math.floor(now / hour) * hour;
     const clock = vi.spyOn(Date, "now").mockReturnValue(hourStart + 60_000);
@@ -291,6 +301,7 @@ describe("abandoned registration auth users", () => {
       VAPID_PRIVATE_KEY: "broken-vapid-fixture",
       VAPID_PUBLIC_KEY: "",
       VAPID_SUBJECT: "mailto:fixture@example.invalid",
+      STORAGE: objectlessStorage,
     };
     const errors: unknown[][] = [];
     const errorLog = vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => { errors.push(args); });
