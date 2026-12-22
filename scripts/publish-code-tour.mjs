@@ -244,6 +244,27 @@ export function deleteArgs(repo, number) {
 }
 
 /**
+ * 今載っているコードツアーの種類を読む。読めなければnull。
+ * @param {string} repo
+ * @param {string} number
+ * @param {(args: string[]) => { status: number | null, stdout?: string, stderr?: string, error?: Error }} run
+ * @returns {string | null}
+ */
+export function existingType(repo, number, run) {
+  const result = run([
+    "api",
+    "-H",
+    `X-GitHub-Api-Version: ${API_VERSION}`,
+    `repos/${repo}/pulls/${number}/artifacts/${encodeURIComponent(ARTIFACT_NAME)}`,
+    "--jq",
+    ".type",
+  ]);
+  if (result.error || result.status !== 0) return null;
+  const type = String(result.stdout ?? "").trim();
+  return type === "" ? null : type;
+}
+
+/**
  * 変更ファイルの一覧を読む。読めなければnull。
  * @param {string} repo
  * @param {string} number
@@ -351,7 +372,12 @@ export function publishCodeTour({ repo, number, file, run = gh }) {
         put.status,
       );
       // 前の版がMarkdown（generic）だと、種類を変えるPUTは断られる。
-      if (status === 409 || status === 422) {
+      // 消すのは、今載っている版がMarkdown（generic）だと確かめたときだけ。
+      // 別の理由で断られたときに、読めていた版まで消さないため。
+      if (
+        (status === 409 || status === 422) &&
+        existingType(repo, number, run) === "generic"
+      ) {
         const removed = run(deleteArgs(repo, number));
         if (!removed.error && removed.status === 0) {
           removedOld = true;

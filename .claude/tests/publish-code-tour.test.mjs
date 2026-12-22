@@ -126,6 +126,9 @@ test("前の版がMarkdownで断られたら、消してから載せ直す", () 
     file: writeTour("## どこを見るか\n\n- `routes/api/x.ts`: 入口。"),
     run(args) {
       calls.push(args);
+      if (args.includes("--jq") && String(args[3]).includes("/artifacts/")) {
+        return { status: 0, stdout: "generic\n", stderr: "" };
+      }
       if (args.includes("--jq")) {
         return { status: 0, stdout: `${SHA}\nタイトル\n`, stderr: "" };
       }
@@ -158,16 +161,48 @@ test("前の版がMarkdownで断られたら、消してから載せ直す", () 
   assert.equal(result.code, 0);
   assert.match(result.message, /載せた/);
   assert.deepEqual(
-    calls.map((args) => (args[1] === "--method" ? args[2] : args[1])),
+    calls.map((args) =>
+      args[1] === "--method" ? args[2] : args[1] === "-H" ? args[3] : args[1],
+    ),
     [
       "repos/oze-xxbumpxx/yoin/pulls/12",
       "repos/oze-xxbumpxx/yoin/pulls/12/files?per_page=100&page=1",
       "PUT",
+      "repos/oze-xxbumpxx/yoin/pulls/12/artifacts/code-tour",
       "DELETE",
       "PUT",
     ],
   );
-  assert.deepEqual(calls[3], deleteArgs("oze-xxbumpxx/yoin", "12"));
+  assert.deepEqual(calls[4], deleteArgs("oze-xxbumpxx/yoin", "12"));
+});
+
+test("今の版がHTMLなら、断られても消さない", () => {
+  const calls = [];
+  const result = publishCodeTour({
+    repo: "oze-xxbumpxx/yoin",
+    number: "12",
+    file: writeTour("変更の案内。"),
+    run(args) {
+      calls.push(args);
+      if (args.includes("--jq") && String(args[3]).includes("/artifacts/")) {
+        return { status: 0, stdout: "embedded_html\n", stderr: "" };
+      }
+      if (args.includes("--jq")) {
+        return { status: 0, stdout: `${SHA}\nタイトル\n`, stderr: "" };
+      }
+      if (String(args[1]).includes("/files?")) {
+        return { status: 0, stdout: "[]", stderr: "" };
+      }
+      return { status: 1, stdout: "", stderr: "gh: HTTP 422: Unprocessable\n" };
+    },
+  });
+  assert.equal(result.code, 0);
+  assert.match(result.message, /載せていない（HTTP 422）/);
+  assert.doesNotMatch(result.message, /消した/);
+  assert.equal(
+    calls.some((args) => args[2] === "DELETE"),
+    false,
+  );
 });
 
 test("変更ファイルの一覧を読めなければ注記して終了0", () => {

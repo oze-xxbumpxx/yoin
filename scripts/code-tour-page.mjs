@@ -128,7 +128,35 @@ export function classifyFile(path) {
 }
 
 /**
- * ツアーのMarkdownを、見出し2ごとの節に分ける。
+ * コードの囲みの開き閉じを追う。閉じるのは、開きと同じ記号が同じ数以上並び、後ろが空白だけの行。
+ * 返す関数に行を順に渡すと、その行がコードの一部（開き、中、閉じ）かを返す。
+ * @returns {(line: string) => boolean}
+ */
+export function fenceTracker() {
+  /** @type {{ marker: string, length: number } | null} */
+  let open = null;
+  return (line) => {
+    const match = line.match(/^\s*(`{3,}|~{3,})(.*)$/);
+    if (open === null) {
+      if (!match) return false;
+      if (match[1][0] === "`" && match[2].includes("`")) return false;
+      open = { marker: match[1][0], length: match[1].length };
+      return true;
+    }
+    if (
+      match &&
+      match[1][0] === open.marker &&
+      match[1].length >= open.length &&
+      match[2].trim() === ""
+    ) {
+      open = null;
+    }
+    return true;
+  };
+}
+
+/**
+ * ツアーのMarkdownを、見出し2ごとの節に分ける。コードの中の見出しは節にしない。
  * @param {string} markdown
  * @returns {{ title: string, lines: string[] }[]}
  */
@@ -136,23 +164,23 @@ export function splitSections(markdown) {
   /** @type {{ title: string, lines: string[] }[]} */
   const sections = [];
   let current = null;
-  let inFence = false;
+  const inCode = fenceTracker();
   for (const raw of markdown.replace(/\r\n/g, "\n").split("\n")) {
-    if (/^\s*(```|~~~)/.test(raw)) inFence = !inFence;
-    const heading = !inFence && raw.match(/^##\s+(.+?)\s*#*\s*$/);
+    const code = inCode(raw);
+    const heading = !code && raw.match(/^##\s+(.+?)\s*#*\s*$/);
     if (heading) {
       current = { title: heading[1], lines: [] };
       sections.push(current);
       continue;
     }
-    if (!inFence && /^#\s/.test(raw)) continue;
+    if (!code && /^#\s/.test(raw)) continue;
     if (current) current.lines.push(raw);
   }
   return sections;
 }
 
 /**
- * 節の中の箇条書きを取り出す。項目の下に字下げして書いた行（続きの文、表、コード）は、その項目の中身にする。
+ * 節の中の箇条書き（-、*、+、番号つき）を取り出す。項目の下に字下げして書いた行（続きの文、表、コード）は、その項目の中身にする。
  * 箇条書きの外の行は、rest にそのまま残す。
  * @param {string[]} lines
  * @returns {{ items: string[], extras: string[][], rest: string[], prose: string[] }}
@@ -165,11 +193,12 @@ export function listItems(lines) {
   /** @type {string[]} */
   const rest = [];
   let inItem = false;
-  let inFence = false;
+  const inCode = fenceTracker();
   // 項目の中身の字下げ。最初の中身の行で決め、どの行からもその数だけ除く。
   let indent = 0;
   for (const line of lines) {
-    const bullet = !inFence && line.match(/^\s{0,1}[-*+]\s+(.*)$/);
+    const code = inCode(line);
+    const bullet = !code && line.match(/^\s{0,1}(?:[-*+]|\d+[.)])\s+(.*)$/);
     if (bullet) {
       items.push(bullet[1]);
       extras.push([]);
@@ -177,19 +206,18 @@ export function listItems(lines) {
       indent = 0;
       continue;
     }
-    if (inItem && (line.trim() === "" || /^\s{2,}\S/.test(line) || inFence)) {
+    if (inItem && (line.trim() === "" || /^\s{2,}\S/.test(line) || code)) {
       const extra = extras[extras.length - 1];
-      if (/^\s*(```|~~~)/.test(line)) inFence = !inFence;
       if (indent === 0 && line.trim() !== "") {
         indent = (line.match(/^\s*/) ?? [""])[0].length;
       }
       const lead = (line.match(/^\s*/) ?? [""])[0].length;
       const dedented = line.slice(Math.min(lead, indent));
       if (
-        !inFence &&
+        !code &&
         extra.length === 0 &&
         line.trim() !== "" &&
-        !/^(```|~~~|\|)/.test(dedented)
+        !/^\|/.test(dedented)
       ) {
         items[items.length - 1] += ` ${line.trim()}`;
         continue;
@@ -198,7 +226,6 @@ export function listItems(lines) {
       continue;
     }
     inItem = false;
-    if (/^\s*(```|~~~)/.test(line)) inFence = !inFence;
     rest.push(line);
   }
   const prose = rest.map((line) => line.trim()).filter((line) => line !== "");
@@ -217,12 +244,16 @@ export function renderBlocks(lines) {
   let i = 0;
   while (i < lines.length) {
     const line = lines[i];
-    const fence = line.match(/^\s*(```|~~~)\s*([\w-]*)/);
+    const fence = line.match(/^\s*(`{3,}|~{3,})\s*([\w-]*)/);
     if (fence) {
       const lang = fence[2];
+      const marker = fence[1][0];
+      const length = fence[1].length;
       const body = [];
       i += 1;
-      while (i < lines.length && !/^\s*(```|~~~)\s*$/.test(lines[i])) {
+      while (i < lines.length) {
+        const close = lines[i].match(/^\s*(`{3,}|~{3,})\s*$/);
+        if (close && close[1][0] === marker && close[1].length >= length) break;
         body.push(lines[i]);
         i += 1;
       }

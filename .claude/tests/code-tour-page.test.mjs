@@ -206,3 +206,22 @@ test("数行だけ変えた公開APIも、載っていなければ警告する",
   });
   assert.match(html, /注意が要るファイルが1件ある/);
 });
+
+test("番号つきの項目も、どこを見るかに数える", () => {
+  const { items } = listItems(["1. `a.ts`: 理由", "2) `b.ts`: 理由"]);
+  assert.deepEqual(items, ["`a.ts`: 理由", "`b.ts`: 理由"]);
+});
+
+test("別の記号の囲みの行で、コードを閉じない", () => {
+  const sections = splitSections(
+    "## この変更で何が変わるか\n\n```text\n~~~diff\n```\n\n## どこを見るか\n\n- `a.ts`: 理由\n\n## 確かめたこと\n\n- `pnpm test`: pass\n",
+  );
+  assert.deepEqual(
+    sections.map((section) => section.title),
+    ["この変更で何が変わるか", "どこを見るか", "確かめたこと"],
+  );
+  assert.match(
+    renderBlocks(["```text", "~~~diff", "```", "本文"]),
+    /<p>本文<\/p>/,
+  );
+});
