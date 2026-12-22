@@ -1,4 +1,6 @@
+import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Button } from "../components/ui/button";
 import { ConcertArt } from "../components/ui/concert-art";
@@ -8,6 +10,8 @@ import { useAccount } from "./account-provider";
 import { concertColor, ticketTextColor } from "./concert-utils";
 import { concertErrorText, useCatalogApi } from "./concert-screen-utils";
 import { memberColor } from "./member-color";
+import { merchQueryKeys } from "./merch-api";
+import type { MerchSummary } from "./merch-api";
 import { RegistrationError } from "./registration";
 import type { ConcertAttendanceList, ConcertChange, ConcertDetail as ConcertDetailResponse, TicketApplication } from "./registration";
 import { ActionProgress, detailClass, newRequestId, Notice, RegistrationScreen, registrationMessage, useAction } from "./registration-screen";
@@ -68,6 +72,14 @@ export function ConcertDetail() {
   const [missing, setMissing] = useState(false);
   const now = Date.now();
   const attendanceAction = useAction();
+  const merchSummaryQuery = useQuery({
+    queryKey: merchQueryKeys.summary(groupId, concertId),
+    queryFn: () => {
+      if (api === null) throw new RegistrationError(0, "unauthenticated");
+      return api.merchSummary(groupId, concertId);
+    },
+    enabled: api !== null && groupId !== "" && concertId !== "",
+  });
   useEffect(() => {
     if (api === null) return;
     let active = true;
@@ -197,6 +209,10 @@ export function ConcertDetail() {
           <p className="mt-1 text-[13px]">{changedLabels.join("・")}が変わりました</p>
         </section>}
         <ConcertOverview concert={concert} daysRemaining={daysRemaining} seat={seat} />
+        <nav aria-label="公演の操作" className="grid grid-cols-2 gap-3">
+          <ConcertEntryLink to="setlist" label="セトリ" detail={concert.setlistCount > 0 ? `${concert.setlistCount}曲` : null} icon={<SetlistEntryIcon />} />
+          <MerchEntryLink summary={merchSummaryQuery.data ?? null} />
+        </nav>
         <Notice message={attendanceLoadError} />
         {attendanceList !== null && currentUser !== null && daysRemaining !== null && <section aria-label="参戦" className="space-y-3">
           {attendanceList.invitedBy.length > 0 && <section aria-label="同行者に入れられた知らせ" className="rounded-md bg-accent-soft p-4 text-accent-ink">
@@ -251,15 +267,6 @@ export function ConcertDetail() {
           setCancelConfirmOpen(false);
           if (ownAttendanceId !== null) void attendanceAction.run(() => cancelAttendance(ownAttendanceId));
         }} />
-        <section aria-label="公演の操作">
-          <Link to="setlist" className="flex min-h-[64px] items-center justify-between gap-3 rounded-2xl bg-card px-4 py-3 focus-visible:outline-2 focus-visible:outline-ring">
-            <span className="flex min-w-0 items-center gap-3">
-              <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5 shrink-0 text-accent-ink" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18V5l10-2v13" /><circle cx="6.5" cy="18" r="2.5" /><circle cx="16.5" cy="16" r="2.5" /></svg>
-              <span className="font-bold">セトリ{concert.setlistCount > 0 && <span className={`${detailClass} ml-2 font-normal`}>{concert.setlistCount}曲</span>}</span>
-            </span>
-            <ChevronRightIcon />
-          </Link>
-        </section>
         <section className="space-y-3" aria-labelledby="concert-applications">
           <div className="flex items-center justify-between gap-3">
             <h2 id="concert-applications" className="text-xl font-bold">チケット申込</h2>
@@ -276,6 +283,48 @@ export function ConcertDetail() {
       </>}
     </RegistrationScreen>
   );
+}
+
+const concertEntryLinkClass = "flex min-h-16 items-center gap-2 rounded-2xl bg-card px-3 py-2 focus-visible:outline-2 focus-visible:outline-ring";
+
+function ConcertEntryLink({ to, label, detail, icon }: { to: string; label: string; detail: string | null; icon: ReactNode }) {
+  return (
+    <Link to={to} className={concertEntryLinkClass}>
+      {icon}
+      <span className="min-w-0 flex-1">
+        <span className="flex items-baseline gap-1 font-bold">
+          <span>{label}</span>
+          {detail !== null && <span className="shrink-0 text-[12px] font-normal text-muted-foreground">{detail}</span>}
+        </span>
+      </span>
+      <ChevronRightIcon />
+    </Link>
+  );
+}
+
+function MerchEntryLink({ summary }: { summary: MerchSummary | null }) {
+  const label = summary === null ? "グッズ" : `グッズ、品目${summary.itemCount}件、買う物${summary.myPurchaseCount}件`;
+  return (
+    <Link to="merch" aria-label={label} className={concertEntryLinkClass}>
+      <MerchEntryIcon />
+      <span className="min-w-0 flex-1">
+        <span className="flex items-baseline gap-1 font-bold">
+          <span>グッズ</span>
+          {summary !== null && <span className="shrink-0 text-[12px] font-normal text-muted-foreground">{summary.itemCount}件</span>}
+        </span>
+        {summary !== null && <span className="mt-0.5 block text-[12px] leading-4 text-muted-foreground">買う物{summary.myPurchaseCount}件</span>}
+      </span>
+      <ChevronRightIcon />
+    </Link>
+  );
+}
+
+function SetlistEntryIcon() {
+  return <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5 shrink-0 text-accent-ink" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18V5l10-2v13" /><circle cx="6.5" cy="18" r="2.5" /><circle cx="16.5" cy="16" r="2.5" /></svg>;
+}
+
+function MerchEntryIcon() {
+  return <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5 shrink-0 text-accent-ink" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M6 8h12l1 12H5L6 8Z" /><path d="M9 10V7a3 3 0 0 1 6 0v3" /></svg>;
 }
 
 function ConcertDetailHeader() {

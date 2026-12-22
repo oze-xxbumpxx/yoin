@@ -114,6 +114,42 @@ describe("W03 concert detail", () => {
       .toBe("/groups/band/account");
   });
 
+  it("shows the merch entry below the concert overview with both counts and opens the merch list (MW-07)", async () => {
+    const merchSummary = vi.fn(async () => ({ itemCount: 3, myPurchaseCount: 2 }));
+    const { router } = renderConcertApp("/groups/band/concerts/concert", {
+      concert: async () => concertDetail(),
+      merchSummary,
+      merchList: async () => ({ tourItems: [], concertItems: [], imagesPaused: false, myDraftCount: 0 }),
+      merchDrafts: async () => [],
+      members: async () => [],
+      ...attendanceOverrides(attendanceList([])),
+    });
+
+    const entry = await screen.findByRole("link", { name: "グッズ、品目3件、買う物2件" });
+    expect(merchSummary).toHaveBeenCalledWith("band", "concert");
+    expect(entry.getAttribute("href")).toBe("/groups/band/concerts/concert/merch");
+    expect(entry.textContent).toContain("グッズ3件");
+    expect(entry.textContent).toContain("買う物2件");
+    const overview = screen.getByLabelText("公演の概要");
+    expect(overview.compareDocumentPosition(entry) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+
+    fireEvent.click(entry);
+    expect(await screen.findByRole("heading", { name: "公演限定グッズ" })).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/groups/band/concerts/concert/merch");
+  });
+
+  it("shows the merch entry when both counts are zero", async () => {
+    renderConcertApp("/groups/band/concerts/concert", {
+      concert: async () => concertDetail(),
+      merchSummary: async () => ({ itemCount: 0, myPurchaseCount: 0 }),
+      ...attendanceOverrides(attendanceList([])),
+    });
+
+    const entry = await screen.findByRole("link", { name: "グッズ、品目0件、買う物0件" });
+    expect(entry.textContent).toContain("グッズ0件");
+    expect(entry.textContent).toContain("買う物0件");
+  });
+
   it("uses the default artwork without artists and still shows the badge seven days before", async () => {
     vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-03T00:00:00+09:00"));
     renderConcertApp("/groups/band/concerts/concert", {
