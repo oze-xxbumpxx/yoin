@@ -1,0 +1,312 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { merchInvalidationKeys, merchQueryKeys } from "../../src/app/merch-api";
+import type { MerchList, MerchPurchaseItem, MerchPurchaseList, MerchPurchaseStatusInput } from "../../src/app/merch-api";
+import { RegistrationError } from "../../src/app/registration";
+import { renderConcertApp } from "./concert-test-utils";
+
+const concertId = "00000000-0000-7000-8000-000000000101";
+const itemId = "00000000-0000-7000-8000-000000000401";
+const towelId = "00000000-0000-7000-8000-000000000402";
+const path = `/groups/band/concerts/${concertId}/merch/buy`;
+
+function purchaseItem(overrides: Partial<MerchPurchaseItem> = {}): MerchPurchaseItem {
+  return {
+    id: itemId,
+    name: "Tシャツ",
+    price: 2000,
+    imageUrl: "/api/groups/band/images/groups/band/items/tshirt/image",
+    owner: { kind: "tour", id: "00000000-0000-7000-8000-000000000201" },
+    position: 1,
+    totalQuantity: 4,
+    requests: [
+      { userId: "user", displayName: "User", quantity: 1 },
+      { userId: "b", displayName: "B", quantity: 2 },
+      { userId: "c", displayName: "C", quantity: 1 },
+    ],
+    purchaseStatus: null,
+    amount: 8000,
+    ...overrides,
+  };
+}
+
+function purchaseList(overrides: Partial<MerchPurchaseList> = {}): MerchPurchaseList {
+  return {
+    items: [purchaseItem()],
+    total: 8000,
+    totalExcludingSoldOut: 8000,
+    unpricedCount: 0,
+    ...overrides,
+  };
+}
+
+function merchList(overrides: Partial<MerchList> = {}): MerchList {
+  return {
+    tourItems: [],
+    concertItems: [],
+    imagesPaused: false,
+    myDraftCount: 0,
+    ...overrides,
+  };
+}
+
+function renderBuyList(overrides: Parameters<typeof renderConcertApp>[1] = {}) {
+  return renderConcertApp(path, {
+    merchList: async () => merchList(),
+    myMerchPurchases: async () => purchaseList(),
+    ...overrides,
+  });
+}
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+describe("MW-21 S-16 totals", () => {
+  it("shows the total excluding sold-out items, the total for all items, and the unpriced count", async () => {
+    renderBuyList({
+      myMerchPurchases: async () => purchaseList({
+        items: [
+          purchaseItem(),
+          purchaseItem({ id: towelId, name: "タオル", price: 0, totalQuantity: 2, amount: 0, position: 2 }),
+          purchaseItem({
+            id: "00000000-0000-7000-8000-000000000403",
+            name: "ペンライト",
+            price: null,
+            imageUrl: null,
+            totalQuantity: 1,
+            amount: null,
+            position: 3,
+          }),
+          purchaseItem({
+            id: "00000000-0000-7000-8000-000000000404",
+            name: "パンフレット",
+            price: 3000,
+            totalQuantity: 1,
+            amount: 3000,
+            purchaseStatus: "sold_out",
+            position: 4,
+          }),
+        ],
+        total: 11000,
+        totalExcludingSoldOut: 8000,
+        unpricedCount: 1,
+      }),
+    });
+
+    expect(await screen.findByText("売り切れを除いた合計")).toBeTruthy();
+    const totals = within(screen.getByRole("region", { name: "合計" }));
+    expect(totals.getByText("¥8,000")).toBeTruthy();
+    expect(totals.getByText("全品の合計")).toBeTruthy();
+    expect(totals.getByText("¥11,000")).toBeTruthy();
+    expect(screen.getByText("価格なしの1件は合計に入っていません")).toBeTruthy();
+    expect(screen.getByText("価格なし")).toBeTruthy();
+  });
+});
+
+describe("MW-22 S-16 requester breakdown", () => {
+  it("shows the total quantity, the own row as 自分, other requester rows, and the amount", async () => {
+    renderBuyList();
+
+    expect(await screen.findByRole("heading", { name: /Tシャツ/ })).toBeTruthy();
+    expect(screen.getByText("× 4")).toBeTruthy();
+    expect(screen.getByText("自分 1・B 2・C 1")).toBeTruthy();
+    expect(screen.getAllByText("¥8,000").length).toBeGreaterThan(0);
+  });
+
+  it("uses the item image URL when images are not paused", async () => {
+    renderBuyList();
+
+    const image = await screen.findByRole("img", { name: "Tシャツの写真" });
+    expect(image.getAttribute("src")).toBe("/api/groups/band/images/groups/band/items/tshirt/image");
+  });
+});
+
+describe("MW-23 S-16 purchase status", () => {
+  it("puts 買えた, reloads the merch queries, and shows the total returned after the change", async () => {
+    let purchases = purchaseList();
+    const putMerchPurchaseStatus = vi.fn(async (_group: string, _concert: string, _item: string, input: MerchPurchaseStatusInput) => {
+      purchases = purchaseList({
+        items: [purchaseItem({ purchaseStatus: input.purchaseStatus })],
+        total: 8000,
+        totalExcludingSoldOut: input.purchaseStatus === "sold_out" ? 0 : 8000,
+      });
+      return { itemId, purchaseStatus: input.purchaseStatus };
+    });
+    const { store } = renderBuyList({
+      myMerchPurchases: async () => purchases,
+      putMerchPurchaseStatus,
+    });
+
+    const select = await screen.findByLabelText("Tシャツの印") as unknown as HTMLSelectElement;
+    expect(select.value).toBe("");
+    expect(select.querySelector('option[value="clear"]')).toBeNull();
+    await waitFor(() => expect(store.getSnapshot()).not.toBeNull());
+    const queryClient = store.getSnapshot()?.queryClient;
+    expect(queryClient).toBeDefined();
+    const invalidateQueries = vi.spyOn(queryClient!, "invalidateQueries");
+
+    fireEvent.change(select, { target: { value: "bought" } });
+
+    await waitFor(() => expect(putMerchPurchaseStatus).toHaveBeenCalledTimes(1));
+    expect(putMerchPurchaseStatus).toHaveBeenCalledWith("band", concertId, itemId, { purchaseStatus: "bought" });
+    const invalidatedKeys = invalidateQueries.mock.calls.map((call) => (call[0] as { queryKey: readonly unknown[] }).queryKey);
+    for (const key of merchInvalidationKeys("band", concertId)) {
+      expect(invalidatedKeys).toContainEqual(key);
+    }
+    await waitFor(() => expect((screen.getByLabelText("Tシャツの印") as unknown as HTMLSelectElement).value).toBe("bought"));
+  });
+
+  it("puts 売り切れ and 印を外す", async () => {
+    let purchases = purchaseList({ items: [purchaseItem({ purchaseStatus: "bought" })] });
+    const putMerchPurchaseStatus = vi.fn(async (_group: string, _concert: string, _item: string, input: MerchPurchaseStatusInput) => {
+      purchases = purchaseList({ items: [purchaseItem({ purchaseStatus: input.purchaseStatus })] });
+      return { itemId, purchaseStatus: input.purchaseStatus };
+    });
+    renderBuyList({
+      myMerchPurchases: async () => purchases,
+      putMerchPurchaseStatus,
+    });
+
+    const select = await screen.findByLabelText("Tシャツの印") as unknown as HTMLSelectElement;
+    expect(select.value).toBe("bought");
+    expect(select.querySelector('option[value="clear"]')).not.toBeNull();
+
+    fireEvent.change(select, { target: { value: "sold_out" } });
+    await waitFor(() => expect(putMerchPurchaseStatus).toHaveBeenCalledWith("band", concertId, itemId, { purchaseStatus: "sold_out" }));
+    await waitFor(() => expect((screen.getByLabelText("Tシャツの印") as unknown as HTMLSelectElement).value).toBe("sold_out"));
+
+    fireEvent.change(screen.getByLabelText("Tシャツの印"), { target: { value: "clear" } });
+    await waitFor(() => expect(putMerchPurchaseStatus).toHaveBeenCalledWith("band", concertId, itemId, { purchaseStatus: null }));
+    await waitFor(() => expect((screen.getByLabelText("Tシャツの印") as unknown as HTMLSelectElement).value).toBe(""));
+  });
+
+  it("shows an error and does not invalidate the queries when the status update fails", async () => {
+    const putMerchPurchaseStatus = vi.fn(async () => {
+      throw new RegistrationError(500, "internal");
+    });
+    const { store } = renderBuyList({ putMerchPurchaseStatus });
+    await screen.findByLabelText("Tシャツの印");
+    await waitFor(() => expect(store.getSnapshot()).not.toBeNull());
+    const queryClient = store.getSnapshot()?.queryClient;
+    expect(queryClient).toBeDefined();
+    const invalidateQueries = vi.spyOn(queryClient!, "invalidateQueries");
+
+    fireEvent.change(screen.getByLabelText("Tシャツの印"), { target: { value: "bought" } });
+
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.getByText("処理できませんでした。しばらくしてからやり直してください。")).toBeTruthy();
+    expect(invalidateQueries).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["not_found", 404],
+    ["forbidden", 403],
+  ] as const)("reloads the purchase list and explains the change when the status update fails with %s", async (code, status) => {
+    let purchases = purchaseList();
+    const myMerchPurchases = vi.fn(async () => purchases);
+    const putMerchPurchaseStatus = vi.fn(async () => {
+      purchases = purchaseList({ items: [], total: 0, totalExcludingSoldOut: 0 });
+      throw new RegistrationError(status, code);
+    });
+    renderBuyList({ myMerchPurchases, putMerchPurchaseStatus });
+
+    fireEvent.change(await screen.findByLabelText("Tシャツの印"), { target: { value: "bought" } });
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("担当か品目が変わったため、印を付けられませんでした。最新の一覧を確かめてください。");
+    expect(alert.textContent).not.toContain("グループが見つかりません。");
+    await waitFor(() => expect(screen.getByRole("heading", { name: "買う物はありません" })).toBeTruthy());
+    expect(screen.queryByRole("heading", { name: /Tシャツ/ })).toBeNull();
+    expect(myMerchPurchases).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("S-16 load failure", () => {
+  it("keeps the loaded list and offers retry when a later reload fails", async () => {
+    let failList = false;
+    const merchListMock = vi.fn(async () => {
+      if (failList) throw new Error("temporary network failure");
+      return merchList();
+    });
+    const purchasesMock = vi.fn(async () => purchaseList());
+    const { store } = renderBuyList({ merchList: merchListMock, myMerchPurchases: purchasesMock });
+    expect(await screen.findByRole("heading", { name: /Tシャツ/ })).toBeTruthy();
+    await waitFor(() => expect(store.getSnapshot()).not.toBeNull());
+    const queryClient = store.getSnapshot()?.queryClient;
+    expect(queryClient).toBeDefined();
+
+    failList = true;
+    vi.useFakeTimers();
+    void queryClient!.invalidateQueries({ queryKey: merchQueryKeys.list("band", concertId) });
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    await vi.waitFor(() => expect(screen.getByRole("alert").textContent).toContain("時間をおいてやり直してください。"));
+    expect(screen.getByRole("heading", { name: /Tシャツ/ })).toBeTruthy();
+    expect(screen.getByText("売り切れを除いた合計")).toBeTruthy();
+    expect(purchasesMock).toHaveBeenCalledTimes(1);
+
+    failList = false;
+    fireEvent.click(screen.getByRole("button", { name: "もう一度読み込む" }));
+    await vi.waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(screen.getByRole("heading", { name: /Tシャツ/ })).toBeTruthy();
+  });
+
+  it("shows a retry button, reloads only the failed query, and does not expose the exception message", async () => {
+    vi.useFakeTimers();
+    let listCalls = 0;
+    let failList = true;
+    const merchListMock = vi.fn(async () => {
+      listCalls += 1;
+      if (failList) throw new Error("secret-token-in-message");
+      return merchList();
+    });
+    const purchasesMock = vi.fn(async () => purchaseList());
+    renderBuyList({ merchList: merchListMock, myMerchPurchases: purchasesMock });
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    await vi.waitFor(() => expect(screen.getByRole("alert").textContent).toContain("時間をおいてやり直してください。"));
+    expect(screen.getByRole("alert").textContent).not.toContain("secret-token-in-message");
+    const listCallsBeforeRetry = listCalls;
+
+    failList = false;
+    fireEvent.click(screen.getByRole("button", { name: "もう一度読み込む" }));
+
+    await vi.waitFor(() => expect(screen.getByRole("heading", { name: /Tシャツ/ })).toBeTruthy());
+    expect(merchListMock).toHaveBeenCalledTimes(listCallsBeforeRetry + 1);
+    expect(purchasesMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("MW-24 S-16 empty and paused images", () => {
+  it("shows the empty state from the sample when there are no purchase items", async () => {
+    renderBuyList({
+      myMerchPurchases: async () => purchaseList({ items: [], total: 0, totalExcludingSoldOut: 0 }),
+    });
+
+    expect(await screen.findByRole("heading", { name: "買う物はありません" })).toBeTruthy();
+    expect(screen.getByText("購入を担当する品目がここに並びます。")).toBeTruthy();
+    expect(screen.queryByText("売り切れを除いた合計")).toBeNull();
+  });
+
+  it("reads merch-list on a direct visit, shows the paused-image notice, and does not render the image URL", async () => {
+    const merchListMock = vi.fn(async () => merchList({ imagesPaused: true }));
+    renderBuyList({
+      merchList: merchListMock,
+      myMerchPurchases: async () => purchaseList({
+        items: [
+          purchaseItem(),
+          purchaseItem({ id: towelId, name: "タオル", imageUrl: null, price: 0, totalQuantity: 1, amount: 0, position: 2 }),
+        ],
+      }),
+    });
+
+    expect((await screen.findAllByText("今月は画像を表示できません")).length).toBe(1);
+    expect(merchListMock).toHaveBeenCalledWith("band", concertId);
+    expect(screen.queryByRole("img", { name: "Tシャツの写真" })).toBeNull();
+    expect(document.querySelector('img[src^="/api/groups/band/images/"]')).toBeNull();
+  });
+});
