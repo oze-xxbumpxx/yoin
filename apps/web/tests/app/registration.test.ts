@@ -145,16 +145,16 @@ describe("catalog API client", () => {
     const item = { id: "item", position: 1, title: "Song", artistId: null, note: null };
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(Response.json({ code: "in_use", blockers: { ticketApplications: 2, setlistItems: 3 } }, { status: 409 }))
-      .mockResolvedValueOnce(Response.json({ code: "in_use", blockers: { ticketApplications: 2, setlistItems: 3, attendances: 4 } }, { status: 409 }))
+      .mockResolvedValueOnce(Response.json({ code: "in_use", blockers: { ticketApplications: 2, setlistItems: 3, attendances: 4, merchItems: 5, merchLists: 6 } }, { status: 409 }))
       .mockResolvedValueOnce(Response.json({ code: "stale_version", current: { version: 4, items: [item] } }, { status: 409 }))
       .mockResolvedValueOnce(Response.json({ code: "already_exists", existingId: "existing-artist" }, { status: 409 }));
     const api = createRegistrationApi(origin, fetcher);
 
     await expect(api.deleteConcert("group", "concert")).rejects.toMatchObject({
-      code: "in_use", blockers: { ticketApplications: 2, setlistItems: 3, attendances: 0 },
+      code: "in_use", blockers: { ticketApplications: 2, setlistItems: 3, attendances: 0, merchItems: 0, merchLists: 0 },
     });
     await expect(api.deleteConcert("group", "concert")).rejects.toMatchObject({
-      code: "in_use", blockers: { ticketApplications: 2, setlistItems: 3, attendances: 4 },
+      code: "in_use", blockers: { ticketApplications: 2, setlistItems: 3, attendances: 4, merchItems: 5, merchLists: 6 },
     });
     await expect(api.saveSetlist("group", "concert", { version: 2, items: [] })).rejects.toMatchObject({
       code: "stale_version", current: { version: 4, items: [item] },
@@ -179,12 +179,12 @@ describe("catalog API client", () => {
     await expect(api.concert("group", "concert")).resolves.toEqual({
       ...concert,
       setlistCount: 0,
-      blockers: { ticketApplications: 0, setlistItems: 0, attendances: 0 },
+      blockers: { ticketApplications: 0, setlistItems: 0, attendances: 0, merchItems: 0, merchLists: 0 },
       changed: null,
       changedAt: null,
     });
     await expect(api.concert("group", "concert")).resolves.toMatchObject({
-      blockers: { ticketApplications: 1, setlistItems: 2, attendances: 0 },
+      blockers: { ticketApplications: 1, setlistItems: 2, attendances: 0, merchItems: 0, merchLists: 0 },
     });
   });
 

@@ -18,6 +18,7 @@ import { NewTicketApplicationScreen, TicketApplicationScreen } from "./ticket";
 import { MembersAndInvites } from "./members-and-invites";
 import { MerchDraftRoute } from "./merch-draft";
 import { MerchList } from "./merch-list";
+import { MerchRequestedListRoute } from "./merch-requested-list";
 import { HeldReminders } from "./held-reminders";
 import { myGroupNavigationState } from "./my-navigation";
 import { Recovery } from "./recovery";
@@ -145,6 +146,7 @@ export const appRoutes: RouteObject[] = [{
             { path: "merch", element: <MerchList /> },
             { path: "merch-drafts/new", element: <MerchDraftRoute /> },
             { path: "merch-drafts/:draftId", element: <MerchDraftRoute /> },
+            { path: "merch/requested", element: <MerchRequestedListRoute /> },
           ],
         },
         { path: "ticket-applications/new", element: <NewTicketApplicationScreen /> },
