@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { memberColor } from "../../src/app/member-color";
+import { merchQueryKeys } from "../../src/app/merch-api";
 import { RegistrationError } from "../../src/app/registration";
 import type { AttendanceRecord, ConcertAttendance, ConcertAttendanceList, TicketApplication } from "../../src/app/registration";
 import { concertDetail, concertListItem, renderConcertApp } from "./concert-test-utils";
@@ -112,6 +113,77 @@ describe("W03 concert detail", () => {
     expect(screen.queryByLabelText("公演の券")).toBeNull();
     expect(within(screen.getByRole("navigation", { name: "グループのナビゲーション" })).getByRole("link", { name: /自分/u }).getAttribute("href"))
       .toBe("/groups/band/account");
+  });
+
+  it("shows the merch entry below the concert overview with both counts and opens the merch list (MW-07)", async () => {
+    const merchSummary = vi.fn(async () => ({ itemCount: 3, myPurchaseCount: 2 }));
+    const { router } = renderConcertApp("/groups/band/concerts/concert", {
+      concert: async () => concertDetail(),
+      merchSummary,
+      merchList: async () => ({ tourItems: [], concertItems: [], imagesPaused: false, myDraftCount: 0 }),
+      merchDrafts: async () => [],
+      members: async () => [],
+      ...attendanceOverrides(attendanceList([])),
+    });
+
+    const entry = await screen.findByRole("link", { name: "グッズ、品目3件、買う物2件" });
+    expect(merchSummary).toHaveBeenCalledWith("band", "concert");
+    expect(entry.getAttribute("href")).toBe("/groups/band/concerts/concert/merch");
+    expect(entry.textContent).toContain("グッズ3件");
+    expect(entry.textContent).toContain("買う物2件");
+    const overview = screen.getByLabelText("公演の概要");
+    expect(overview.compareDocumentPosition(entry) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+
+    fireEvent.click(entry);
+    expect(await screen.findByRole("heading", { name: "公演限定グッズ" })).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/groups/band/concerts/concert/merch");
+  });
+
+  it("shows the merch entry when both counts are zero", async () => {
+    renderConcertApp("/groups/band/concerts/concert", {
+      concert: async () => concertDetail(),
+      merchSummary: async () => ({ itemCount: 0, myPurchaseCount: 0 }),
+      ...attendanceOverrides(attendanceList([])),
+    });
+
+    const entry = await screen.findByRole("link", { name: "グッズ、品目0件、買う物0件" });
+    expect(entry.textContent).toContain("グッズ0件");
+    expect(entry.textContent).toContain("買う物0件");
+  });
+
+  it("shows the merch entry without counts while the summary is loading", async () => {
+    const summaryRequest = deferred<{ itemCount: number; myPurchaseCount: number }>();
+    const { store } = renderConcertApp("/groups/band/concerts/concert", {
+      concert: async () => concertDetail(),
+      merchSummary: async () => summaryRequest.promise,
+      ...attendanceOverrides(attendanceList([])),
+    });
+
+    await waitFor(() => {
+      expect(store.getSnapshot()?.queryClient.getQueryState(merchQueryKeys.summary("band", "concert"))?.status).toBe("pending");
+    });
+    const entry = await screen.findByRole("link", { name: /^グッズ$/u });
+    expect(entry.textContent).toBe("グッズ");
+    expect(entry.textContent).not.toContain("0件");
+  });
+
+  it("keeps the merch entry without counts when the summary fails", async () => {
+    vi.useFakeTimers();
+    try {
+      renderConcertApp("/groups/band/concerts/concert", {
+        concert: async () => concertDetail(),
+        merchSummary: async () => { throw new RegistrationError(500, "internal"); },
+        ...attendanceOverrides(attendanceList([])),
+      });
+
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+      const entry = screen.getByRole("link", { name: /^グッズ$/u });
+      expect(entry.textContent).toBe("グッズ");
+      expect(entry.textContent).not.toContain("0件");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("uses the default artwork without artists and still shows the badge seven days before", async () => {
