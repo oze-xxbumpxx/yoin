@@ -1,20 +1,25 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Button } from "../components/ui/button";
+import { ConcertArt } from "../components/ui/concert-art";
+import { InitialAvatar } from "../components/ui/initial-avatar";
 import { useAccount } from "./account-provider";
-import { formatConcertDate } from "./concert-utils";
+import { concertColor, formatConcertDate } from "./concert-utils";
 import { memberColor } from "./member-color";
 import { HistoryBackButton } from "./my-navigation";
 import { RegistrationError } from "./registration";
 import type { AttendanceCompanionInput, AttendanceRecord, ConcertDetail, Member, MyAttendance } from "./registration";
 import {
-  ActionProgress, detailClass, fieldClass, labelClass, Notice, RegistrationScreen, registrationMessage, useAction,
+  ActionProgress, detailClass, Notice, RegistrationScreen, registrationMessage, useAction,
 } from "./registration-screen";
 
 const companionLimit = 20;
 const seatMaxLength = 100;
 const commentMaxLength = 1000;
 const companionNameMaxLength = 50;
+const inputClass = "mt-3 block min-h-12 w-full min-w-0 rounded-[12px] border border-input bg-card px-4 text-[15px] font-normal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-invalid:border-destructive";
+const recordLabelClass = "block min-w-0 text-[15px] font-bold";
+const japaneseWeekdays = ["日", "月", "火", "水", "木", "金", "土"] as const;
 
 type NormalAttendance = MyAttendance & { snapshot: false; concertId: string; groupId: string };
 type ScreenData = {
@@ -40,6 +45,14 @@ function japanToday(now: number) {
 
 function nullIfBlank(value: string) {
   return value.trim() === "" ? null : value;
+}
+
+function formatRecordDate(date: string) {
+  const year = Number(date.slice(0, 4));
+  const month = Number(date.slice(5, 7));
+  const day = Number(date.slice(8, 10));
+  const weekday = japaneseWeekdays[new Date(Date.UTC(year, month - 1, day)).getUTCDay()];
+  return `${month}月${day}日（${weekday}）`;
 }
 
 function companionKey(companion: EditableCompanion) {
@@ -113,12 +126,11 @@ function editableAttendance(attendance: MyAttendance): NormalAttendance | null {
   return attendance as NormalAttendance;
 }
 
-function AttendanceRecordHeader({ title, eyebrow, fallback }: { title: string; eyebrow?: string; fallback: string }) {
+function AttendanceRecordHeader({ title, fallback }: { title: string; fallback: string }) {
   return (
     <div className="flex items-center gap-4">
       <HistoryBackButton fallback={fallback} />
       <div className="min-w-0">
-        {eyebrow !== undefined && <p className="mb-2 font-latin text-[11px] font-bold tracking-[0.14em] text-muted-foreground">{eyebrow}</p>}
         <h1 tabIndex={-1} className="text-lg font-bold text-balance wrap-anywhere [line-break:strict] focus-visible:outline-none">{title}</h1>
       </div>
     </div>
@@ -197,7 +209,7 @@ export function AttendanceRecordScreen() {
   }
   if (snapshot !== null) {
     return (
-      <RegistrationScreen title={`${snapshot.title}の記録`} group groupNavActive="concerts" header={<AttendanceRecordHeader title={`${snapshot.title}の記録`} eyebrow="参戦記録" fallback="/me/attendances" />}>
+      <RegistrationScreen title={`${snapshot.title}の記録`} group groupNavActive="concerts" header={<AttendanceRecordHeader title={`${snapshot.title}の記録`} fallback="/me/attendances" />}>
         <section className="rounded-md bg-card p-4">
           <p>グループを離れたあとの参戦なので、この画面では記録を書き換えられません。</p>
         </section>
@@ -208,7 +220,7 @@ export function AttendanceRecordScreen() {
   if (api === null || account?.loading !== false || currentUserId === null || data === null) return loading;
   if (data.concert.date > japanToday(Date.now())) {
     return (
-      <RegistrationScreen title={`${data.attendance.title}の記録`} group groupNavActive="concerts" header={<AttendanceRecordHeader title={`${data.attendance.title}の記録`} eyebrow="参戦記録" fallback={`/groups/${groupId}/concerts/${data.concert.id}`} />}>
+      <RegistrationScreen title={`${data.attendance.title}の記録`} group groupNavActive="concerts" header={<AttendanceRecordHeader title={`${data.attendance.title}の記録`} fallback={`/groups/${groupId}/concerts/${data.concert.id}`} />}>
         <section className="rounded-md bg-card p-4">
           <p>公演日の前なので、記録はまだ書けません。公演日に開いてください。</p>
           <p className={`${detailClass} mt-2`}><time dateTime={data.concert.date}>{formatConcertDate(data.concert.date)}</time>・{data.concert.venue.name}</p>
@@ -311,20 +323,23 @@ function AttendanceRecordForm({ groupId, attendance, concert, members, companion
   }
 
   return (
-    <RegistrationScreen title={`${attendance.title}の記録`} group groupNavActive="concerts" header={<AttendanceRecordHeader title={`${attendance.title}の記録`} eyebrow="参戦記録" fallback={`/groups/${groupId}/concerts/${concert.id}`} />}>
-      <section className="rounded-md bg-card p-4">
-        <p className="font-bold wrap-anywhere">{concert.venue.name}</p>
-        <p className={detailClass}><time dateTime={concert.date}>{formatConcertDate(concert.date)}</time></p>
+    <RegistrationScreen title="参戦記録" group groupNavActive="concerts" header={<AttendanceRecordHeader title="参戦記録" fallback={`/groups/${groupId}/concerts/${concert.id}`} />}>
+      <section aria-label="公演" className="flex items-center gap-4">
+        <ConcertArt shape="thumbnail" artistColor={concertColor(concert)} className="size-20 shrink-0 rounded-2xl" />
+        <div className="min-w-0">
+          <h2 className="font-latin text-2xl font-extrabold leading-tight text-balance wrap-anywhere">{concert.title}</h2>
+          <p className="mt-1 text-[15px] text-muted-foreground"><time dateTime={concert.date}>{formatRecordDate(concert.date)}</time>・<span className="wrap-anywhere">{concert.venue.name}</span></p>
+        </div>
       </section>
-      <form method="post" className="space-y-4" onSubmit={(event) => {
+      <form method="post" className="space-y-8" onSubmit={(event) => {
         event.preventDefault();
         setFieldErrors({});
         void action.run(save, "save", saveError);
       }}>
         <div>
-          <label className={labelClass}>座席
+          <label className={recordLabelClass}>座席
             <input
-              className={fieldClass}
+              className={inputClass}
               value={seat}
               disabled={action.pending}
               aria-invalid={fieldErrors.seat !== undefined}
@@ -332,17 +347,40 @@ function AttendanceRecordForm({ groupId, attendance, concert, members, companion
               onChange={(event) => setSeat(event.currentTarget.value)}
             />
           </label>
-          <p id="seat-help" className={`${detailClass} mt-2`}>{seatMaxLength}字まで入力できます。</p>
+          <p id="seat-help" className="sr-only">{seatMaxLength}字まで入力できます。</p>
           {fieldErrors.seat !== undefined && <p id="seat-error" role="alert" className="mt-2 text-[13px] text-destructive">{fieldErrors.seat}</p>}
         </div>
 
-        <section aria-labelledby="companions-heading" className="space-y-3 rounded-md bg-card p-4">
+        <section aria-labelledby="companions-heading" className="space-y-4">
           <div>
-            <h2 id="companions-heading" className="text-xl font-bold">同行者</h2>
-            <p className={`${detailClass} mt-1`}>メンバーから選ぶか、名前を書いて足せます。{companionLimit}人までです。</p>
+            <h2 id="companions-heading" className="text-[15px] font-bold">同行者</h2>
+            <p className="sr-only">メンバーから選ぶか、名前を書いて足せます。{companionLimit}人までです。</p>
           </div>
-          {selectableMembers.length > 0 && <div className="grid gap-2">
-            <p className="text-[13px] font-bold">メンバーから選ぶ</p>
+          {companions.length > 0 && <ul className="grid gap-2">
+            {companions.map((companion) => {
+              const key = companionKey(companion);
+              return (
+                <li key={key} aria-label={companion.label} className="flex min-h-14 items-center gap-3 rounded-2xl bg-card px-4 py-2">
+                  <InitialAvatar
+                    name={companion.label}
+                    color={memberColor(companion.kind === "member" ? companion.userId : `name:${companion.name}`)}
+                  />
+                  <span className="min-w-0 flex-1 font-bold wrap-anywhere">{companion.label}</span>
+                  <button
+                    type="button"
+                    aria-label={`${companion.label}を外す`}
+                    disabled={action.pending}
+                    className="grid size-11 shrink-0 place-items-center rounded-full bg-secondary text-xl text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                    onClick={() => removeCompanion(key)}
+                  >
+                    ×
+                  </button>
+                </li>
+              );
+            })}
+          </ul>}
+          {selectableMembers.length > 0 && <div className="space-y-2">
+            <p className="text-[13px] font-bold text-muted-foreground">メンバーから選ぶ</p>
             <div className="flex flex-wrap gap-2">
               {selectableMembers.map((member) => {
                 const key = `member:${member.userId}`;
@@ -356,7 +394,7 @@ function AttendanceRecordForm({ groupId, attendance, concert, members, companion
                     className={`flex min-h-11 items-center gap-2 rounded-full px-3 py-2 text-[13px] font-bold focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50 ${selected ? "bg-accent-soft outline-2 outline-accent" : "bg-secondary"}`}
                     onClick={() => toggleMember(member)}
                   >
-                    <span aria-hidden="true" className="size-5 shrink-0 rounded-full" style={{ backgroundColor: memberColor(member.userId) }} />
+                    <InitialAvatar name={member.displayName} color={memberColor(member.userId)} className="size-5 text-[10px]" />
                     {member.displayName}
                     {selected && <span aria-hidden="true" className="text-accent-ink">✓</span>}
                   </button>
@@ -364,33 +402,10 @@ function AttendanceRecordForm({ groupId, attendance, concert, members, companion
               })}
             </div>
           </div>}
-          {companions.length > 0 && <div>
-            <p className="text-[13px] font-bold">選んだ同行者</p>
-            <ul className="mt-2 flex flex-wrap gap-2">
-              {companions.map((companion) => {
-                const key = companionKey(companion);
-                return (
-                  <li key={key} className="flex min-h-11 items-center gap-2 rounded-full bg-secondary py-1 pl-3 pr-1 text-[13px] font-bold">
-                    {companion.kind === "member" && <span aria-hidden="true" className="size-4 shrink-0 rounded-full" style={{ backgroundColor: memberColor(companion.userId) }} />}
-                    {companion.label}
-                    <button
-                      type="button"
-                      aria-label={`${companion.label}を外す`}
-                      disabled={action.pending}
-                      className="grid size-9 place-items-center rounded-full text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"
-                      onClick={() => removeCompanion(key)}
-                    >
-                      ×
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>}
-          <div className="grid gap-3">
-            <label className={labelClass}>同行者の名前
+          <div className="grid gap-3 pt-1">
+            <label className={recordLabelClass}>同行者の名前
               <input
-                className={fieldClass}
+                className={inputClass}
                 value={companionName}
                 disabled={action.pending || limitReached}
                 aria-invalid={fieldErrors.companions !== undefined}
@@ -403,9 +418,9 @@ function AttendanceRecordForm({ groupId, attendance, concert, members, companion
                 }}
               />
             </label>
-            {candidates.length > 0 && <label className={labelClass}>名前の候補
+            {candidates.length > 0 && <label className={recordLabelClass}>名前の候補
               <select
-                className={fieldClass}
+                className={inputClass}
                 value={candidate}
                 disabled={action.pending || limitReached}
                 onChange={(event) => {
@@ -419,18 +434,21 @@ function AttendanceRecordForm({ groupId, attendance, concert, members, companion
               </select>
             </label>}
             <div>
-              <Button variant="outline" className="min-h-9 px-3 text-[13px]" disabled={action.pending || limitReached || companionName.trim() === ""} onClick={addNamedCompanion}>名前を足す</Button>
+              <button type="button" className="flex min-h-11 items-center gap-1 rounded-lg px-2 font-bold text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50" disabled={action.pending || limitReached || companionName.trim() === ""} onClick={addNamedCompanion}>
+                <span aria-hidden="true" className="text-lg leading-none">+</span>名前を追加
+              </button>
             </div>
           </div>
-          <p id="companions-help" className={detailClass}>名前は{companionNameMaxLength}字までです。</p>
-          {limitReached && <p className="rounded-md bg-secondary px-3 py-2 text-[13px]">同行者は{companionLimit}人までです。</p>}
-          {fieldErrors.companions !== undefined && <p id="companions-error" role="alert" className="text-[13px] text-destructive">{fieldErrors.companions}</p>}
+          <p id="companions-help" className="sr-only">名前は{companionNameMaxLength}字までです。</p>
+          {limitReached && <p className="rounded-xl bg-secondary px-3 py-2 text-[13px]">同行者は{companionLimit}人までです。</p>}
+          {fieldErrors.companions !== undefined && <p id="companions-error" role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-[13px] text-destructive">{fieldErrors.companions}</p>}
         </section>
 
         <div>
-          <label className={labelClass}>ひとこと
+          <label className={recordLabelClass}>ひとこと
             <textarea
-              className={`${fieldClass} min-h-32 py-3`}
+              className={`${inputClass} py-3`}
+              rows={1}
               value={comment}
               disabled={action.pending}
               aria-invalid={fieldErrors.comment !== undefined}
@@ -438,23 +456,21 @@ function AttendanceRecordForm({ groupId, attendance, concert, members, companion
               onChange={(event) => setComment(event.currentTarget.value)}
             />
           </label>
-          <p id="comment-help" className={`${detailClass} mt-2`}>{commentMaxLength}字まで入力できます。</p>
+          <p id="comment-help" className="sr-only">{commentMaxLength}字まで入力できます。</p>
           {fieldErrors.comment !== undefined && <p id="comment-error" role="alert" className="mt-2 text-[13px] text-destructive">{fieldErrors.comment}</p>}
         </div>
 
         {fieldErrors.concert !== undefined && <p role="alert" className="rounded-md bg-secondary px-3 py-2 text-[13px] text-destructive">{fieldErrors.concert}</p>}
         {action.message !== null && action.message !== "" && <Notice message={action.message} />}
-        <Button type="submit" className="w-full" aria-busy={action.pending && action.pendingAction === "save"} disabled={action.pending || api === null}>
-          {action.pending && action.pendingAction === "save" ? <ActionProgress>保存しています</ActionProgress> : "記録を保存"}
+        <Button type="submit" className="min-h-12 w-full text-[15px]" aria-busy={action.pending && action.pendingAction === "save"} disabled={action.pending || api === null}>
+          {action.pending && action.pendingAction === "save" ? <ActionProgress>保存しています</ActionProgress> : "保存"}
         </Button>
       </form>
-      {attendance.record !== null && <section aria-labelledby="delete-record-heading" className="space-y-3 rounded-md bg-card p-4">
-        <div>
-          <h2 id="delete-record-heading" className="text-xl font-bold">記録を消す</h2>
-          <p className={`${detailClass} mt-1`}>記録だけが消えます。参戦は残ります。</p>
-        </div>
-        <Button variant="outline" className="text-destructive" disabled={action.pending || api === null} onClick={() => void action.run(removeRecord, "delete", registrationMessage)}>
-          {action.pending && action.pendingAction === "delete" ? <ActionProgress>消しています</ActionProgress> : "記録を消す"}
+      {attendance.record !== null && <section aria-labelledby="delete-record-heading" className="border-t border-border pt-5">
+        <h2 id="delete-record-heading" className="sr-only">記録を削除</h2>
+        <p className={`${detailClass} mb-2 text-center`}>記録だけが消えます。参戦は残ります。</p>
+        <Button variant="danger" className="w-full" disabled={action.pending || api === null} onClick={() => void action.run(removeRecord, "delete", registrationMessage)}>
+          {action.pending && action.pendingAction === "delete" ? <ActionProgress>削除しています</ActionProgress> : "記録を削除"}
         </Button>
       </section>}
     </RegistrationScreen>

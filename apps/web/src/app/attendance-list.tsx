@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
+import { ConcertArt } from "../components/ui/concert-art";
 import { useCatalogApi } from "./concert-screen-utils";
+import { defaultConcertColor } from "./concert-utils";
 import { HistoryBackButton, myGroupNavigationProps, useMyGroupDestination } from "./my-navigation";
 import type { MyGroupDestination, MyGroupNavigationState } from "./my-navigation";
 import { RegistrationError } from "./registration";
@@ -28,9 +30,9 @@ type SnapshotAttendance = Extract<MyAttendance, { snapshot: true }>;
 const validYear = /^\d{4}$/u;
 const japaneseWeekdays = ["日", "月", "火", "水", "木", "金", "土"] as const;
 const rowClass =
-  "block min-w-0 rounded-md bg-card px-4 py-3 focus-visible:outline-2 focus-visible:outline-ring";
-const filterButtonClass =
-  "min-h-11 shrink-0 rounded-full bg-secondary px-4 text-sm font-bold text-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground focus-visible:outline-2 focus-visible:outline-ring";
+  "flex min-h-[88px] min-w-0 items-center gap-3 px-4 py-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring";
+const yearButtonClass =
+  "min-h-11 shrink-0 rounded-full px-2 font-latin text-[15px] font-bold text-muted-foreground aria-pressed:bg-secondary aria-pressed:px-4 aria-pressed:text-foreground focus-visible:outline-2 focus-visible:outline-ring";
 
 function AttendanceListHeader({ destination }: { destination: MyGroupDestination }) {
   const fallback = destination.groupId === null || destination.groupId === undefined
@@ -58,6 +60,10 @@ function formatAttendanceDate(date: string) {
   const weekday =
     japaneseWeekdays[new Date(Date.UTC(year, month - 1, day)).getUTCDay()];
   return `${year}年${month}月${day}日（${weekday}）`;
+}
+
+function formatListDate(date: string) {
+  return `${date.slice(5, 7)}.${date.slice(8, 10)}`;
 }
 
 function decadeOf(year: number) {
@@ -185,16 +191,17 @@ export function AttendanceList() {
         <Notice key={message} message={message} />
       ))}
       <Notice message={loadError} />
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="grid gap-3">
         <div
+          role="group"
           aria-label="参戦の時期"
-          className="grid min-w-0 flex-1 grid-cols-2 gap-1 rounded-full bg-secondary p-1"
+          className="grid grid-cols-2 gap-1 rounded-xl bg-card p-1"
         >
           <button
             type="button"
             aria-pressed={tab === "upcoming"}
             onClick={() => selectTab("upcoming")}
-            className="min-h-11 rounded-full px-4 text-sm font-bold text-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            className="min-h-12 rounded-[10px] px-4 text-[15px] font-bold text-muted-foreground aria-pressed:bg-secondary aria-pressed:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
           >
             これから
           </button>
@@ -202,7 +209,7 @@ export function AttendanceList() {
             type="button"
             aria-pressed={tab === "past"}
             onClick={() => selectTab("past")}
-            className="min-h-11 rounded-full px-4 text-sm font-bold text-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            className="min-h-12 rounded-[10px] px-4 text-[15px] font-bold text-muted-foreground aria-pressed:bg-secondary aria-pressed:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
           >
             行った
           </button>
@@ -210,9 +217,13 @@ export function AttendanceList() {
         <Link
           to="/me/artist-summary"
           state={groupDestination.navigationState}
-          className="flex min-h-11 shrink-0 items-center rounded-full px-2 font-bold text-accent-ink focus-visible:outline-2 focus-visible:outline-ring"
+          className="flex min-h-14 items-center gap-3 rounded-2xl bg-card px-4 font-bold focus-visible:outline-2 focus-visible:outline-ring"
         >
-          アーティストごと
+          <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-secondary text-muted-foreground">
+            <MusicNoteIcon />
+          </span>
+          <span className="min-w-0 flex-1">アーティストごとに見る</span>
+          <ChevronIcon />
         </Link>
       </div>
       {data === null && loadError === null ? (
@@ -247,13 +258,14 @@ function UpcomingAttendances({
   if (attendances.length === 0)
     return <p className={detailClass}>これからの参戦はありません。</p>;
   return (
-    <ul className="grid gap-3">
+    <ul className="overflow-hidden rounded-2xl bg-card">
       {attendances.map((attendance) => (
         <AttendanceRow
           key={attendance.attendanceId}
           attendance={attendance}
           params={params}
           navigationState={navigationState}
+          showYear
         />
       ))}
     </ul>
@@ -276,48 +288,60 @@ function PastAttendances({
   navigationState: MyGroupNavigationState | null;
 }) {
   const filterGroups = yearFilterGroups(years, selectedYear);
+  const [browsedDecade, setBrowsedDecade] = useState<number | null>(null);
+  const selectedDecade = selectedYear === null ? null : decadeOf(selectedYear);
+  const visibleGroup =
+    filterGroups.find((group) => group.decade === browsedDecade)
+    ?? filterGroups.find((group) => group.decade === selectedDecade)
+    ?? filterGroups[0];
+  const visibleDecade = visibleGroup?.decade;
+  const filterYears = visibleGroup?.years ?? [];
   const groups = attendanceGroups(attendances);
+
+  function chooseYear(next: number | null) {
+    setBrowsedDecade(null);
+    onSelectYear(next);
+  }
+
   return (
     <>
       {filterGroups.length > 0 && (
-        <nav
-          aria-label="行った公演の年"
-          className="space-y-3 rounded-md bg-card p-3"
-        >
-          <div className="flex gap-2 overflow-x-auto">
+        <nav aria-label="行った公演の年" className="space-y-3">
+          <div className="flex rounded-xl bg-card p-1">
+            {filterGroups.map((group) => (
+              <button
+                key={group.decade}
+                type="button"
+                aria-pressed={group.decade === visibleDecade}
+                aria-controls="attendance-year-filter"
+                onClick={() => setBrowsedDecade(group.decade)}
+                className={`grid min-h-12 flex-1 place-items-center rounded-[10px] text-[15px] font-bold focus-visible:outline-2 focus-visible:outline-ring ${group.decade === visibleDecade ? "bg-secondary text-foreground" : "text-muted-foreground"}`}
+              >
+                {group.decade}年代
+              </button>
+            ))}
+          </div>
+          <div id="attendance-year-filter" className="flex gap-12 overflow-x-auto px-1 pb-1">
             <button
               type="button"
               aria-pressed={selectedYear === null}
-              onClick={() => onSelectYear(null)}
-              className={filterButtonClass}
+              onClick={() => chooseYear(null)}
+              className={yearButtonClass}
             >
               すべて
             </button>
+            {filterYears.map((year) => (
+              <button
+                key={year}
+                type="button"
+                aria-pressed={selectedYear === year}
+                onClick={() => chooseYear(year)}
+                className={yearButtonClass}
+              >
+                {year}
+              </button>
+            ))}
           </div>
-          {filterGroups.map((group) => (
-            <section
-              key={group.decade}
-              aria-label={`${group.decade}年代`}
-              className="space-y-2"
-            >
-              <p className="text-[13px] font-bold text-muted-foreground">
-                {group.decade}年代
-              </p>
-              <div className="flex gap-2 overflow-x-auto">
-                {group.years.map((year) => (
-                  <button
-                    key={year}
-                    type="button"
-                    aria-pressed={selectedYear === year}
-                    onClick={() => onSelectYear(year)}
-                    className={filterButtonClass}
-                  >
-                    {year}年
-                  </button>
-                ))}
-              </div>
-            </section>
-          ))}
         </nav>
       )}
       {attendances.length === 0 ? (
@@ -336,7 +360,7 @@ function PastAttendances({
             >
               <h2
                 id={`attendance-decade-${decade.decade}`}
-                className="text-xl font-bold"
+                className="sr-only"
               >
                 {decade.decade}年代
               </h2>
@@ -348,11 +372,11 @@ function PastAttendances({
                 >
                   <h3
                     id={`attendance-year-${year.year}`}
-                    className="text-[15px] font-bold text-muted-foreground"
+                    className="text-lg font-bold"
                   >
                     {year.year}年
                   </h3>
-                  <ul className="grid gap-3">
+                  <ul className="overflow-hidden rounded-2xl bg-card">
                     {year.attendances.map((attendance) => (
                       <AttendanceRow
                         key={attendance.attendanceId}
@@ -376,64 +400,121 @@ function AttendanceRow({
   attendance,
   params,
   navigationState,
+  showYear = false,
 }: {
   attendance: MyAttendanceListItem;
   params: URLSearchParams;
   navigationState: MyGroupNavigationState | null;
+  showYear?: boolean;
 }) {
-  const body = (
+  const body = (chevron: boolean) => (
     <>
-      <span className="flex items-start justify-between gap-2">
-        <span className="min-w-0 font-bold wrap-anywhere">
-          {attendance.title}
-        </span>
-        {attendance.snapshot && (
-          <span className="shrink-0 rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-bold text-accent-ink">
-            写し
+      <ConcertArt
+        shape="thumbnail"
+        artistColor={attendance.artistColor ?? defaultConcertColor}
+        className="size-14 shrink-0 rounded-xl"
+      />
+      <span className="w-12 shrink-0 font-latin text-lg font-extrabold tabular-nums">
+        {showYear && (
+          <span className="block text-[10px] leading-3 text-muted-foreground">
+            {attendance.date.slice(0, 4)}
           </span>
         )}
-      </span>
-      <span className={`${detailClass} mt-1 block`}>
         <time dateTime={attendance.date}>
-          {formatAttendanceDate(attendance.date)}
+          {formatListDate(attendance.date)}
         </time>
-        ・<span className="wrap-anywhere">{attendance.venueName}</span>
       </span>
-      <span className={`${detailClass} mt-1 flex flex-wrap gap-x-2`}>
-        {attendance.groupName !== null && (
-          <span className="wrap-anywhere">{attendance.groupName}</span>
-        )}
-        <span>{attendance.hasRecord ? "記録あり" : "記録なし"}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-bold wrap-anywhere">
+          {attendance.title}
+        </span>
+        <span className={`${detailClass} mt-1 flex min-w-0 items-center`}>
+          <span className="min-w-0 truncate">
+            <span>{attendance.venueName}</span>
+            {attendance.groupName !== null && (
+              <>
+                ・<span>{attendance.groupName}</span>
+              </>
+            )}
+          </span>
+          {attendance.snapshot && (
+            <>
+              <span aria-hidden="true" className="shrink-0 px-0.5">・</span>
+              <span className="shrink-0 whitespace-nowrap">写し</span>
+            </>
+          )}
+          <span aria-hidden="true" className="shrink-0 px-0.5">・</span>
+          <span className="shrink-0 whitespace-nowrap">
+            {attendance.hasRecord ? "記録あり" : "記録なし"}
+          </span>
+        </span>
       </span>
+      {chevron && <ChevronIcon />}
     </>
   );
+  const itemClass = "border-b border-border last:border-b-0";
   if (attendance.snapshot) {
     const target = new URLSearchParams(params);
     target.set("attendance", attendance.attendanceId);
     return (
-      <li>
+      <li className={itemClass}>
         <Link to={`?${target}`} state={navigationState} className={rowClass}>
-          {body}
+          {body(true)}
         </Link>
       </li>
     );
   }
   if (attendance.groupId !== null && attendance.concertId !== null) {
     return (
-      <li>
+      <li className={itemClass}>
         <Link
           to={`/groups/${encodeURIComponent(attendance.groupId)}/concerts/${encodeURIComponent(attendance.concertId)}`}
           className={rowClass}
         >
-          {body}
+          {body(true)}
         </Link>
       </li>
     );
   }
   return (
-    <li>
-      <div className={rowClass}>{body}</div>
+    <li className={itemClass}>
+      <div className={rowClass}>{body(false)}</div>
     </li>
+  );
+}
+
+function ChevronIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      className="size-5 shrink-0 text-muted-foreground"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="m9 6 6 6-6 6" />
+    </svg>
+  );
+}
+
+function MusicNoteIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className="size-5"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
+      <path d="M9 18V5l11-2v12" />
+      <path d="M20 15a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
+    </svg>
   );
 }
 

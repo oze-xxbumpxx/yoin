@@ -190,7 +190,7 @@ describe("AW-20 自分の参戦との行き来", () => {
     expect(
       await screen.findByRole("heading", { name: "自分の参戦" }),
     ).toBeTruthy();
-    fireEvent.click(screen.getByRole("link", { name: "アーティストごと" }));
+    fireEvent.click(screen.getByRole("link", { name: "アーティストごとに見る" }));
     expect(
       await screen.findByRole("heading", { name: "アーティストごと" }),
     ).toBeTruthy();
@@ -204,11 +204,11 @@ describe("AW-20 自分の参戦との行き来", () => {
     );
     expect(view.router.state.location.search).toBe("?tab=past&year=2026");
     expect(
-      await screen.findByRole("button", { name: "2026年" }),
+      await screen.findByRole("button", { name: "2026" }),
     ).toBeTruthy();
     expect(
       screen
-        .getByRole("button", { name: "2026年" })
+        .getByRole("button", { name: "2026" })
         .getAttribute("aria-pressed"),
     ).toBe("true");
   });

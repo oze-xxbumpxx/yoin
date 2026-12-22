@@ -60,6 +60,33 @@ function catalogApiOverrides(overrides: Partial<RegistrationApi> = {}): Partial<
   };
 }
 
+const merchRouteDraftId = "00000000-0000-7000-8000-000000000301";
+
+function pendingPromise<T>(): Promise<T> {
+  return new Promise<T>(() => undefined);
+}
+
+function merchRouteApiOverrides(concert: ReturnType<typeof concertDetail>, overrides: Partial<RegistrationApi> = {}): Partial<RegistrationApi> {
+  return catalogApiOverrides({
+    concert: async () => concert,
+    concertAttendances: async () => ({ attendances: [], invitedBy: [] }),
+    merchSummary: async () => ({ itemCount: 0, myPurchaseCount: 0 }),
+    merchList: async () => ({ tourItems: [], concertItems: [], imagesPaused: false, myDraftCount: 0 }),
+    merchDrafts: async () => [{
+      id: merchRouteDraftId,
+      name: "Tシャツ",
+      price: 5000,
+      owner: { kind: "concert" as const, id: concert.id },
+      imageUrl: null,
+      createdAt: "2027-01-01T10:00:00+09:00",
+    }],
+    members: async () => [],
+    myMerchPurchases: async () => ({ items: [], total: 0, totalExcludingSoldOut: 0, unpricedCount: 0 }),
+    myMerchRequests: async () => ({ items: [], total: 0, unpricedCount: 0 }),
+    ...overrides,
+  });
+}
+
 function renderApp(path: string | { pathname: string; search?: string; state?: unknown }, withAccount = false, apiOverrides: Partial<RegistrationApi> = {}, sessionUser?: string) {
   const router = createMemoryRouter(appRoutes, { initialEntries: [path] });
   const store = createSessionStore();
@@ -83,6 +110,7 @@ function renderApp(path: string | { pathname: string; search?: string; state?: u
     members: async () => [],
     concerts: async () => [],
     ticketApplications: async () => [],
+    merchSummary: async () => ({ itemCount: 0, myPurchaseCount: 0 }),
     pushSubscriptions: async () => [],
     ticketApplication: async () => { throw new RegistrationError(404, "not_found"); },
     ...apiOverrides,
@@ -137,6 +165,118 @@ describe("W01 routes and return paths", () => {
     fireEvent.click(screen.getByRole("link", { name: "戻る" }));
     await waitFor(() => expect(router.state.location.pathname).toBe(detailPath));
     expect((await screen.findByRole("heading", { name: "Spring Live" }))).toBeTruthy();
+  });
+
+  it.each([
+    ["merch-drafts/new", "品目を追加", "detail"],
+    [`merch-drafts/${merchRouteDraftId}`, "品目を追加", "detail"],
+    ["merch", "グッズ", "detail"],
+    ["merch/buy", "買う物", "detail"],
+    ["merch/requested", "頼んだ物", "merch"],
+  ] as const)("opens the direct merch route %s and returns with the back button (MW-27)", async (subpath, heading, backTarget) => {
+    const concert = concertDetail({ tour: { id: "tour", name: "Tour", merchSalesInfo: null, officialUrl: null } });
+    const detailPath = `/groups/band/concerts/${concert.id}`;
+    const { router, initialAccountReady } = renderApp(`${detailPath}/${subpath}`, true, merchRouteApiOverrides(concert));
+    await initialAccountReady;
+
+    expect((await screen.findByRole("heading", { name: heading }))).toBeTruthy();
+    if (subpath === `merch-drafts/${merchRouteDraftId}`) {
+      expect((screen.getByLabelText("品名") as HTMLInputElement).value).toBe("Tシャツ");
+    }
+    fireEvent.click(screen.getByRole("link", { name: "戻る" }));
+
+    const expectedPath = backTarget === "merch" ? `${detailPath}/merch` : detailPath;
+    await waitFor(() => expect(router.state.location.pathname).toBe(expectedPath));
+  });
+
+  it.each([
+    ["merch-drafts/new"],
+    [`merch-drafts/${merchRouteDraftId}`],
+  ] as const)("keeps the frame while the direct merch draft route %s is loading (MW-27)", async (subpath) => {
+    const concert = concertDetail({ tour: { id: "tour", name: "Tour", merchSalesInfo: null, officialUrl: null } });
+    const detailPath = `/groups/band/concerts/${concert.id}`;
+    const { initialAccountReady } = renderApp(`${detailPath}/${subpath}`, true, merchRouteApiOverrides(concert, {
+      concert: async () => pendingPromise<never>(),
+    }));
+    await initialAccountReady;
+
+    expect((await screen.findByText(/読み込んでいます/u))).toBeTruthy();
+    expect(screen.getByRole("link", { name: "戻る" })).toBeTruthy();
+  });
+
+  it.each([
+    ["merch"],
+    ["merch/buy"],
+    ["merch/requested"],
+  ] as const)("keeps the frame while the direct merch route %s is loading (MW-27)", async (subpath) => {
+    const concert = concertDetail({ tour: { id: "tour", name: "Tour", merchSalesInfo: null, officialUrl: null } });
+    const detailPath = `/groups/band/concerts/${concert.id}`;
+    const { initialAccountReady } = renderApp(`${detailPath}/${subpath}`, true, merchRouteApiOverrides(concert, {
+      merchList: async () => pendingPromise<never>(),
+    }));
+    await initialAccountReady;
+
+    expect((await screen.findByText(/読み込んでいます/u))).toBeTruthy();
+    expect(screen.getByRole("link", { name: "戻る" })).toBeTruthy();
+  });
+
+  it("explains a missing concert on the direct merch list route without breaking the frame (MW-27)", async () => {
+    const concert = concertDetail({ tour: { id: "tour", name: "Tour", merchSalesInfo: null, officialUrl: null } });
+    const detailPath = `/groups/band/concerts/${concert.id}`;
+    const { initialAccountReady } = renderApp(`${detailPath}/merch`, true, merchRouteApiOverrides(concert, {
+      merchList: async () => { throw new RegistrationError(404, "not_found"); },
+    }));
+    await initialAccountReady;
+
+    expect((await screen.findByText("公演が見つかりません。すでに消されている可能性があります。"))).toBeTruthy();
+    expect(screen.getByRole("link", { name: "戻る" })).toBeTruthy();
+  });
+
+  it.each([
+    ["merch/buy", "買う物"],
+    ["merch/requested", "頼んだ物"],
+  ] as const)("explains a missing concert on the direct merch route %s without breaking the frame (MW-27)", async (subpath, heading) => {
+    vi.useFakeTimers();
+    try {
+      const concert = concertDetail({ tour: { id: "tour", name: "Tour", merchSalesInfo: null, officialUrl: null } });
+      const detailPath = `/groups/band/concerts/${concert.id}`;
+      const { initialAccountReady } = renderApp(`${detailPath}/${subpath}`, true, merchRouteApiOverrides(concert, {
+        merchList: async () => { throw new RegistrationError(404, "not_found"); },
+      }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      await initialAccountReady;
+
+      await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+      expect(screen.getByText("公演が見つかりません。すでに消されている可能性があります。")).toBeTruthy();
+      expect(screen.getByRole("heading", { name: heading })).toBeTruthy();
+      expect(screen.getByRole("link", { name: "戻る" })).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("explains a missing concert on the direct merch draft route without breaking the frame (MW-27)", async () => {
+    const concert = concertDetail({ tour: { id: "tour", name: "Tour", merchSalesInfo: null, officialUrl: null } });
+    const detailPath = `/groups/band/concerts/${concert.id}`;
+    const { initialAccountReady } = renderApp(`${detailPath}/merch-drafts/new`, true, merchRouteApiOverrides(concert, {
+      concert: async () => { throw new RegistrationError(404, "not_found"); },
+    }));
+    await initialAccountReady;
+
+    expect((await screen.findByText("公演が見つかりません。すでに消されている可能性があります。"))).toBeTruthy();
+    expect(screen.getByRole("link", { name: "戻る" })).toBeTruthy();
+  });
+
+  it("explains a missing draft on the direct merch draft route without breaking the frame (MW-27)", async () => {
+    const concert = concertDetail({ tour: { id: "tour", name: "Tour", merchSalesInfo: null, officialUrl: null } });
+    const detailPath = `/groups/band/concerts/${concert.id}`;
+    const { initialAccountReady } = renderApp(`${detailPath}/merch-drafts/${merchRouteDraftId}`, true, merchRouteApiOverrides(concert, {
+      merchDrafts: async () => [],
+    }));
+    await initialAccountReady;
+
+    expect((await screen.findByText("下書きが見つかりません。すでに確定か削除されています。"))).toBeTruthy();
+    expect(screen.getByRole("link", { name: "戻る" })).toBeTruthy();
   });
 
   it("returns to the concert list after deleting a concert from the edit route", async () => {
@@ -275,7 +415,7 @@ describe("W01 routes and return paths", () => {
 
 describe("AW-21 attendance routes", () => {
   it("opens the attendance record URL directly", async () => {
-    const concert = concertDetail({ id: "concert", date: "2026-12-20" });
+    const concert = concertDetail({ id: "concert", title: "Past Live", date: "2026-12-20" });
     renderApp("/groups/band/attendances/attendance/record", true, catalogApiOverrides({
       concert: async () => concert,
       myAttendance: async () => myAttendanceFixture(),
@@ -283,7 +423,7 @@ describe("AW-21 attendance routes", () => {
     }));
 
     expect(await screen.findByLabelText("座席")).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Past Liveの記録" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Past Live" })).toBeTruthy();
     const navigation = screen.getByRole("navigation", { name: "グループのナビゲーション" });
     expect(within(navigation).getByRole("link", { name: "公演" }).getAttribute("aria-current")).toBe("page");
   });
@@ -389,7 +529,7 @@ describe("AW-21 attendance routes", () => {
     await waitFor(() => expect(router.state.location.search).toBe("?tab=upcoming"));
     expect(router.state.location.state).toEqual(myGroupNavigationState("origin"));
 
-    fireEvent.click(screen.getByRole("link", { name: "アーティストごと" }));
+    fireEvent.click(screen.getByRole("link", { name: "アーティストごとに見る" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/me/artist-summary"));
     expect(router.state.location.state).toEqual(myGroupNavigationState("origin"));
     navigation = await screen.findByRole("navigation", { name: "グループのナビゲーション" });
