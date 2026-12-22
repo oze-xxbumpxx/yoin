@@ -3,7 +3,7 @@
   "title": "チケットの残り（スマチケの分配と端末を外す）",
   "level": "L2",
   "page": "https://claude.ai/artifact/SRPZviMbisJk5XRpX4gyof",
-  "round": 1,
+  "round": 2,
   "stages": {
     "requirements": {
       "state": "skipped",
@@ -28,5 +28,5 @@
       "state": "pending"
     }
   },
-  "updated_at": "2026-12-22T12:11:20.667Z"
+  "updated_at": "2026-12-22T23:05:09.723Z"
 }

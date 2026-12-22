@@ -6,7 +6,7 @@
 
 番号は出典へのリンクで、論点の記録は`<機能名>/<論点のid>`、ADRは`ADR-0008/3`の形。ADRの選んだ案と推奨と同じかは、ADRの本文と論点の記録にある。
 
-## 大関さんの決定（190件）
+## 大関さんの決定（196件）
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
@@ -187,6 +187,12 @@
 | [swipe-review/sr-where](../discussions/swipe-review.md) | 設計判断 | どこで開いて、結果をどう返すか | B）claude.aiの非公開のページにswipe-reviewの画面を載せ、結果をページに保存する。Claudeはボードと同じ道で結果を読む | 同じ | 2026-11-30 |
 | [swipe-review/sr-reasons](../discussions/swipe-review.md) | 画面の体験 | 差し戻しの理由をどう選ぶか | A）バッチごとに理由の一覧を渡せるようにする。要件と設計では「別の案にする」「抜けがある」「ほかと食い違う」「読みにくい」「その他」を使う | 同じ | 2026-11-30 |
 | [swipe-review/sr-devin](../discussions/swipe-review.md) | 設計判断 | Devinの実装計画と試験計画にも使うか | A）まず要件と設計だけで使う。実装計画は、要件と設計で2回使ってから決め直す | 同じ | 2026-11-30 |
+| [ticket-rest/tr-scope](../discussions/ticket-rest.md) | 設計判断 | チケットの残りの2本を、1つの設計にまとめるか | A）1つの設計書（L2）にまとめ、実装計画で分配と端末を外すの2つのタスクに分ける | 同じ | 2026-12-23 |
+| [ticket-rest/tr-dist-method](../discussions/ticket-rest.md) | アプリの決まり | 紙のチケット（コンビニ発券）も、誰に渡したかを記録できるようにするか | A）スマチケだけ。受取方法がコンビニ発券の申込には、分配の行を出さない | 同じ | 2026-12-23 |
+| [ticket-rest/tr-dist-when](../discussions/ticket-rest.md) | アプリの決まり | スマチケの渡し先を、いつから決められるようにするか | B）当選してから決められる。「渡した」はいつでも付けられる | 違う | 2026-12-23 |
+| [ticket-rest/tr-dist-see](../discussions/ticket-rest.md) | 画面の体験 | 渡し先に選ばれたメンバーが、自分の分を、どこで分かるようにするか | B）公演の画面の申込区画でも、自分に渡す予定の申込に「あなたに1枚」と印を出す | 同じ | 2026-12-23 |
+| [ticket-rest/tr-dist-screen](../discussions/ticket-rest.md) | 画面の体験 | スマチケの分配を、どの形の画面で入れるか | A）申込の画面の行を押すと、下からシートが出る。1枚目、2枚目と行が並び、メンバーを選ぶか名前を書き、受取済みなら「渡した」を付けて保存する | 同じ | 2026-12-23 |
+| [ticket-rest/tr-device-confirm](../discussions/ticket-rest.md) | 画面の体験 | 通知先の端末を外すとき、確かめるか | A）外すたびに確かめる。最後の1台なら「リマインドが届かなくなります」と添える | 同じ | 2026-12-23 |
 | [verification-loop/verify-skill](../discussions/verification-loop.md) | 設計判断 | 動いているアプリを操作して確かめるスキルを、いつ作るか | A）最初の1本の実装計画に、アプリを起動してE2Eの流れを操作するスキルを作るタスクを入れる。Devinが作り、Claude CodeとDevinの両方がPRの前に使う | 同じ | 2026-11-18 |
 | [verification-loop/property-tests](../discussions/verification-loop.md) | 設計判断 | 性質で確かめる試験（fast-check）を道具に入れるか | A）ADR-0004にfast-check（Vitestで動く）を足し、試験計画の観点に「決して破れない決まり・2回流しても同じ」を足す。対象はコアの文脈とリマインドに絞る | 同じ | 2026-11-18 |
 | [verification-loop/review-focus](../discussions/verification-loop.md) | 設計判断 | レビューの重ね方を、人数を増やすのでなく1つの重点の文書で整えるか | A）顔ぶれは今のままにし、リポジトリの直下にREVIEW.mdを置いて、AGENTS.mdの「必ず見る」の中身と、差分で当たったら確かめる項目の一覧をそこにまとめる。Codex・`reviewer`・`review-devin-pr`がそれを読む。委譲の記録で、誰の指摘が採用されたかを数え、3回続けて新しい指摘を出さないレビュアーは外す案を出す | 同じ | 2026-11-18 |

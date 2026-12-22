@@ -420,14 +420,14 @@ yoinに登録した人。Better Authの言葉はこのテーブルの`auth_user_
 
 #### `ticket.distributions`分配`Distribution`
 
-スマチケの1枚ごとの渡し先
+スマチケの1枚ごとの渡し先。スマチケで、状態が当選・入金済み・受取済みの申込だけが持つ。渡し先か「渡した」が入った枚だけ行を持つ（2026-12-23、チケットの残りの設計書）
 
 | 列 | 型 | 説明 |
 |---|---|---|
 | `ticket_application_id` | uuid | PK・ticket_applications.id |
 | `seq` | smallint | PK。何枚目か（1〜枚数） |
 | `user_id` | uuid | null可。同じグループのメンバーに渡すとき |
-| `guest_name` | text | null可。yoinを使っていない人に渡すとき（Q5） |
+| `guest_name` | text | null可。yoinを使っていない人に渡すとき（Q5）。1〜50字。`user_id`と両方は持たない（2026-12-23） |
 | `distributed_at` | timestamptz | null可。渡し終えた時刻 |
 
 ### グッズ（スキーマ`merch`）
