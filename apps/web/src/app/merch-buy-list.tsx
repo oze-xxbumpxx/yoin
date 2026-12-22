@@ -16,6 +16,13 @@ import {
 import { RegistrationError } from "./registration";
 import { Notice, RegistrationScreen, registrationMessage, useAction } from "./registration-screen";
 
+const stalePurchaseMessage = "担当か品目が変わったため、印を付けられませんでした。最新の一覧を確かめてください。";
+
+function purchaseStatusErrorMessage(error: unknown): string {
+  if (error instanceof RegistrationError && (error.code === "not_found" || error.code === "forbidden")) return stalePurchaseMessage;
+  return registrationMessage(error);
+}
+
 function requesterLabel(item: MerchPurchaseItem, currentUserId: string | null): string {
   if (item.requests.length === 0) return "内訳なし";
   return item.requests
@@ -143,6 +150,12 @@ export function MerchBuyListScreen() {
     },
   });
 
+  async function reloadMerchQueries() {
+    await Promise.all(
+      merchInvalidationKeys(groupId, concertId).map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+    );
+  }
+
   function selectPurchaseStatus(item: MerchPurchaseItem, value: string) {
     if (action.pending || api === null) return;
     let purchaseStatus: MerchPurchaseStatus | null;
@@ -152,11 +165,14 @@ export function MerchBuyListScreen() {
     else return;
     if (purchaseStatus === item.purchaseStatus) return;
     void action.run(async () => {
-      await api.putMerchPurchaseStatus(groupId, concertId, item.id, { purchaseStatus });
-      await Promise.all(
-        merchInvalidationKeys(groupId, concertId).map((queryKey) => queryClient.invalidateQueries({ queryKey })),
-      );
-    });
+      try {
+        await api.putMerchPurchaseStatus(groupId, concertId, item.id, { purchaseStatus });
+      } catch (error) {
+        if (error instanceof RegistrationError && (error.code === "not_found" || error.code === "forbidden")) await reloadMerchQueries();
+        throw error;
+      }
+      await reloadMerchQueries();
+    }, undefined, purchaseStatusErrorMessage);
   }
 
   function retryLoad() {
@@ -164,36 +180,37 @@ export function MerchBuyListScreen() {
     if (purchasesQuery.error !== null) void purchasesQuery.refetch();
   }
 
+  const loadError = listQuery.error ?? purchasesQuery.error;
+  const loadErrorMessage = loadError instanceof RegistrationError && loadError.code === "not_found"
+    ? "公演が見つかりません。すでに消されている可能性があります。"
+    : registrationMessage(loadError);
+  const loadFailure = loadError === null ? null : (
+    <div className="grid justify-items-start gap-3">
+      <Notice message={loadErrorMessage} />
+      <Button
+        disabled={listQuery.isRefetching || purchasesQuery.isRefetching}
+        onClick={retryLoad}
+        size="sm"
+        variant="secondary"
+      >
+        もう一度読み込む
+      </Button>
+    </div>
+  );
+
   let content: ReactNode;
   if (api === null || listQuery.isPending || purchasesQuery.isPending) {
     content = <p className="text-sm text-muted-foreground">読み込んでいます。</p>;
-  } else if (listQuery.error !== null || purchasesQuery.error !== null) {
-    const error = listQuery.error ?? purchasesQuery.error;
-    const message = error instanceof RegistrationError && error.code === "not_found"
-      ? "公演が見つかりません。すでに消されている可能性があります。"
-      : registrationMessage(error);
-    content = (
-      <div className="grid justify-items-start gap-3">
-        <Notice message={message} />
-        <Button
-          disabled={listQuery.isRefetching || purchasesQuery.isRefetching}
-          onClick={retryLoad}
-          size="sm"
-          variant="secondary"
-        >
-          もう一度読み込む
-        </Button>
-      </div>
-    );
   } else if (listQuery.data === undefined || purchasesQuery.data === undefined) {
-    content = <p className="text-sm text-muted-foreground">読み込んでいます。</p>;
+    content = loadFailure ?? <p className="text-sm text-muted-foreground">読み込んでいます。</p>;
   } else if (purchasesQuery.data.items.length === 0) {
-    content = <EmptyBuyList />;
+    content = <>{loadFailure}<EmptyBuyList /></>;
   } else {
     const purchases = purchasesQuery.data;
     const imagesPaused = listQuery.data.imagesPaused;
     content = (
       <>
+        {loadFailure}
         <section aria-label="合計" className="relative overflow-hidden rounded-2xl bg-status-info-soft px-5 py-5">
           <TotalArtwork />
           <div className="relative">

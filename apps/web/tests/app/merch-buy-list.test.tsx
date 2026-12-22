@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { merchInvalidationKeys } from "../../src/app/merch-api";
+import { merchInvalidationKeys, merchQueryKeys } from "../../src/app/merch-api";
 import type { MerchList, MerchPurchaseItem, MerchPurchaseList, MerchPurchaseStatusInput } from "../../src/app/merch-api";
 import { RegistrationError } from "../../src/app/registration";
 import { renderConcertApp } from "./concert-test-utils";
@@ -201,9 +201,60 @@ describe("MW-23 S-16 purchase status", () => {
     expect(screen.getByText("処理できませんでした。しばらくしてからやり直してください。")).toBeTruthy();
     expect(invalidateQueries).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ["not_found", 404],
+    ["forbidden", 403],
+  ] as const)("reloads the purchase list and explains the change when the status update fails with %s", async (code, status) => {
+    let purchases = purchaseList();
+    const myMerchPurchases = vi.fn(async () => purchases);
+    const putMerchPurchaseStatus = vi.fn(async () => {
+      purchases = purchaseList({ items: [], total: 0, totalExcludingSoldOut: 0 });
+      throw new RegistrationError(status, code);
+    });
+    renderBuyList({ myMerchPurchases, putMerchPurchaseStatus });
+
+    fireEvent.change(await screen.findByLabelText("Tシャツの印"), { target: { value: "bought" } });
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("担当か品目が変わったため、印を付けられませんでした。最新の一覧を確かめてください。");
+    expect(alert.textContent).not.toContain("グループが見つかりません。");
+    await waitFor(() => expect(screen.getByRole("heading", { name: "買う物はありません" })).toBeTruthy());
+    expect(screen.queryByRole("heading", { name: /Tシャツ/ })).toBeNull();
+    expect(myMerchPurchases).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe("S-16 load failure", () => {
+  it("keeps the loaded list and offers retry when a later reload fails", async () => {
+    let failList = false;
+    const merchListMock = vi.fn(async () => {
+      if (failList) throw new Error("temporary network failure");
+      return merchList();
+    });
+    const purchasesMock = vi.fn(async () => purchaseList());
+    const { store } = renderBuyList({ merchList: merchListMock, myMerchPurchases: purchasesMock });
+    expect(await screen.findByRole("heading", { name: /Tシャツ/ })).toBeTruthy();
+    await waitFor(() => expect(store.getSnapshot()).not.toBeNull());
+    const queryClient = store.getSnapshot()?.queryClient;
+    expect(queryClient).toBeDefined();
+
+    failList = true;
+    vi.useFakeTimers();
+    void queryClient!.invalidateQueries({ queryKey: merchQueryKeys.list("band", concertId) });
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    await vi.waitFor(() => expect(screen.getByRole("alert").textContent).toContain("時間をおいてやり直してください。"));
+    expect(screen.getByRole("heading", { name: /Tシャツ/ })).toBeTruthy();
+    expect(screen.getByText("売り切れを除いた合計")).toBeTruthy();
+    expect(purchasesMock).toHaveBeenCalledTimes(1);
+
+    failList = false;
+    fireEvent.click(screen.getByRole("button", { name: "もう一度読み込む" }));
+    await vi.waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(screen.getByRole("heading", { name: /Tシャツ/ })).toBeTruthy();
+  });
+
   it("shows a retry button, reloads only the failed query, and does not expose the exception message", async () => {
     vi.useFakeTimers();
     let listCalls = 0;
