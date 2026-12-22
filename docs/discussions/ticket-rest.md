@@ -106,7 +106,7 @@
 - 推奨: A（誰の分かは申し込む前から決まっていることが多い。「渡した」は受け取ったあとにしか起きないので、そこで印を付けられるようにする）
 - 決定: B
 - 推奨と同じか: 違う
-- 理由: ボードの1回目の答えでBを選んだ（2026-12-23 08:02、大関さん）。推奨と違う理由は、2回目のボードで聞いている
+- 理由: ボードの1回目の答えでBを選んだ（2026-12-23 08:02、大関さん）。理由は「既存のほかのアプリを見ると、当選後に分配する方法を取っているものが多いため」（2026-12-23 08:14、大関さん）
 - 選ばなかった理由: A（落選した申込に渡し先が残る）、C（当日の直前まで誰の分かがyoinに出ない）
 - 反映先: docs/designs/ticket-rest.md、docs/api.md（分配を保存する）
 - 決めた日: 2026-12-23
@@ -328,7 +328,7 @@
 - 種類: 画面
 - 領域: 画面の体験
 - 優先度: 高
-- 状態: 回答待ち
+- 状態: 決定
 - なぜ今: 新しい画面は、デザインに合意してから実装に渡す（docs/agents/screen-design.md）。申込の画面（S-13）の「分配先を記録」を押した先のシートは、新しい画面である。
 - 根拠: 見本 docs/design-assets/screens/ticket-rest/screen-distribution-sheet.jpg、合意済みの docs/design-assets/screens/studio/s13-ticket-application.jpg、設計書 docs/designs/ticket-rest.md「申込の画面（S-13）」
 - 選択肢:
@@ -339,6 +339,12 @@
     - 利点: 気になる点を、実装の前に直せる
     - 欠点: 見本を作り直して、もう一度確かめる
 - 推奨: A（決まった問いの答え、当選から・スマチケだけ・シート、をそのまま描いた）
+- 決定: A
+- 推奨と同じか: 同じ
+- 理由: ボードの2回目の答えで、この見本で作ると選んだ（2026-12-23 08:13、大関さん）
+- 選ばなかった理由: B（直す点は無かった）
+- 反映先: docs/design-assets/screens/ticket-rest/screen-distribution-sheet.jpg、docs/designs/ticket-rest.md
+- 決めた日: 2026-12-23
 
 ### 公演の画面の「あなたに1枚」の印を、この見本で作るか
 
@@ -348,7 +354,7 @@
 - 種類: 画面
 - 領域: 画面の体験
 - 優先度: 高
-- 状態: 回答待ち
+- 状態: 決定
 - なぜ今: 合意済みの公演の画面（S-07）の申込区画に、印を1つ足す。見た目を変えるので合意を取る。
 - 根拠: 見本 docs/design-assets/screens/ticket-rest/screen-concert-my-ticket.jpg、合意済みの docs/design-assets/screens/studio/s07-concert.jpg、論点tr-dist-see
 - 選択肢:
@@ -359,6 +365,12 @@
     - 利点: 置き場所や言い方を、実装の前に直せる
     - 欠点: 見本を作り直して、もう一度確かめる
 - 推奨: A（印は差し色1つだけで、状態の札（当選・入金済み）とぶつからない）
+- 決定: A
+- 推奨と同じか: 同じ
+- 理由: ボードの2回目の答えで、この見本で作ると選んだ（2026-12-23 08:13、大関さん）
+- 選ばなかった理由: B（直す点は無かった）
+- 反映先: docs/design-assets/screens/ticket-rest/screen-concert-my-ticket.jpg、docs/designs/ticket-rest.md
+- 決めた日: 2026-12-23
 
 ### 通知先の端末を外す確かめを、この見本で作るか
 
@@ -368,7 +380,7 @@
 - 種類: 画面
 - 領域: 画面の体験
 - 優先度: 高
-- 状態: 回答待ち
+- 状態: 決定
 - なぜ今: 通知先の画面（S-23）に、外すときの確かめを足す。最後の1台のときの文言も、この見本で決める。
 - 根拠: 見本 docs/design-assets/screens/ticket-rest/screen-push-remove-confirm.jpg、合意済みの docs/design-assets/screens/studio/s23-push.jpg、論点tr-device-confirm
 - 選択肢:
@@ -379,3 +391,9 @@
     - 利点: 文言を、実装の前に直せる
     - 欠点: 見本を作り直して、もう一度確かめる
 - 推奨: A（登録し直せることまで書くと、外すのを怖がらずに済む）
+- 決定: A
+- 推奨と同じか: 同じ
+- 理由: ボードの2回目の答えで、この見本で作ると選んだ（2026-12-23 08:13、大関さん）
+- 選ばなかった理由: B（直す点は無かった）
+- 反映先: docs/design-assets/screens/ticket-rest/screen-push-remove-confirm.jpg、docs/designs/ticket-rest.md
+- 決めた日: 2026-12-23
