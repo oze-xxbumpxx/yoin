@@ -457,22 +457,146 @@ export function diffUrl(repo, number, path, line = null) {
 }
 
 /**
- * @typedef {{ filename: string, status?: string, additions?: number, deletions?: number }} PrFile
+ * GitHubの差分（patch）を行に分ける。
+ * @param {string | null | undefined} patch
+ * `at`は新しい版での位置。消した行は、そのすぐあとに残る行の番号にする。
+ * @returns {{ type: "add" | "del" | "ctx" | "hunk", oldNo: number | null, newNo: number | null, at: number, text: string }[]}
+ */
+export function parsePatch(patch) {
+  if (!patch) return [];
+  /** @type {{ type: "add" | "del" | "ctx" | "hunk", oldNo: number | null, newNo: number | null, at: number, text: string }[]} */
+  const rows = [];
+  let oldNo = 0;
+  let newNo = 0;
+  for (const line of patch.split("\n")) {
+    const hunk = line.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@(.*)$/);
+    if (hunk) {
+      oldNo = Number(hunk[1]);
+      newNo = Number(hunk[2]);
+      rows.push({
+        type: "hunk",
+        oldNo: null,
+        newNo: null,
+        at: newNo,
+        text: hunk[3].trim(),
+      });
+      continue;
+    }
+    if (line.startsWith("\\")) continue;
+    if (line.startsWith("+")) {
+      rows.push({
+        type: "add",
+        oldNo: null,
+        newNo,
+        at: newNo,
+        text: line.slice(1),
+      });
+      newNo += 1;
+    } else if (line.startsWith("-")) {
+      rows.push({
+        type: "del",
+        oldNo,
+        newNo: null,
+        at: newNo,
+        text: line.slice(1),
+      });
+      oldNo += 1;
+    } else {
+      rows.push({ type: "ctx", oldNo, newNo, at: newNo, text: line.slice(1) });
+      oldNo += 1;
+      newNo += 1;
+    }
+  }
+  return rows;
+}
+
+/**
+ * 差分から、見る行の範囲（前後2行を足す）を抜き出す。範囲が無ければ、差分の先頭から抜く。
+ * @param {ReturnType<typeof parsePatch>} rows
+ * @param {number | null} start
+ * @param {number | null} end
+ * @param {number} [limit]
+ * @returns {{ rows: ReturnType<typeof parsePatch>, truncated: boolean }}
+ */
+export function excerptPatch(rows, start, end, limit = 40) {
+  if (rows.length === 0) return { rows: [], truncated: false };
+  /** @type {ReturnType<typeof parsePatch>} */
+  let picked;
+  if (start !== null) {
+    const last = end ?? start;
+    const from = start - 2;
+    const to = last + 2;
+    picked = rows.filter(
+      (row) => row.type !== "hunk" && row.at >= from && row.at <= to,
+    );
+  } else {
+    picked = rows;
+  }
+  const truncated = picked.length > limit;
+  return { rows: picked.slice(0, limit), truncated };
+}
+
+/**
+ * 抜き出した差分を、行番号つきの表にする。
+ * @param {ReturnType<typeof parsePatch>} rows
+ * @returns {string}
+ */
+function renderExcerpt(rows) {
+  return `<table class="dtable"><tbody>${rows
+    .map((row) => {
+      if (row.type === "hunk") {
+        return `<tr class="d-hunk"><td class="ln"></td><td class="ln"></td><td class="code">${escapeHtml(row.text) || "…"}</td></tr>`;
+      }
+      const sign = row.type === "add" ? "+" : row.type === "del" ? "−" : " ";
+      return `<tr class="d-${row.type}"><td class="ln">${row.oldNo ?? ""}</td><td class="ln">${row.newNo ?? ""}</td><td class="code"><span class="sign">${sign}</span>${escapeHtml(row.text) || " "}</td></tr>`;
+    })
+    .join("")}</tbody></table>`;
+}
+
+/**
+ * @typedef {{ name: string, status?: string, conclusion?: string | null }} CheckRun
+ */
+
+/**
+ * CIの結果を、通った・落ちた・待ちに分ける。
+ * @param {CheckRun} run
+ * @returns {"pass" | "fail" | "wait" | "skip"}
+ */
+export function checkRunState(run) {
+  if (run.status && run.status !== "completed") return "wait";
+  if (run.conclusion === "success") return "pass";
+  if (run.conclusion === "skipped" || run.conclusion === "neutral")
+    return "skip";
+  return "fail";
+}
+
+/** 読む量の目安。1分に読める行数。 */
+export const LINES_PER_MINUTE = 15;
+
+/**
+ * @typedef {{ filename: string, status?: string, additions?: number, deletions?: number, patch?: string | null }} PrFile
  * @typedef {{ number: number | string, title?: string, headSha: string, url?: string }} PrInfo
  */
 
 /**
- * @param {{ markdown: string, repo: string, pr: PrInfo, files: PrFile[] }} input
+ * @param {{ markdown: string, repo: string, pr: PrInfo, files: PrFile[], checkRuns?: CheckRun[] | null }} input
  * @returns {string}
  */
-export function renderCodeTourPage({ markdown, repo, pr, files }) {
+export function renderCodeTourPage({
+  markdown,
+  repo,
+  pr,
+  files,
+  checkRuns = null,
+}) {
   const sections = splitSections(markdown);
   const find = (/** @type {RegExp} */ re) =>
     sections.find((section) => re.test(section.title)) ?? null;
   const what = find(/何が変わる/);
   const where = find(/どこを見る/);
   const checked = find(/確かめた/);
-  const known = new Set([what, where, checked]);
+  const decide = find(/決めて/);
+  const known = new Set([what, where, checked, decide]);
   const others = sections.filter((section) => !known.has(section));
 
   const spots = where
@@ -544,6 +668,15 @@ export function renderCodeTourPage({ markdown, repo, pr, files }) {
       const link = spot.path
         ? `<a href="${escapeHtml(diffUrl(repo, pr.number, spot.path, spot.start))}" class="path">${escapeHtml(spot.path)}</a>`
         : "";
+      // 書き手が差分を抜き出していなければ、GitHubの差分から見る行を自動で抜く。
+      const hasCode = spot.extra.some((line) => /^\s*(```|~~~)/.test(line));
+      const excerpt =
+        file && !hasCode
+          ? excerptPatch(parsePatch(file.patch), spot.start, spot.end)
+          : { rows: [], truncated: false };
+      const excerptHtml = excerpt.rows.length
+        ? `<details class="excerpt"${spot.start !== null ? " open" : ""}><summary>差分を見る（${excerpt.rows.length}行${excerpt.truncated ? "。続きは差分で" : ""}）</summary>${renderExcerpt(excerpt.rows)}${excerpt.truncated ? `<a href="${escapeHtml(diffUrl(repo, pr.number, spot.path ?? "", spot.start))}" class="more">続きを差分で開く</a>` : ""}</details>`
+        : "";
       const size = file
         ? `<span class="size"><span class="add">+${file.additions}</span> <span class="del">−${file.deletions}</span></span>`
         : spot.path
@@ -555,6 +688,7 @@ export function renderCodeTourPage({ markdown, repo, pr, files }) {
     <div class="spot-head"><span class="chip" style="background:${kind.soft};color:${kind.color}">${escapeHtml(kind.label)}</span>${link}<span class="range">${escapeHtml(range)}</span>${size}</div>
     <p>${inline(spot.reason)}</p>
     ${renderBlocks(spot.extra)}
+    ${excerptHtml}
   </div>
 </li>`;
     })
@@ -572,35 +706,88 @@ export function renderCodeTourPage({ markdown, repo, pr, files }) {
         .join('<div class="arrow" aria-hidden="true"></div>')}</div>`
     : "";
 
-  const mapRows = fileRows
-    .map((file) => {
-      const order = parsedSpots.findIndex(
-        (spot) => spot.path === file.filename,
-      );
-      const addWidth = (file.additions / maxSize) * 100;
-      const delWidth = (file.deletions / maxSize) * 100;
-      const badge =
-        order >= 0
-          ? `<span class="badge" style="background:${file.kind.color}">${order + 1}</span>`
-          : file.kind.risk && missingAll.includes(file)
-            ? `<span class="badge warn" title="どこを見るかに無い">!</span>`
-            : `<span class="badge empty"></span>`;
-      const status =
-        file.status === "added"
-          ? '<span class="st">新規</span>'
-          : file.status === "removed"
-            ? '<span class="st del-st">削除</span>'
-            : file.status === "renamed"
-              ? '<span class="st">名前変更</span>'
-              : "";
-      return `<a href="${escapeHtml(diffUrl(repo, pr.number, file.filename))}" class="frow" style="--c:${file.kind.color};--s:${file.kind.soft}">
+  // じっくり読むのは、注意が要る種類のファイルと「どこを見るか」に載ったファイル。
+  // 試験は「どこを見るか」に載っていても、足しただけなら抜き出しで足りるので数えない。
+  // 試験の行を消した・ファイルを消した変更は、assertを弱めたかを人が見るので、じっくり読む側に置く。
+  const isDeep = (/** @type {(typeof fileRows)[number]} */ file) => {
+    if (file.kind.risk) return true;
+    if (file.kind.id === "test") {
+      return file.deletions > 0 || file.status === "removed";
+    }
+    return spotPaths.has(file.filename);
+  };
+  const deepFiles = fileRows.filter(isDeep);
+  const lightFiles = fileRows.filter((file) => !isDeep(file));
+  const linesOf = (/** @type {typeof fileRows} */ list) =>
+    list.reduce((sum, f) => sum + f.additions + f.deletions, 0);
+  const deepLines = linesOf(deepFiles);
+  const lightLines = linesOf(lightFiles);
+  const deepMinutes = Math.max(1, Math.ceil(deepLines / LINES_PER_MINUTE));
+
+  const fileRow = (/** @type {(typeof fileRows)[number]} */ file) => {
+    const order = parsedSpots.findIndex((spot) => spot.path === file.filename);
+    const addWidth = (file.additions / maxSize) * 100;
+    const delWidth = (file.deletions / maxSize) * 100;
+    const badge =
+      order >= 0
+        ? `<span class="badge" style="background:${file.kind.color}">${order + 1}</span>`
+        : file.kind.risk && missingAll.includes(file)
+          ? `<span class="badge warn" title="どこを見るかに無い">!</span>`
+          : `<span class="badge empty"></span>`;
+    const status =
+      file.status === "added"
+        ? '<span class="st">新規</span>'
+        : file.status === "removed"
+          ? '<span class="st del-st">削除</span>'
+          : file.status === "renamed"
+            ? '<span class="st">名前変更</span>'
+            : "";
+    return `<a href="${escapeHtml(diffUrl(repo, pr.number, file.filename))}" class="frow" style="--c:${file.kind.color};--s:${file.kind.soft}">
   ${badge}
   <span class="fname"><span class="kind-dot"></span>${escapeHtml(file.filename)}${status}</span>
   <span class="bar"><span class="b-add" style="width:${addWidth.toFixed(1)}%"></span><span class="b-del" style="width:${delWidth.toFixed(1)}%"></span></span>
   <span class="nums"><span class="add">+${file.additions}</span> <span class="del">−${file.deletions}</span></span>
 </a>`;
-    })
-    .join("\n");
+  };
+  const mapRows = `<div class="group"><div class="group-head deep">じっくり読む ${deepFiles.length}ファイル・${deepLines}行</div>${deepFiles.map(fileRow).join("\n") || '<p class="muted">なし</p>'}</div>
+${
+  lightFiles.length
+    ? `<details class="group light"><summary class="group-head">要約で足りる ${lightFiles.length}ファイル・${lightLines}行（押すと開く）</summary>${lightFiles.map(fileRow).join("\n")}</details>`
+    : ""
+}`;
+
+  const runs = checkRuns ?? [];
+  const runStates = runs.map((run) => ({ run, state: checkRunState(run) }));
+  const runCount = {
+    pass: runStates.filter((r) => r.state === "pass").length,
+    fail: runStates.filter((r) => r.state === "fail").length,
+    wait: runStates.filter((r) => r.state === "wait").length,
+  };
+  const ciStat =
+    checkRuns === null
+      ? `<div class="stat"><div class="label">CI</div><div class="value muted"><small>読めなかった</small></div></div>`
+      : `<div class="stat"><div class="label">CI（載せた時点）</div><div class="value">${runCount.pass}<small>通った</small>${runCount.fail ? ` <span class="del">${runCount.fail}</span><small>落ちた</small>` : ""}${runCount.wait ? ` ${runCount.wait}<small>待ち</small>` : ""}</div><div class="runs">${runStates
+          .filter((r) => r.state !== "skip")
+          .map(
+            (r) =>
+              `<span class="run ${r.state}">${escapeHtml(r.run.name)}</span>`,
+          )
+          .join("")}</div></div>`;
+
+  const decideItems = decide ? listItems(decide.lines) : null;
+  const decideHtml =
+    decide && decideItems
+      ? `<section class="card decide"><h2><span class="step q">?</span>決めてほしいこと<span class="hint">人の判断が要るところ。ここだけは差分より先に読む</span></h2>${
+          decideItems.items.length
+            ? `<ol class="decisions">${decideItems.items
+                .map(
+                  (item, index) =>
+                    `<li><span class="qn">${index + 1}</span><div>${inline(item)}${renderBlocks(decideItems.extras[index] ?? [])}</div></li>`,
+                )
+                .join("")}</ol>`
+            : ""
+        }${renderBlocks(decideItems.rest)}</section>`
+      : "";
 
   const kindSummary = touchedKinds
     .map((kind) => {
@@ -687,7 +874,33 @@ code{font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;background:#f0eef
 .hero h1{margin:6px 0 10px;font-size:24px;line-height:1.4}
 .hero .meta{display:flex;flex-wrap:wrap;gap:8px;font-size:13px}
 .hero .meta span,.hero .meta a{background:rgba(255,255,255,.18);padding:3px 10px;border-radius:999px;text-decoration:none}
-.summary{margin-top:-52px;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.summary{margin-top:-52px;display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.loadbar{display:flex;height:8px;border-radius:99px;overflow:hidden;margin-top:8px}
+.loadbar span:first-child{background:#e0457b}.loadbar span:last-child{background:#d9d5e6}
+.runs{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+.run{font-size:10.5px;padding:1px 7px;border-radius:999px;background:#e3f5e8;color:#14532d}
+.run.fail{background:#ffe4e6;color:#9f1239}.run.wait{background:#fef3c7;color:#92400e}
+.decide{border:2px solid #7b3fbf;background:linear-gradient(135deg,#f6f0ff,#fff 60%)}
+h2 .step.q{background:#7b3fbf}
+ol.decisions{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+ol.decisions li{display:flex;gap:10px;align-items:flex-start;background:#fff;border:1px solid #e2d5f5;border-radius:12px;padding:10px 12px}
+.qn{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#7b3fbf;color:#fff;font-size:12px;font-weight:700}
+details.excerpt{margin-top:10px;border:1px solid var(--line);border-radius:10px;background:#fff;overflow:hidden}
+details.excerpt summary{cursor:pointer;font-size:12.5px;font-weight:700;padding:7px 12px;background:#f6f4fb;color:#4b3f72}
+.dtable{border-collapse:collapse;width:100%;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+.dtable td{border:0;padding:0 8px;vertical-align:top}
+.dtable td.ln{width:1%;white-space:nowrap;text-align:right;color:#9a96ab;user-select:none;background:rgba(0,0,0,.02)}
+.dtable td.code{white-space:pre-wrap;word-break:break-all}
+.dtable .sign{display:inline-block;width:1.2em;color:#9a96ab}
+.dtable tr.d-add td{background:#e6ffec}.dtable tr.d-add td.ln{background:#ccffd8}
+.dtable tr.d-del td{background:#ffebe9}.dtable tr.d-del td.ln{background:#ffd7d5}
+.dtable tr.d-hunk td{background:#eef2ff;color:#4c51bf}
+a.more{display:block;font-size:12px;padding:6px 12px;color:#1f4fd1}
+.group{margin-top:6px}
+.group-head{font-size:13px;font-weight:700;padding:6px 8px;border-radius:8px}
+.group-head.deep{background:#fde8ec;color:#9f1239}
+details.group.light{margin-top:10px}
+details.group.light summary{background:#f1f2f4;color:#4b5563;cursor:pointer}
 .stat{background:var(--card);border-radius:14px;padding:14px 16px;box-shadow:0 6px 18px rgba(40,20,80,.08)}
 .stat .label{font-size:12px;color:var(--sub)}
 .stat .value{font-size:26px;font-weight:700;line-height:1.3}
@@ -776,10 +989,14 @@ footer{margin-top:22px;font-size:12px;color:var(--sub);text-align:center}
   <div class="summary">
     <div class="stat"><div class="label">変わった行</div><div class="value"><span class="add">+${totalAdd}</span> <span class="del">−${totalDel}</span></div><div class="stack">${stack}</div></div>
     <div class="stat"><div class="label">先に見る場所</div><div class="value">${parsedSpots.length}<small>か所</small></div><div class="label">${missingAll.length ? `ほかに注意が要るファイル ${missingAll.length}件` : "注意が要るファイルはすべて載っている"}</div></div>
+    <div class="stat load"><div class="label">読む量の目安</div><div class="value">${deepLines}<small>行を約${deepMinutes}分</small></div><div class="label">ほか${lightLines}行は要約で足りる</div><div class="loadbar"><span style="flex:${Math.max(deepLines, 0.01)}"></span><span style="flex:${Math.max(lightLines, 0.01)}"></span></div></div>
+    ${ciStat}
     <div class="stat"><div class="label">確かめたこと</div><div class="value">${counts.pass}<small>通った</small>${counts.fail ? ` <span class="del">${counts.fail}</span><small>失敗</small>` : ""}${counts.unknown ? ` ${counts.unknown}<small>未確認</small>` : ""}</div>${meter}</div>
   </div>
 
   <section class="card what"><h2><span class="step">1</span>この変更で何が変わるか</h2>${whatText}</section>
+
+  ${decideHtml}
 
   <section class="card"><h2><span class="step">2</span>どこを見るか<span class="hint">危険の高い順。パスを押すと差分へ飛ぶ</span></h2>
 ${alert}
@@ -790,7 +1007,7 @@ ${spotCards || '<li class="muted">（この節に項目が無い）</li>'}
 ${renderBlocks(spots.rest)}
   </section>
 
-  <section class="card"><h2><span class="step">3</span>変更の地図<span class="hint">色は変更の種類。棒は行数</span></h2>
+  <section class="card"><h2><span class="step">3</span>変更の地図<span class="hint">色は変更の種類。棒は行数。テストと文書などは畳んだ</span></h2>
 <div class="kinds">${kindSummary}</div>
 ${mapRows}
 <div class="legend"><span><span class="badge" style="background:#1d1b26;width:16px;height:16px;font-size:10px">1</span>先に見る順</span><span><span class="badge warn" style="width:16px;height:16px;font-size:10px">!</span>注意が要るのに載っていない</span><span><span class="b-add" style="display:inline-block;width:14px;height:8px;border-radius:4px"></span>足した行</span><span><span class="b-del" style="display:inline-block;width:14px;height:8px;border-radius:4px"></span>消した行</span></div>

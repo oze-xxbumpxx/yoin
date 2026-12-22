@@ -270,7 +270,7 @@ export function existingType(repo, number, run) {
  * @param {string} repo
  * @param {string} number
  * @param {(args: string[]) => { status: number | null, stdout?: string, stderr?: string, error?: Error }} run
- * @returns {{ filename: string, status?: string, additions?: number, deletions?: number }[] | null}
+ * @returns {{ filename: string, status?: string, additions?: number, deletions?: number, patch?: string }[] | null}
  */
 export function readPrFiles(repo, number, run) {
   const files = [];
@@ -294,12 +294,56 @@ export function readPrFiles(repo, number, run) {
           status: typeof row.status === "string" ? row.status : undefined,
           additions: Number(row.additions) || 0,
           deletions: Number(row.deletions) || 0,
+          // 大きすぎる差分はGitHubがpatchを返さない。そのファイルは抜き出しを出さない。
+          patch: typeof row.patch === "string" ? row.patch : undefined,
         });
       }
     }
     if (rows.length < 100) break;
   }
   return files;
+}
+
+/**
+ * headのコミットのCIの結果を読む。読めなければnull（ページには「読めなかった」と出す）。
+ * @param {string} repo
+ * @param {string} sha
+ * @param {(args: string[]) => { status: number | null, stdout?: string, stderr?: string, error?: Error }} run
+ * @returns {{ name: string, status: string, conclusion: string | null }[] | null}
+ */
+export function readCheckRuns(repo, sha, run) {
+  const result = run([
+    "api",
+    `repos/${repo}/commits/${sha}/check-runs?per_page=100`,
+  ]);
+  if (result.error || result.status !== 0) return null;
+  let body;
+  try {
+    body = JSON.parse(String(result.stdout ?? ""));
+  } catch {
+    return null;
+  }
+  if (!body || !Array.isArray(body.check_runs)) return null;
+  // 同じ名前は新しい実行だけを残す（再実行で古い失敗が残らないように）。
+  /** @type {Map<string, { name: string, status: string, conclusion: string | null, id: number }>} */
+  const latest = new Map();
+  for (const row of body.check_runs) {
+    if (!row || typeof row.name !== "string") continue;
+    const id = Number(row.id) || 0;
+    const prev = latest.get(row.name);
+    if (prev && prev.id > id) continue;
+    latest.set(row.name, {
+      name: row.name,
+      status: typeof row.status === "string" ? row.status : "",
+      conclusion: typeof row.conclusion === "string" ? row.conclusion : null,
+      id,
+    });
+  }
+  return [...latest.values()].map(({ name, status, conclusion }) => ({
+    name,
+    status,
+    conclusion,
+  }));
 }
 
 /**
@@ -359,6 +403,7 @@ export function publishCodeTour({ repo, number, file, run = gh }) {
     repo,
     pr: { number, title, headSha: sha },
     files,
+    checkRuns: readCheckRuns(repo, sha, run),
   });
   const dir = mkdtempSync(join(tmpdir(), "code-tour-page-"));
   const page = join(dir, "code-tour.html");
