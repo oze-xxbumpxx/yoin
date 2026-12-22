@@ -63,6 +63,7 @@ test("確かめたことの結果を読む", () => {
     "unknown",
   );
   assert.equal(checkResult("`pnpm test`: `FAIL`"), "fail");
+  assert.equal(checkResult("`pnpm test`:"), "unknown");
   assert.equal(checkResult("`pnpm test --reporter failed`: 12 passed"), "pass");
 });
 
@@ -224,4 +225,9 @@ test("別の記号の囲みの行で、コードを閉じない", () => {
     renderBlocks(["```text", "~~~diff", "```", "本文"]),
     /<p>本文<\/p>/,
   );
+});
+
+test("行頭のインラインコードの囲み記号は、コードの開きにしない", () => {
+  assert.match(renderBlocks(["```diff```のコードは色が付く", "次の文"]), /<p>/);
+  assert.doesNotMatch(renderBlocks(["```diff```のコードは色が付く"]), /<pre/);
 });

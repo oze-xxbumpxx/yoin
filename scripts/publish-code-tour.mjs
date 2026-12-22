@@ -255,9 +255,10 @@ export function existingType(repo, number, run) {
     "api",
     "-H",
     `X-GitHub-Api-Version: ${API_VERSION}`,
-    `repos/${repo}/pulls/${number}/artifacts/${encodeURIComponent(ARTIFACT_NAME)}`,
+    // 名前で1件を読むGETは404を返すので、一覧から名前で選ぶ。
+    `repos/${repo}/pulls/${number}/artifacts?per_page=100`,
     "--jq",
-    ".type",
+    `.[] | select(.name == "${ARTIFACT_NAME}") | .type`,
   ]);
   if (result.error || result.status !== 0) return null;
   const type = String(result.stdout ?? "").trim();

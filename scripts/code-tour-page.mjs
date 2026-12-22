@@ -244,7 +244,8 @@ export function renderBlocks(lines) {
   let i = 0;
   while (i < lines.length) {
     const line = lines[i];
-    const fence = line.match(/^\s*(`{3,}|~{3,})\s*([\w-]*)/);
+    // 開きの判定はfenceTrackerとそろえる。後ろにバッククォートがある行は文のまま。
+    const fence = line.match(/^\s*(`{3,}(?![^`]*`)|~{3,})\s*([\w-]*)/);
     if (fence) {
       const lang = fence[2];
       const marker = fence[1][0];
@@ -401,6 +402,7 @@ export function checkResult(item) {
   ) {
     return "unknown";
   }
+  if (text.replace(/[\s:：。、]/g, "") === "") return "unknown";
   return "pass";
 }
 

@@ -126,7 +126,7 @@ test("前の版がMarkdownで断られたら、消してから載せ直す", () 
     file: writeTour("## どこを見るか\n\n- `routes/api/x.ts`: 入口。"),
     run(args) {
       calls.push(args);
-      if (args.includes("--jq") && String(args[3]).includes("/artifacts/")) {
+      if (args.includes("--jq") && String(args[3]).includes("/artifacts?")) {
         return { status: 0, stdout: "generic\n", stderr: "" };
       }
       if (args.includes("--jq")) {
@@ -168,7 +168,7 @@ test("前の版がMarkdownで断られたら、消してから載せ直す", () 
       "repos/oze-xxbumpxx/yoin/pulls/12",
       "repos/oze-xxbumpxx/yoin/pulls/12/files?per_page=100&page=1",
       "PUT",
-      "repos/oze-xxbumpxx/yoin/pulls/12/artifacts/code-tour",
+      "repos/oze-xxbumpxx/yoin/pulls/12/artifacts?per_page=100",
       "DELETE",
       "PUT",
     ],
@@ -184,7 +184,7 @@ test("今の版がHTMLなら、断られても消さない", () => {
     file: writeTour("変更の案内。"),
     run(args) {
       calls.push(args);
-      if (args.includes("--jq") && String(args[3]).includes("/artifacts/")) {
+      if (args.includes("--jq") && String(args[3]).includes("/artifacts?")) {
         return { status: 0, stdout: "embedded_html\n", stderr: "" };
       }
       if (args.includes("--jq")) {
