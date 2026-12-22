@@ -130,3 +130,45 @@ SELECT count(*) AS count FROM merch_drafts WHERE group_id = ${sqlText(groupId)};
   expect(items).toEqual([expect.objectContaining({ name: "E2E写真なしペンライト", price: 3000 })]);
   expect(draftCounts[0]).toEqual(expect.objectContaining({ count: 0 }));
 });
+
+test("S-14: 写真を切り抜いて確定できる", async () => {
+  const page = requirePage();
+  const { groupId, concertId: concert } = requireIds();
+  const { origin } = voidServerInfo();
+  const draftUrl = `${origin}/groups/${groupId}/concerts/${concert}/merch-drafts/new`;
+
+  await page.goto(draftUrl);
+  await expect(page.getByRole("heading", { name: "品目を追加" })).toBeVisible();
+  await cropLoadedImage(page);
+  await expect(page.getByRole("img", { name: "品目の写真" })).toBeVisible();
+  await page.getByLabel("品名").fill("E2E写真つきTシャツ");
+  await page.getByLabel("価格（円）").fill("4500");
+
+  const draftsPath = `/api/groups/${groupId}/merch-drafts`;
+  const createResponsePromise = page.waitForResponse((response) => {
+    const pathname = new URL(response.url()).pathname;
+    return response.request().method() === "POST" && pathname === draftsPath;
+  });
+  const confirmResponsePromise = page.waitForResponse((response) => {
+    const pathname = new URL(response.url()).pathname;
+    return response.request().method() === "POST" && pathname.startsWith(`${draftsPath}/`) && pathname.endsWith("/confirm");
+  });
+  await page.getByRole("button", { name: "確定する" }).click();
+  const [createResponse, confirmResponse] = await Promise.all([createResponsePromise, confirmResponsePromise]);
+
+  expect(createResponse.status()).toBe(201);
+  expect(confirmResponse.status()).toBe(201);
+  const confirmedBody = await confirmResponse.json() as { item?: { imageUrl?: unknown } };
+  expect(typeof confirmedBody.item?.imageUrl).toBe("string");
+  await expect(page.getByRole("dialog", { name: "次の品目を切り抜きますか。" })).toBeVisible();
+
+  const itemRows = executeD1(
+    "DB",
+    `SELECT image_key AS imageKey FROM merch_items WHERE group_id = ${sqlText(groupId)} AND name = 'E2E写真つきTシャツ';`,
+  )[0]?.results ?? [];
+  expect(itemRows).toHaveLength(1);
+  expect(typeof itemRows[0]?.imageKey).toBe("string");
+
+  await page.getByRole("button", { name: "グッズリストへ" }).click();
+  await expect(page).toHaveURL(new RegExp(`/groups/${groupId}/concerts/${concert}/merch$`, "u"));
+});
