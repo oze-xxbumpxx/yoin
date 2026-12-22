@@ -313,6 +313,42 @@ describe("MW-17 S-15 buyer assignment", () => {
     expect(updateMerchItem).toHaveBeenCalledWith("band", merchItem().id, { price: 4500 });
   });
 
+  it("keeps a trailing space in the item name while the server value is unchanged", async () => {
+    renderMerchList();
+
+    const dialog = await openFirstItem();
+    fireEvent.change(within(dialog).getByLabelText("品名"), { target: { value: "Tシャツ " } });
+
+    expect((within(dialog).getByLabelText("品名") as HTMLInputElement).value).toBe("Tシャツ ");
+  });
+
+  it("follows another member's item update when the open name differs only by whitespace", async () => {
+    let list = merchList();
+    const putMerchBuyer = vi.fn(async () => {
+      list = merchList({
+        tourItems: [merchItem({
+          name: "別の人が直したTシャツ",
+          buyer: { userId: "user-b", displayName: "Ben" },
+        })],
+      });
+      return { itemId: merchItem().id, buyer: { userId: "user-b", displayName: "Ben" }, purchaseStatus: null };
+    });
+    renderMerchList({
+      overrides: {
+        merchList: async () => list,
+        putMerchBuyer,
+      },
+    });
+
+    const dialog = await openFirstItem();
+    fireEvent.change(within(dialog).getByLabelText("品名"), { target: { value: "Tシャツ " } });
+    expect((within(dialog).getByLabelText("品名") as HTMLInputElement).value).toBe("Tシャツ ");
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Ben" }));
+
+    await waitFor(() => expect(within(dialog).getByRole("radio", { name: /^Ben/u }).getAttribute("aria-checked")).toBe("true"));
+    expect((within(dialog).getByLabelText("品名") as HTMLInputElement).value).toBe("別の人が直したTシャツ");
+  });
+
   it("treats saved whitespace and leading zeros as unchanged when another member updates the item", async () => {
     let list = merchList();
     const updateMerchItem = vi.fn(async (_group: string, _itemId: string, patch: MerchItemPatchInput) => {

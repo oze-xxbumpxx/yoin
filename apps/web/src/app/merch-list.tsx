@@ -106,10 +106,10 @@ function priceInputValue(price: number | null) {
 }
 
 function syncedItemForm(current: ItemFormState, item: MerchListItem): ItemFormState {
-  const nextName = current.name.trim() === current.baseName ? item.name : current.name;
+  const nextName = current.baseName !== item.name && current.name.trim() === current.baseName ? item.name : current.name;
   const parsedPrice = parsePriceInput(current.priceInput);
   const priceUntouched = parsedPrice.error === null && parsedPrice.price === current.basePrice;
-  const nextPriceInput = priceUntouched ? priceInputValue(item.price) : current.priceInput;
+  const nextPriceInput = current.basePrice !== item.price && priceUntouched ? priceInputValue(item.price) : current.priceInput;
   if (
     current.baseName === item.name &&
     current.basePrice === item.price &&
