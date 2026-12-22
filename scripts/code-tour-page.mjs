@@ -40,7 +40,7 @@ export const KINDS = [
     risk: true,
     test: (p) =>
       !/^(tests|apps\/web\/tests)\//.test(p) &&
-      /(disband|withdraw|remove-member|purge)/i.test(p),
+      /(disband|withdraw|remove-member|purge|cleanup|deletion)/i.test(p),
   },
   {
     id: "secret",
@@ -49,7 +49,7 @@ export const KINDS = [
     soft: "#fdf2d8",
     risk: true,
     test: (p) =>
-      /^void\.config\.ts$/.test(p) ||
+      /^(env|void\.config)\.ts$/.test(p) ||
       /wrangler/.test(p) ||
       /^\.github\/workflows\//.test(p) ||
       /(secret|vapid)/i.test(p),
@@ -286,7 +286,9 @@ export function renderBlocks(lines) {
       i += 1;
       continue;
     }
-    const para = [];
+    // 段落の最初の行は必ず取り込む。どの形にも当たらない行で止まらないため。
+    const para = [line.trim()];
+    i += 1;
     while (
       i < lines.length &&
       lines[i].trim() !== "" &&
@@ -353,14 +355,13 @@ export function parseSpot(item) {
  */
 export function checkResult(item) {
   const text = item.replace(/`[^`]*`/g, "");
+  const rest = text.replace(/\b0 failed\b|失敗なし|失敗は無い?/gi, "");
+  if (/(FAIL|失敗|落ち|failed|エラー)/i.test(rest)) return "fail";
   if (
-    /(FAIL|失敗|落ち|failed|エラー)/i.test(text) &&
-    !/((^|[^\d])0 failed|失敗なし|失敗は無)/i.test(text)
+    /(unknown|未実行|実行していない|動かしていない|対象外|未確認)/i.test(text)
   ) {
-    return "fail";
-  }
-  if (/(unknown|未実行|動かしていない|対象外|未確認)/i.test(text))
     return "unknown";
+  }
   return "pass";
 }
 

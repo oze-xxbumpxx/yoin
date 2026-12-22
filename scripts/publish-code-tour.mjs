@@ -343,6 +343,7 @@ export function publishCodeTour({ repo, number, file, run = gh }) {
   try {
     writeFileSync(page, html);
     let put = run(artifactArgs(repo, number, sha, page));
+    let removedOld = false;
     if (put.error) return { code: 0, message: skipMessage("ghが無い") };
     if (put.status !== 0) {
       const status = httpStatusFromGh(
@@ -353,6 +354,7 @@ export function publishCodeTour({ repo, number, file, run = gh }) {
       if (status === 409 || status === 422) {
         const removed = run(deleteArgs(repo, number));
         if (!removed.error && removed.status === 0) {
+          removedOld = true;
           put = run(artifactArgs(repo, number, sha, page));
         }
       }
@@ -364,7 +366,11 @@ export function publishCodeTour({ repo, number, file, run = gh }) {
         message: `コードツアーを載せた。名前は${ARTIFACT_NAME}。PRのArtifactsタブで見る。`,
       };
     }
-    return { code: 0, message: skipMessage(remoteReason(put)) };
+    const reason = remoteReason(put);
+    return {
+      code: 0,
+      message: skipMessage(removedOld ? `${reason}。前の版は消した` : reason),
+    };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

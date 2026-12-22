@@ -22,6 +22,15 @@ test("ファイルの種類は、人が見る範囲を先に判定する", () =>
   assert.equal(classifyFile("apps/web/src/app/home.tsx").id, "screen");
   assert.equal(classifyFile("docs/designs/merch.md").id, "docs");
   assert.equal(classifyFile("src/contexts/merch/index.ts").id, "app");
+  assert.equal(classifyFile("env.ts").id, "secret");
+  assert.equal(
+    classifyFile("src/contexts/merch/image-cleanup.ts").id,
+    "delete",
+  );
+  assert.equal(
+    classifyFile("src/contexts/merch/object-deletion-claims.ts").id,
+    "delete",
+  );
 });
 
 test("どこを見るかの項目を、パス・行・理由に分ける", () => {
@@ -46,6 +55,8 @@ test("確かめたことの結果を読む", () => {
   assert.equal(checkResult("`pnpm e2e`: unknown（動かしていない）"), "unknown");
   assert.equal(checkResult("`pnpm test`: 10 passed, 0 failed"), "pass");
   assert.equal(checkResult("`pnpm test`: 10 failed, 90 passed"), "fail");
+  assert.equal(checkResult("`pnpm test`: 90 passed, 10 failed"), "fail");
+  assert.equal(checkResult("`pnpm e2e`: 実行していない"), "unknown");
 });
 
 test("表とdiffのコードを描く", () => {
@@ -141,6 +152,7 @@ test("URLのあと150字のうちに空白を置く", () => {
 });
 
 test("字下げした見出しや空白の無い見出しでも止まらない", () => {
+  assert.match(renderBlocks(["###", "  ### x"]), /<h3>/);
   const html = renderBlocks(["  ### 補足", "###補足2", "本文"]);
   assert.match(html, /<h3>補足<\/h3>/);
   assert.match(html, /<h3>補足2<\/h3>/);
