@@ -345,7 +345,10 @@ export function publishCodeTour({ repo, number, file, run = gh }) {
     let put = run(artifactArgs(repo, number, sha, page));
     if (put.error) return { code: 0, message: skipMessage("ghが無い") };
     if (put.status !== 0) {
-      const status = httpStatusFromGh(`${put.stderr ?? ""}\n${put.stdout ?? ""}`, put.status);
+      const status = httpStatusFromGh(
+        `${put.stderr ?? ""}\n${put.stdout ?? ""}`,
+        put.status,
+      );
       // 前の版がMarkdown（generic）だと、種類を変えるPUTは断られる。
       if (status === 409 || status === 422) {
         const removed = run(deleteArgs(repo, number));

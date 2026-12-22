@@ -88,16 +88,33 @@ test("ページはスクリプトを含まず、注意が要るのに載って�
     repo: "oze-xxbumpxx/yoin",
     pr: { number: 12, title: "<script>題</script>", headSha: SHA },
     files: [
-      { filename: "routes/api/_group.ts", status: "modified", additions: 5, deletions: 1 },
-      { filename: "db/migrations/1.sql", status: "added", additions: 3, deletions: 0 },
-      { filename: "tests/a.test.ts", status: "added", additions: 9, deletions: 0 },
+      {
+        filename: "routes/api/_group.ts",
+        status: "modified",
+        additions: 5,
+        deletions: 1,
+      },
+      {
+        filename: "db/migrations/1.sql",
+        status: "added",
+        additions: 3,
+        deletions: 0,
+      },
+      {
+        filename: "tests/a.test.ts",
+        status: "added",
+        additions: 9,
+        deletions: 0,
+      },
     ],
   });
   assert.doesNotMatch(html, /<script/i);
   assert.match(html, /&lt;script&gt;題/);
   assert.match(html, /注意が要るファイルが1件ある/);
   assert.match(html, /db\/migrations\/1\.sql/);
-  assert.ok(html.includes(diffUrl("oze-xxbumpxx/yoin", 12, "routes/api/_group.ts", 10)));
+  assert.ok(
+    html.includes(diffUrl("oze-xxbumpxx/yoin", 12, "routes/api/_group.ts", 10)),
+  );
   assert.match(html, /1<small>通った<\/small>/);
 });
 
@@ -107,7 +124,11 @@ test("URLのあと150字のうちに空白を置く", () => {
     repo: "oze-xxbumpxx/yoin",
     pr: { number: 12, title: "題", headSha: SHA },
     files: [
-      { filename: "routes/api/groups/[groupId]/images/[...key].ts", additions: 2, deletions: 0 },
+      {
+        filename: "routes/api/groups/[groupId]/images/[...key].ts",
+        additions: 2,
+        deletions: 0,
+      },
     ],
   });
   for (const match of html.matchAll(/https?:\/\//g)) {

@@ -133,7 +133,12 @@ test("前の版がMarkdownで断られたら、消してから載せ直す", () 
         return {
           status: 0,
           stdout: JSON.stringify([
-            { filename: "routes/api/x.ts", status: "added", additions: 3, deletions: 0 },
+            {
+              filename: "routes/api/x.ts",
+              status: "added",
+              additions: 3,
+              deletions: 0,
+            },
           ]),
           stderr: "",
         };
@@ -141,7 +146,11 @@ test("前の版がMarkdownで断られたら、消してから載せ直す", () 
       if (args[2] === "DELETE") return { status: 0, stdout: "", stderr: "" };
       puts += 1;
       if (puts === 1) {
-        return { status: 1, stdout: "", stderr: "gh: HTTP 422: Unprocessable\n" };
+        return {
+          status: 1,
+          stdout: "",
+          stderr: "gh: HTTP 422: Unprocessable\n",
+        };
       }
       return { status: 0, stdout: "", stderr: "" };
     },

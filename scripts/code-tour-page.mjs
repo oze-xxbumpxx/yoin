@@ -90,7 +90,8 @@ export const KINDS = [
     soft: "#e3f5e8",
     risk: false,
     test: (p) =>
-      /^(tests|apps\/web\/tests)\//.test(p) || /\.(test|spec)\.[cm]?[jt]sx?$/.test(p),
+      /^(tests|apps\/web\/tests)\//.test(p) ||
+      /\.(test|spec)\.[cm]?[jt]sx?$/.test(p),
   },
   {
     id: "screen",
@@ -175,7 +176,12 @@ export function listItems(lines) {
       const extra = extras[extras.length - 1];
       if (/^\s*(```|~~~)/.test(line)) inFence = !inFence;
       const dedented = line.replace(/^\s{1,4}/, "");
-      if (!inFence && extra.length === 0 && line.trim() !== "" && !/^(```|~~~|\|)/.test(dedented)) {
+      if (
+        !inFence &&
+        extra.length === 0 &&
+        line.trim() !== "" &&
+        !/^(```|~~~|\|)/.test(dedented)
+      ) {
         items[items.length - 1] += ` ${line.trim()}`;
         continue;
       }
@@ -216,14 +222,24 @@ export function renderBlocks(lines) {
         out.push(
           `<pre class="diff">${body
             .map((row) => {
-              const cls = /^\+/.test(row) ? "d-add" : /^-/.test(row) ? "d-del" : /^@@/.test(row) ? "d-hunk" : "d-ctx";
+              const cls = /^\+/.test(row)
+                ? "d-add"
+                : /^-/.test(row)
+                  ? "d-del"
+                  : /^@@/.test(row)
+                    ? "d-hunk"
+                    : "d-ctx";
               return `<span class="${cls}">${escapeHtml(row) || " "}</span>`;
             })
             .join("")}</pre>`,
         );
       } else {
-        const label = lang ? `<span class="lang">${escapeHtml(lang)}</span>` : "";
-        out.push(`<pre class="code">${label}${escapeHtml(body.join("\n"))}</pre>`);
+        const label = lang
+          ? `<span class="lang">${escapeHtml(lang)}</span>`
+          : "";
+        out.push(
+          `<pre class="code">${label}${escapeHtml(body.join("\n"))}</pre>`,
+        );
       }
       continue;
     }
@@ -242,7 +258,9 @@ export function renderBlocks(lines) {
         items.push(lines[i].replace(/^\s*[-*+]\s+/, ""));
         i += 1;
       }
-      out.push(`<ul>${items.map((item) => `<li>${inline(item)}</li>`).join("")}</ul>`);
+      out.push(
+        `<ul>${items.map((item) => `<li>${inline(item)}</li>`).join("")}</ul>`,
+      );
       continue;
     }
     if (/^\s*\d+[.)]\s+/.test(line)) {
@@ -251,7 +269,9 @@ export function renderBlocks(lines) {
         items.push(lines[i].replace(/^\s*\d+[.)]\s+/, ""));
         i += 1;
       }
-      out.push(`<ol>${items.map((item) => `<li>${inline(item)}</li>`).join("")}</ol>`);
+      out.push(
+        `<ol>${items.map((item) => `<li>${inline(item)}</li>`).join("")}</ol>`,
+      );
       continue;
     }
     const heading = line.match(/^###+\s+(.*)$/);
@@ -296,7 +316,10 @@ function renderTable(rows) {
   return `<div class="table"><table><thead><tr>${header
     .map((cell) => `<th>${inline(cell)}</th>`)
     .join("")}</tr></thead><tbody>${body
-    .map((row) => `<tr>${row.map((cell) => `<td>${inline(cell)}</td>`).join("")}</tr>`)
+    .map(
+      (row) =>
+        `<tr>${row.map((cell) => `<td>${inline(cell)}</td>`).join("")}</tr>`,
+    )
     .join("")}</tbody></table></div>`;
 }
 
@@ -328,10 +351,14 @@ export function parseSpot(item) {
  */
 export function checkResult(item) {
   const text = item.replace(/`[^`]*`/g, "");
-  if (/(FAIL|失敗|落ち|failed|エラー)/i.test(text) && !/(0 failed|失敗なし|失敗は無)/i.test(text)) {
+  if (
+    /(FAIL|失敗|落ち|failed|エラー)/i.test(text) &&
+    !/(0 failed|失敗なし|失敗は無)/i.test(text)
+  ) {
     return "fail";
   }
-  if (/(unknown|未実行|動かしていない|対象外|未確認)/i.test(text)) return "unknown";
+  if (/(unknown|未実行|動かしていない|対象外|未確認)/i.test(text))
+    return "unknown";
   return "pass";
 }
 
@@ -363,7 +390,10 @@ export function inline(text) {
       if (/^`[^`]+`$/.test(part)) {
         return `<code>${escapeHtml(part.slice(1, -1))}</code>`;
       }
-      return escapeHtml(part).replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+      return escapeHtml(part).replace(
+        /\*\*([^*]+)\*\*/g,
+        "<strong>$1</strong>",
+      );
     })
     .join("");
 }
@@ -401,7 +431,9 @@ export function renderCodeTourPage({ markdown, repo, pr, files }) {
   const known = new Set([what, where, checked]);
   const others = sections.filter((section) => !known.has(section));
 
-  const spots = where ? listItems(where.lines) : { items: [], extras: [], rest: [], prose: [] };
+  const spots = where
+    ? listItems(where.lines)
+    : { items: [], extras: [], rest: [], prose: [] };
   const parsedSpots = spots.items.map((item, index) => ({
     ...parseSpot(item),
     extra: spots.extras[index] ?? [],
@@ -440,7 +472,9 @@ export function renderCodeTourPage({ markdown, repo, pr, files }) {
   );
   const missingAll = [...missing, ...missingApi];
 
-  const checks = checked ? listItems(checked.lines) : { items: [], extras: [], rest: [], prose: [] };
+  const checks = checked
+    ? listItems(checked.lines)
+    : { items: [], extras: [], rest: [], prose: [] };
   const checkRows = checks.items.map((item, index) => ({
     item,
     extra: checks.extras[index] ?? [],
@@ -452,13 +486,18 @@ export function renderCodeTourPage({ markdown, repo, pr, files }) {
     unknown: checkRows.filter((row) => row.result === "unknown").length,
   };
 
-  const maxSize = Math.max(1, ...fileRows.map((f) => f.additions + f.deletions));
+  const maxSize = Math.max(
+    1,
+    ...fileRows.map((f) => f.additions + f.deletions),
+  );
   const prUrl = pr.url ?? `https://github.com/${repo}/pull/${pr.number}`;
   const shortSha = pr.headSha.slice(0, 7);
 
   const spotCards = parsedSpots
     .map((spot, index) => {
-      const kind = spot.path ? classifyFile(spot.path) : KINDS[KINDS.length - 1];
+      const kind = spot.path
+        ? classifyFile(spot.path)
+        : KINDS[KINDS.length - 1];
       const file = spot.path
         ? fileRows.find((row) => row.filename === spot.path)
         : null;
@@ -487,7 +526,9 @@ export function renderCodeTourPage({ markdown, repo, pr, files }) {
   const route = parsedSpots.length
     ? `<div class="route">${parsedSpots
         .map((spot, index) => {
-          const kind = spot.path ? classifyFile(spot.path) : KINDS[KINDS.length - 1];
+          const kind = spot.path
+            ? classifyFile(spot.path)
+            : KINDS[KINDS.length - 1];
           const name = spot.path ? spot.path.split("/").pop() : "（パスなし）";
           return `<div class="stop" style="--c:${kind.color};--s:${kind.soft}"><span class="dot">${index + 1}</span><span class="stop-name">${escapeHtml(name)}</span><span class="stop-kind">${escapeHtml(kind.label)}</span></div>`;
         })
@@ -496,7 +537,9 @@ export function renderCodeTourPage({ markdown, repo, pr, files }) {
 
   const mapRows = fileRows
     .map((file) => {
-      const order = parsedSpots.findIndex((spot) => spot.path === file.filename);
+      const order = parsedSpots.findIndex(
+        (spot) => spot.path === file.filename,
+      );
       const addWidth = (file.additions / maxSize) * 100;
       const delWidth = (file.deletions / maxSize) * 100;
       const badge =
@@ -525,7 +568,10 @@ export function renderCodeTourPage({ markdown, repo, pr, files }) {
   const kindSummary = touchedKinds
     .map((kind) => {
       const inKind = fileRows.filter((file) => file.kind.id === kind.id);
-      const lines = inKind.reduce((sum, f) => sum + f.additions + f.deletions, 0);
+      const lines = inKind.reduce(
+        (sum, f) => sum + f.additions + f.deletions,
+        0,
+      );
       return `<div class="kind${kind.risk ? " risk" : ""}" style="--c:${kind.color};--s:${kind.soft}">
   <span class="kind-label">${escapeHtml(kind.label)}</span>
   <span class="kind-num">${inKind.length}<small>ファイル</small></span>
@@ -561,7 +607,9 @@ export function renderCodeTourPage({ markdown, repo, pr, files }) {
   const checkList = checkRows.length
     ? checkRows
         .map((row) => {
-          const label = { pass: "通った", fail: "失敗", unknown: "未確認" }[row.result];
+          const label = { pass: "通った", fail: "失敗", unknown: "未確認" }[
+            row.result
+          ];
           return `<li class="check ${row.result}"><span class="res">${label}</span><div class="check-body">${inline(row.item)}${renderBlocks(row.extra)}</div></li>`;
         })
         .join("\n")
@@ -579,9 +627,7 @@ export function renderCodeTourPage({ markdown, repo, pr, files }) {
     ? `<div class="meter">${["pass", "fail", "unknown"]
         .map((key) => {
           const n = counts[/** @type {"pass"|"fail"|"unknown"} */ (key)];
-          return n
-            ? `<span class="m-${key}" style="flex:${n}"></span>`
-            : "";
+          return n ? `<span class="m-${key}" style="flex:${n}"></span>` : "";
         })
         .join("")}</div>`
     : "";
