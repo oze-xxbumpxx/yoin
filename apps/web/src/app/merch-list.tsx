@@ -52,6 +52,7 @@ const quantityMin = 1;
 const quantityMax = 99;
 const priceErrorMessage = "価格は0〜999,999円で入力してください。";
 const quantityErrorMessage = "欲しい数は1〜99で入力してください。";
+const photoLimitMessage = "今は写真を追加できません";
 
 function encodedMerchPath(groupId: string, concertId: string) {
   return `/groups/${encodeURIComponent(groupId)}/concerts/${encodeURIComponent(concertId)}/merch`;
@@ -71,6 +72,10 @@ function screenErrorMessage(error: unknown) {
     return "品目か公演が見つかりません。すでに消されている可能性があります。";
   }
   return registrationMessage(error);
+}
+
+function imageLimitError(error: unknown) {
+  return error instanceof RegistrationError && error.code === "limit_reached";
 }
 
 function parsePriceInput(value: string) {
@@ -337,18 +342,19 @@ function MerchItemSheet({ open, item, members, imagesPaused, pending, pendingAct
   pendingAction: PendingAction | null;
   actionMessage: string | null;
   onClose: () => void;
-  runAction: (name: PendingAction, task: () => Promise<void>) => Promise<void>;
+  runAction: <T>(name: PendingAction, task: () => Promise<T>) => Promise<T | null>;
   onSaveRequest: (item: MerchListItem, quantity: number) => Promise<void>;
   onDeleteRequest: (item: MerchListItem) => Promise<void>;
   onAssignBuyer: (item: MerchListItem, userId: string) => Promise<void>;
   onClearBuyer: (item: MerchListItem) => Promise<void>;
-  onSaveItem: (item: MerchListItem, input: { name: string; price: number | null; crop: ImageCropResult | null }) => Promise<void>;
+  onSaveItem: (item: MerchListItem, input: { name: string; price: number | null; crop: ImageCropResult | null }) => Promise<"saved" | "image_limit">;
   onDeleteStart: (item: MerchListItem) => Promise<string | null>;
   onDeleteConfirm: (item: MerchListItem) => Promise<void>;
 }) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const restoreFocusRef = useRef<HTMLElement | null>(null);
+  const initializedItemRef = useRef<string | null>(null);
   const cropPreviewUrlRef = useRef<string | null>(null);
   const [quantityInput, setQuantityInput] = useState("1");
   const [quantityError, setQuantityError] = useState<string | null>(null);
@@ -358,7 +364,10 @@ function MerchItemSheet({ open, item, members, imagesPaused, pending, pendingAct
   const [priceError, setPriceError] = useState<string | null>(null);
   const [crop, setCrop] = useState<ImageCropResult | null>(null);
   const [cropPreviewUrl, setCropPreviewUrl] = useState<string | null>(null);
-  const [deleteText, setDeleteText] = useState<string | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const [deleteText, setDeleteText] = useState<{ itemId: string; text: string } | null>(null);
+  const itemId = item?.id ?? null;
+  const myQuantity = item?.myQuantity ?? 0;
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -382,16 +391,26 @@ function MerchItemSheet({ open, item, members, imagesPaused, pending, pendingAct
   }, [open]);
 
   useEffect(() => {
-    if (!open || item === null) return;
-    setQuantityInput(String(Math.max(quantityMin, item.myQuantity)));
-    setQuantityError(null);
+    if (!open || item === null) {
+      initializedItemRef.current = null;
+      return;
+    }
+    if (initializedItemRef.current === item.id) return;
+    initializedItemRef.current = item.id;
     setName(item.name);
     setPriceInput(item.price?.toString() ?? "");
     setNameError(null);
     setPriceError(null);
+    setPhotoError(null);
     setDeleteText(null);
     replaceCrop(null);
   }, [open, item]);
+
+  useEffect(() => {
+    if (!open || itemId === null) return;
+    setQuantityInput(String(Math.max(quantityMin, myQuantity)));
+    setQuantityError(null);
+  }, [open, itemId, myQuantity]);
 
   useEffect(() => () => {
     if (cropPreviewUrlRef.current !== null && typeof URL.revokeObjectURL === "function") {
@@ -412,9 +431,10 @@ function MerchItemSheet({ open, item, members, imagesPaused, pending, pendingAct
 
   if (item === null) return <dialog ref={dialogRef} aria-label="品目の詳細" className="hidden" />;
   const currentItem = item;
+  const activeDeleteText = deleteText?.itemId === item.id ? deleteText.text : null;
 
   const parsedPrice = parsePriceInput(priceInput);
-  const itemDirty = name.trim() !== item.name || parsedPrice.price !== item.price || crop !== null;
+  const itemDirty = parsedPrice.error !== null || name.trim() !== item.name || parsedPrice.price !== item.price || crop !== null;
   const canSaveItem = itemDirty;
   const shownImageUrl = cropPreviewUrl ?? (imagesPaused ? null : item.imageUrl);
 
@@ -443,13 +463,23 @@ function MerchItemSheet({ open, item, members, imagesPaused, pending, pendingAct
       setPriceError(parsedPrice.error);
       return;
     }
-    void runAction("item", () => onSaveItem(currentItem, { name: nextName, price: parsedPrice.price, crop }));
+    void runAction("item", () => onSaveItem(currentItem, { name: nextName, price: parsedPrice.price, crop })).then((result) => {
+      if (result === "image_limit") {
+        replaceCrop(null);
+        setPhotoError(photoLimitMessage);
+        return;
+      }
+      if (result === "saved") {
+        replaceCrop(null);
+        setPhotoError(null);
+      }
+    });
   }
 
   function startDelete() {
     void runAction("delete", async () => {
       const text = await onDeleteStart(currentItem);
-      if (text !== null) setDeleteText(text);
+      if (text !== null) setDeleteText({ itemId: currentItem.id, text });
     });
   }
 
@@ -467,7 +497,7 @@ function MerchItemSheet({ open, item, members, imagesPaused, pending, pendingAct
         onClose();
       }}
     >
-      {deleteText === null ? (
+      {activeDeleteText === null ? (
         <div className="space-y-6">
           <div className="flex items-start gap-3">
             <MerchThumbnail name={item.name} imageUrl={cropPreviewUrl ?? item.imageUrl} imagesPaused={imagesPaused && cropPreviewUrl === null} large />
@@ -534,7 +564,11 @@ function MerchItemSheet({ open, item, members, imagesPaused, pending, pendingAct
             <div className="space-y-2">
               <p className="text-[13px] font-bold">写真</p>
               {shownImageUrl !== null && <img src={shownImageUrl} alt="品目の写真" className="max-h-44 w-full rounded-2xl bg-secondary object-contain" />}
-              <ImageCropper onCrop={replaceCrop} />
+              <ImageCropper onCrop={(result) => {
+                setPhotoError(null);
+                replaceCrop(result);
+              }} />
+              {photoError !== null && <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-[13px] text-destructive">{photoError}</p>}
             </div>
             <Button type="submit" className="w-full" disabled={pending || !canSaveItem}>
               {pending && pendingAction === "item" ? <ActionProgress>保存しています</ActionProgress> : "品目を保存"}
@@ -548,7 +582,7 @@ function MerchItemSheet({ open, item, members, imagesPaused, pending, pendingAct
         </div>
       ) : (
         <DeleteConfirmation
-          text={deleteText}
+          text={activeDeleteText}
           pending={pending}
           onCancel={() => setDeleteText(null)}
           onConfirm={confirmDelete}
@@ -564,6 +598,7 @@ export function MerchList() {
   const queryClient = useQueryClient();
   const loadRevisionRef = useRef(0);
   const pendingRef = useRef(false);
+  const cropUploadRef = useRef<{ itemId: string; crop: ImageCropResult; uploadKey: string } | null>(null);
   const [data, setData] = useState<MerchListData | null>(null);
   const [loading, setLoading] = useState(true);
   const [missing, setMissing] = useState(false);
@@ -624,15 +659,16 @@ export function MerchList() {
     await loadData(false);
   }
 
-  async function runAction(name: PendingAction, task: () => Promise<void>) {
-    if (pendingRef.current) return;
+  async function runAction<T>(name: PendingAction, task: () => Promise<T>): Promise<T | null> {
+    if (pendingRef.current) return null;
     pendingRef.current = true;
     setPendingAction(name);
     setActionMessage(null);
     try {
-      await task();
+      return await task();
     } catch (error) {
       setActionMessage(screenErrorMessage(error));
+      return null;
     } finally {
       pendingRef.current = false;
       setPendingAction(null);
@@ -663,18 +699,36 @@ export function MerchList() {
     await refreshMerchData();
   }
 
-  async function saveItem(item: MerchListItem, input: { name: string; price: number | null; crop: ImageCropResult | null }) {
-    if (api === null) return;
+  async function uploadKeyForCrop(item: MerchListItem, crop: ImageCropResult) {
+    if (api === null) throw new RegistrationError(0, "unauthenticated");
+    const cached = cropUploadRef.current;
+    if (cached !== null && cached.itemId === item.id && cached.crop === crop) return cached.uploadKey;
+    const upload = await api.uploadMerchImage(groupId, crop.blob, "image/jpeg");
+    cropUploadRef.current = { itemId: item.id, crop, uploadKey: upload.uploadKey };
+    return upload.uploadKey;
+  }
+
+  async function saveItem(item: MerchListItem, input: { name: string; price: number | null; crop: ImageCropResult | null }): Promise<"saved" | "image_limit"> {
+    if (api === null) throw new RegistrationError(0, "unauthenticated");
     const patch: MerchItemPatchInput = {};
     if (input.name !== item.name) patch.name = input.name;
     if (input.price !== item.price) patch.price = input.price;
-    if (input.crop !== null) {
-      const upload = await api.uploadMerchImage(groupId, input.crop.blob, "image/jpeg");
-      patch.uploadKey = upload.uploadKey;
+    try {
+      if (input.crop !== null) patch.uploadKey = await uploadKeyForCrop(item, input.crop);
+    } catch (error) {
+      if (imageLimitError(error)) return "image_limit";
+      throw error;
     }
-    if (Object.keys(patch).length === 0) return;
-    await api.updateMerchItem(groupId, item.id, patch);
+    if (Object.keys(patch).length === 0) return "saved";
+    try {
+      await api.updateMerchItem(groupId, item.id, patch);
+    } catch (error) {
+      if (imageLimitError(error)) return "image_limit";
+      throw error;
+    }
+    cropUploadRef.current = null;
     await refreshMerchData();
+    return "saved";
   }
 
   async function deleteItemNow(item: MerchListItem) {

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MerchDraft, MerchList, MerchListItem, MerchItemPatchInput } from "../../src/app/merch-api";
+import { RegistrationError } from "../../src/app/registration";
 import type { Member } from "../../src/app/registration";
 import { concertDetail, renderConcertApp } from "./concert-test-utils";
 
@@ -238,6 +239,67 @@ describe("MW-17 S-15 buyer assignment", () => {
     fireEvent.click(await within(dialog).findByRole("button", { name: "担当を外す" }));
     await waitFor(() => expect(deleteMerchBuyer).toHaveBeenCalledWith("band", concertId, merchItem().id));
   });
+
+  it("keeps item edits and a cropped photo when assigning a buyer reloads the list", async () => {
+    let list = merchList();
+    const putMerchBuyer = vi.fn(async () => {
+      list = merchList({
+        tourItems: [merchItem({ buyer: { userId: "user-b", displayName: "Ben" } })],
+      });
+      return { itemId: merchItem().id, buyer: { userId: "user-b", displayName: "Ben" }, purchaseStatus: null };
+    });
+    const uploadMerchImage = vi.fn(async () => ({ uploadKey: "uploads/band/user/photo" }));
+    const updateMerchItem = vi.fn(async () => merchItem());
+    renderMerchList({
+      overrides: {
+        merchList: async () => list,
+        putMerchBuyer,
+        uploadMerchImage,
+        updateMerchItem,
+      },
+    });
+
+    const dialog = await openFirstItem();
+    fireEvent.change(within(dialog).getByLabelText("品名"), { target: { value: "入力中のTシャツ" } });
+    fireEvent.change(within(dialog).getByLabelText("価格（円）"), { target: { value: "4500" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "切り抜き結果を使う" }));
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Ben" }));
+    await waitFor(() => expect(putMerchBuyer).toHaveBeenCalled());
+    await waitFor(() => expect(within(dialog).getByRole("radio", { name: /^Ben/u }).getAttribute("aria-checked")).toBe("true"));
+
+    expect((within(dialog).getByLabelText("品名") as HTMLInputElement).value).toBe("入力中のTシャツ");
+    expect((within(dialog).getByLabelText("価格（円）") as HTMLInputElement).value).toBe("4500");
+    fireEvent.click(within(dialog).getByRole("button", { name: "品目を保存" }));
+    await waitFor(() => expect(updateMerchItem).toHaveBeenCalled());
+    expect(uploadMerchImage).toHaveBeenCalledWith("band", cropperMock.cropResult.blob, "image/jpeg");
+    expect(updateMerchItem).toHaveBeenCalledWith("band", merchItem().id, {
+      name: "入力中のTシャツ",
+      price: 4500,
+      uploadKey: "uploads/band/user/photo",
+    });
+  });
+
+  it("invalidates the list, purchase, request, and summary queries after assigning a buyer", async () => {
+    const putMerchBuyer = vi.fn(async (_group: string, _concert: string, _item: string, input: { userId: string }) => (
+      { itemId: merchItem().id, buyer: { userId: input.userId, displayName: "Ben" }, purchaseStatus: null }
+    ));
+    const { store } = renderMerchList({ overrides: { putMerchBuyer } });
+
+    const dialog = await openFirstItem();
+    const queryClient = store.getSnapshot()?.queryClient;
+    expect(queryClient).toBeDefined();
+    const invalidateSpy = vi.spyOn(queryClient!, "invalidateQueries");
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Ben" }));
+
+    await waitFor(() => expect(invalidateSpy).toHaveBeenCalled());
+    const inputs = invalidateSpy.mock.calls.map((call) => call[0]);
+    expect(inputs).toEqual(expect.arrayContaining([
+      { queryKey: ["merch-list", "band", concertId] },
+      { queryKey: ["merch-my-purchases", "band", concertId] },
+      { queryKey: ["merch-my-requests", "band", concertId] },
+      { queryKey: ["merch-summary", "band", concertId] },
+    ]));
+  });
 });
 
 describe("MW-18 S-15 item deletion", () => {
@@ -291,6 +353,41 @@ describe("MW-18 S-15 item deletion", () => {
     await waitFor(() => expect(deleteMerchItem).toHaveBeenCalledWith("band", merchItem().id));
     expect(screen.queryByText("この品目を消しますか。")).toBeNull();
   });
+
+  it("does not show a late deletion impact response on another item", async () => {
+    const firstItem = merchItem({ id: "00000000-0000-7000-8000-000000000411", name: "品目A" });
+    const secondItem = merchItem({ id: "00000000-0000-7000-8000-000000000412", name: "品目B" });
+    let resolveImpact: (impact: { impacts: { concertId: string; requests: { userId: string; displayName: string; quantity: number }[]; buyer: null }[] }) => void = () => undefined;
+    const impactPromise = new Promise<Parameters<typeof resolveImpact>[0]>((resolve) => {
+      resolveImpact = resolve;
+    });
+    const merchItemDeletionImpact = vi.fn(() => impactPromise);
+    const deleteMerchItem = vi.fn(async () => null);
+    renderMerchList({
+      list: merchList({ tourItems: [firstItem, secondItem] }),
+      overrides: { merchItemDeletionImpact, deleteMerchItem },
+    });
+
+    const firstDialog = await openFirstItem("品目A");
+    fireEvent.click(within(firstDialog).getByRole("button", { name: "品目を消す" }));
+    await waitFor(() => expect(merchItemDeletionImpact).toHaveBeenCalledWith("band", firstItem.id));
+    fireEvent.click(within(firstDialog).getByRole("button", { name: "閉じる" }));
+    await openFirstItem("品目B");
+
+    await act(async () => {
+      resolveImpact({
+        impacts: [{
+          concertId,
+          requests: [{ userId: "user-yuki", displayName: "ゆき", quantity: 1 }],
+          buyer: null,
+        }],
+      });
+      await impactPromise;
+    });
+
+    expect(screen.queryByText("この品目を消しますか。")).toBeNull();
+    expect(deleteMerchItem).not.toHaveBeenCalled();
+  });
 });
 
 describe("MW-19 S-15 item edit", () => {
@@ -324,6 +421,64 @@ describe("MW-19 S-15 item edit", () => {
       price: 4500,
       uploadKey: "uploads/band/user/photo",
     });
+  });
+
+  it("removes the cropped photo after the image limit and saves text fields without uploadKey", async () => {
+    const uploadMerchImage = vi.fn(async () => {
+      throw new RegistrationError(409, "limit_reached");
+    });
+    const updateMerchItem = vi.fn(async () => merchItem());
+    renderMerchList({ overrides: { uploadMerchImage, updateMerchItem } });
+
+    const dialog = await openFirstItem();
+    fireEvent.change(within(dialog).getByLabelText("品名"), { target: { value: "写真なしで保存するTシャツ" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "切り抜き結果を使う" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "品目を保存" }));
+
+    expect(await within(dialog).findByText("今は写真を追加できません")).toBeTruthy();
+    expect(uploadMerchImage).toHaveBeenCalledTimes(1);
+    fireEvent.click(within(dialog).getByRole("button", { name: "品目を保存" }));
+    await waitFor(() => expect(updateMerchItem).toHaveBeenCalledTimes(1));
+    expect(updateMerchItem).toHaveBeenCalledWith("band", merchItem().id, { name: "写真なしで保存するTシャツ" });
+    expect(uploadMerchImage).toHaveBeenCalledTimes(1);
+  });
+
+  it("reuses the upload key when the same cropped photo is saved again", async () => {
+    let patchAttempts = 0;
+    const uploadMerchImage = vi.fn(async () => ({ uploadKey: "uploads/band/user/reused-photo" }));
+    const updateMerchItem = vi.fn(async (_group: string, _itemId: string, _patch: MerchItemPatchInput) => {
+      patchAttempts += 1;
+      if (patchAttempts === 1) throw new Error("temporary failure");
+      return merchItem();
+    });
+    renderMerchList({ overrides: { uploadMerchImage, updateMerchItem } });
+
+    const dialog = await openFirstItem();
+    fireEvent.click(within(dialog).getByRole("button", { name: "切り抜き結果を使う" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "品目を保存" }));
+    await waitFor(() => expect(updateMerchItem).toHaveBeenCalledTimes(1));
+    fireEvent.click(within(dialog).getByRole("button", { name: "品目を保存" }));
+
+    await waitFor(() => expect(updateMerchItem).toHaveBeenCalledTimes(2));
+    expect(uploadMerchImage).toHaveBeenCalledTimes(1);
+    expect(updateMerchItem.mock.calls[1]?.[2]).toEqual({ uploadKey: "uploads/band/user/reused-photo" });
+  });
+
+  it("shows a price error for non-numeric input when the saved price is empty", async () => {
+    const updateMerchItem = vi.fn(async () => merchItem({ price: null }));
+    renderMerchList({
+      list: merchList({ tourItems: [merchItem({ price: null })] }),
+      overrides: { updateMerchItem },
+    });
+
+    const dialog = await openFirstItem();
+    fireEvent.change(within(dialog).getByLabelText("価格（円）"), { target: { value: "abc" } });
+    const saveButton = within(dialog).getByRole("button", { name: "品目を保存" }) as HTMLButtonElement;
+    expect(saveButton.disabled).toBe(false);
+    fireEvent.click(saveButton);
+
+    expect(await within(dialog).findByText("価格は0〜999,999円で入力してください。")).toBeTruthy();
+    expect(updateMerchItem).not.toHaveBeenCalled();
   });
 });
 
