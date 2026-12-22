@@ -1,0 +1,221 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+import { useParams } from "react-router";
+import { useAccount } from "./account-provider";
+import { EmptyState } from "../components/ui/empty-state";
+import { useCatalogApi } from "./concert-screen-utils";
+import { merchInvalidationKeys, merchQueryKeys } from "./merch-api";
+import type { MerchPurchaseItem, MerchPurchaseStatus } from "./merch-api";
+import {
+  formatMerchAmount,
+  formatMerchItemQuantity,
+  merchImagesPausedMessage,
+  merchItemInitial,
+} from "./merch-utils";
+import { RegistrationError } from "./registration";
+import { Notice, RegistrationScreen, registrationMessage, useAction } from "./registration-screen";
+
+function requesterLabel(item: MerchPurchaseItem, currentUserId: string | null): string {
+  if (item.requests.length === 0) return "内訳なし";
+  return item.requests
+    .map((entry) => `${entry.userId === currentUserId ? "自分" : entry.displayName} ${entry.quantity}`)
+    .join("・");
+}
+
+function PurchaseStatusSelect({
+  item,
+  pending,
+  onSelect,
+}: {
+  item: MerchPurchaseItem;
+  pending: boolean;
+  onSelect: (item: MerchPurchaseItem, value: string) => void;
+}) {
+  const colorClass = item.purchaseStatus === "bought"
+    ? "text-status-success"
+    : item.purchaseStatus === "sold_out"
+      ? "text-status-danger"
+      : "text-muted-foreground";
+  return (
+    <div className="relative shrink-0">
+      <select
+        aria-label={`${item.name}の印`}
+        className={`h-11 appearance-none rounded-xl border border-input bg-transparent py-2 pl-3 pr-8 text-[13px] font-bold outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30 disabled:opacity-60 ${colorClass}`}
+        disabled={pending}
+        value={item.purchaseStatus ?? ""}
+        onChange={(event) => onSelect(item, event.currentTarget.value)}
+      >
+        <option disabled value="">印を付ける</option>
+        <option value="bought">買えた</option>
+        <option value="sold_out">売り切れ</option>
+        {item.purchaseStatus === null ? null : <option value="clear">印を外す</option>}
+      </select>
+      <svg
+        aria-hidden="true"
+        className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2"
+        fill="none"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="2.5"
+        viewBox="0 0 24 24"
+      >
+        <path d="m6 9 6 6 6-6" />
+      </svg>
+    </div>
+  );
+}
+
+function ItemImage({ item, imagePaused }: { item: MerchPurchaseItem; imagePaused: boolean }) {
+  if (item.imageUrl === null) {
+    return (
+      <div aria-hidden="true" className="grid size-14 shrink-0 place-items-center rounded-xl bg-secondary text-xl font-bold text-muted-foreground">
+        {merchItemInitial(item.name)}
+      </div>
+    );
+  }
+  if (imagePaused) {
+    return (
+      <div className="grid size-14 shrink-0 place-items-center rounded-xl bg-secondary px-1 text-center text-[10px] font-bold leading-tight text-muted-foreground">
+        {merchImagesPausedMessage()}
+      </div>
+    );
+  }
+  return <img alt={`${item.name}の写真`} className="size-14 shrink-0 rounded-xl object-cover" src={item.imageUrl} />;
+}
+
+function BuyListEmptyIcon() {
+  return (
+    <svg aria-hidden="true" className="size-11" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24">
+      <path d="M6 8h12l-1 12H7L6 8Z" />
+      <path d="M9 10V6a3 3 0 0 1 6 0v4" />
+    </svg>
+  );
+}
+
+function EmptyBuyList() {
+  return (
+    <EmptyState
+      description="購入を担当する品目がここに並びます。"
+      icon={<BuyListEmptyIcon />}
+      title="買う物はありません"
+    />
+  );
+}
+
+function TotalArtwork() {
+  return (
+    <svg aria-hidden="true" className="absolute -right-8 top-0 h-full w-44 text-status-info opacity-30" fill="none" viewBox="0 0 176 160">
+      <g stroke="currentColor" strokeDasharray="1 7" strokeLinecap="round" strokeWidth="5">
+        <circle cx="126" cy="80" r="18" />
+        <circle cx="126" cy="80" r="32" />
+        <circle cx="126" cy="80" r="46" />
+        <circle cx="126" cy="80" r="60" />
+        <circle cx="126" cy="80" r="74" />
+      </g>
+    </svg>
+  );
+}
+
+export function MerchBuyListScreen() {
+  const accountContext = useAccount();
+  const { groupId = "", concertId = "" } = useParams();
+  const api = useCatalogApi();
+  const queryClient = useQueryClient();
+  const action = useAction();
+  const currentUserId = accountContext?.account?.kind === "registered" ? accountContext.account.user.userId : null;
+
+  const listQuery = useQuery({
+    enabled: api !== null && groupId !== "" && concertId !== "",
+    queryKey: merchQueryKeys.list(groupId, concertId),
+    queryFn: () => {
+      if (api === null) throw new RegistrationError(0, "unauthenticated");
+      return api.merchList(groupId, concertId);
+    },
+  });
+  const purchasesQuery = useQuery({
+    enabled: api !== null && groupId !== "" && concertId !== "",
+    queryKey: merchQueryKeys.myPurchases(groupId, concertId),
+    queryFn: () => {
+      if (api === null) throw new RegistrationError(0, "unauthenticated");
+      return api.myMerchPurchases(groupId, concertId);
+    },
+  });
+
+  function selectPurchaseStatus(item: MerchPurchaseItem, value: string) {
+    if (action.pending || api === null) return;
+    let purchaseStatus: MerchPurchaseStatus | null;
+    if (value === "bought") purchaseStatus = "bought";
+    else if (value === "sold_out") purchaseStatus = "sold_out";
+    else if (value === "clear") purchaseStatus = null;
+    else return;
+    if (purchaseStatus === item.purchaseStatus) return;
+    void action.run(async () => {
+      await api.putMerchPurchaseStatus(groupId, concertId, item.id, { purchaseStatus });
+      await Promise.all(
+        merchInvalidationKeys(groupId, concertId).map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+      );
+    });
+  }
+
+  let content: ReactNode;
+  if (api === null || listQuery.isPending || purchasesQuery.isPending) {
+    content = <p className="text-sm text-muted-foreground">読み込んでいます。</p>;
+  } else if (listQuery.error !== null || purchasesQuery.error !== null) {
+    const error = listQuery.error ?? purchasesQuery.error;
+    const message = error instanceof RegistrationError && error.code === "not_found"
+      ? "公演が見つかりません。すでに消されている可能性があります。"
+      : registrationMessage(error);
+    content = <Notice message={message} />;
+  } else if (listQuery.data === undefined || purchasesQuery.data === undefined) {
+    content = <p className="text-sm text-muted-foreground">読み込んでいます。</p>;
+  } else if (purchasesQuery.data.items.length === 0) {
+    content = <EmptyBuyList />;
+  } else {
+    const purchases = purchasesQuery.data;
+    const imagesPaused = listQuery.data.imagesPaused;
+    content = (
+      <>
+        <section aria-label="合計" className="relative overflow-hidden rounded-2xl bg-status-info-soft px-5 py-5">
+          <TotalArtwork />
+          <div className="relative">
+            <p className="text-[13px] leading-5">売り切れを除いた合計</p>
+            <p className="mt-1 font-latin text-[32px] font-extrabold leading-10">{formatMerchAmount(purchases.totalExcludingSoldOut)}</p>
+            <p className="mt-2 flex items-baseline gap-4 text-[13px] leading-5">
+              <span>全品の合計</span>
+              <span className="font-latin font-bold">{formatMerchAmount(purchases.total)}</span>
+            </p>
+            {purchases.unpricedCount > 0 ? (
+              <p className="mt-2 text-[12px] leading-5 text-muted-foreground">価格なしの{purchases.unpricedCount}件は合計に入っていません</p>
+            ) : null}
+          </div>
+        </section>
+        <section aria-labelledby="buy-list-heading" className="space-y-3">
+          <h2 id="buy-list-heading" className="text-[15px] font-bold">自分が買う物</h2>
+          <div className="overflow-hidden rounded-2xl bg-card">
+            {purchases.items.map((item) => (
+              <article key={item.id} className="flex items-center gap-3 border-b border-border px-4 py-4 last:border-b-0">
+                <ItemImage imagePaused={imagesPaused} item={item} />
+                <div className="min-w-0 flex-1">
+                  <h3 className="truncate text-[15px] font-bold leading-6">{item.name} <span className="font-latin">{formatMerchItemQuantity(item.totalQuantity)}</span></h3>
+                  <p className="mt-1 truncate text-[12px] leading-5 text-muted-foreground">{requesterLabel(item, currentUserId)}</p>
+                </div>
+                <div className="flex shrink-0 flex-col items-end gap-2">
+                  <p className="font-latin text-[15px] font-bold leading-6">{formatMerchAmount(item.amount)}</p>
+                  <PurchaseStatusSelect item={item} pending={action.pending} onSelect={selectPurchaseStatus} />
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      </>
+    );
+  }
+
+  return (
+    <RegistrationScreen group back title="買う物">
+      <Notice message={action.message} />
+      {content}
+    </RegistrationScreen>
+  );
+}

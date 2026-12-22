@@ -17,6 +17,7 @@ import { PushDevices } from "./push";
 import { NewTicketApplicationScreen, TicketApplicationScreen } from "./ticket";
 import { MembersAndInvites } from "./members-and-invites";
 import { MerchDraftRoute } from "./merch-draft";
+import { MerchBuyListScreen } from "./merch-buy-list";
 import { HeldReminders } from "./held-reminders";
 import { myGroupNavigationState } from "./my-navigation";
 import { Recovery } from "./recovery";
@@ -142,6 +143,7 @@ export const appRoutes: RouteObject[] = [{
             { path: "edit", element: <ConcertEdit /> },
             { path: "setlist", element: <SetlistScreen /> },
             { path: "merch-drafts/new", element: <MerchDraftRoute /> },
+            { path: "merch/buy", element: <MerchBuyListScreen /> },
             { path: "merch-drafts/:draftId", element: <MerchDraftRoute /> },
           ],
         },
