@@ -13,6 +13,7 @@ import { RegistrationError } from "./registration";
 import type { ConcertDetail } from "./registration";
 import { ActionProgress, fieldClass, labelClass, newRequestId, Notice, RegistrationScreen, registrationMessage, useAction } from "./registration-screen";
 
+const merchNameMax = 200;
 const priceMax = 999_999;
 const emptyPriceError = "価格は0〜999,999円で入力してください。";
 const ownerCapacityMessage = "この登録先はこれ以上増やせません。";
@@ -32,6 +33,7 @@ type DraftAttempt = {
   created: boolean;
   upload: { crop: ImageCropResult; uploadKey: string } | null;
   saved: DesiredDraft | null;
+  confirmUncertain: boolean;
 };
 type LoadState =
   | { kind: "loading" }
@@ -46,17 +48,22 @@ function createAttempt(draftId: string | undefined): DraftAttempt {
     created: draftId !== undefined,
     upload: null,
     saved: null,
+    confirmUncertain: false,
   };
 }
 
 function createNextAttempt(): DraftAttempt {
-  return { draftId: newRequestId(), itemId: newRequestId(), created: false, upload: null, saved: null };
+  return { draftId: newRequestId(), itemId: newRequestId(), created: false, upload: null, saved: null, confirmUncertain: false };
 }
 
 function sameDesired(left: DesiredDraft, right: DesiredDraft) {
   return left.name === right.name && left.price === right.price &&
     left.owner.kind === right.owner.kind && left.owner.id === right.owner.id && left.crop === right.crop &&
     left.clearImage === right.clearImage;
+}
+
+function limitName(value: string) {
+  return Array.from(value).slice(0, merchNameMax).join("");
 }
 
 function parsePrice(value: string): { price: number | null; error: string | null } {
@@ -203,6 +210,7 @@ function MerchDraftScreen() {
           itemId: newRequestId(),
           created: true,
           upload: null,
+          confirmUncertain: false,
           saved: {
             name: draft.name,
             price: draft.price,
@@ -316,29 +324,39 @@ function MerchDraftScreen() {
     }
   }
 
+  async function confirmDraft(attempt: DraftAttempt) {
+    if (api === null) return false;
+    try {
+      await api.confirmMerchDraft(groupId, attempt.draftId, { itemId: attempt.itemId });
+      attempt.confirmUncertain = false;
+      return true;
+    } catch (error) {
+      if (ownerCapacityError(error)) {
+        attempt.confirmUncertain = false;
+        setOwnerError(ownerCapacityMessage);
+        return false;
+      }
+      if (imageLimitError(error)) {
+        attempt.confirmUncertain = false;
+        setPhotoError(photoLimitMessage);
+        setSkipPhotoUpload(true);
+        return false;
+      }
+      attempt.confirmUncertain = true;
+      throw error;
+    }
+  }
+
   async function submit(concert: ConcertDetail) {
     if (api === null) return;
     const attempt = attemptRef.current;
     if (attempt === null) return;
     const effectiveCrop = skipPhotoUpload ? null : crop;
     const desired = desiredDraft(concert, effectiveCrop);
-    if (attempt.saved === null || !sameDesired(attempt.saved, desired)) {
+    if (!attempt.confirmUncertain && (attempt.saved === null || !sameDesired(attempt.saved, desired))) {
       if (!await saveDraft(desired)) return;
     }
-    try {
-      await api.confirmMerchDraft(groupId, attempt.draftId, { itemId: attempt.itemId });
-    } catch (error) {
-      if (ownerCapacityError(error)) {
-        setOwnerError(ownerCapacityMessage);
-        return;
-      }
-      if (imageLimitError(error)) {
-        setPhotoError(photoLimitMessage);
-        setSkipPhotoUpload(true);
-        return;
-      }
-      throw error;
-    }
+    if (!await confirmDraft(attempt)) return;
     invalidateMerchData();
     if (photoSource !== null) setContinueDialogOpen(true);
     else void navigate(merchListPath());
@@ -419,7 +437,7 @@ function MerchDraftScreen() {
         photoError={photoError}
         pending={action.pending}
         actionMessage={action.message}
-        onNameChange={(value) => { setName(value); if (nameError !== null) setNameError(null); }}
+        onNameChange={(value) => { setName(limitName(value)); if (nameError !== null) setNameError(null); }}
         onPriceChange={(value) => { setPriceInput(value); if (priceError !== null) setPriceError(null); }}
         onOwnerChange={(value) => { setOwnerKind(value); setOwnerError(null); }}
         onCrop={receiveCrop}
@@ -470,7 +488,6 @@ function MerchDraftForm({ concert, draft, name, priceInput, ownerKind, crop, pre
             <input
               className={fieldClass}
               value={name}
-              maxLength={200}
               autoComplete="off"
               aria-invalid={nameError !== null || undefined}
               aria-describedby={nameError === null ? undefined : "merch-name-error"}

@@ -136,6 +136,27 @@ describe("MW-09 S-14 registration target and required name", () => {
     expect(createInputOf(createMerchDraft).price).toBe(999999);
   });
 
+  it("limits the name at 200 Unicode code points", async () => {
+    const createMerchDraft = vi.fn(async (_group: string, input: MerchDraftCreateInput) => merchDraft({
+      id: input.id,
+      name: input.name,
+      price: input.price,
+      owner: input.owner,
+      imageUrl: null,
+    }));
+    const confirmMerchDraft = vi.fn(async () => confirmedItem());
+    renderNewDraft({ createMerchDraft, confirmMerchDraft }, singleConcert());
+
+    const overLimitName = "😀".repeat(201);
+    fireEvent.change(await screen.findByLabelText("品名"), { target: { value: overLimitName } });
+    const input = screen.getByLabelText("品名") as HTMLInputElement;
+    expect(Array.from(input.value)).toHaveLength(200);
+
+    fireEvent.click(screen.getByRole("button", { name: "確定する" }));
+    await waitFor(() => expect(confirmMerchDraft).toHaveBeenCalledTimes(1));
+    expect(createInputOf(createMerchDraft).name).toBe("😀".repeat(200));
+  });
+
   it("omits the segmented control for a concert without a tour and confirms a photo-less item as concert merch", async () => {
     const createMerchDraft = vi.fn(async (_group: string, input: MerchDraftCreateInput) => merchDraft({
       id: input.id,
@@ -202,6 +223,36 @@ describe("MW-10 S-14 confirm order and retry", () => {
     });
     const confirmInput = (confirmMerchDraft.mock.calls[0] as unknown as [string, string, { itemId: string }])[2];
     expect(confirmInput.itemId).toMatch(uuid7);
+  });
+
+  it("recovers a lost confirm response before changing the draft", async () => {
+    const uploadMerchImage = vi.fn(async () => ({ uploadKey: "uploads/band/user/00000000-0000-7000-8000-000000000501" }));
+    const createMerchDraft = vi.fn(async (_group: string, input: MerchDraftCreateInput) => merchDraft({
+      id: input.id,
+      name: input.name,
+      price: input.price,
+      owner: input.owner,
+      imageUrl: null,
+    }));
+    const updateMerchDraft = vi.fn(async () => merchDraft({ imageUrl: null }));
+    const confirmMerchDraft = vi.fn()
+      .mockRejectedValueOnce(new TypeError("network response was lost"))
+      .mockResolvedValueOnce(confirmedItem({ kind: "tour", id: tourId }));
+    renderNewDraft({ uploadMerchImage, createMerchDraft, updateMerchDraft, confirmMerchDraft });
+
+    fireEvent.click(await screen.findByRole("button", { name: "切り抜き結果を使う" }));
+    await fillRequiredFields();
+    fireEvent.click(screen.getByRole("button", { name: "確定する" }));
+    expect(await screen.findByText("時間をおいてやり直してください。")).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("品名"), { target: { value: "直したTシャツ" } });
+    fireEvent.click(screen.getByRole("button", { name: "確定する" }));
+    await waitFor(() => expect(confirmMerchDraft).toHaveBeenCalledTimes(2));
+    expect(updateMerchDraft).not.toHaveBeenCalled();
+    const firstConfirm = confirmMerchDraft.mock.calls[0] as unknown as [string, string, { itemId: string }];
+    const secondConfirm = confirmMerchDraft.mock.calls[1] as unknown as [string, string, { itemId: string }];
+    expect(secondConfirm[1]).toBe(firstConfirm[1]);
+    expect(secondConfirm[2].itemId).toBe(firstConfirm[2].itemId);
   });
 
   it("reuses the same draft id and item id when confirm fails after the draft is saved", async () => {
