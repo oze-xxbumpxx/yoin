@@ -30,7 +30,7 @@ type SnapshotAttendance = Extract<MyAttendance, { snapshot: true }>;
 const validYear = /^\d{4}$/u;
 const japaneseWeekdays = ["日", "月", "火", "水", "木", "金", "土"] as const;
 const rowClass =
-  "flex min-h-[88px] min-w-0 items-center gap-3 px-4 py-3 focus-visible:outline-2 focus-visible:outline-ring";
+  "flex min-h-[88px] min-w-0 items-center gap-3 px-4 py-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring";
 const yearButtonClass =
   "min-h-11 shrink-0 rounded-full px-2 font-latin text-[15px] font-bold text-muted-foreground aria-pressed:bg-secondary aria-pressed:px-4 aria-pressed:text-foreground focus-visible:outline-2 focus-visible:outline-ring";
 
@@ -265,6 +265,7 @@ function UpcomingAttendances({
           attendance={attendance}
           params={params}
           navigationState={navigationState}
+          showYear
         />
       ))}
     </ul>
@@ -287,30 +288,44 @@ function PastAttendances({
   navigationState: MyGroupNavigationState | null;
 }) {
   const filterGroups = yearFilterGroups(years, selectedYear);
-  const filterYears = filterGroups.flatMap((group) => group.years);
-  const visibleDecade = selectedYear === null
-    ? filterGroups[0]?.decade
-    : decadeOf(selectedYear);
+  const [browsedDecade, setBrowsedDecade] = useState<number | null>(null);
+  const selectedDecade = selectedYear === null ? null : decadeOf(selectedYear);
+  const visibleGroup =
+    filterGroups.find((group) => group.decade === browsedDecade)
+    ?? filterGroups.find((group) => group.decade === selectedDecade)
+    ?? filterGroups[0];
+  const visibleDecade = visibleGroup?.decade;
+  const filterYears = visibleGroup?.years ?? [];
   const groups = attendanceGroups(attendances);
+
+  function chooseYear(next: number | null) {
+    setBrowsedDecade(null);
+    onSelectYear(next);
+  }
+
   return (
     <>
       {filterGroups.length > 0 && (
         <nav aria-label="行った公演の年" className="space-y-3">
           <div className="flex rounded-xl bg-card p-1">
             {filterGroups.map((group) => (
-              <p
+              <button
                 key={group.decade}
-                className={`grid min-h-12 flex-1 place-items-center rounded-[10px] text-[15px] font-bold ${group.decade === visibleDecade ? "bg-secondary text-foreground" : "text-muted-foreground"}`}
+                type="button"
+                aria-pressed={group.decade === visibleDecade}
+                aria-controls="attendance-year-filter"
+                onClick={() => setBrowsedDecade(group.decade)}
+                className={`grid min-h-12 flex-1 place-items-center rounded-[10px] text-[15px] font-bold focus-visible:outline-2 focus-visible:outline-ring ${group.decade === visibleDecade ? "bg-secondary text-foreground" : "text-muted-foreground"}`}
               >
                 {group.decade}年代
-              </p>
+              </button>
             ))}
           </div>
-          <div className="flex gap-12 overflow-x-auto px-1 pb-1">
+          <div id="attendance-year-filter" className="flex gap-12 overflow-x-auto px-1 pb-1">
             <button
               type="button"
               aria-pressed={selectedYear === null}
-              onClick={() => onSelectYear(null)}
+              onClick={() => chooseYear(null)}
               className={yearButtonClass}
             >
               すべて
@@ -320,7 +335,7 @@ function PastAttendances({
                 key={year}
                 type="button"
                 aria-pressed={selectedYear === year}
-                onClick={() => onSelectYear(year)}
+                onClick={() => chooseYear(year)}
                 className={yearButtonClass}
               >
                 {year}
@@ -385,10 +400,12 @@ function AttendanceRow({
   attendance,
   params,
   navigationState,
+  showYear = false,
 }: {
   attendance: MyAttendanceListItem;
   params: URLSearchParams;
   navigationState: MyGroupNavigationState | null;
+  showYear?: boolean;
 }) {
   const body = (chevron: boolean) => (
     <>
@@ -398,6 +415,11 @@ function AttendanceRow({
         className="size-14 shrink-0 rounded-xl"
       />
       <span className="w-12 shrink-0 font-latin text-lg font-extrabold tabular-nums">
+        {showYear && (
+          <span className="block text-[10px] leading-3 text-muted-foreground">
+            {attendance.date.slice(0, 4)}
+          </span>
+        )}
         <time dateTime={attendance.date}>
           {formatListDate(attendance.date)}
         </time>
@@ -406,19 +428,25 @@ function AttendanceRow({
         <span className="block truncate font-bold wrap-anywhere">
           {attendance.title}
         </span>
-        <span className={`${detailClass} mt-1 block truncate`}>
-          <span>{attendance.venueName}</span>
-          {attendance.groupName !== null && (
-            <>
-              ・<span>{attendance.groupName}</span>
-            </>
-          )}
+        <span className={`${detailClass} mt-1 flex min-w-0 items-center`}>
+          <span className="min-w-0 truncate">
+            <span>{attendance.venueName}</span>
+            {attendance.groupName !== null && (
+              <>
+                ・<span>{attendance.groupName}</span>
+              </>
+            )}
+          </span>
           {attendance.snapshot && (
             <>
-              ・<span>写し</span>
+              <span aria-hidden="true" className="shrink-0 px-0.5">・</span>
+              <span className="shrink-0 whitespace-nowrap">写し</span>
             </>
           )}
-          ・<span>{attendance.hasRecord ? "記録あり" : "記録なし"}</span>
+          <span aria-hidden="true" className="shrink-0 px-0.5">・</span>
+          <span className="shrink-0 whitespace-nowrap">
+            {attendance.hasRecord ? "記録あり" : "記録なし"}
+          </span>
         </span>
       </span>
       {chevron && <ChevronIcon />}

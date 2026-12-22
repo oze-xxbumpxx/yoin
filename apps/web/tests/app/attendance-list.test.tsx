@@ -159,7 +159,9 @@ describe("AW-16 自分の参戦の一覧", () => {
         .getByRole("button", { name: "これから" })
         .getAttribute("aria-pressed"),
     ).toBe("true");
-    expect(screen.getByRole("link", { name: /Next A/u })).toBeTruthy();
+    const nextA = screen.getByRole("link", { name: /Next A/u });
+    expect(nextA).toBeTruthy();
+    expect(within(nextA).getByText("2027")).toBeTruthy();
     expect(screen.getByRole("link", { name: /Next B/u })).toBeTruthy();
     expect(screen.getByText("Group A")).toBeTruthy();
     expect(screen.getByText("Group B")).toBeTruthy();
@@ -251,8 +253,18 @@ describe("AW-17 行った公演の年代と年", () => {
     expect(within(filter).getByText("2010年代")).toBeTruthy();
     expect(within(filter).getByRole("button", { name: "2026" })).toBeTruthy();
     expect(within(filter).getByRole("button", { name: "2020" })).toBeTruthy();
-    expect(within(filter).getByRole("button", { name: "2019" })).toBeTruthy();
+    expect(within(filter).queryByRole("button", { name: "2019" })).toBeNull();
     expect(within(filter).queryByRole("button", { name: "2027" })).toBeNull();
+
+    fireEvent.click(within(filter).getByRole("button", { name: "2010年代" }));
+    expect(
+      within(filter)
+        .getByRole("button", { name: "2010年代" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(within(filter).getByRole("button", { name: "2019" })).toBeTruthy();
+    expect(within(filter).queryByRole("button", { name: "2026" })).toBeNull();
+    fireEvent.click(within(filter).getByRole("button", { name: "2020年代" }));
     expect(screen.getByRole("heading", { name: "2020年代" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "2010年代" })).toBeTruthy();
 
