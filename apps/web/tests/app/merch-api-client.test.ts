@@ -118,7 +118,7 @@ describe("merch API client", () => {
       .mockResolvedValueOnce(Response.json({
         code: "limit_reached",
         errors: [{ path: "image", code: "too_big" }],
-        blockers: { ticketApplications: 1, setlistItems: 2, attendances: 3 },
+        blockers: { ticketApplications: 1, setlistItems: 2, attendances: 3, merchItems: 4, merchLists: 5 },
       }, { status: 409 }))
       .mockResolvedValueOnce(Response.json({ code: "retry_later" }, { status: 409 }));
     const api = createRegistrationApi(origin, fetcher);
@@ -127,7 +127,7 @@ describe("merch API client", () => {
       status: 409,
       code: "limit_reached",
       errors: [{ path: "image", code: "too_big" }],
-      blockers: { ticketApplications: 1, setlistItems: 2, attendances: 3 },
+      blockers: { ticketApplications: 1, setlistItems: 2, attendances: 3, merchItems: 4, merchLists: 5 },
     });
     await expect(api.confirmMerchDraft("group", "draft", { itemId: "item" })).rejects.toMatchObject({
       status: 409,
