@@ -209,10 +209,10 @@ export function ConcertDetail() {
           <p className="mt-1 text-[13px]">{changedLabels.join("・")}が変わりました</p>
         </section>}
         <ConcertOverview concert={concert} daysRemaining={daysRemaining} seat={seat} />
-        <nav aria-label="公演の操作" className="grid grid-cols-2 gap-3">
+        <section aria-label="公演の操作" className="grid grid-cols-2 gap-3">
           <ConcertEntryLink to="setlist" label="セトリ" detail={concert.setlistCount > 0 ? `${concert.setlistCount}曲` : null} icon={<SetlistEntryIcon />} />
           <MerchEntryLink summary={merchSummaryQuery.data ?? null} />
-        </nav>
+        </section>
         <Notice message={attendanceLoadError} />
         {attendanceList !== null && currentUser !== null && daysRemaining !== null && <section aria-label="参戦" className="space-y-3">
           {attendanceList.invitedBy.length > 0 && <section aria-label="同行者に入れられた知らせ" className="rounded-md bg-accent-soft p-4 text-accent-ink">

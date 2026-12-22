@@ -190,7 +190,23 @@ describe("W01 routes and return paths", () => {
   });
 
   it.each([
+    ["merch-drafts/new"],
+    [`merch-drafts/${merchRouteDraftId}`],
+  ] as const)("keeps the frame while the direct merch draft route %s is loading (MW-27)", async (subpath) => {
+    const concert = concertDetail({ tour: { id: "tour", name: "Tour", merchSalesInfo: null, officialUrl: null } });
+    const detailPath = `/groups/band/concerts/${concert.id}`;
+    const { initialAccountReady } = renderApp(`${detailPath}/${subpath}`, true, merchRouteApiOverrides(concert, {
+      concert: async () => pendingPromise<never>(),
+    }));
+    await initialAccountReady;
+
+    expect((await screen.findByText(/読み込んでいます/u))).toBeTruthy();
+    expect(screen.getByRole("link", { name: "戻る" })).toBeTruthy();
+  });
+
+  it.each([
     ["merch"],
+    ["merch/buy"],
     ["merch/requested"],
   ] as const)("keeps the frame while the direct merch route %s is loading (MW-27)", async (subpath) => {
     const concert = concertDetail({ tour: { id: "tour", name: "Tour", merchSalesInfo: null, officialUrl: null } });
@@ -216,12 +232,15 @@ describe("W01 routes and return paths", () => {
     expect(screen.getByRole("link", { name: "戻る" })).toBeTruthy();
   });
 
-  it("explains a missing concert on the direct requested merch route without breaking the frame (MW-27)", async () => {
+  it.each([
+    ["merch/buy", "買う物"],
+    ["merch/requested", "頼んだ物"],
+  ] as const)("explains a missing concert on the direct merch route %s without breaking the frame (MW-27)", async (subpath, heading) => {
     vi.useFakeTimers();
     try {
       const concert = concertDetail({ tour: { id: "tour", name: "Tour", merchSalesInfo: null, officialUrl: null } });
       const detailPath = `/groups/band/concerts/${concert.id}`;
-      const { initialAccountReady } = renderApp(`${detailPath}/merch/requested`, true, merchRouteApiOverrides(concert, {
+      const { initialAccountReady } = renderApp(`${detailPath}/${subpath}`, true, merchRouteApiOverrides(concert, {
         merchList: async () => { throw new RegistrationError(404, "not_found"); },
       }));
       await act(async () => { await vi.advanceTimersByTimeAsync(0); });
@@ -229,10 +248,35 @@ describe("W01 routes and return paths", () => {
 
       await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
       expect(screen.getByText("公演が見つかりません。すでに消されている可能性があります。")).toBeTruthy();
+      expect(screen.getByRole("heading", { name: heading })).toBeTruthy();
       expect(screen.getByRole("link", { name: "戻る" })).toBeTruthy();
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("explains a missing concert on the direct merch draft route without breaking the frame (MW-27)", async () => {
+    const concert = concertDetail({ tour: { id: "tour", name: "Tour", merchSalesInfo: null, officialUrl: null } });
+    const detailPath = `/groups/band/concerts/${concert.id}`;
+    const { initialAccountReady } = renderApp(`${detailPath}/merch-drafts/new`, true, merchRouteApiOverrides(concert, {
+      concert: async () => { throw new RegistrationError(404, "not_found"); },
+    }));
+    await initialAccountReady;
+
+    expect((await screen.findByText("公演が見つかりません。すでに消されている可能性があります。"))).toBeTruthy();
+    expect(screen.getByRole("link", { name: "戻る" })).toBeTruthy();
+  });
+
+  it("explains a missing draft on the direct merch draft route without breaking the frame (MW-27)", async () => {
+    const concert = concertDetail({ tour: { id: "tour", name: "Tour", merchSalesInfo: null, officialUrl: null } });
+    const detailPath = `/groups/band/concerts/${concert.id}`;
+    const { initialAccountReady } = renderApp(`${detailPath}/merch-drafts/${merchRouteDraftId}`, true, merchRouteApiOverrides(concert, {
+      merchDrafts: async () => [],
+    }));
+    await initialAccountReady;
+
+    expect((await screen.findByText("下書きが見つかりません。すでに確定か削除されています。"))).toBeTruthy();
+    expect(screen.getByRole("link", { name: "戻る" })).toBeTruthy();
   });
 
   it("returns to the concert list after deleting a concert from the edit route", async () => {
