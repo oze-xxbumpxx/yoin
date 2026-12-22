@@ -3,16 +3,22 @@
 // リクエストの形は、GitHub DocsのCreate or update a pull request artifactと、
 // github/pr-artifacts-getting-startedのrecipes/github.mjsに合わせる。
 // PUT /repos/{owner}/{repo}/pulls/{pull_number}/artifacts/code-tour
-// JSONはtype=generic、bodyはMarkdown、commit_oidはheadの完全なSHA。
+// JSONはtype=embedded_html、bodyはMarkdownから作ったHTML、commit_oidはheadの完全なSHA。
+// HTMLはscripts/code-tour-page.mjsが、案内のMarkdownと変更ファイルの一覧から作る。
+// 前の版がtype=genericで載っていると種類を変えられないので、消してから載せ直す。
 // プレビューが無効、またはAPIが使えないときは注記して終了コード0で終わる。
 
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { renderCodeTourPage } from "./code-tour-page.mjs";
 
 export const ARTIFACT_NAME = "code-tour";
 export const API_VERSION = "2026-03-10";
+export const ARTIFACT_TYPE = "embedded_html";
+const MAX_FILE_PAGES = 30;
 const UNFILLED = "yoin-code-tour:unfilled";
 
 /**
@@ -209,12 +215,69 @@ export function artifactArgs(repo, number, sha, file) {
     `X-GitHub-Api-Version: ${API_VERSION}`,
     `repos/${repo}/pulls/${number}/artifacts/${name}`,
     "-f",
-    "type=generic",
+    `type=${ARTIFACT_TYPE}`,
     "-f",
     `commit_oid=${sha}`,
     "-F",
     `body=@${file}`,
   ];
+}
+
+/**
+ * @param {string} repo
+ * @param {string} number
+ * @returns {string[]}
+ */
+export function deleteArgs(repo, number) {
+  const name = encodeURIComponent(ARTIFACT_NAME);
+  return [
+    "api",
+    "--method",
+    "DELETE",
+    "--silent",
+    "-H",
+    "Accept: application/vnd.github+json",
+    "-H",
+    `X-GitHub-Api-Version: ${API_VERSION}`,
+    `repos/${repo}/pulls/${number}/artifacts/${name}`,
+  ];
+}
+
+/**
+ * 変更ファイルの一覧を読む。読めなければnull。
+ * @param {string} repo
+ * @param {string} number
+ * @param {(args: string[]) => { status: number | null, stdout?: string, stderr?: string, error?: Error }} run
+ * @returns {{ filename: string, status?: string, additions?: number, deletions?: number }[] | null}
+ */
+export function readPrFiles(repo, number, run) {
+  const files = [];
+  for (let page = 1; page <= MAX_FILE_PAGES; page += 1) {
+    const result = run([
+      "api",
+      `repos/${repo}/pulls/${number}/files?per_page=100&page=${page}`,
+    ]);
+    if (result.error || result.status !== 0) return null;
+    let rows;
+    try {
+      rows = JSON.parse(String(result.stdout ?? ""));
+    } catch {
+      return null;
+    }
+    if (!Array.isArray(rows)) return null;
+    for (const row of rows) {
+      if (row && typeof row.filename === "string") {
+        files.push({
+          filename: row.filename,
+          status: typeof row.status === "string" ? row.status : undefined,
+          additions: Number(row.additions) || 0,
+          deletions: Number(row.deletions) || 0,
+        });
+      }
+    }
+    if (rows.length < 100) break;
+  }
+  return files;
 }
 
 /**
@@ -250,28 +313,58 @@ export function publishCodeTour({ repo, number, file, run = gh }) {
   const problem = tourProblem(text);
   if (problem) return { code: 2, message: problem };
 
-  // --jq と --silent は同時に使えない。SHAは標準出力だけを見る。
+  // --jq と --silent は同時に使えない。SHAとタイトルは標準出力だけを見る。
   const head = run([
     "api",
     `repos/${repo}/pulls/${number}`,
     "--jq",
-    ".head.sha",
+    '.head.sha + "\\n" + .title',
   ]);
   if (head.error) return { code: 0, message: skipMessage("ghが無い") };
-  const sha = String(head.stdout ?? "").trim();
+  const [shaLine = "", ...titleLines] = String(head.stdout ?? "").split("\n");
+  const sha = shaLine.trim();
+  const title = titleLines.join(" ").trim();
   if (head.status !== 0 || !/^[0-9a-f]{40}$/.test(sha)) {
     return { code: 0, message: skipMessage(remoteReason(head)) };
   }
 
-  const put = run(artifactArgs(repo, number, sha, file));
-  if (put.error) return { code: 0, message: skipMessage("ghが無い") };
-  if (put.status === 0) {
-    return {
-      code: 0,
-      message: `コードツアーを載せた。名前は${ARTIFACT_NAME}。PRのArtifactsタブで見る。`,
-    };
+  const files = readPrFiles(repo, number, run);
+  if (files === null) {
+    return { code: 0, message: skipMessage("変更ファイルの一覧を読めない") };
   }
-  return { code: 0, message: skipMessage(remoteReason(put)) };
+  const html = renderCodeTourPage({
+    markdown: text,
+    repo,
+    pr: { number, title, headSha: sha },
+    files,
+  });
+  const dir = mkdtempSync(join(tmpdir(), "code-tour-page-"));
+  const page = join(dir, "code-tour.html");
+  try {
+    writeFileSync(page, html);
+    let put = run(artifactArgs(repo, number, sha, page));
+    if (put.error) return { code: 0, message: skipMessage("ghが無い") };
+    if (put.status !== 0) {
+      const status = httpStatusFromGh(`${put.stderr ?? ""}\n${put.stdout ?? ""}`, put.status);
+      // 前の版がMarkdown（generic）だと、種類を変えるPUTは断られる。
+      if (status === 409 || status === 422) {
+        const removed = run(deleteArgs(repo, number));
+        if (!removed.error && removed.status === 0) {
+          put = run(artifactArgs(repo, number, sha, page));
+        }
+      }
+    }
+    if (put.error) return { code: 0, message: skipMessage("ghが無い") };
+    if (put.status === 0) {
+      return {
+        code: 0,
+        message: `コードツアーを載せた。名前は${ARTIFACT_NAME}。PRのArtifactsタブで見る。`,
+      };
+    }
+    return { code: 0, message: skipMessage(remoteReason(put)) };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 function gh(args) {
