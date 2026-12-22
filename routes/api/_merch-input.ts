@@ -51,8 +51,34 @@ const confirmMerchDraftSchema = z.strictObject({
   itemId: uuid7,
 });
 
+const updateMerchItemSchema = z.strictObject({
+  name: merchName.optional(),
+  price: merchPrice.optional(),
+  uploadKey: z.union([z.null(), z.string()]).optional(),
+});
+
+const putMerchRequestSchema = z.strictObject({
+  quantity: z.number().superRefine((value, ctx) => {
+    if (!Number.isInteger(value)) addIssue(ctx, "invalid");
+    else if (value < 1) addIssue(ctx, "required");
+    else if (value > 99) addIssue(ctx, "too_big");
+  }),
+});
+
+const putMerchBuyerSchema = z.strictObject({
+  userId: uuid7,
+});
+
+const putMerchPurchaseStatusSchema = z.strictObject({
+  purchaseStatus: z.union([z.null(), z.enum(["bought", "sold_out"])]),
+});
+
 export const merchInputSchemas: Partial<Record<string, OperationInput>> = {
   createMerchDraft: { body: createMerchDraftSchema },
   updateMerchDraft: { body: updateMerchDraftSchema },
   confirmMerchDraft: { body: confirmMerchDraftSchema },
+  updateMerchItem: { body: updateMerchItemSchema },
+  putMerchRequest: { body: putMerchRequestSchema },
+  putMerchBuyer: { body: putMerchBuyerSchema },
+  putMerchPurchaseStatus: { body: putMerchPurchaseStatusSchema },
 };

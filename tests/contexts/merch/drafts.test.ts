@@ -790,8 +790,14 @@ describe("merch draft CRUD", () => {
       start + 60_000,
       ids.userB,
     );
+    const wrongGroup = uploadKey(fixedId(153), ids.userA, ids.otherGroup);
+    insertMerchUploadGrant(fixture.sqlite, { objectKey: wrongGroup, expiresAt: start + 60_000 });
+    fixture.memory.seed(wrongGroup, jpeg, "image/jpeg");
+    const deepKey = `uploads/${ids.group}/${ids.userA}/a/b`;
+    insertMerchUploadGrant(fixture.sqlite, { objectKey: deepKey, expiresAt: start + 60_000 });
+    fixture.memory.seed(deepKey, jpeg, "image/jpeg");
 
-    for (const [index, key] of [missingGrant, expired, wrongUser].entries()) {
+    for (const [index, key] of [missingGrant, expired, wrongUser, wrongGroup, deepKey].entries()) {
       await expectGroupError(
         createMerchDraft(
           fixture.dependencies(),

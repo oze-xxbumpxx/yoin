@@ -16,6 +16,7 @@ import {
   migrateLocalDatabases,
   queryLocalDatabase,
 } from "../../scripts/local-void.ts";
+import { newUuid7 } from "../../src/contexts/group/index.ts";
 import { worker } from "../../void.config.ts";
 
 const root = resolve(import.meta.dirname, "../..");
@@ -104,6 +105,55 @@ INSERT INTO groups_users (id, auth_user_id, display_name, status, created_at)
     VALUES (${sqlText(userId)}, ${sqlText(authUserId)}, 'Integration', 'active', ${now});`,
   );
   return { authUserId, userId, cookie: signedCookie(token) };
+}
+
+function seedUuid7User(label: string): Account {
+  const now = Date.now();
+  const authUserId = newUuid7(now);
+  const userId = newUuid7(now + 1);
+  const sessionId = newUuid7(now + 2);
+  const token = `token-${label}-${randomUUID()}`;
+  executeD1(
+    "DB",
+    `INSERT INTO auth_user (id, name, email, emailVerified, createdAt, updatedAt)
+    VALUES (${sqlText(authUserId)}, 'Integration', ${sqlText(`${authUserId}@example.invalid`)}, 0, ${now}, ${now});
+INSERT INTO auth_session (id, userId, token, expiresAt, createdAt, updatedAt)
+    VALUES (${sqlText(sessionId)}, ${sqlText(authUserId)}, ${sqlText(token)}, ${now + 3_600_000}, ${now}, ${now});
+INSERT INTO groups_users (id, auth_user_id, display_name, status, created_at)
+    VALUES (${sqlText(userId)}, ${sqlText(authUserId)}, 'Integration', 'active', ${now});`,
+  );
+  return { authUserId, userId, cookie: signedCookie(token) };
+}
+
+function seedMerchTourGroup(account: Account): { groupId: string; tourId: string; joinedAt: number } {
+  const now = Date.now();
+  const groupId = newUuid7(now + 3);
+  const tourId = newUuid7(now + 4);
+  executeD1(
+    "DB",
+    `INSERT INTO groups_groups (id, name, owner_user_id, kind, status, created_at)
+    VALUES (${sqlText(groupId)}, 'Merch integration', ${sqlText(account.userId)}, 'shared', 'active', ${now});
+INSERT INTO groups_members (group_id, user_id, joined_at, status)
+    VALUES (${sqlText(groupId)}, ${sqlText(account.userId)}, ${now}, 'active');
+INSERT INTO catalog_tours (id, group_id, name)
+    VALUES (${sqlText(tourId)}, ${sqlText(groupId)}, 'Merch integration tour');`,
+  );
+  return { groupId, tourId, joinedAt: now };
+}
+
+async function uploadMerchImage(account: Account, groupId: string) {
+  const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10]);
+  const response = await fetch(`${origin}/api/groups/${groupId}/image-uploads`, {
+    method: "POST",
+    headers: {
+      Cookie: account.cookie,
+      Origin: origin,
+      "Content-Type": "image/jpeg",
+      "Content-Length": String(bytes.byteLength),
+    },
+    body: bytes,
+  });
+  return { status: response.status, body: (await response.json()) as unknown };
 }
 
 async function api(
@@ -312,6 +362,82 @@ function migrationLedger(
 }
 
 describe("D1 integration", () => {
+  it("creates and confirms a photo draft with full-length UUID7 keys through local D1", async () => {
+    const account = seedUuid7User("merch-image");
+    const { groupId, tourId, joinedAt } = seedMerchTourGroup(account);
+    const uploaded = await uploadMerchImage(account, groupId);
+    expect(uploaded.status).toBe(201);
+    const uploadKey = (uploaded.body as { uploadKey?: unknown }).uploadKey;
+    expect(typeof uploadKey).toBe("string");
+    if (typeof uploadKey !== "string") throw new Error("uploadKey missing");
+
+    const draftId = newUuid7(Date.now());
+    const created = await api(`/api/groups/${groupId}/merch-drafts`, {
+      method: "POST",
+      cookie: account.cookie,
+      input: {
+        id: draftId,
+        name: "写真つきペンライト",
+        price: null,
+        owner: { kind: "tour", id: tourId },
+        uploadKey,
+      },
+    });
+    expect(created.status).toBe(201);
+    const createdDraft = created.body as { imageUrl?: unknown };
+    expect(typeof createdDraft.imageUrl).toBe("string");
+    const draftRows = rows<{ payload: string }>(
+      executeD1("DB", `SELECT payload FROM merch_drafts WHERE id = ${sqlText(draftId)}`),
+    );
+    expect(draftRows).toHaveLength(1);
+    const draftPayload = JSON.parse(draftRows[0]?.payload ?? "{}") as { imageKey?: unknown };
+    expect(typeof draftPayload.imageKey).toBe("string");
+    expect(String(draftPayload.imageKey)).toMatch(
+      new RegExp(`^groups/${groupId}/drafts/${account.userId}/${joinedAt}/${draftId}/[0-9a-f-]{36}/[0-9a-f-]{36}$`, "u"),
+    );
+
+    const itemId = newUuid7(Date.now() + 1);
+    const confirmed = await api(`/api/groups/${groupId}/merch-drafts/${draftId}/confirm`, {
+      method: "POST",
+      cookie: account.cookie,
+      input: { itemId },
+    });
+    expect(confirmed.status).toBe(201);
+    const itemRows = rows<{ imageKey: string | null }>(
+      executeD1("DB", `SELECT image_key AS imageKey FROM merch_items WHERE id = ${sqlText(itemId)}`),
+    );
+    expect(itemRows).toHaveLength(1);
+    expect(itemRows[0]?.imageKey).toMatch(new RegExp(`^groups/${groupId}/items/${itemId}/[0-9a-f-]{36}/[0-9a-f-]{36}$`, "u"));
+
+    const otherAccount = seedUuid7User("merch-other");
+    const forbiddenKeys = [
+      `uploads/${groupId}/${otherAccount.userId}/${newUuid7(Date.now() + 2)}`,
+      `uploads/${newUuid7(Date.now() + 3)}/${account.userId}/${newUuid7(Date.now() + 4)}`,
+      `uploads/${groupId}/${account.userId}/a/b`,
+    ];
+    const draftsBefore = rows<{ count: number }>(
+      executeD1("DB", "SELECT COUNT(*) AS count FROM merch_drafts"),
+    )[0]?.count;
+    for (const [index, forbiddenKey] of forbiddenKeys.entries()) {
+      const rejected = await api(`/api/groups/${groupId}/merch-drafts`, {
+        method: "POST",
+        cookie: account.cookie,
+        input: {
+          id: newUuid7(Date.now() + 10 + index),
+          name: "断る下書き",
+          price: null,
+          owner: { kind: "tour", id: tourId },
+          uploadKey: forbiddenKey,
+        },
+      });
+      expect(rejected.status).toBe(404);
+    }
+    const draftsAfter = rows<{ count: number }>(
+      executeD1("DB", "SELECT COUNT(*) AS count FROM merch_drafts"),
+    )[0]?.count;
+    expect(draftsAfter).toBe(draftsBefore);
+  });
+
   it("registers and lists a push subscription through the Void handler and session", async () => {
     const account = seedUser("subscriptions");
     const keys = await pushKeys();
