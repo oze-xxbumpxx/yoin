@@ -1,0 +1,524 @@
+import { useEffect, useRef, useState } from "react";
+import type { FormEvent } from "react";
+import { Link, useNavigate, useParams } from "react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { ImageCropper } from "../components/merch/image-cropper";
+import type { ImageCropResult } from "../components/merch/image-cropper";
+import { Button } from "../components/ui/button";
+import { SegmentedControl } from "../components/ui/segmented-control";
+import { useCatalogApi } from "./concert-screen-utils";
+import { merchInvalidationKeys, merchQueryKeys } from "./merch-api";
+import type { MerchDraft, MerchOwner } from "./merch-api";
+import { RegistrationError } from "./registration";
+import type { ConcertDetail } from "./registration";
+import { ActionProgress, fieldClass, labelClass, newRequestId, Notice, RegistrationScreen, registrationMessage, useAction } from "./registration-screen";
+
+const priceMax = 999_999;
+const emptyPriceError = "価格は0〜999,999円で入力してください。";
+const ownerCapacityMessage = "この登録先はこれ以上増やせません。";
+const photoLimitMessage = "今は写真を追加できません";
+
+type OwnerKind = MerchOwner["kind"];
+type DesiredDraft = {
+  name: string;
+  price: number | null;
+  owner: MerchOwner;
+  crop: ImageCropResult | null;
+  clearImage: boolean;
+};
+type DraftAttempt = {
+  draftId: string;
+  itemId: string;
+  created: boolean;
+  upload: { crop: ImageCropResult; uploadKey: string } | null;
+  saved: DesiredDraft | null;
+};
+type LoadState =
+  | { kind: "loading" }
+  | { kind: "error"; message: string }
+  | { kind: "missing"; missing: "concert" | "draft" }
+  | { kind: "ready"; concert: ConcertDetail; draft: MerchDraft | null };
+
+function createAttempt(draftId: string | undefined): DraftAttempt {
+  return {
+    draftId: draftId ?? newRequestId(),
+    itemId: newRequestId(),
+    created: draftId !== undefined,
+    upload: null,
+    saved: null,
+  };
+}
+
+function createNextAttempt(): DraftAttempt {
+  return { draftId: newRequestId(), itemId: newRequestId(), created: false, upload: null, saved: null };
+}
+
+function sameDesired(left: DesiredDraft, right: DesiredDraft) {
+  return left.name === right.name && left.price === right.price &&
+    left.owner.kind === right.owner.kind && left.owner.id === right.owner.id && left.crop === right.crop &&
+    left.clearImage === right.clearImage;
+}
+
+function parsePrice(value: string): { price: number | null; error: string | null } {
+  const trimmed = value.trim();
+  if (trimmed === "") return { price: null, error: null };
+  if (!/^\d+$/u.test(trimmed)) return { price: null, error: emptyPriceError };
+  const price = Number(trimmed);
+  if (!Number.isSafeInteger(price) || price > priceMax) return { price: null, error: emptyPriceError };
+  return { price, error: null };
+}
+
+function ownerCapacityError(error: unknown) {
+  return error instanceof RegistrationError && error.code === "invalid_input" &&
+    error.errors.some((entry) => entry.path === "owner" && entry.code === "too_big");
+}
+
+function imageLimitError(error: unknown) {
+  return error instanceof RegistrationError && error.code === "limit_reached";
+}
+
+function screenErrorMessage(error: unknown) {
+  if (error instanceof RegistrationError && error.code === "not_found") return "下書きか公演が見つかりません。";
+  return registrationMessage(error);
+}
+
+function draftMatchesConcert(draft: MerchDraft, concert: ConcertDetail) {
+  if (draft.owner.kind === "concert") return draft.owner.id === concert.id;
+  return concert.tour?.id === draft.owner.id;
+}
+
+function createPreviewUrl(blob: Blob) {
+  try {
+    return typeof URL.createObjectURL === "function" ? URL.createObjectURL(blob) : null;
+  } catch {
+    return null;
+  }
+}
+
+function FieldError({ id, children }: { id: string; children: string }) {
+  return (
+    <p id={id} role="alert" className="mt-2 flex items-start gap-2 rounded-2xl bg-danger-soft px-4 py-3 text-[15px] text-destructive">
+      <svg aria-hidden="true" viewBox="0 0 16 16" className="mt-0.5 size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><circle cx="8" cy="8" r="6" /><path d="M8 4.8v0.1m0 1.6v4" /></svg>
+      <span>{children}</span>
+    </p>
+  );
+}
+
+function ContinueCropDialog({ open, onContinue, onFinish }: {
+  open: boolean;
+  onContinue: () => void;
+  onFinish: () => void;
+}) {
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const continueButtonRef = useRef<HTMLButtonElement | null>(null);
+  const restoreFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (dialog === null) return;
+    if (open) {
+      if (!dialog.open) {
+        const active = document.activeElement;
+        restoreFocusRef.current = active instanceof HTMLElement && active !== document.body ? active : null;
+        if (typeof dialog.showModal === "function") dialog.showModal();
+        else dialog.setAttribute("open", "");
+      }
+      continueButtonRef.current?.focus();
+      return;
+    }
+    if (!dialog.open) return;
+    if (typeof dialog.close === "function") dialog.close();
+    else dialog.removeAttribute("open");
+    const restoreFocus = restoreFocusRef.current;
+    restoreFocusRef.current = null;
+    if (restoreFocus?.isConnected) restoreFocus.focus();
+  }, [open]);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby="continue-crop-title"
+      aria-describedby="continue-crop-description"
+      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-sm overflow-y-auto rounded-lg border-0 bg-card p-4 text-foreground shadow-[0_8px_24px_rgb(0_0_0/0.5)] backdrop:bg-black/60"
+      onCancel={(event) => event.preventDefault()}
+    >
+      <div className="space-y-3">
+        <h2 id="continue-crop-title" className="font-bold">次の品目を切り抜きますか。</h2>
+        <p id="continue-crop-description" className="text-[13px]">同じ写真を開いたまま、品名と価格だけを入れ直せます。</p>
+        <div className="grid gap-3">
+          <Button ref={continueButtonRef} onClick={onContinue}>同じスクショで次を切り抜く</Button>
+          <Button variant="outline" onClick={onFinish}>グッズリストへ</Button>
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
+function MerchDraftScreen() {
+  const { groupId = "", concertId = "", draftId } = useParams();
+  const api = useCatalogApi();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const action = useAction();
+  const attemptRef = useRef<DraftAttempt | null>(null);
+  if (attemptRef.current === null) attemptRef.current = createAttempt(draftId);
+  const submittingRef = useRef(false);
+  const cropPreviewUrlRef = useRef<string | null>(null);
+  const [loadState, setLoadState] = useState<LoadState>({ kind: "loading" });
+  const [name, setName] = useState("");
+  const [priceInput, setPriceInput] = useState("");
+  const [ownerKind, setOwnerKind] = useState<OwnerKind>("concert");
+  const [crop, setCrop] = useState<ImageCropResult | null>(null);
+  const [cropPreviewUrl, setCropPreviewUrl] = useState<string | null>(null);
+  const [photoSource, setPhotoSource] = useState<File | Blob | null>(null);
+  const [continuityImage, setContinuityImage] = useState<File | Blob | null>(null);
+  const [cropperReset, setCropperReset] = useState(0);
+  const [skipPhotoUpload, setSkipPhotoUpload] = useState(false);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [priceError, setPriceError] = useState<string | null>(null);
+  const [ownerError, setOwnerError] = useState<string | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const [continueDialogOpen, setContinueDialogOpen] = useState(false);
+
+  useEffect(() => {
+    if (api === null) return;
+    let active = true;
+    setLoadState({ kind: "loading" });
+    const draftsRequest = draftId === undefined ? Promise.resolve([]) : api.merchDrafts(groupId);
+    void Promise.all([api.concert(groupId, concertId), draftsRequest]).then(([concert, drafts]) => {
+      if (!active) return;
+      const draft = draftId === undefined ? null : drafts.find((entry) => entry.id === draftId) ?? null;
+      if (draftId !== undefined && (draft === null || !draftMatchesConcert(draft, concert))) {
+        setLoadState({ kind: "missing", missing: "draft" });
+        return;
+      }
+      setLoadState({ kind: "ready", concert, draft });
+      setName(draft?.name ?? "");
+      setPriceInput(draft?.price?.toString() ?? "");
+      const initialOwnerKind: OwnerKind = draft?.owner.kind ?? (concert.tour === null ? "concert" : "tour");
+      setOwnerKind(initialOwnerKind);
+      if (draft !== null) {
+        attemptRef.current = {
+          draftId: draft.id,
+          itemId: newRequestId(),
+          created: true,
+          upload: null,
+          saved: {
+            name: draft.name,
+            price: draft.price,
+            owner: draft.owner,
+            crop: null,
+            clearImage: false,
+          },
+        };
+      }
+    }).catch((error: unknown) => {
+      if (!active) return;
+      if (error instanceof RegistrationError && error.status === 404 && error.code === "not_found") {
+        setLoadState({ kind: "missing", missing: "concert" });
+        return;
+      }
+      setLoadState({ kind: "error", message: screenErrorMessage(error) });
+    });
+    return () => { active = false; };
+  }, [api, groupId, concertId, draftId]);
+
+  useEffect(() => () => {
+    if (cropPreviewUrlRef.current !== null && typeof URL.revokeObjectURL === "function") {
+      URL.revokeObjectURL(cropPreviewUrlRef.current);
+    }
+  }, []);
+
+  function replaceCrop(next: ImageCropResult | null) {
+    if (cropPreviewUrlRef.current !== null && typeof URL.revokeObjectURL === "function") {
+      URL.revokeObjectURL(cropPreviewUrlRef.current);
+      cropPreviewUrlRef.current = null;
+    }
+    const nextUrl = next === null ? null : createPreviewUrl(next.blob);
+    cropPreviewUrlRef.current = nextUrl;
+    setCropPreviewUrl(nextUrl);
+    setCrop(next);
+  }
+
+  function receiveCrop(result: ImageCropResult) {
+    replaceCrop(result);
+    setPhotoSource(result.source);
+    setSkipPhotoUpload(false);
+    setPhotoError(null);
+  }
+
+  function merchListPath() {
+    return `/groups/${encodeURIComponent(groupId)}/concerts/${encodeURIComponent(concertId)}/merch`;
+  }
+
+  function invalidateMerchData() {
+    const keys = [...merchInvalidationKeys(groupId, concertId), merchQueryKeys.drafts(groupId)];
+    for (const queryKey of keys) void queryClient.invalidateQueries({ queryKey });
+  }
+
+  function desiredDraft(concert: ConcertDetail, effectiveCrop: ImageCropResult | null): DesiredDraft {
+    const owner: MerchOwner = ownerKind === "tour" && concert.tour !== null
+      ? { kind: "tour", id: concert.tour.id }
+      : { kind: "concert", id: concert.id };
+    return {
+      name: name.trim(),
+      price: parsePrice(priceInput).price,
+      owner,
+      crop: effectiveCrop,
+      clearImage: skipPhotoUpload && effectiveCrop === null,
+    };
+  }
+
+  async function uploadKeyFor(cropResult: ImageCropResult) {
+    if (api === null) throw new RegistrationError(0, "unauthenticated");
+    const attempt = attemptRef.current;
+    if (attempt === null) throw new RegistrationError(0, "internal");
+    if (attempt.upload?.crop === cropResult) return attempt.upload.uploadKey;
+    const response = await api.uploadMerchImage(groupId, cropResult.blob, "image/jpeg");
+    attempt.upload = { crop: cropResult, uploadKey: response.uploadKey };
+    return response.uploadKey;
+  }
+
+  async function saveDraft(desired: DesiredDraft) {
+    if (api === null) throw new RegistrationError(0, "unauthenticated");
+    const attempt = attemptRef.current;
+    if (attempt === null) throw new RegistrationError(0, "internal");
+    try {
+      const uploadKey = desired.crop === null ? undefined : await uploadKeyFor(desired.crop);
+      const input = {
+        name: desired.name,
+        price: desired.price,
+        owner: desired.owner,
+        ...(uploadKey === undefined ? {} : { uploadKey }),
+      };
+      const patchInput = desired.clearImage && desired.crop === null ? { ...input, uploadKey: null } : input;
+      if (!attempt.created) {
+        try {
+          await api.createMerchDraft(groupId, { id: attempt.draftId, ...input });
+        } catch (error) {
+          if (!(error instanceof RegistrationError && error.code === "id_conflict")) throw error;
+          await api.updateMerchDraft(groupId, attempt.draftId, patchInput);
+        }
+        attempt.created = true;
+      } else {
+        await api.updateMerchDraft(groupId, attempt.draftId, patchInput);
+      }
+      attempt.saved = desired;
+      invalidateMerchData();
+      return true;
+    } catch (error) {
+      if (imageLimitError(error)) {
+        setPhotoError(photoLimitMessage);
+        setSkipPhotoUpload(true);
+        return false;
+      }
+      throw error;
+    }
+  }
+
+  async function submit(concert: ConcertDetail) {
+    if (api === null) return;
+    const attempt = attemptRef.current;
+    if (attempt === null) return;
+    const effectiveCrop = skipPhotoUpload ? null : crop;
+    const desired = desiredDraft(concert, effectiveCrop);
+    if (attempt.saved === null || !sameDesired(attempt.saved, desired)) {
+      if (!await saveDraft(desired)) return;
+    }
+    try {
+      await api.confirmMerchDraft(groupId, attempt.draftId, { itemId: attempt.itemId });
+    } catch (error) {
+      if (ownerCapacityError(error)) {
+        setOwnerError(ownerCapacityMessage);
+        return;
+      }
+      if (imageLimitError(error)) {
+        setPhotoError(photoLimitMessage);
+        setSkipPhotoUpload(true);
+        return;
+      }
+      throw error;
+    }
+    invalidateMerchData();
+    if (photoSource !== null) setContinueDialogOpen(true);
+    else void navigate(merchListPath());
+  }
+
+  function validate(concert: ConcertDetail): boolean {
+    const trimmedName = name.trim();
+    const parsedPrice = parsePrice(priceInput);
+    const nextNameError = trimmedName === "" ? "品名を入力してください。" : null;
+    setNameError(nextNameError);
+    setPriceError(parsedPrice.error);
+    setOwnerError(null);
+    return nextNameError === null && parsedPrice.error === null && concert.id !== "";
+  }
+
+  function startSubmit(concert: ConcertDetail) {
+    if (!validate(concert) || submittingRef.current) return;
+    submittingRef.current = true;
+    void action.run(async () => {
+      try {
+        await submit(concert);
+      } finally {
+        submittingRef.current = false;
+      }
+    }, undefined, screenErrorMessage);
+  }
+
+  function submitForm(event: FormEvent<HTMLFormElement>, concert: ConcertDetail) {
+    event.preventDefault();
+    startSubmit(concert);
+  }
+
+  function continueWithSamePhoto() {
+    setContinueDialogOpen(false);
+    setName("");
+    setPriceInput("");
+    setNameError(null);
+    setPriceError(null);
+    setOwnerError(null);
+    setPhotoError(null);
+    setSkipPhotoUpload(false);
+    replaceCrop(null);
+    setLoadState((current) => current.kind === "ready" ? { ...current, draft: null } : current);
+    attemptRef.current = createNextAttempt();
+    setContinuityImage(photoSource);
+    setCropperReset((current) => current + 1);
+  }
+
+  if (loadState.kind === "missing") {
+    const message = loadState.missing === "concert"
+      ? "公演が見つかりません。すでに消されている可能性があります。"
+      : "下書きが見つかりません。すでに確定か削除されています。";
+    return (
+      <RegistrationScreen title="品目を追加" group back>
+        <Notice message={message} />
+        <Button asChild className="w-full"><Link to={`/groups/${encodeURIComponent(groupId)}/concerts/${encodeURIComponent(concertId)}`}>公演へ戻る</Link></Button>
+      </RegistrationScreen>
+    );
+  }
+
+  return (
+    <RegistrationScreen title="品目を追加" group back>
+      {loadState.kind === "loading" && <p className="text-[13px] text-muted-foreground">読み込んでいます</p>}
+      {loadState.kind === "error" && <Notice message={loadState.message} />}
+      {loadState.kind === "ready" && <MerchDraftForm
+        concert={loadState.concert}
+        draft={loadState.draft}
+        name={name}
+        priceInput={priceInput}
+        ownerKind={ownerKind}
+        crop={crop}
+        previewUrl={cropPreviewUrl ?? loadState.draft?.imageUrl ?? null}
+        continuityImage={continuityImage}
+        cropperReset={cropperReset}
+        nameError={nameError}
+        priceError={priceError}
+        ownerError={ownerError}
+        photoError={photoError}
+        pending={action.pending}
+        actionMessage={action.message}
+        onNameChange={(value) => { setName(value); if (nameError !== null) setNameError(null); }}
+        onPriceChange={(value) => { setPriceInput(value); if (priceError !== null) setPriceError(null); }}
+        onOwnerChange={(value) => { setOwnerKind(value); setOwnerError(null); }}
+        onCrop={receiveCrop}
+        onSubmit={(event) => submitForm(event, loadState.concert)}
+      />}
+      <ContinueCropDialog open={continueDialogOpen} onContinue={continueWithSamePhoto} onFinish={() => {
+        setContinueDialogOpen(false);
+        void navigate(merchListPath());
+      }} />
+    </RegistrationScreen>
+  );
+}
+
+function MerchDraftForm({ concert, draft, name, priceInput, ownerKind, crop, previewUrl, continuityImage, cropperReset, nameError, priceError, ownerError, photoError, pending, actionMessage, onNameChange, onPriceChange, onOwnerChange, onCrop, onSubmit }: {
+  concert: ConcertDetail;
+  draft: MerchDraft | null;
+  name: string;
+  priceInput: string;
+  ownerKind: OwnerKind;
+  crop: ImageCropResult | null;
+  previewUrl: string | null;
+  continuityImage: File | Blob | null;
+  cropperReset: number;
+  nameError: string | null;
+  priceError: string | null;
+  ownerError: string | null;
+  photoError: string | null;
+  pending: boolean;
+  actionMessage: string | null;
+  onNameChange: (value: string) => void;
+  onPriceChange: (value: string) => void;
+  onOwnerChange: (value: OwnerKind) => void;
+  onCrop: (result: ImageCropResult) => void;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+}) {
+  const imageUrl = crop === null && draft !== null ? draft.imageUrl : previewUrl;
+  return (
+    <form noValidate className="flex flex-col gap-6" onSubmit={onSubmit}>
+      <fieldset disabled={pending} className="contents">
+        <legend className="sr-only">品目の入力</legend>
+        <div className="space-y-3">
+          {imageUrl !== null && <img src={imageUrl} alt="品目の写真" className="max-h-48 w-full rounded-2xl bg-card object-contain" />}
+          <ImageCropper key={cropperReset} initialImage={continuityImage} onCrop={onCrop} />
+          {photoError !== null && <FieldError id="merch-photo-error">{photoError}</FieldError>}
+        </div>
+        <div>
+          <label className={labelClass}>品名
+            <input
+              className={fieldClass}
+              value={name}
+              maxLength={200}
+              autoComplete="off"
+              aria-invalid={nameError !== null || undefined}
+              aria-describedby={nameError === null ? undefined : "merch-name-error"}
+              onChange={(event) => onNameChange(event.currentTarget.value)}
+            />
+          </label>
+          {nameError !== null && <FieldError id="merch-name-error">{nameError}</FieldError>}
+        </div>
+        <div>
+          <label className={labelClass}>価格（円）
+            <input
+              className={fieldClass}
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              value={priceInput}
+              aria-invalid={priceError !== null || undefined}
+              aria-describedby={priceError === null ? undefined : "merch-price-error"}
+              onChange={(event) => onPriceChange(event.currentTarget.value)}
+            />
+          </label>
+          {priceError !== null && <FieldError id="merch-price-error">{priceError}</FieldError>}
+        </div>
+        <div>
+          <span className={labelClass}>登録先</span>
+          {concert.tour === null ? (
+            <p className="mt-2 rounded-2xl bg-secondary px-4 py-3 text-[15px]">この公演</p>
+          ) : (
+            <SegmentedControl
+              className="mt-2"
+              label="登録先"
+              options={[{ value: "tour", label: "ツアー" }, { value: "concert", label: "この公演" }]}
+              value={ownerKind}
+              onValueChange={onOwnerChange}
+            />
+          )}
+          {ownerError !== null && <FieldError id="merch-owner-error">{ownerError}</FieldError>}
+        </div>
+        <Notice message={actionMessage} />
+        <Button type="submit" className="w-full" aria-busy={pending} disabled={pending}>
+          {pending ? <ActionProgress>確定しています</ActionProgress> : "確定する"}
+        </Button>
+      </fieldset>
+    </form>
+  );
+}
+
+export function MerchDraftRoute() {
+  const { groupId = "", concertId = "", draftId = "new" } = useParams();
+  return <MerchDraftScreen key={`${groupId}:${concertId}:${draftId}`} />;
+}
