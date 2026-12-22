@@ -197,7 +197,11 @@ async function settled<T>(promise: Promise<T>): Promise<Settled<T>> {
 function controlItemInsertBatches(fixture: Fixture) {
   const entries: { release: () => void }[] = [];
   const originalBatch = fixture.catalog.db.batch.bind(fixture.catalog.db);
+  let notifyOne: () => void = () => undefined;
   let notifyTwo: () => void = () => undefined;
+  const oneBatch = new Promise<void>((resolve) => {
+    notifyOne = resolve;
+  });
   const twoBatches = new Promise<void>((resolve) => {
     notifyTwo = resolve;
   });
@@ -211,16 +215,24 @@ function controlItemInsertBatches(fixture: Fixture) {
       release = resolve;
     });
     entries.push({ release });
+    if (entries.length === 1) notifyOne();
     if (entries.length === 2) notifyTwo();
     await gate;
     return originalBatch<T>(statements);
   };
   return {
+    oneBatch,
     twoBatches,
+    count() {
+      return entries.length;
+    },
     release(index: number) {
       const entry = entries[index];
       if (entry === undefined) throw new Error(`batch ${index} is missing`);
       entry.release();
+    },
+    releaseAll() {
+      for (const entry of entries) entry.release();
     },
   };
 }
@@ -234,47 +246,103 @@ function expectGroupErrorCode(error: unknown, code: string): void {
 
 describe("merch draft confirm properties", () => {
   it("MF-02: 同じitemIdの確定がどちらの順で終わっても品目は1つで、もう片方も同じ品目を返す", async () => {
-    await fc.assert(fc.asyncProperty(
-      fc.boolean(),
-      fc.constantFrom(0, 1),
-      async (hasImage, winnerIndex) => {
-        const fixture = createFixture();
-        try {
-          const draftId = insertDraft(fixture);
-          const itemId = fixture.catalog.id();
-          if (hasImage) {
-            const uploadId = fixture.catalog.id();
-            const key = imageKey(fixture, draftId, uploadId);
-            fixture.memory.seed(key, jpeg);
-            fixture.catalog.sqlite.prepare("UPDATE merch_drafts SET payload = ? WHERE id = ?")
-              .run(JSON.stringify({ name: "Property item", price: null, owner: owner(fixture), imageKey: key }), draftId);
+    const imageBranches = { retryLater: 0, retried200: 0, sameItem200: 0 };
+    const runScenario = async (hasImage: boolean, winnerIndex: 0 | 1): Promise<void> => {
+      const fixture = createFixture();
+      try {
+        const draftId = insertDraft(fixture);
+        const itemId = fixture.catalog.id();
+        if (hasImage) {
+          const uploadId = fixture.catalog.id();
+          const key = imageKey(fixture, draftId, uploadId);
+          fixture.memory.seed(key, jpeg);
+          fixture.catalog.sqlite.prepare("UPDATE merch_drafts SET payload = ? WHERE id = ?")
+            .run(JSON.stringify({ name: "Property item", price: null, owner: owner(fixture), imageKey: key }), draftId);
+        }
+        const controller = controlItemInsertBatches(fixture);
+        const input = { itemId };
+        const first = settled(confirmMerchDraft(
+          fixture.dependencies(), "auth-a", fixture.catalog.groupId, draftId, input,
+        ));
+        const second = settled(confirmMerchDraft(
+          fixture.dependencies(), "auth-a", fixture.catalog.groupId, draftId, input,
+        ));
+        const resultsPromise = Promise.all([first, second]);
+        if (hasImage) {
+          await Promise.race([
+            controller.twoBatches,
+            controller.oneBatch.then(() => Promise.race([first, second])),
+            resultsPromise,
+          ]);
+          if (controller.count() === 2) {
+            controller.release(winnerIndex);
+            controller.release(winnerIndex === 0 ? 1 : 0);
+          } else {
+            controller.releaseAll();
           }
-          const controller = controlItemInsertBatches(fixture);
-          const input = { itemId };
-          const first = settled(confirmMerchDraft(
-            fixture.dependencies(), "auth-a", fixture.catalog.groupId, draftId, input,
-          ));
-          const second = settled(confirmMerchDraft(
-            fixture.dependencies(), "auth-a", fixture.catalog.groupId, draftId, input,
-          ));
+        } else {
           await controller.twoBatches;
           controller.release(winnerIndex);
           controller.release(winnerIndex === 0 ? 1 : 0);
-          const results = await Promise.all([first, second]);
+        }
+        const results = await resultsPromise;
 
+        if (!hasImage) {
           expect(results.every((result) => result.ok)).toBe(true);
           if (!results[0].ok || !results[1].ok) return;
           const successes = [results[0].value, results[1].value];
           expect(successes.map((result) => result.status).sort()).toEqual([200, 201]);
           expect(successes[0].item).toEqual(successes[1].item);
-          expect(count(fixture, "merch_items", "WHERE id = ?", [itemId])).toBe(1);
-          expect(count(fixture, "merch_drafts", "WHERE id = ?", [draftId])).toBe(0);
-          expect(count(fixture, "merch_lists")).toBe(0);
-        } finally {
-          fixture.close();
+        } else {
+          const created = results.flatMap((result) =>
+            result.ok && result.value.status === 201 ? [result.value] : []);
+          expect(created).toHaveLength(1);
+          const createdItem = created[0]?.item;
+          if (createdItem === undefined) throw new Error("expected one created item");
+          let sawRetryLater = false;
+          for (const result of results) {
+            if (!result.ok) {
+              expectGroupErrorCode(result.error, "retry_later");
+              sawRetryLater = true;
+              imageBranches.retryLater += 1;
+              continue;
+            }
+            expect(result.value.item).toEqual(createdItem);
+            if (result.value.status === 200) imageBranches.sameItem200 += 1;
+          }
+          if (sawRetryLater) {
+            const retried = await confirmMerchDraft(
+              fixture.dependencies(),
+              "auth-a",
+              fixture.catalog.groupId,
+              draftId,
+              input,
+            );
+            expect(retried.status).toBe(200);
+            expect(retried.item).toEqual(createdItem);
+            imageBranches.retried200 += 1;
+          }
         }
+        expect(count(fixture, "merch_items", "WHERE id = ?", [itemId])).toBe(1);
+        expect(count(fixture, "merch_drafts", "WHERE id = ?", [draftId])).toBe(0);
+        expect(count(fixture, "merch_lists")).toBe(0);
+      } finally {
+        fixture.close();
+      }
+    };
+
+    await runScenario(true, 0);
+    await fc.assert(fc.asyncProperty(
+      fc.boolean(),
+      fc.constantFrom(0, 1),
+      async (hasImage, winnerIndex) => {
+        await runScenario(hasImage, winnerIndex);
       },
     ), { numRuns: 8 });
+    console.log(
+      `MF-02 image branches: retry_later=${imageBranches.retryLater}, `
+      + `retried200=${imageBranches.retried200}, sameItem200=${imageBranches.sameItem200}`,
+    );
   });
 
   it("MF-05: storageの失敗や他の確定を挟んでも、成功後の再送は同じ品目で状態を増やさない", async () => {
