@@ -105,6 +105,26 @@ function priceInputValue(price: number | null) {
   return price?.toString() ?? "";
 }
 
+function syncedItemForm(current: ItemFormState, item: MerchListItem): ItemFormState {
+  const nextName = current.name.trim() === current.baseName ? item.name : current.name;
+  const parsedPrice = parsePriceInput(current.priceInput);
+  const priceUntouched = parsedPrice.error === null && parsedPrice.price === current.basePrice;
+  const nextPriceInput = priceUntouched ? priceInputValue(item.price) : current.priceInput;
+  if (
+    current.baseName === item.name &&
+    current.basePrice === item.price &&
+    current.name === nextName &&
+    current.priceInput === nextPriceInput
+  ) return current;
+  return {
+    ...current,
+    baseName: item.name,
+    basePrice: item.price,
+    name: nextName,
+    priceInput: nextPriceInput,
+  };
+}
+
 function parseQuantityInput(value: string) {
   if (!/^\d+$/u.test(value.trim())) return null;
   const quantity = Number(value);
@@ -431,21 +451,7 @@ function MerchItemSheet({ open, item, members, imagesPaused, pending, pendingAct
     }
     setItemForm((current) => {
       if (current === null || current.itemId !== item.id) return current;
-      const nextName = current.name === current.baseName ? item.name : current.name;
-      const nextPriceInput = current.priceInput === priceInputValue(current.basePrice) ? priceInputValue(item.price) : current.priceInput;
-      if (
-        current.baseName === item.name &&
-        current.basePrice === item.price &&
-        current.name === nextName &&
-        current.priceInput === nextPriceInput
-      ) return current;
-      return {
-        ...current,
-        baseName: item.name,
-        basePrice: item.price,
-        name: nextName,
-        priceInput: nextPriceInput,
-      };
+      return syncedItemForm(current, item);
     });
   }, [open, item]);
 
@@ -477,7 +483,8 @@ function MerchItemSheet({ open, item, members, imagesPaused, pending, pendingAct
   const currentItem = item;
   const activeDeleteText = deleteText?.itemId === item.id ? deleteText.text : null;
 
-  const currentForm = itemForm?.itemId === item.id ? itemForm : null;
+  const storedForm = itemForm?.itemId === item.id ? itemForm : null;
+  const currentForm = storedForm === null ? null : syncedItemForm(storedForm, item);
   const formName = currentForm?.name ?? "";
   const formPriceInput = currentForm?.priceInput ?? "";
   const parsedPrice = parsePriceInput(formPriceInput);
@@ -491,7 +498,7 @@ function MerchItemSheet({ open, item, members, imagesPaused, pending, pendingAct
   function updateItemForm(patch: Partial<Pick<ItemFormState, "name" | "priceInput">>) {
     setItemForm((current) => {
       if (current === null || current.itemId !== currentItem.id) return current;
-      return { ...current, ...patch };
+      return { ...syncedItemForm(current, currentItem), ...patch };
     });
   }
 

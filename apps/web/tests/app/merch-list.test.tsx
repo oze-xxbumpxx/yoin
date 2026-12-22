@@ -313,6 +313,48 @@ describe("MW-17 S-15 buyer assignment", () => {
     expect(updateMerchItem).toHaveBeenCalledWith("band", merchItem().id, { price: 4500 });
   });
 
+  it("treats saved whitespace and leading zeros as unchanged when another member updates the item", async () => {
+    let list = merchList();
+    const updateMerchItem = vi.fn(async (_group: string, _itemId: string, patch: MerchItemPatchInput) => {
+      if (patch.price === 4500) list = merchList({ tourItems: [merchItem({ price: 4500 })] });
+      return merchItem();
+    });
+    const putMerchBuyer = vi.fn(async () => {
+      list = merchList({
+        tourItems: [merchItem({
+          name: "別の人が直したTシャツ",
+          price: 6000,
+          buyer: { userId: "user-b", displayName: "Ben" },
+        })],
+      });
+      return { itemId: merchItem().id, buyer: { userId: "user-b", displayName: "Ben" }, purchaseStatus: null };
+    });
+    renderMerchList({
+      overrides: {
+        merchList: async () => list,
+        updateMerchItem,
+        putMerchBuyer,
+      },
+    });
+
+    const dialog = await openFirstItem();
+    fireEvent.change(within(dialog).getByLabelText("品名"), { target: { value: "Tシャツ " } });
+    fireEvent.change(within(dialog).getByLabelText("価格（円）"), { target: { value: "04500" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "品目を保存" }));
+    await waitFor(() => expect(updateMerchItem).toHaveBeenCalledWith("band", merchItem().id, { price: 4500 }));
+
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Ben" }));
+    await waitFor(() => expect(within(dialog).getByRole("radio", { name: /^Ben/u }).getAttribute("aria-checked")).toBe("true"));
+
+    expect((within(dialog).getByLabelText("品名") as HTMLInputElement).value).toBe("別の人が直したTシャツ");
+    expect((within(dialog).getByLabelText("価格（円）") as HTMLInputElement).value).toBe("6000");
+    fireEvent.change(within(dialog).getByLabelText("価格（円）"), { target: { value: "5000" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "品目を保存" }));
+
+    await waitFor(() => expect(updateMerchItem).toHaveBeenCalledTimes(2));
+    expect(updateMerchItem.mock.calls[1]?.[2]).toEqual({ price: 5000 });
+  });
+
   it("invalidates the list, purchase, request, and summary queries after assigning a buyer", async () => {
     const putMerchBuyer = vi.fn(async (_group: string, _concert: string, _item: string, input: { userId: string }) => (
       { itemId: merchItem().id, buyer: { userId: input.userId, displayName: "Ben" }, purchaseStatus: null }
