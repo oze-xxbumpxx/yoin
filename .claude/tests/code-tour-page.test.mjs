@@ -5,6 +5,7 @@ import {
   classifyFile,
   diffUrl,
   escapeHtml,
+  listItems,
   parseSpot,
   renderBlocks,
   renderCodeTourPage,
@@ -57,6 +58,12 @@ test("確かめたことの結果を読む", () => {
   assert.equal(checkResult("`pnpm test`: 10 failed, 90 passed"), "fail");
   assert.equal(checkResult("`pnpm test`: 90 passed, 10 failed"), "fail");
   assert.equal(checkResult("`pnpm e2e`: 実行していない"), "unknown");
+  assert.equal(
+    checkResult("`pnpm e2e`: `unknown`（ブラウザが無い）"),
+    "unknown",
+  );
+  assert.equal(checkResult("`pnpm test`: `FAIL`"), "fail");
+  assert.equal(checkResult("`pnpm test --reporter failed`: 12 passed"), "pass");
 });
 
 test("表とdiffのコードを描く", () => {
@@ -157,6 +164,22 @@ test("字下げした見出しや空白の無い見出しでも止まらない",
   assert.match(html, /<h3>補足<\/h3>/);
   assert.match(html, /<h3>補足2<\/h3>/);
   assert.match(html, /<p>本文<\/p>/);
+});
+
+test("項目の下のコードは、項目の字下げだけを除く", () => {
+  const { extras } = listItems([
+    "- `a.ts`: 理由",
+    "  ```diff",
+    "  +    return 1;",
+    "       keep();",
+    "  ```",
+  ]);
+  assert.deepEqual(extras[0], [
+    "```diff",
+    "+    return 1;",
+    "     keep();",
+    "```",
+  ]);
 });
 
 test("コードの中の見出しは節に分けない", () => {

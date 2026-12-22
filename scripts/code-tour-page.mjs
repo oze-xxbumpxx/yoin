@@ -166,18 +166,25 @@ export function listItems(lines) {
   const rest = [];
   let inItem = false;
   let inFence = false;
+  // 項目の中身の字下げ。最初の中身の行で決め、どの行からもその数だけ除く。
+  let indent = 0;
   for (const line of lines) {
     const bullet = !inFence && line.match(/^\s{0,1}[-*+]\s+(.*)$/);
     if (bullet) {
       items.push(bullet[1]);
       extras.push([]);
       inItem = true;
+      indent = 0;
       continue;
     }
     if (inItem && (line.trim() === "" || /^\s{2,}\S/.test(line) || inFence)) {
       const extra = extras[extras.length - 1];
       if (/^\s*(```|~~~)/.test(line)) inFence = !inFence;
-      const dedented = line.replace(/^\s{1,4}/, "");
+      if (indent === 0 && line.trim() !== "") {
+        indent = (line.match(/^\s*/) ?? [""])[0].length;
+      }
+      const lead = (line.match(/^\s*/) ?? [""])[0].length;
+      const dedented = line.slice(Math.min(lead, indent));
       if (
         !inFence &&
         extra.length === 0 &&
@@ -354,7 +361,8 @@ export function parseSpot(item) {
  * @returns {"fail" | "unknown" | "pass"}
  */
 export function checkResult(item) {
-  const text = item.replace(/`[^`]*`/g, "");
+  // 先頭のコマンドだけを除く。結果の`unknown`や`FAIL`は読む。
+  const text = item.replace(/^\s*`[^`]*`/, "").replaceAll("`", "");
   const rest = text.replace(/\b0 failed\b|失敗なし|失敗は無い?/gi, "");
   if (/(FAIL|失敗|落ち|failed|エラー)/i.test(rest)) return "fail";
   if (
