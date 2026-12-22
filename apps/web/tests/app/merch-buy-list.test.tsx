@@ -62,6 +62,7 @@ function renderBuyList(overrides: Parameters<typeof renderConcertApp>[1] = {}) {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 describe("MW-21 S-16 totals", () => {
@@ -199,6 +200,33 @@ describe("MW-23 S-16 purchase status", () => {
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(screen.getByText("処理できませんでした。しばらくしてからやり直してください。")).toBeTruthy();
     expect(invalidateQueries).not.toHaveBeenCalled();
+  });
+});
+
+describe("S-16 load failure", () => {
+  it("shows a retry button, reloads only the failed query, and does not expose the exception message", async () => {
+    vi.useFakeTimers();
+    let listCalls = 0;
+    let failList = true;
+    const merchListMock = vi.fn(async () => {
+      listCalls += 1;
+      if (failList) throw new Error("secret-token-in-message");
+      return merchList();
+    });
+    const purchasesMock = vi.fn(async () => purchaseList());
+    renderBuyList({ merchList: merchListMock, myMerchPurchases: purchasesMock });
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    await vi.waitFor(() => expect(screen.getByRole("alert").textContent).toContain("時間をおいてやり直してください。"));
+    expect(screen.getByRole("alert").textContent).not.toContain("secret-token-in-message");
+    const listCallsBeforeRetry = listCalls;
+
+    failList = false;
+    fireEvent.click(screen.getByRole("button", { name: "もう一度読み込む" }));
+
+    await vi.waitFor(() => expect(screen.getByRole("heading", { name: /Tシャツ/ })).toBeTruthy());
+    expect(merchListMock).toHaveBeenCalledTimes(listCallsBeforeRetry + 1);
+    expect(purchasesMock).toHaveBeenCalledTimes(1);
   });
 });
 

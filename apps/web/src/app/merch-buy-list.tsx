@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { useParams } from "react-router";
 import { useAccount } from "./account-provider";
+import { Button } from "../components/ui/button";
 import { EmptyState } from "../components/ui/empty-state";
 import { useCatalogApi } from "./concert-screen-utils";
 import { merchInvalidationKeys, merchQueryKeys } from "./merch-api";
@@ -158,6 +159,11 @@ export function MerchBuyListScreen() {
     });
   }
 
+  function retryLoad() {
+    if (listQuery.error !== null) void listQuery.refetch();
+    if (purchasesQuery.error !== null) void purchasesQuery.refetch();
+  }
+
   let content: ReactNode;
   if (api === null || listQuery.isPending || purchasesQuery.isPending) {
     content = <p className="text-sm text-muted-foreground">読み込んでいます。</p>;
@@ -166,7 +172,19 @@ export function MerchBuyListScreen() {
     const message = error instanceof RegistrationError && error.code === "not_found"
       ? "公演が見つかりません。すでに消されている可能性があります。"
       : registrationMessage(error);
-    content = <Notice message={message} />;
+    content = (
+      <div className="grid justify-items-start gap-3">
+        <Notice message={message} />
+        <Button
+          disabled={listQuery.isRefetching || purchasesQuery.isRefetching}
+          onClick={retryLoad}
+          size="sm"
+          variant="secondary"
+        >
+          もう一度読み込む
+        </Button>
+      </div>
+    );
   } else if (listQuery.data === undefined || purchasesQuery.data === undefined) {
     content = <p className="text-sm text-muted-foreground">読み込んでいます。</p>;
   } else if (purchasesQuery.data.items.length === 0) {
