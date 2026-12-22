@@ -415,7 +415,7 @@ describe("W01 routes and return paths", () => {
 
 describe("AW-21 attendance routes", () => {
   it("opens the attendance record URL directly", async () => {
-    const concert = concertDetail({ id: "concert", date: "2026-12-20" });
+    const concert = concertDetail({ id: "concert", title: "Past Live", date: "2026-12-20" });
     renderApp("/groups/band/attendances/attendance/record", true, catalogApiOverrides({
       concert: async () => concert,
       myAttendance: async () => myAttendanceFixture(),
@@ -423,7 +423,7 @@ describe("AW-21 attendance routes", () => {
     }));
 
     expect(await screen.findByLabelText("座席")).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Past Liveの記録" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Past Live" })).toBeTruthy();
     const navigation = screen.getByRole("navigation", { name: "グループのナビゲーション" });
     expect(within(navigation).getByRole("link", { name: "公演" }).getAttribute("aria-current")).toBe("page");
   });
@@ -529,7 +529,7 @@ describe("AW-21 attendance routes", () => {
     await waitFor(() => expect(router.state.location.search).toBe("?tab=upcoming"));
     expect(router.state.location.state).toEqual(myGroupNavigationState("origin"));
 
-    fireEvent.click(screen.getByRole("link", { name: "アーティストごと" }));
+    fireEvent.click(screen.getByRole("link", { name: "アーティストごとに見る" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/me/artist-summary"));
     expect(router.state.location.state).toEqual(myGroupNavigationState("origin"));
     navigation = await screen.findByRole("navigation", { name: "グループのナビゲーション" });
