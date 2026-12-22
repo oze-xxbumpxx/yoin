@@ -46,6 +46,20 @@ type MerchListData = {
 };
 type Scope = "tour" | "concert";
 type PendingAction = "request" | "buyer" | "item" | "delete" | "draft";
+type ItemFormState = {
+  itemId: string;
+  baseName: string;
+  basePrice: number | null;
+  name: string;
+  priceInput: string;
+};
+type MerchItemSaveInput = {
+  name: string;
+  price: number | null;
+  crop: ImageCropResult | null;
+  baseName: string;
+  basePrice: number | null;
+};
 
 const priceMax = 999_999;
 const quantityMin = 1;
@@ -85,6 +99,10 @@ function parsePriceInput(value: string) {
   const price = Number(trimmed);
   if (!Number.isSafeInteger(price) || price > priceMax) return { price: null, error: priceErrorMessage };
   return { price, error: null as string | null };
+}
+
+function priceInputValue(price: number | null) {
+  return price?.toString() ?? "";
 }
 
 function parseQuantityInput(value: string) {
@@ -347,7 +365,7 @@ function MerchItemSheet({ open, item, members, imagesPaused, pending, pendingAct
   onDeleteRequest: (item: MerchListItem) => Promise<void>;
   onAssignBuyer: (item: MerchListItem, userId: string) => Promise<void>;
   onClearBuyer: (item: MerchListItem) => Promise<void>;
-  onSaveItem: (item: MerchListItem, input: { name: string; price: number | null; crop: ImageCropResult | null }) => Promise<"saved" | "image_limit">;
+  onSaveItem: (item: MerchListItem, input: MerchItemSaveInput) => Promise<"saved" | "image_limit">;
   onDeleteStart: (item: MerchListItem) => Promise<string | null>;
   onDeleteConfirm: (item: MerchListItem) => Promise<void>;
 }) {
@@ -355,11 +373,11 @@ function MerchItemSheet({ open, item, members, imagesPaused, pending, pendingAct
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const restoreFocusRef = useRef<HTMLElement | null>(null);
   const initializedItemRef = useRef<string | null>(null);
+  const cropRef = useRef<ImageCropResult | null>(null);
   const cropPreviewUrlRef = useRef<string | null>(null);
   const [quantityInput, setQuantityInput] = useState("1");
   const [quantityError, setQuantityError] = useState<string | null>(null);
-  const [name, setName] = useState("");
-  const [priceInput, setPriceInput] = useState("");
+  const [itemForm, setItemForm] = useState<ItemFormState | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
   const [priceError, setPriceError] = useState<string | null>(null);
   const [crop, setCrop] = useState<ImageCropResult | null>(null);
@@ -395,15 +413,40 @@ function MerchItemSheet({ open, item, members, imagesPaused, pending, pendingAct
       initializedItemRef.current = null;
       return;
     }
-    if (initializedItemRef.current === item.id) return;
-    initializedItemRef.current = item.id;
-    setName(item.name);
-    setPriceInput(item.price?.toString() ?? "");
-    setNameError(null);
-    setPriceError(null);
-    setPhotoError(null);
-    setDeleteText(null);
-    replaceCrop(null);
+    if (initializedItemRef.current !== item.id) {
+      initializedItemRef.current = item.id;
+      setItemForm({
+        itemId: item.id,
+        baseName: item.name,
+        basePrice: item.price,
+        name: item.name,
+        priceInput: priceInputValue(item.price),
+      });
+      setNameError(null);
+      setPriceError(null);
+      setPhotoError(null);
+      setDeleteText(null);
+      replaceCrop(null);
+      return;
+    }
+    setItemForm((current) => {
+      if (current === null || current.itemId !== item.id) return current;
+      const nextName = current.name === current.baseName ? item.name : current.name;
+      const nextPriceInput = current.priceInput === priceInputValue(current.basePrice) ? priceInputValue(item.price) : current.priceInput;
+      if (
+        current.baseName === item.name &&
+        current.basePrice === item.price &&
+        current.name === nextName &&
+        current.priceInput === nextPriceInput
+      ) return current;
+      return {
+        ...current,
+        baseName: item.name,
+        basePrice: item.price,
+        name: nextName,
+        priceInput: nextPriceInput,
+      };
+    });
   }, [open, item]);
 
   useEffect(() => {
@@ -425,6 +468,7 @@ function MerchItemSheet({ open, item, members, imagesPaused, pending, pendingAct
     }
     const nextUrl = next === null ? null : createPreviewUrl(next.blob);
     cropPreviewUrlRef.current = nextUrl;
+    cropRef.current = next;
     setCropPreviewUrl(nextUrl);
     setCrop(next);
   }
@@ -433,10 +477,23 @@ function MerchItemSheet({ open, item, members, imagesPaused, pending, pendingAct
   const currentItem = item;
   const activeDeleteText = deleteText?.itemId === item.id ? deleteText.text : null;
 
-  const parsedPrice = parsePriceInput(priceInput);
-  const itemDirty = parsedPrice.error !== null || name.trim() !== item.name || parsedPrice.price !== item.price || crop !== null;
-  const canSaveItem = itemDirty;
+  const currentForm = itemForm?.itemId === item.id ? itemForm : null;
+  const formName = currentForm?.name ?? "";
+  const formPriceInput = currentForm?.priceInput ?? "";
+  const parsedPrice = parsePriceInput(formPriceInput);
+  const itemDirty = parsedPrice.error !== null ||
+    formName.trim() !== (currentForm?.baseName ?? item.name) ||
+    parsedPrice.price !== (currentForm?.basePrice ?? item.price) ||
+    crop !== null;
+  const canSaveItem = currentForm !== null && itemDirty;
   const shownImageUrl = cropPreviewUrl ?? (imagesPaused ? null : item.imageUrl);
+
+  function updateItemForm(patch: Partial<Pick<ItemFormState, "name" | "priceInput">>) {
+    setItemForm((current) => {
+      if (current === null || current.itemId !== currentItem.id) return current;
+      return { ...current, ...patch };
+    });
+  }
 
   function saveQuantity() {
     const quantity = parseQuantityInput(quantityInput);
@@ -450,7 +507,8 @@ function MerchItemSheet({ open, item, members, imagesPaused, pending, pendingAct
 
   function submitItem(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const nextName = name.trim();
+    if (currentForm === null) return;
+    const nextName = formName.trim();
     if (nextName === "") {
       setNameError("品名を入力してください。");
       return;
@@ -463,14 +521,23 @@ function MerchItemSheet({ open, item, members, imagesPaused, pending, pendingAct
       setPriceError(parsedPrice.error);
       return;
     }
-    void runAction("item", () => onSaveItem(currentItem, { name: nextName, price: parsedPrice.price, crop })).then((result) => {
+    const submittedCrop = crop;
+    const submittedItemId = currentItem.id;
+    void runAction("item", () => onSaveItem(currentItem, {
+      name: nextName,
+      price: parsedPrice.price,
+      crop: submittedCrop,
+      baseName: currentForm.baseName,
+      basePrice: currentForm.basePrice,
+    })).then((result) => {
+      if (initializedItemRef.current !== submittedItemId) return;
       if (result === "image_limit") {
-        replaceCrop(null);
+        if (cropRef.current === submittedCrop) replaceCrop(null);
         setPhotoError(photoLimitMessage);
         return;
       }
       if (result === "saved") {
-        replaceCrop(null);
+        if (cropRef.current === submittedCrop) replaceCrop(null);
         setPhotoError(null);
       }
     });
@@ -535,11 +602,11 @@ function MerchItemSheet({ open, item, members, imagesPaused, pending, pendingAct
             <label className="block text-[13px] font-bold">
               品名
               <input
-                value={name}
+                value={formName}
                 aria-invalid={nameError !== null}
                 aria-describedby={nameError === null ? undefined : "merch-item-name-error"}
                 onChange={(event) => {
-                  setName(event.currentTarget.value);
+                  updateItemForm({ name: event.currentTarget.value });
                   setNameError(null);
                 }}
                 className={fieldClass}
@@ -549,12 +616,12 @@ function MerchItemSheet({ open, item, members, imagesPaused, pending, pendingAct
             <label className="block text-[13px] font-bold">
               価格（円）
               <input
-                value={priceInput}
+                value={formPriceInput}
                 inputMode="numeric"
                 aria-invalid={priceError !== null}
                 aria-describedby={priceError === null ? undefined : "merch-item-price-error"}
                 onChange={(event) => {
-                  setPriceInput(event.currentTarget.value);
+                  updateItemForm({ priceInput: event.currentTarget.value });
                   setPriceError(null);
                 }}
                 className={fieldClass}
@@ -708,11 +775,11 @@ export function MerchList() {
     return upload.uploadKey;
   }
 
-  async function saveItem(item: MerchListItem, input: { name: string; price: number | null; crop: ImageCropResult | null }): Promise<"saved" | "image_limit"> {
+  async function saveItem(item: MerchListItem, input: MerchItemSaveInput): Promise<"saved" | "image_limit"> {
     if (api === null) throw new RegistrationError(0, "unauthenticated");
     const patch: MerchItemPatchInput = {};
-    if (input.name !== item.name) patch.name = input.name;
-    if (input.price !== item.price) patch.price = input.price;
+    if (input.name !== input.baseName) patch.name = input.name;
+    if (input.price !== input.basePrice) patch.price = input.price;
     try {
       if (input.crop !== null) patch.uploadKey = await uploadKeyForCrop(item, input.crop);
     } catch (error) {

@@ -279,6 +279,40 @@ describe("MW-17 S-15 buyer assignment", () => {
     });
   });
 
+  it("follows another member's item update for untouched fields and sends only edited fields", async () => {
+    let list = merchList();
+    const putMerchBuyer = vi.fn(async () => {
+      list = merchList({
+        tourItems: [merchItem({
+          name: "別の人が直したTシャツ",
+          price: 6000,
+          buyer: { userId: "user-b", displayName: "Ben" },
+        })],
+      });
+      return { itemId: merchItem().id, buyer: { userId: "user-b", displayName: "Ben" }, purchaseStatus: null };
+    });
+    const updateMerchItem = vi.fn(async () => merchItem());
+    renderMerchList({
+      overrides: {
+        merchList: async () => list,
+        putMerchBuyer,
+        updateMerchItem,
+      },
+    });
+
+    const dialog = await openFirstItem();
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Ben" }));
+    await waitFor(() => expect(within(dialog).getByRole("radio", { name: /^Ben/u }).getAttribute("aria-checked")).toBe("true"));
+
+    expect((within(dialog).getByLabelText("品名") as HTMLInputElement).value).toBe("別の人が直したTシャツ");
+    expect((within(dialog).getByLabelText("価格（円）") as HTMLInputElement).value).toBe("6000");
+    fireEvent.change(within(dialog).getByLabelText("価格（円）"), { target: { value: "4500" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "品目を保存" }));
+
+    await waitFor(() => expect(updateMerchItem).toHaveBeenCalledTimes(1));
+    expect(updateMerchItem).toHaveBeenCalledWith("band", merchItem().id, { price: 4500 });
+  });
+
   it("invalidates the list, purchase, request, and summary queries after assigning a buyer", async () => {
     const putMerchBuyer = vi.fn(async (_group: string, _concert: string, _item: string, input: { userId: string }) => (
       { itemId: merchItem().id, buyer: { userId: input.userId, displayName: "Ben" }, purchaseStatus: null }
@@ -462,6 +496,37 @@ describe("MW-19 S-15 item edit", () => {
     await waitFor(() => expect(updateMerchItem).toHaveBeenCalledTimes(2));
     expect(uploadMerchImage).toHaveBeenCalledTimes(1);
     expect(updateMerchItem.mock.calls[1]?.[2]).toEqual({ uploadKey: "uploads/band/user/reused-photo" });
+  });
+
+  it("does not apply a finished save for another item to the open item", async () => {
+    const firstItem = merchItem({ id: "00000000-0000-7000-8000-000000000421", name: "品目A" });
+    const secondItem = merchItem({ id: "00000000-0000-7000-8000-000000000422", name: "品目B" });
+    let rejectUpdate: (error: unknown) => void = () => undefined;
+    const updatePromise = new Promise<MerchListItem>((_resolve, reject) => {
+      rejectUpdate = reject;
+    });
+    const uploadMerchImage = vi.fn(async () => ({ uploadKey: "uploads/band/user/late-photo" }));
+    const updateMerchItem = vi.fn(() => updatePromise);
+    renderMerchList({
+      list: merchList({ tourItems: [firstItem, secondItem] }),
+      overrides: { uploadMerchImage, updateMerchItem },
+    });
+
+    const firstDialog = await openFirstItem("品目A");
+    fireEvent.click(within(firstDialog).getByRole("button", { name: "切り抜き結果を使う" }));
+    fireEvent.click(within(firstDialog).getByRole("button", { name: "品目を保存" }));
+    await waitFor(() => expect(updateMerchItem).toHaveBeenCalledWith("band", firstItem.id, { uploadKey: "uploads/band/user/late-photo" }));
+    fireEvent.click(within(firstDialog).getByRole("button", { name: "閉じる" }));
+    const secondDialog = await openFirstItem("品目B");
+    fireEvent.click(within(secondDialog).getByRole("button", { name: "切り抜き結果を使う" }));
+
+    await act(async () => {
+      rejectUpdate(new RegistrationError(409, "limit_reached"));
+      await updatePromise.catch(() => undefined);
+    });
+
+    expect(within(secondDialog).queryByText("今は写真を追加できません")).toBeNull();
+    expect((within(secondDialog).getByRole("button", { name: "品目を保存" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("shows a price error for non-numeric input when the saved price is empty", async () => {
