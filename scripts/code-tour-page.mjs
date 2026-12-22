@@ -707,9 +707,15 @@ export function renderCodeTourPage({
     : "";
 
   // じっくり読むのは、注意が要る種類のファイルと「どこを見るか」に載ったファイル。
-  // 試験は「どこを見るか」に載っていても、全行は読まずに抜き出しで足りるので数えない。
-  const isDeep = (/** @type {(typeof fileRows)[number]} */ file) =>
-    file.kind.risk || (spotPaths.has(file.filename) && file.kind.id !== "test");
+  // 試験は「どこを見るか」に載っていても、足しただけなら抜き出しで足りるので数えない。
+  // 試験の行を消した・ファイルを消した変更は、assertを弱めたかを人が見るので、じっくり読む側に置く。
+  const isDeep = (/** @type {(typeof fileRows)[number]} */ file) => {
+    if (file.kind.risk) return true;
+    if (file.kind.id === "test") {
+      return file.deletions > 0 || file.status === "removed";
+    }
+    return spotPaths.has(file.filename);
+  };
   const deepFiles = fileRows.filter(isDeep);
   const lightFiles = fileRows.filter((file) => !isDeep(file));
   const linesOf = (/** @type {typeof fileRows} */ list) =>

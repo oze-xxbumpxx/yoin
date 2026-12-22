@@ -325,3 +325,17 @@ test("決めてほしいことを先に出し、差分の抜き出しと読む�
   assert.match(html, /要約で足りる 2ファイル・907行/);
   assert.match(html, /<span class="run fail">security<\/span>/);
 });
+
+test("試験の行を消した変更は、畳まずにじっくり読む側に置く", () => {
+  const html = renderCodeTourPage({
+    markdown: "## どこを見るか\n\nなし。\n",
+    repo: "oze-xxbumpxx/yoin",
+    pr: { number: 12, title: "題", headSha: SHA },
+    files: [
+      { filename: "tests/a.test.ts", status: "modified", additions: 2, deletions: 5 },
+      { filename: "tests/b.test.ts", status: "added", additions: 40, deletions: 0 },
+    ],
+  });
+  assert.match(html, /じっくり読む 1ファイル・7行/);
+  assert.match(html, /要約で足りる 1ファイル・40行/);
+});
