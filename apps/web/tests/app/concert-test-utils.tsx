@@ -15,7 +15,14 @@ export const concertAccount = {
 export function renderConcertApp(path: string, overrides: Partial<ReturnType<typeof createRegistrationApi>>) {
   const router = createMemoryRouter(appRoutes, { initialEntries: [path] });
   const store = createSessionStore();
-  const api = { ...createRegistrationApi(window.location.origin), readAccount: async () => concertAccount, ticketApplications: async () => [], tours: async () => [], ...overrides };
+  const api = {
+    ...createRegistrationApi(window.location.origin),
+    readAccount: async () => concertAccount,
+    ticketApplications: async () => [],
+    tours: async () => [],
+    merchSummary: async () => ({ itemCount: 0, myPurchaseCount: 0 }),
+    ...overrides,
+  };
   render(<AccountProvider store={store} api={api}><SessionProvider store={store}><RouterProvider router={router} /></SessionProvider></AccountProvider>);
   return { router, store };
 }
