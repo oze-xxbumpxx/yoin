@@ -565,7 +565,6 @@ describe("merch item and list api wiring", () => {
   it("MP-12: 欲しい数の登録・更新・削除は1行に寄せ、別の公演の数と混ざらない", async () => {
     fixture.catalog.addMember("c");
     const shirt = item(fixture.catalog.id(), { kind: "tour", id: fixture.ids.tour });
-    const nagoyaItem = item(fixture.catalog.id(), { kind: "concert", id: fixture.ids.nagoya }, "名古屋限定", 2000, 1);
     const put = (user: UserKey, concertId: string, itemId: string, quantity: number) => api("putMerchRequest", {
       as: user,
       method: "PUT",
@@ -584,9 +583,25 @@ describe("merch item and list api wiring", () => {
     const listBody = await objectBody(list.body);
     expect((listBody.tourItems as Record<string, unknown>[])[0]).toMatchObject({ totalQuantity: 4, myQuantity: 3 });
 
-    expect((await put("b", fixture.ids.nagoya, nagoyaItem, 5)).status).toBe(200);
-    expect(count("merch_requests", "WHERE merch_item_id = ?", [nagoyaItem])).toBe(1);
+    expect((await put("b", fixture.ids.nagoya, shirt, 5)).status).toBe(200);
     expect(count("merch_lists", "WHERE concert_id = ?", [fixture.ids.nagoya])).toBe(1);
+    const osakaListId = fixture.catalog.sqlite.prepare("SELECT id FROM merch_lists WHERE concert_id = ?")
+      .get(fixture.ids.osaka)?.id as string;
+    const nagoyaListId = fixture.catalog.sqlite.prepare("SELECT id FROM merch_lists WHERE concert_id = ?")
+      .get(fixture.ids.nagoya)?.id as string;
+    const requestCount = (listId: string, userId: string) => count(
+      "merch_requests",
+      "WHERE merch_item_id = ? AND requested_by = ? AND merch_list_id = ?",
+      [shirt, userId, listId],
+    );
+    expect(requestCount(osakaListId, fixture.catalog.users.b.user)).toBe(1);
+    expect(requestCount(nagoyaListId, fixture.catalog.users.b.user)).toBe(1);
+    const osakaAfterNagoya = await api("listMerchList", { as: "b", resourceId: fixture.ids.osaka });
+    expect(((await objectBody(osakaAfterNagoya.body)).tourItems as Record<string, unknown>[])[0])
+      .toMatchObject({ totalQuantity: 4, myQuantity: 3 });
+    const nagoyaList = await api("listMerchList", { as: "b", resourceId: fixture.ids.nagoya });
+    expect(((await objectBody(nagoyaList.body)).tourItems as Record<string, unknown>[])[0])
+      .toMatchObject({ totalQuantity: 5, myQuantity: 5 });
 
     const removed = await api("deleteMerchRequest", {
       as: "b",
@@ -596,8 +611,9 @@ describe("merch item and list api wiring", () => {
     });
     expect(removed.status).toBe(204);
     expect(removed.body).toBeNull();
-    expect(count("merch_requests", "WHERE merch_item_id = ? AND requested_by = ?", [shirt, fixture.catalog.users.b.user])).toBe(0);
-    expect(count("merch_requests", "WHERE merch_item_id = ? AND requested_by = ?", [shirt, fixture.catalog.users.c.user])).toBe(1);
+    expect(requestCount(osakaListId, fixture.catalog.users.b.user)).toBe(0);
+    expect(requestCount(nagoyaListId, fixture.catalog.users.b.user)).toBe(1);
+    expect(requestCount(osakaListId, fixture.catalog.users.c.user)).toBe(1);
     const repeated = await api("deleteMerchRequest", {
       as: "b",
       method: "DELETE",
@@ -929,15 +945,39 @@ describe("merch item and list api wiring", () => {
 
   it("ME-03: requestedByとuserIdなどの余分なキーは422で、他人の行を書かない", async () => {
     const shirt = item(fixture.catalog.id(), { kind: "tour", id: fixture.ids.tour });
-    const response = await api("putMerchRequest", {
+    const path = { resourceId: fixture.ids.osaka, subResourceId: shirt };
+    const own = await api("putMerchRequest", {
+      ...path,
       as: "b",
       method: "PUT",
-      resourceId: fixture.ids.osaka,
-      subResourceId: shirt,
-      input: { quantity: 2, requestedBy: fixture.catalog.users.a.user },
+      input: { quantity: 2 },
     });
-    await expectInvalidPath(response, "");
-    expect(count("merch_requests")).toBe(0);
+    expect(own.status).toBe(200);
+    for (const extra of [
+      { requestedBy: fixture.catalog.users.b.user },
+      { userId: fixture.catalog.users.b.user },
+    ]) {
+      const put = await api("putMerchRequest", {
+        ...path,
+        as: "a",
+        method: "PUT",
+        input: { quantity: 9, ...extra },
+      });
+      await expectInvalidPath(put, "");
+      const removed = await api("deleteMerchRequest", {
+        ...path,
+        as: "a",
+        method: "DELETE",
+        input: extra,
+      });
+      expect(removed.status).toBe(422);
+      expect(await problemBody(removed)).toMatchObject({ code: "invalid_input" });
+    }
+    const victimRows = fixture.catalog.sqlite.prepare(
+      "SELECT quantity FROM merch_requests WHERE merch_item_id = ? AND requested_by = ?",
+    ).all(shirt, fixture.catalog.users.b.user) as { quantity: number }[];
+    expect(victimRows).toEqual([{ quantity: 2 }]);
+    expect(count("merch_requests", "WHERE requested_by = ?", [fixture.catalog.users.a.user])).toBe(0);
     const buyerResponse = await api("putMerchBuyer", {
       as: "b",
       method: "PUT",

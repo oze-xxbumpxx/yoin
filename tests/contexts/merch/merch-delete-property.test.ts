@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { deleteMerchBuyer, putMerchBuyer } from "../../../src/contexts/merch/buyers.ts";
 import { deleteMerchItem } from "../../../src/contexts/merch/items.ts";
 import { deleteMerchRequest, putMerchRequest } from "../../../src/contexts/merch/requests.ts";
+import { GroupError } from "../../../src/contexts/group/index.ts";
+import type { GroupDatabase, GroupStatement } from "../../../src/contexts/group/index.ts";
 import { createCatalogFixture } from "../catalog/write-test-utils.ts";
 import { insertMerchItem, insertTour } from "./write-test-utils.ts";
 
@@ -39,7 +41,15 @@ function count(fixture: ReturnType<typeof createFixture>, table: "merch_requests
 
 describe("merch item delete properties", () => {
   it("MF-01: 消えた品目に欲しい数と担当が残らず、消えていない品目の成功した書き込みは残る", async () => {
-    const operation = fc.constantFrom("request", "buyer", "deleteRequest", "deleteBuyer", "deleteItem");
+    const operation = fc.constantFrom(
+      "request",
+      "buyer",
+      "deleteRequest",
+      "deleteBuyer",
+      "deleteItem",
+      "requestRaceDelete",
+      "buyerRaceDelete",
+    );
     await fc.assert(
       fc.asyncProperty(fc.array(operation, { minLength: 1, maxLength: 12 }), async (operations) => {
         const fixture = createFixture();
@@ -48,7 +58,31 @@ describe("merch item delete properties", () => {
           let itemDeleted = false;
           let requestOpen = false;
           let buyerOpen = false;
-          const call = async (action: () => Promise<unknown>) => action().then(() => true).catch(() => false);
+          const call = async (action: () => Promise<unknown>) => {
+            try {
+              await action();
+              return true;
+            } catch (error) {
+              if (error instanceof GroupError && error.code === "not_found") return false;
+              throw error;
+            }
+          };
+          const deletingBeforeBatchDb: GroupDatabase = {
+            prepare: (sql) => fixture.catalog.db.prepare(sql),
+            async batch<T>(statements: GroupStatement[]) {
+              if (!itemDeleted) {
+                try {
+                  await deleteMerchItem(options, "auth-b", fixture.catalog.groupId, fixture.itemId);
+                } catch (error) {
+                  throw new Error("raced delete setup failed", { cause: error });
+                }
+                itemDeleted = true;
+                requestOpen = false;
+                buyerOpen = false;
+              }
+              return fixture.catalog.db.batch<T>(statements);
+            },
+          };
 
           for (const next of operations) {
             if (next === "request") {
@@ -73,6 +107,29 @@ describe("merch item delete properties", () => {
               ));
               expect(ok).toBe(!itemDeleted);
               if (ok) buyerOpen = true;
+            } else if (next === "requestRaceDelete" || next === "buyerRaceDelete") {
+              const raceOptions = { ...options, db: deletingBeforeBatchDb };
+              const ok = await call(() => next === "requestRaceDelete"
+                ? putMerchRequest(
+                  raceOptions,
+                  "auth-b",
+                  fixture.catalog.groupId,
+                  fixture.catalog.concertId,
+                  fixture.itemId,
+                  { quantity: 2 },
+                )
+                : putMerchBuyer(
+                  raceOptions,
+                  "auth-b",
+                  fixture.catalog.groupId,
+                  fixture.catalog.concertId,
+                  fixture.itemId,
+                  { userId: fixture.catalog.users.a.user },
+                ));
+              expect(ok).toBe(false);
+              expect(itemDeleted).toBe(true);
+              expect(count(fixture, "merch_requests")).toBe(0);
+              expect(count(fixture, "merch_buyers")).toBe(0);
             } else if (next === "deleteRequest") {
               const ok = await call(() => deleteMerchRequest(
                 options,
