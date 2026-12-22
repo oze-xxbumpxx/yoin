@@ -8,16 +8,18 @@ import { Button } from "../components/ui/button";
 import { SegmentedControl } from "../components/ui/segmented-control";
 import { useCatalogApi } from "./concert-screen-utils";
 import { merchInvalidationKeys, merchQueryKeys } from "./merch-api";
-import type { MerchDraft, MerchOwner } from "./merch-api";
+import type { MerchDraft, MerchDraftPatchInput, MerchOwner } from "./merch-api";
 import { RegistrationError } from "./registration";
 import type { ConcertDetail } from "./registration";
 import { ActionProgress, fieldClass, labelClass, newRequestId, Notice, RegistrationScreen, registrationMessage, useAction } from "./registration-screen";
 
 const merchNameMax = 200;
 const priceMax = 999_999;
+const nameTooLongError = "品名は200字までです。";
 const emptyPriceError = "価格は0〜999,999円で入力してください。";
 const ownerCapacityMessage = "この登録先はこれ以上増やせません。";
 const photoLimitMessage = "今は写真を追加できません";
+const draftChangedMessage = "ほかの画面で下書きが変わりました。最新の内容を確かめてから、もう一度確定してください。";
 
 type OwnerKind = MerchOwner["kind"];
 type DesiredDraft = {
@@ -34,6 +36,7 @@ type DraftAttempt = {
   upload: { crop: ImageCropResult; uploadKey: string } | null;
   saved: DesiredDraft | null;
   confirmUncertain: boolean;
+  external: boolean;
 };
 type LoadState =
   | { kind: "loading" }
@@ -49,11 +52,12 @@ function createAttempt(draftId: string | undefined): DraftAttempt {
     upload: null,
     saved: null,
     confirmUncertain: false,
+    external: draftId !== undefined,
   };
 }
 
 function createNextAttempt(): DraftAttempt {
-  return { draftId: newRequestId(), itemId: newRequestId(), created: false, upload: null, saved: null, confirmUncertain: false };
+  return { draftId: newRequestId(), itemId: newRequestId(), created: false, upload: null, saved: null, confirmUncertain: false, external: false };
 }
 
 function sameDesired(left: DesiredDraft, right: DesiredDraft) {
@@ -62,8 +66,37 @@ function sameDesired(left: DesiredDraft, right: DesiredDraft) {
     left.clearImage === right.clearImage;
 }
 
-function limitName(value: string) {
-  return Array.from(value).slice(0, merchNameMax).join("");
+function sameOwner(left: MerchOwner, right: MerchOwner) {
+  return left.kind === right.kind && left.id === right.id;
+}
+
+function imageChanged(desired: DesiredDraft, saved: DesiredDraft | null) {
+  if (saved === null) return desired.crop !== null || desired.clearImage;
+  return desired.crop !== saved.crop || desired.clearImage !== saved.clearImage;
+}
+
+function patchForDesired(desired: DesiredDraft, saved: DesiredDraft | null, uploadKey: string | undefined): MerchDraftPatchInput {
+  const patch: MerchDraftPatchInput = {};
+  if (saved === null || desired.name !== saved.name) patch.name = desired.name;
+  if (saved === null || desired.price !== saved.price) patch.price = desired.price;
+  if (saved === null || !sameOwner(desired.owner, saved.owner)) patch.owner = desired.owner;
+  if (imageChanged(desired, saved)) {
+    if (desired.crop !== null && uploadKey !== undefined) patch.uploadKey = uploadKey;
+    else if (desired.clearImage) patch.uploadKey = null;
+  }
+  return patch;
+}
+
+function serverDraftMatches(
+  draft: MerchDraft,
+  desired: DesiredDraft,
+  baselineImageUrl: string | null,
+  imageWasChanged: boolean,
+) {
+  if (draft.name !== desired.name || draft.price !== desired.price || !sameOwner(draft.owner, desired.owner)) return false;
+  if (desired.clearImage) return draft.imageUrl === null;
+  if (desired.crop !== null && imageWasChanged) return draft.imageUrl !== null;
+  return draft.imageUrl === baselineImageUrl;
 }
 
 function parsePrice(value: string): { price: number | null; error: string | null } {
@@ -211,6 +244,7 @@ function MerchDraftScreen() {
           created: true,
           upload: null,
           confirmUncertain: false,
+          external: true,
           saved: {
             name: draft.name,
             price: draft.price,
@@ -287,41 +321,53 @@ function MerchDraftScreen() {
     return response.uploadKey;
   }
 
-  async function saveDraft(desired: DesiredDraft) {
+  async function saveDraft(desired: DesiredDraft): Promise<{ kind: "saved"; draft: MerchDraft } | { kind: "image_limit" } | { kind: "missing" }> {
     if (api === null) throw new RegistrationError(0, "unauthenticated");
     const attempt = attemptRef.current;
     if (attempt === null) throw new RegistrationError(0, "internal");
+    let uploadKey: string | undefined;
     try {
-      const uploadKey = desired.crop === null ? undefined : await uploadKeyFor(desired.crop);
-      const input = {
-        name: desired.name,
-        price: desired.price,
-        owner: desired.owner,
-        ...(uploadKey === undefined ? {} : { uploadKey }),
-      };
-      const patchInput = desired.clearImage && desired.crop === null ? { ...input, uploadKey: null } : input;
-      if (!attempt.created) {
-        try {
-          await api.createMerchDraft(groupId, { id: attempt.draftId, ...input });
-        } catch (error) {
-          if (!(error instanceof RegistrationError && error.code === "id_conflict")) throw error;
-          await api.updateMerchDraft(groupId, attempt.draftId, patchInput);
-        }
-        attempt.created = true;
-      } else {
-        await api.updateMerchDraft(groupId, attempt.draftId, patchInput);
-      }
-      attempt.saved = desired;
-      invalidateMerchData();
-      return true;
+      uploadKey = desired.crop === null || !imageChanged(desired, attempt.saved) ? undefined : await uploadKeyFor(desired.crop);
     } catch (error) {
       if (imageLimitError(error)) {
         setPhotoError(photoLimitMessage);
         setSkipPhotoUpload(true);
-        return false;
+        return { kind: "image_limit" };
       }
       throw error;
     }
+    const input = {
+      name: desired.name,
+      price: desired.price,
+      owner: desired.owner,
+      ...(desired.crop !== null && uploadKey !== undefined ? { uploadKey } : {}),
+    };
+    const patchInput = patchForDesired(desired, attempt.saved, uploadKey);
+    let writtenDraft: MerchDraft;
+    try {
+      if (!attempt.created) {
+        try {
+          writtenDraft = await api.createMerchDraft(groupId, { id: attempt.draftId, ...input });
+        } catch (error) {
+          if (!(error instanceof RegistrationError && error.code === "id_conflict")) throw error;
+          writtenDraft = await api.updateMerchDraft(groupId, attempt.draftId, patchInput);
+        }
+        attempt.created = true;
+      } else {
+        writtenDraft = await api.updateMerchDraft(groupId, attempt.draftId, patchInput);
+      }
+    } catch (error) {
+      if (imageLimitError(error)) {
+        setPhotoError(photoLimitMessage);
+        setSkipPhotoUpload(true);
+        return { kind: "image_limit" };
+      }
+      if (attempt.confirmUncertain && error instanceof RegistrationError && error.code === "not_found") return { kind: "missing" };
+      throw error;
+    }
+    attempt.saved = desired;
+    invalidateMerchData();
+    return { kind: "saved", draft: writtenDraft };
   }
 
   async function confirmDraft(attempt: DraftAttempt) {
@@ -347,14 +393,59 @@ function MerchDraftScreen() {
     }
   }
 
+  function rememberServerDraft(draft: MerchDraft) {
+    setLoadState((current) => current.kind === "ready" ? { ...current, draft } : current);
+  }
+
+  function adoptChangedServerDraft(attempt: DraftAttempt, draft: MerchDraft) {
+    rememberServerDraft(draft);
+    setName(draft.name);
+    setPriceInput(draft.price?.toString() ?? "");
+    setOwnerKind(draft.owner.kind);
+    setSkipPhotoUpload(false);
+    setPhotoError(null);
+    attempt.saved = { name: draft.name, price: draft.price, owner: draft.owner, crop: null, clearImage: false };
+    action.setMessage(draftChangedMessage);
+  }
+
+  function draftIsCurrent(
+    attempt: DraftAttempt,
+    draft: MerchDraft,
+    desired: DesiredDraft,
+    baselineImageUrl: string | null,
+    imageWasChanged: boolean,
+  ) {
+    if (serverDraftMatches(draft, desired, baselineImageUrl, imageWasChanged)) {
+      rememberServerDraft(draft);
+      return true;
+    }
+    adoptChangedServerDraft(attempt, draft);
+    return false;
+  }
+
   async function submit(concert: ConcertDetail) {
     if (api === null) return;
     const attempt = attemptRef.current;
     if (attempt === null) return;
     const effectiveCrop = skipPhotoUpload ? null : crop;
     const desired = desiredDraft(concert, effectiveCrop);
-    if (!attempt.confirmUncertain && (attempt.saved === null || !sameDesired(attempt.saved, desired))) {
-      if (!await saveDraft(desired)) return;
+    const baselineImageUrl = loadState.kind === "ready" ? loadState.draft?.imageUrl ?? null : null;
+    const imageWasChanged = imageChanged(desired, attempt.saved);
+    const uncertainBeforeSave = attempt.confirmUncertain;
+    let savedDraft: MerchDraft | null = null;
+    let saveMissing = false;
+    if (attempt.saved === null || !sameDesired(attempt.saved, desired)) {
+      const saveResult = await saveDraft(desired);
+      if (saveResult.kind === "image_limit") return;
+      saveMissing = saveResult.kind === "missing";
+      savedDraft = saveResult.kind === "saved" ? saveResult.draft : null;
+    }
+    if (savedDraft !== null && attempt.external && !draftIsCurrent(attempt, savedDraft, desired, baselineImageUrl, imageWasChanged)) return;
+    if (!uncertainBeforeSave && !saveMissing && savedDraft === null && attempt.external) {
+      const drafts = await api.merchDrafts(groupId);
+      const currentDraft = drafts.find((entry) => entry.id === attempt.draftId) ?? null;
+      if (currentDraft === null) throw new RegistrationError(404, "not_found");
+      if (!draftIsCurrent(attempt, currentDraft, desired, baselineImageUrl, imageWasChanged)) return;
     }
     if (!await confirmDraft(attempt)) return;
     invalidateMerchData();
@@ -365,7 +456,8 @@ function MerchDraftScreen() {
   function validate(concert: ConcertDetail): boolean {
     const trimmedName = name.trim();
     const parsedPrice = parsePrice(priceInput);
-    const nextNameError = trimmedName === "" ? "品名を入力してください。" : null;
+    const nextNameError = trimmedName === "" ? "品名を入力してください。"
+      : Array.from(trimmedName).length > merchNameMax ? nameTooLongError : null;
     setNameError(nextNameError);
     setPriceError(parsedPrice.error);
     setOwnerError(null);
@@ -402,6 +494,7 @@ function MerchDraftScreen() {
     setLoadState((current) => current.kind === "ready" ? { ...current, draft: null } : current);
     attemptRef.current = createNextAttempt();
     setContinuityImage(photoSource);
+    setPhotoSource(null);
     setCropperReset((current) => current + 1);
   }
 
@@ -437,7 +530,7 @@ function MerchDraftScreen() {
         photoError={photoError}
         pending={action.pending}
         actionMessage={action.message}
-        onNameChange={(value) => { setName(limitName(value)); if (nameError !== null) setNameError(null); }}
+        onNameChange={(value) => { setName(value); if (nameError !== null) setNameError(null); }}
         onPriceChange={(value) => { setPriceInput(value); if (priceError !== null) setPriceError(null); }}
         onOwnerChange={(value) => { setOwnerKind(value); setOwnerError(null); }}
         onCrop={receiveCrop}
