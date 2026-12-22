@@ -65,6 +65,18 @@ function blockerText(blockers: ConcertDetail["blockers"]) {
   return `${parts.join("、")}あるので消せません。`;
 }
 
+function hasCatalogBlockers(blockers: ConcertDetail["blockers"]) {
+  return blockers.ticketApplications > 0 || blockers.setlistItems > 0 || blockers.attendances > 0;
+}
+
+function hasMerchBlockers(blockers: ConcertDetail["blockers"]) {
+  return blockers.merchItems > 0 || blockers.merchLists > 0;
+}
+
+function merchBlockerText(blockers: ConcertDetail["blockers"]) {
+  return `グッズが残っているので消せません。公演限定グッズが${blockers.merchItems}件、中身のあるグッズリストが${blockers.merchLists}件あります。`;
+}
+
 function editErrorText(error: unknown) {
   if (error instanceof RegistrationError && error.code === "not_found") return "公演が見つかりません。";
   return concertErrorText(error);
@@ -356,8 +368,11 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
 
       <section className="space-y-3 border-t border-border pt-5 text-center" aria-labelledby="delete-concert">
         <h2 id="delete-concert" className="sr-only">この公演を消す</h2>
-        {blockers.ticketApplications > 0 || blockers.setlistItems > 0 || blockers.attendances > 0 ? (
-          <p className="rounded-xl bg-secondary p-3 text-[13px]">{blockerText(blockers)}</p>
+        {hasCatalogBlockers(blockers) || hasMerchBlockers(blockers) ? (
+          <div className="space-y-1 rounded-xl bg-secondary p-3 text-[13px]">
+            {hasCatalogBlockers(blockers) && <p>{blockerText(blockers)}</p>}
+            {hasMerchBlockers(blockers) && <p>{merchBlockerText(blockers)}</p>}
+          </div>
         ) : confirmingConcertDelete ? (
           <div className="space-y-3 rounded-xl bg-secondary p-3">
             <p className="text-[13px]">消えるのは公演1件、出演者の並び、「変更あり」の印だけです。ツアー、会場、アーティストは残ります。元に戻せません。</p>
