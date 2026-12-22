@@ -10,7 +10,14 @@
       "reason": "L2なので要件定義書は作らない"
     },
     "design": {
-      "state": "waiting"
+      "state": "done",
+      "docs": [
+        "docs/designs/ticket-rest.md"
+      ],
+      "approved": {
+        "pr": 504,
+        "at": "2026-12-23"
+      }
     },
     "plan": {
       "state": "pending"
@@ -28,5 +35,5 @@
       "state": "pending"
     }
   },
-  "updated_at": "2026-12-22T23:05:09.723Z"
+  "updated_at": "2026-12-22T23:29:55.830Z"
 }

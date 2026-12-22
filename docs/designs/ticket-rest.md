@@ -1,6 +1,6 @@
 # 設計書: チケットの残り（スマチケの分配と端末を外す）
 
-- ステータス: draft
+- ステータス: approved（PR #504、2026-12-23）
 - レベル: L2
 - 関連: [論点の記録](../discussions/ticket-rest.md)、[ユーザーストーリー](../user-stories.md)（T-05、N-04）、[API設計](../api.md)、[データモデル](../data-model.md)、[最初の1本の設計書](first-slice.md)、ADR-0003、ADR-0008
 
