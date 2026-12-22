@@ -288,6 +288,39 @@ describe("MW-10 S-14 confirm order and retry", () => {
     expect(secondConfirm[2].itemId).toBe(firstConfirm[2].itemId);
   });
 
+  it("does not confirm stale content when a not_found update leaves the draft in the list", async () => {
+    const draft = merchDraft({ imageUrl: null });
+    let createdDraft = draft;
+    const createMerchDraft = vi.fn(async (_group: string, input: MerchDraftCreateInput) => {
+      createdDraft = merchDraft({
+        ...draft,
+        id: input.id,
+        name: input.name,
+        price: input.price,
+        owner: input.owner,
+      });
+      return createdDraft;
+    });
+    const updateMerchDraft = vi.fn(async () => {
+      throw new RegistrationError(404, "not_found");
+    });
+    const confirmMerchDraft = vi.fn()
+      .mockRejectedValueOnce(new TypeError("network response was lost"))
+      .mockResolvedValueOnce(confirmedItem({ kind: "concert", id: concertId }));
+    const merchDrafts = vi.fn(async () => [createdDraft]);
+    renderNewDraft({ createMerchDraft, updateMerchDraft, confirmMerchDraft, merchDrafts }, singleConcert());
+
+    await fillRequiredFields();
+    fireEvent.click(screen.getByRole("button", { name: "確定する" }));
+    expect(await screen.findByText("時間をおいてやり直してください。")).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("価格（円）"), { target: { value: "2800" } });
+    fireEvent.click(screen.getByRole("button", { name: "確定する" }));
+    expect(await screen.findByText("下書きか公演が見つかりません。")).toBeTruthy();
+    expect(merchDrafts).toHaveBeenCalledTimes(1);
+    expect(confirmMerchDraft).toHaveBeenCalledTimes(1);
+  });
+
   it("reuses the same draft id and item id when confirm fails after the draft is saved", async () => {
     const uploadMerchImage = vi.fn(async () => ({ uploadKey: "uploads/band/user/00000000-0000-7000-8000-000000000501" }));
     const createMerchDraft = vi.fn(async () => merchDraft({ imageUrl: null }));

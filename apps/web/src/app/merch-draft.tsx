@@ -362,7 +362,10 @@ function MerchDraftScreen() {
         setSkipPhotoUpload(true);
         return { kind: "image_limit" };
       }
-      if (attempt.confirmUncertain && error instanceof RegistrationError && error.code === "not_found") return { kind: "missing" };
+      if (attempt.confirmUncertain && error instanceof RegistrationError && error.code === "not_found") {
+        const drafts = await api.merchDrafts(groupId);
+        if (!drafts.some((entry) => entry.id === attempt.draftId)) return { kind: "missing" };
+      }
       throw error;
     }
     attempt.saved = desired;
