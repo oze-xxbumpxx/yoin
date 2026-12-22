@@ -136,14 +136,16 @@ export function splitSections(markdown) {
   /** @type {{ title: string, lines: string[] }[]} */
   const sections = [];
   let current = null;
+  let inFence = false;
   for (const raw of markdown.replace(/\r\n/g, "\n").split("\n")) {
-    const heading = raw.match(/^##\s+(.+?)\s*#*\s*$/);
+    if (/^\s*(```|~~~)/.test(raw)) inFence = !inFence;
+    const heading = !inFence && raw.match(/^##\s+(.+?)\s*#*\s*$/);
     if (heading) {
       current = { title: heading[1], lines: [] };
       sections.push(current);
       continue;
     }
-    if (/^#\s/.test(raw)) continue;
+    if (!inFence && /^#\s/.test(raw)) continue;
     if (current) current.lines.push(raw);
   }
   return sections;
@@ -274,7 +276,7 @@ export function renderBlocks(lines) {
       );
       continue;
     }
-    const heading = line.match(/^###+\s+(.*)$/);
+    const heading = line.match(/^\s*#+\s*(.*)$/);
     if (heading) {
       out.push(`<h3>${inline(heading[1])}</h3>`);
       i += 1;
@@ -288,7 +290,7 @@ export function renderBlocks(lines) {
     while (
       i < lines.length &&
       lines[i].trim() !== "" &&
-      !/^\s*(```|~~~|\||[-*+]\s|\d+[.)]\s|###)/.test(lines[i])
+      !/^\s*(```|~~~|\||[-*+]\s|\d+[.)]\s|#)/.test(lines[i])
     ) {
       para.push(lines[i].trim());
       i += 1;
@@ -353,7 +355,7 @@ export function checkResult(item) {
   const text = item.replace(/`[^`]*`/g, "");
   if (
     /(FAIL|失敗|落ち|failed|エラー)/i.test(text) &&
-    !/(0 failed|失敗なし|失敗は無)/i.test(text)
+    !/((^|[^\d])0 failed|失敗なし|失敗は無)/i.test(text)
   ) {
     return "fail";
   }
@@ -460,17 +462,10 @@ export function renderCodeTourPage({ markdown, repo, pr, files }) {
   const touchedKinds = KINDS.filter((kind) =>
     fileRows.some((file) => file.kind.id === kind.id),
   );
-  const missing = fileRows.filter(
-    (file) =>
-      file.kind.risk && file.kind.id !== "api" && !spotPaths.has(file.filename),
+  // 公開APIも、変更の行数にかかわらず載っていなければ警告する（AGENTS.mdの「人が見るファイル」）。
+  const missingAll = fileRows.filter(
+    (file) => file.kind.risk && !spotPaths.has(file.filename),
   );
-  const missingApi = fileRows.filter(
-    (file) =>
-      file.kind.id === "api" &&
-      !spotPaths.has(file.filename) &&
-      file.additions + file.deletions > 10,
-  );
-  const missingAll = [...missing, ...missingApi];
 
   const checks = checked
     ? listItems(checked.lines)

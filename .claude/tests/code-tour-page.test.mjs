@@ -8,6 +8,7 @@ import {
   parseSpot,
   renderBlocks,
   renderCodeTourPage,
+  splitSections,
 } from "../../scripts/code-tour-page.mjs";
 
 const SHA = "b".repeat(40);
@@ -44,6 +45,7 @@ test("確かめたことの結果を読む", () => {
   assert.equal(checkResult("`run-quality-gates.sh`: FAIL"), "fail");
   assert.equal(checkResult("`pnpm e2e`: unknown（動かしていない）"), "unknown");
   assert.equal(checkResult("`pnpm test`: 10 passed, 0 failed"), "pass");
+  assert.equal(checkResult("`pnpm test`: 10 failed, 90 passed"), "fail");
 });
 
 test("表とdiffのコードを描く", () => {
@@ -136,4 +138,36 @@ test("URLのあと150字のうちに空白を置く", () => {
     assert.match(after, /\s/, after);
   }
   assert.doesNotMatch(html, /!\[|\]\(|\]:/);
+});
+
+test("字下げした見出しや空白の無い見出しでも止まらない", () => {
+  const html = renderBlocks(["  ### 補足", "###補足2", "本文"]);
+  assert.match(html, /<h3>補足<\/h3>/);
+  assert.match(html, /<h3>補足2<\/h3>/);
+  assert.match(html, /<p>本文<\/p>/);
+});
+
+test("コードの中の見出しは節に分けない", () => {
+  const sections = splitSections(
+    "# 題\n\n## どこを見るか\n\n```md\n# 例の題\n## 例の節\n```\n",
+  );
+  assert.equal(sections.length, 1);
+  assert.ok(sections[0].lines.includes("# 例の題"));
+  assert.ok(sections[0].lines.includes("## 例の節"));
+});
+
+test("数行だけ変えた公開APIも、載っていなければ警告する", () => {
+  const html = renderCodeTourPage({
+    markdown: "## どこを見るか\n\n- なし。\n",
+    repo: "oze-xxbumpxx/yoin",
+    pr: { number: 12, title: "題", headSha: SHA },
+    files: [
+      {
+        filename: "routes/api/groups/[groupId]/concerts.ts",
+        additions: 2,
+        deletions: 1,
+      },
+    ],
+  });
+  assert.match(html, /注意が要るファイルが1件ある/);
 });
