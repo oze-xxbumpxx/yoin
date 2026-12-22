@@ -148,11 +148,12 @@ async function readLogicalConfirmations(
   userId: string,
   joinedAt: number,
 ): Promise<ConfirmationRow[]> {
+  const prefix = `${baseKey}/`;
   const rows = await query(`SELECT object_key AS objectKey, joined_at AS joinedAt, started_at AS startedAt
     FROM merch_image_confirmations
     WHERE group_id = ? AND user_id = ? AND joined_at = ?
-      AND (object_key = ? OR object_key LIKE ?)
-    ORDER BY object_key ASC LIMIT 2`, groupId, userId, joinedAt, baseKey, `${baseKey}/%`)
+      AND (object_key = ? OR substr(object_key, 1, length(?)) = ?)
+    ORDER BY object_key ASC LIMIT 2`, groupId, userId, joinedAt, baseKey, prefix, prefix)
     .all<ConfirmationRow>();
   return rows.results;
 }
@@ -187,12 +188,13 @@ function logicalConfirmationGuard(
   joinedAt: number,
   exceptKey: string | null,
 ): GroupStatement {
-  const values: BindValue[] = [groupId, userId, joinedAt, baseKey, `${baseKey}/%`];
+  const prefix = `${baseKey}/`;
+  const values: BindValue[] = [groupId, userId, joinedAt, baseKey, prefix, prefix];
   if (exceptKey !== null) values.push(exceptKey);
   return guard(`SELECT 1 WHERE NOT EXISTS (
     SELECT 1 FROM merch_image_confirmations
     WHERE group_id = ? AND user_id = ? AND joined_at = ?
-      AND (object_key = ? OR object_key LIKE ?)${exceptKey === null ? "" : " AND object_key <> ?"}
+      AND (object_key = ? OR substr(object_key, 1, length(?)) = ?)${exceptKey === null ? "" : " AND object_key <> ?"}
   )`, ...values);
 }
 
@@ -225,15 +227,16 @@ function uploadSourceGuard(
   userId: string,
   timestamp: number,
 ): GroupStatement {
+  const prefix = `uploads/${groupId}/${userId}/`;
   return guard(`SELECT 1 WHERE
     EXISTS (
       SELECT 1 FROM merch_upload_grants
       WHERE object_key = ? AND expires_at > ?
-        AND object_key LIKE 'uploads/' || ? || '/' || ? || '/%'
-        AND object_key NOT LIKE 'uploads/' || ? || '/' || ? || '/%/%'
+        AND substr(object_key, 1, length(?)) = ?
+        AND instr(substr(object_key, length(?) + 1), '/') = 0
     )
     AND NOT EXISTS (SELECT 1 FROM merch_object_deletions WHERE object_key = ?)`,
-  sourceKey, timestamp, groupId, userId, groupId, userId, sourceKey);
+  sourceKey, timestamp, prefix, prefix, prefix, sourceKey);
 }
 
 function draftSourceGuard(guard: Guard, sourceKey: string): GroupStatement {
@@ -247,11 +250,12 @@ async function uploadSourceIsUsable(
   userId: string,
   timestamp: number,
 ): Promise<boolean> {
+  const prefix = `uploads/${groupId}/${userId}/`;
   const row = await query(`SELECT 1 FROM merch_upload_grants
     WHERE object_key = ? AND expires_at > ?
-      AND object_key LIKE 'uploads/' || ? || '/' || ? || '/%'
-      AND object_key NOT LIKE 'uploads/' || ? || '/' || ? || '/%/%'`,
-  sourceKey, timestamp, groupId, userId, groupId, userId).first();
+      AND substr(object_key, 1, length(?)) = ?
+      AND instr(substr(object_key, length(?) + 1), '/') = 0`,
+  sourceKey, timestamp, prefix, prefix, prefix).first();
   return row !== null && !await objectDeletionExists(query, sourceKey);
 }
 
