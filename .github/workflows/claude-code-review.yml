@@ -348,7 +348,7 @@ jobs:
           # コメント本文を書けるのは .review-output/ だけ。
           claude_args: |
             --model claude-sonnet-5-6
-            --max-turns 24
+            --max-turns 60
             --allowedTools "Read,Grep,Glob,Edit(.review-output/**),mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*)"
       - name: Classify whether Claude ran
         id: claude_run
@@ -422,7 +422,7 @@ jobs:
           prompt: ${{ env.REVIEW_PROMPT }}
           claude_args: |
             --model claude-sonnet-5-6
-            --max-turns 24
+            --max-turns 60
             --allowedTools "Read,Grep,Glob,Edit(.review-output/**),mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*)"
       - name: Classify whether the Claude retry ran
         id: claude_retry_run
