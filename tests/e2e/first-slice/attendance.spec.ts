@@ -172,7 +172,7 @@ test("AX-01: 2人で参戦と同行者の知らせを通し、参戦の画面を
 
   await pressAttendance(ownerPage, todayUrl, todayTitle, "行った");
   await ownerPage.getByRole("link", { name: "記録を書く" }).click();
-  await expect(ownerPage.getByRole("heading", { name: `${todayTitle}の記録` })).toBeVisible();
+  await expect(ownerPage.getByRole("heading", { name: todayTitle })).toBeVisible();
   await ownerPage.getByLabel("座席").fill("アリーナA2");
   await ownerPage.getByLabel("ひとこと").fill("E2E同行の記録");
   const companions = ownerPage.getByRole("region", { name: "同行者" });
@@ -180,7 +180,7 @@ test("AX-01: 2人で参戦と同行者の知らせを通し、参戦の画面を
   await memberCompanion.click();
   await expect(memberCompanion).toHaveAttribute("aria-pressed", "true");
   await capturePrScreen(ownerPage, "attendance-e2e-record");
-  await ownerPage.getByRole("button", { name: "記録を保存" }).click();
+  await ownerPage.getByRole("button", { name: "保存" }).click();
   await expect(ownerPage).toHaveURL(new RegExp(`/groups/${groupId}/concerts/[0-9a-f-]+$`, "u"), { timeout: passkeyTimeout });
 
   await memberPage.goto(todayUrl);
@@ -205,7 +205,7 @@ test("AX-01: 2人で参戦と同行者の知らせを通し、参戦の画面を
   await expect(ownerPage.getByRole("link", { name: new RegExp(yesterdayTitle, "u") })).toBeVisible();
   await capturePrScreen(ownerPage, "attendance-e2e-my-attendances");
 
-  await ownerPage.getByRole("link", { name: "アーティストごと" }).click();
+  await ownerPage.getByRole("link", { name: "アーティストごとに見る" }).click();
   await expect(ownerPage).toHaveURL(/\/me\/artist-summary$/u);
   await expect(ownerPage.getByRole("heading", { name: "アーティストごと" })).toBeVisible();
   await expect(ownerPage.getByText(yesterdayArtist)).toBeVisible();

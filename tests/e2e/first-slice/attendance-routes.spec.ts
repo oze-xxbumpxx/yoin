@@ -98,14 +98,22 @@ test("AT16: S-11、S-18、S-19をルートと画面のつながりで開く", as
   const attendanceId = await createAttendance(page, groupId, concertId);
 
   await page.goto(`${origin}/groups/${groupId}/attendances/${attendanceId}/record`);
-  await expect(page.getByRole("heading", { name: `${concertTitle}の記録` })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "参戦記録", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: concertTitle })).toBeVisible();
   await expect(page.getByLabel("座席")).toBeVisible();
   await page.getByLabel("座席").fill("アリーナA1");
   await page.getByLabel("ひとこと").fill("E2Eの参戦記録");
   await capturePrScreen(page, "attendance-record");
-  await page.getByRole("button", { name: "記録を保存" }).click();
+  await page.getByRole("button", { name: "保存" }).evaluate((element) => element.scrollIntoView({ block: "center" }));
+  await capturePrScreen(page, "attendance-record-save");
+  await page.getByRole("button", { name: "保存" }).click();
   await expect(page).toHaveURL(new RegExp(`/groups/${groupId}/concerts/${concertId}$`, "u"));
   await expect(page.getByText("E2Eの参戦記録")).toBeVisible();
+
+  await page.goto(`${origin}/groups/${groupId}/attendances/${attendanceId}/record`);
+  await expect(page.getByRole("button", { name: "記録を削除" })).toBeVisible();
+  await page.getByRole("button", { name: "記録を削除" }).evaluate((element) => element.scrollIntoView({ block: "center" }));
+  await capturePrScreen(page, "attendance-record-delete");
 
   await page.goto(`${origin}/groups/${groupId}`);
   await expect(page.getByRole("heading", { name: seededGroupName })).toBeVisible();
@@ -121,7 +129,7 @@ test("AT16: S-11、S-18、S-19をルートと画面のつながりで開く", as
   await expect(attendanceNavigation.getByRole("link", { name: "自分" })).toHaveAttribute("aria-current", "page");
   await capturePrScreen(page, "my-attendances");
 
-  await page.getByRole("link", { name: "アーティストごと" }).click();
+  await page.getByRole("link", { name: "アーティストごとに見る" }).click();
   await expect(page).toHaveURL(/\/me\/artist-summary$/u);
   await expect(page.getByRole("heading", { name: "アーティストごと" })).toBeVisible();
   await expect(page.getByText("E2E参戦アーティスト")).toBeVisible();
