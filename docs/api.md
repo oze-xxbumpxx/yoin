@@ -276,13 +276,13 @@ APIの名前は、下の「APIの一覧」の表の1列目と同じ。
 
 | 名前 | メソッドとパス | 中身と決まり |
 |---|---|---|
-| 申込一覧 | `GET /groups/{g}/ticket-applications?concertId=&applicant=me` | どちらの絞り込みも任意。申込ごとに、保存した状態と、計算した`displayStatus`（`won`のまま入金期限を過ぎたら`expired`）と`pickupAvailable`。公演の題名と日付、申込者の表示名、受付名、枚数、結果発表日時・入金期限・受取開始日時、座席・整理番号（`seatOrEntryNumber`）、初回作成日時（`createdAt`） |
+| 申込一覧 | `GET /groups/{g}/ticket-applications?concertId=&applicant=me` | どちらの絞り込みも任意。申込ごとに、保存した状態と、計算した`displayStatus`（`won`のまま入金期限を過ぎたら`expired`）と`pickupAvailable`。公演の題名と日付、申込者の表示名、受付名、枚数、結果発表日時・入金期限・受取開始日時、座席・整理番号（`seatOrEntryNumber`）、初回作成日時（`createdAt`）、呼んだ本人に渡す予定の分配の枚数（`myDistributionCount`、2026-12-23） |
 | 申込を作る | `POST /groups/{g}/ticket-applications` | 本文は`{ id, concertId, saleName, quantity, pickupMethod, status, resultAnnouncedAt, paymentDeadline, pickupStartsAt, seatOrEntryNumber }`。`seatOrEntryNumber`（座席・整理番号）は任意。`status`は`applied`か`won`（先着）。作った人が申込者。リマインドは下の「申込とリマインド」の決まりで合わせる |
-| 申込を見る | `GET /groups/{g}/ticket-applications/{applicationId}` | 申込（座席・整理番号を含む）、計算した表示、分配。申込者が見るときだけ、リマインドの予約ごとに種類・届ける時刻・状態（`scheduled`・`sent`・`canceled`。送信期限より前の`sending`は`scheduled`、送信期限ちょうど以降の`scheduled`・`sending`は表示上の完了として`sent`を返す）・端末の配信サービスが1台分でも受理したか（`sentToAnyDevice`）を足す（`docs/requirements/first-slice.md`のF-32）。チケットの公開関数が通知の公開関数から読む。期限の判定は読み取り時のDB時刻で行い、DBの行は更新しない。`sentToAnyDevice`は期限にかかわらず`sent_at`の有無で返す |
-| 申込を直す | `PATCH /groups/{g}/ticket-applications/{applicationId}` | 申込者だけ。本文には、編集を始めたときの`updatedAt`を必ず入れる。座席・整理番号も直せる。`updatedAt`が今の版と違えば409 `stale_version`で、申込もリマインドも変えない。期限を入れた・直した・空にしたときは、下の「申込とリマインド」の決まりで合わせる |
+| 申込を見る | `GET /groups/{g}/ticket-applications/{applicationId}` | 申込（座席・整理番号を含む）、計算した表示、分配（`distributions`。枚ごとに`seq`・`userId`・表示名・`guestName`・`distributedAt`）。申込者が見るときだけ、リマインドの予約ごとに種類・届ける時刻・状態（`scheduled`・`sent`・`canceled`。送信期限より前の`sending`は`scheduled`、送信期限ちょうど以降の`scheduled`・`sending`は表示上の完了として`sent`を返す）・端末の配信サービスが1台分でも受理したか（`sentToAnyDevice`）を足す（`docs/requirements/first-slice.md`のF-32）。チケットの公開関数が通知の公開関数から読む。期限の判定は読み取り時のDB時刻で行い、DBの行は更新しない。`sentToAnyDevice`は期限にかかわらず`sent_at`の有無で返す |
+| 申込を直す | `PATCH /groups/{g}/ticket-applications/{applicationId}` | 申込者だけ。本文には、編集を始めたときの`updatedAt`を必ず入れる。座席・整理番号も直せる。`updatedAt`が今の版と違えば409 `stale_version`で、申込もリマインドも変えない。期限を入れた・直した・空にしたときは、下の「申込とリマインド」の決まりで合わせる。枚数を減らしたら、`seq`が新しい枚数を超える分配を同じ`batch()`で消す。受取方法をコンビニ発券に変えたら分配をすべて消す。消した数を`removedDistributions`で返す（2026-12-23） |
 | 申込の状態を変える | `PUT /groups/{g}/ticket-applications/{applicationId}/status` | 本文は`{ status }`。申込者だけ。移れるのは`applied`→`won`・`lost`、`won`→`paid`、`paid`→`picked_up`。期限切れ（`won`のまま期限を過ぎた）から`paid`にも移れる。すでにその状態なら何もせず200。ほかは`invalid_transition`。リマインドは下の「申込とリマインド」の決まりで合わせる |
 | 申込を消す | `DELETE /groups/{g}/ticket-applications/{applicationId}` | 申込者だけ。まだ届いていないリマインドを取り消す |
-| 分配を保存する | `PUT /groups/{g}/ticket-applications/{applicationId}/distributions` | 本文は`{ items: [{ seq, userId, guestName, distributedAt }] }`で全体を置き換える。申込者だけ。受取方法がスマチケでない申込は`invalid_input`（`errors`の`path`は`pickupMethod`）。`seq`は1から枚数まで。`userId`は同じグループの有効なメンバー |
+| 分配を保存する | `PUT /groups/{g}/ticket-applications/{applicationId}/distributions` | 本文は`{ updatedAt, items: [{ seq, userId, guestName, distributed }] }`で全体を置き換える。申込者だけ。受取方法がスマチケでない申込は`invalid_input`（`errors`の`path`は`pickupMethod`）。状態が当選・入金済み（期限切れを含む）・受取済みでなければ`invalid_input`（`path`は`status`）。`seq`は1から枚数まで。`userId`は同じグループの有効なメンバーで、自分も選べる。`guestName`は1〜50字。`distributed`がtrueの枚は、時刻が無ければ今の時刻を入れる。`updatedAt`が今の版と違えば409 `stale_version`。保存すると申込の`updatedAt`も進む（2026-12-23、チケットの残りの設計書） |
 
 ### グッズ（`merch`）
 
