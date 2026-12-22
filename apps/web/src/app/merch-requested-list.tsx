@@ -115,8 +115,9 @@ function RequestedMerchRow({ item, imagesPaused, showDivider }: { item: MerchReq
       <div className={cn("flex min-h-[84px] items-center gap-3 border-border py-3", showDivider && "border-b")}>
         <MerchItemImage item={item} imagesPaused={imagesPaused} />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[15px] font-bold">
-            {item.name} <span className="font-latin">{formatMerchItemQuantity(item.quantity)}</span>
+          <p className="flex min-w-0 items-baseline text-[15px] font-bold">
+            <span className="min-w-0 truncate">{item.name}</span>
+            <span className="ml-1 shrink-0 font-latin">{formatMerchItemQuantity(item.quantity)}</span>
           </p>
           <div className="mt-2 flex min-w-0 items-center gap-5 text-[13px] text-muted-foreground">
             <span className="shrink-0">担当</span>

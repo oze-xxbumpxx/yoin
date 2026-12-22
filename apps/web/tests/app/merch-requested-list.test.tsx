@@ -13,8 +13,10 @@ const groupId = "band";
 const concertId = "00000000-0000-7000-8000-000000000201";
 const requestedPath = `/groups/${groupId}/concerts/${concertId}/merch/requested`;
 
-function wholeText(text: string) {
-  return (_content: string, element: Element | null) => element?.textContent === text;
+async function expectItemQuantity(name: string, quantity: string) {
+  const nameElement = await screen.findByText(name);
+  expect(nameElement.nextElementSibling?.textContent).toBe(quantity);
+  return nameElement;
 }
 
 function merchItem(overrides: Partial<MerchListItem> = {}): MerchListItem {
@@ -114,9 +116,9 @@ describe("頼んだ物の画面", () => {
     });
     const { merchListApi, myMerchRequests } = renderRequestedList({ requested });
 
-    expect(await screen.findByText(wholeText("Tシャツ × 2"))).toBeTruthy();
-    expect(screen.getByText(wholeText("タオル × 1"))).toBeTruthy();
-    expect(screen.getByText(wholeText("缶バッジ × 1"))).toBeTruthy();
+    await expectItemQuantity("Tシャツ", "× 2");
+    await expectItemQuantity("タオル", "× 1");
+    await expectItemQuantity("缶バッジ", "× 1");
     expect(screen.getAllByText("しろ").length).toBeGreaterThan(0);
     expect(screen.getByText("まつ")).toBeTruthy();
     expect(screen.getByText("担当未定")).toBeTruthy();
@@ -131,6 +133,20 @@ describe("頼んだ物の画面", () => {
       expect(merchListApi).toHaveBeenCalledWith(groupId, concertId);
       expect(myMerchRequests).toHaveBeenCalledWith(groupId, concertId);
     });
+  });
+
+  test("長い品名でも自分の数を残す（MW-25）", async () => {
+    const longName = "長".repeat(200);
+    renderRequestedList({
+      requested: requestedList({
+        items: [requestedItem({ name: longName, quantity: 99 })],
+      }),
+    });
+
+    const nameElement = await expectItemQuantity(longName, "× 99");
+    const quantityElement = nameElement.nextElementSibling;
+    expect(nameElement.className).toContain("truncate");
+    expect(quantityElement?.className).toContain("shrink-0");
   });
 
   test("合計を出し、価格なしの品目が合計に入らないことを示す（MW-26）", async () => {
@@ -154,7 +170,7 @@ describe("頼んだ物の画面", () => {
     });
     renderRequestedList({ requested });
 
-    expect(await screen.findByText(wholeText("リストバンド × 1"))).toBeTruthy();
+    await expectItemQuantity("リストバンド", "× 1");
     expect(screen.getByText("¥3,000")).toBeTruthy();
     expect(screen.getByText("価格なしの品目は合計に入っていません")).toBeTruthy();
     expect(screen.getByText("価格なし")).toBeTruthy();

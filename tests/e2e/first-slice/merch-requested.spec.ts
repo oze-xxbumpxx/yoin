@@ -23,6 +23,7 @@ let seededOwner: SeededOwner | null = null;
 let memberContext: BrowserContext | null = null;
 let seededMember: SeededMember | null = null;
 let concertId: string | null = null;
+let shirtItemId: string | null = null;
 
 function seedConcert(groupId: string): string {
   const now = Date.now();
@@ -51,6 +52,10 @@ async function postJson(request: APIRequestContext, url: string, data: unknown, 
 
 async function putJson(request: APIRequestContext, url: string, data: unknown): Promise<void> {
   await expectStatus(await request.put(url, { data, headers: { Origin: voidServerInfo().origin } }), 200);
+}
+
+async function patchJson(request: APIRequestContext, url: string, data: unknown): Promise<void> {
+  await expectStatus(await request.patch(url, { data, headers: { Origin: voidServerInfo().origin } }), 200);
 }
 
 async function createItemWithImage(
@@ -95,6 +100,7 @@ async function seedRequestedMerch(): Promise<void> {
   await putJson(ownerRequest, `${origin}/api/groups/${groupId}/concerts/${concert}/merch-list/buyers/${shirtId}`, { userId: seededOwner.userId });
   await putJson(ownerRequest, `${origin}/api/groups/${groupId}/concerts/${concert}/merch-list/buyers/${towelId}`, { userId: seededMember.userId });
   await putJson(ownerRequest, `${origin}/api/groups/${groupId}/concerts/${concert}/merch-list/buyers/${shirtId}/purchase-status`, { purchaseStatus: "bought" });
+  shirtItemId = shirtId;
 }
 
 test.beforeAll(async ({ browser }) => {
@@ -116,6 +122,7 @@ test.afterAll(async () => {
   memberContext = null;
   seededMember = null;
   concertId = null;
+  shirtItemId = null;
   if (currentSeededMember !== null) cleanupFirstSliceMember(currentSeededMember);
   if (currentMemberContext !== null) await currentMemberContext.close();
   try {
@@ -147,8 +154,10 @@ test("S-17: 頼んだ物の一覧と合計を撮る", async () => {
   await expect(page.getByRole("heading", { name: "頼んだ物", exact: true })).toBeVisible();
   await expect(page.getByText("頼んだ物の合計")).toBeVisible();
   await expect(page.getByText("¥12,500")).toBeVisible();
-  await expect(page.getByText("Tシャツ × 2")).toBeVisible();
-  await expect(page.getByText("タオル × 1")).toBeVisible();
+  await expect(page.getByText("Tシャツ", { exact: true })).toBeVisible();
+  await expect(page.locator("li", { hasText: "Tシャツ" }).getByText("× 2", { exact: true })).toBeVisible();
+  await expect(page.getByText("タオル", { exact: true })).toBeVisible();
+  await expect(page.locator("li", { hasText: "タオル" }).getByText("× 1", { exact: true })).toBeVisible();
   await expect(page.getByText(ownerName, { exact: true })).toBeVisible();
   await expect(page.getByText(memberName, { exact: true })).toBeVisible();
   await expect(page.getByText("買えた")).toBeVisible();
@@ -157,4 +166,18 @@ test("S-17: 頼んだ物の一覧と合計を撮る", async () => {
   await expect(page.getByRole("img", { name: "タオルの写真" })).toBeVisible();
   await capturePrScreen(page, "merch-requested-list");
   await captureMobilePrScreen(page, "merch-requested-list-mobile");
+
+  if (owner === null || shirtItemId === null) throw new Error("seeded shirt item is missing");
+  await patchJson(owner.context.request, `${origin}/api/groups/${groupId}/merch-items/${shirtItemId}`, { name: "長".repeat(200) });
+  await page.setViewportSize({ width: 375, height: 844 });
+  await page.reload();
+  const shirtRow = page.locator("li", { hasText: "× 2" });
+  const quantity = shirtRow.getByText("× 2", { exact: true });
+  const amount = shirtRow.getByText("¥10,000", { exact: true });
+  await expect(quantity).toBeVisible();
+  await expect(amount).toBeVisible();
+  const quantityBox = await quantity.boundingBox();
+  const amountBox = await amount.boundingBox();
+  if (quantityBox === null || amountBox === null) throw new Error("long-name layout boxes are missing");
+  expect(quantityBox.x + quantityBox.width).toBeLessThan(amountBox.x);
 });
