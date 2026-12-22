@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   checkResult,
+  checkRunState,
+  excerptPatch,
+  parsePatch,
   classifyFile,
   diffUrl,
   escapeHtml,
@@ -230,4 +233,109 @@ test("別の記号の囲みの行で、コードを閉じない", () => {
 test("行頭のインラインコードの囲み記号は、コードの開きにしない", () => {
   assert.match(renderBlocks(["```diff```のコードは色が付く", "次の文"]), /<p>/);
   assert.doesNotMatch(renderBlocks(["```diff```のコードは色が付く"]), /<pre/);
+});
+
+const PATCH = [
+  "@@ -1,3 +1,4 @@",
+  " a",
+  "-b",
+  "+B",
+  "+C",
+  " d",
+  "\\ No newline at end of file",
+  "@@ -20,2 +21,2 @@ function x() {",
+  "-old",
+  "+new",
+].join("\n");
+
+test("差分を行番号つきの行に分ける", () => {
+  const rows = parsePatch(PATCH);
+  assert.deepEqual(
+    rows.map((row) => [row.type, row.oldNo, row.newNo, row.text]),
+    [
+      ["hunk", null, null, ""],
+      ["ctx", 1, 1, "a"],
+      ["del", 2, null, "b"],
+      ["add", null, 2, "B"],
+      ["add", null, 3, "C"],
+      ["ctx", 3, 4, "d"],
+      ["hunk", null, null, "function x() {"],
+      ["del", 20, null, "old"],
+      ["add", null, 21, "new"],
+    ],
+  );
+  assert.deepEqual(parsePatch(undefined), []);
+});
+
+test("見る行の前後2行だけを抜き、上限を超えたら続きがあると返す", () => {
+  const rows = parsePatch(PATCH);
+  const near = excerptPatch(rows, 21, 21);
+  assert.deepEqual(
+    near.rows.map((row) => row.text),
+    ["old", "new"],
+  );
+  assert.equal(near.truncated, false);
+  const all = excerptPatch(rows, null, null, 3);
+  assert.equal(all.rows.length, 3);
+  assert.equal(all.truncated, true);
+  assert.deepEqual(excerptPatch(rows, 500, 510).rows, []);
+});
+
+test("CIの状態を、通った・落ちた・待ち・数えないに分ける", () => {
+  assert.equal(checkRunState({ name: "a", status: "completed", conclusion: "success" }), "pass");
+  assert.equal(checkRunState({ name: "a", status: "completed", conclusion: "failure" }), "fail");
+  assert.equal(checkRunState({ name: "a", status: "completed", conclusion: "cancelled" }), "fail");
+  assert.equal(checkRunState({ name: "a", status: "queued", conclusion: null }), "wait");
+  assert.equal(checkRunState({ name: "a", status: "completed", conclusion: "skipped" }), "skip");
+});
+
+test("決めてほしいことを先に出し、差分の抜き出しと読む量を出す", () => {
+  const html = renderCodeTourPage({
+    markdown: [
+      "## この変更で何が変わるか",
+      "",
+      "変える。",
+      "",
+      "## 決めてほしいこと",
+      "",
+      "- 5分でよいか。",
+      "",
+      "## どこを見るか",
+      "",
+      "- `routes/api/_group.ts:21`: 入口。",
+      "- `tests/a.test.ts`: 証拠。",
+    ].join("\n"),
+    repo: "oze-xxbumpxx/yoin",
+    pr: { number: 12, title: "題", headSha: SHA },
+    files: [
+      { filename: "routes/api/_group.ts", status: "modified", additions: 30, deletions: 0, patch: PATCH },
+      { filename: "tests/a.test.ts", status: "added", additions: 900, deletions: 0, patch: "@@ -0,0 +1 @@\n+t" },
+      { filename: "docs/a.md", status: "added", additions: 7, deletions: 0 },
+    ],
+    checkRuns: [
+      { name: "Quality", status: "completed", conclusion: "success" },
+      { name: "security", status: "completed", conclusion: "failure" },
+    ],
+  });
+  assert.ok(html.indexOf("決めてほしいこと") < html.indexOf("どこを見るか"));
+  assert.match(html, /<details class="excerpt" open>/);
+  assert.match(html, /<tr class="d-add"><td class="ln"><\/td><td class="ln">21<\/td>/);
+  // 試験は全行を読まないので、読む量に数えない。
+  assert.match(html, /30<small>行を約2分<\/small>/);
+  assert.match(html, /要約で足りる 2ファイル・907行/);
+  assert.match(html, /<span class="run fail">security<\/span>/);
+});
+
+test("試験の行を消した変更は、畳まずにじっくり読む側に置く", () => {
+  const html = renderCodeTourPage({
+    markdown: "## どこを見るか\n\nなし。\n",
+    repo: "oze-xxbumpxx/yoin",
+    pr: { number: 12, title: "題", headSha: SHA },
+    files: [
+      { filename: "tests/a.test.ts", status: "modified", additions: 2, deletions: 5 },
+      { filename: "tests/b.test.ts", status: "added", additions: 40, deletions: 0 },
+    ],
+  });
+  assert.match(html, /じっくり読む 1ファイル・7行/);
+  assert.match(html, /要約で足りる 1ファイル・40行/);
 });

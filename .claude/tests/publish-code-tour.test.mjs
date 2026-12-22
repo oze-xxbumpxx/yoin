@@ -12,6 +12,8 @@ import {
   httpStatusFromGh,
   parseArgs,
   publishCodeTour,
+  readCheckRuns,
+  readPrFiles,
   tourProblem,
 } from "../../scripts/publish-code-tour.mjs";
 
@@ -113,8 +115,9 @@ test("APIが404なら注記して終了0", () => {
   });
   assert.equal(result.code, 0);
   assert.match(result.message, /載せていない（HTTP 404）/);
-  assert.equal(calls.length, 3);
-  assert.equal(calls[2][2], "PUT");
+  assert.equal(calls.length, 4);
+  assert.equal(calls[2][1], `repos/oze-xxbumpxx/yoin/commits/${SHA}/check-runs?per_page=100`);
+  assert.equal(calls[3][2], "PUT");
 });
 
 test("前の版がMarkdownで断られたら、消してから載せ直す", () => {
@@ -146,6 +149,9 @@ test("前の版がMarkdownで断られたら、消してから載せ直す", () 
           stderr: "",
         };
       }
+      if (String(args[1]).includes("/check-runs?")) {
+        return { status: 1, stdout: "", stderr: "gh: HTTP 403\n" };
+      }
       if (args[2] === "DELETE") return { status: 0, stdout: "", stderr: "" };
       puts += 1;
       if (puts === 1) {
@@ -167,13 +173,14 @@ test("前の版がMarkdownで断られたら、消してから載せ直す", () 
     [
       "repos/oze-xxbumpxx/yoin/pulls/12",
       "repos/oze-xxbumpxx/yoin/pulls/12/files?per_page=100&page=1",
+      `repos/oze-xxbumpxx/yoin/commits/${SHA}/check-runs?per_page=100`,
       "PUT",
       "repos/oze-xxbumpxx/yoin/pulls/12/artifacts?per_page=100",
       "DELETE",
       "PUT",
     ],
   );
-  assert.deepEqual(calls[4], deleteArgs("oze-xxbumpxx/yoin", "12"));
+  assert.deepEqual(calls[5], deleteArgs("oze-xxbumpxx/yoin", "12"));
 });
 
 test("今の版がHTMLなら、断られても消さない", () => {
@@ -291,3 +298,50 @@ function runCli(file, bin) {
     },
   );
 }
+
+test("CIの結果は同じ名前の新しい実行だけを残し、読めなければnull", () => {
+  const runs = readCheckRuns("oze-xxbumpxx/yoin", SHA, () => ({
+    status: 0,
+    stdout: JSON.stringify({
+      check_runs: [
+        { id: 1, name: "Quality", status: "completed", conclusion: "failure" },
+        { id: 2, name: "Quality", status: "completed", conclusion: "success" },
+        { id: 3, name: "security", status: "in_progress", conclusion: null },
+      ],
+    }),
+    stderr: "",
+  }));
+  assert.deepEqual(runs, [
+    { name: "Quality", status: "completed", conclusion: "success" },
+    { name: "security", status: "in_progress", conclusion: null },
+  ]);
+  assert.equal(
+    readCheckRuns("oze-xxbumpxx/yoin", SHA, () => ({
+      status: 1,
+      stdout: "",
+      stderr: "gh: HTTP 403\n",
+    })),
+    null,
+  );
+  assert.equal(
+    readCheckRuns("oze-xxbumpxx/yoin", SHA, () => ({
+      status: 0,
+      stdout: "{",
+      stderr: "",
+    })),
+    null,
+  );
+});
+
+test("変更ファイルの差分（patch）を残す。無いファイルはundefined", () => {
+  const files = readPrFiles("oze-xxbumpxx/yoin", "12", () => ({
+    status: 0,
+    stdout: JSON.stringify([
+      { filename: "a.ts", additions: 1, deletions: 0, patch: "@@ -0,0 +1 @@\n+x" },
+      { filename: "big.ts", additions: 9000, deletions: 0 },
+    ]),
+    stderr: "",
+  }));
+  assert.equal(files?.[0].patch, "@@ -0,0 +1 @@\n+x");
+  assert.equal(files?.[1].patch, undefined);
+});
