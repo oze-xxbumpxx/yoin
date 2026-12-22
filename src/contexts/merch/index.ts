@@ -74,5 +74,63 @@ export type {
   MerchDraftConfirmOptions,
   MerchDraftConfirmResult,
 } from "./draft-confirm.ts";
-export type { MerchItemResponse } from "./items.ts";
+export {
+  deleteMerchItem,
+  getMerchItemDeletionImpact,
+  updateMerchItem,
+} from "./items.ts";
+export type {
+  MerchItemDeletionImpact,
+  MerchItemDeletionImpactResponse,
+  MerchItemDeleteOptions,
+  MerchItemReadOptions,
+  MerchItemResponse,
+  MerchItemWriteOptions,
+} from "./items.ts";
+export {
+  getMerchSummary,
+  listMerchList,
+} from "./list.ts";
+export type {
+  MerchBuyer,
+  MerchListItem,
+  MerchListResponse,
+  MerchPurchaseStatus,
+  MerchRequestEntry,
+  MerchServiceOptions,
+  MerchSummary,
+} from "./list.ts";
+export {
+  deleteMerchRequest,
+  putMerchRequest,
+} from "./requests.ts";
+export type {
+  MerchRequestOptions,
+  MerchRequestResponse,
+} from "./requests.ts";
+export {
+  deleteMerchBuyer,
+  putMerchBuyer,
+  putMerchPurchaseStatus,
+} from "./buyers.ts";
+export type {
+  MerchBuyerOptions,
+  MerchBuyerResponse,
+  MerchPurchaseStatusResponse,
+} from "./buyers.ts";
+export {
+  listMyPurchases,
+  listMyRequests,
+} from "./purchase-lists.ts";
+export type {
+  MerchPurchaseListItem,
+  MerchPurchaseListResponse,
+  MerchRequestListItem,
+  MerchRequestListResponse,
+} from "./purchase-lists.ts";
+export {
+  concertMerchDeletionStatements,
+  countMerchByConcert,
+} from "./concert-counts.ts";
+export type { MerchConcertCounts } from "./concert-counts.ts";
 export type { MerchStorage } from "./storage.ts";

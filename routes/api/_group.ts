@@ -6,12 +6,18 @@ import {
   listAttendanceYears, listCompanionNames, listConcertAttendances, listMyAttendances, saveAttendanceRecord,
 } from "../../src/contexts/attendance/index.ts";
 import {
-  confirmMerchDraft, createImageUpload, createMerchDraft, deleteMerchDraft, listMerchDrafts, readMerchImage, updateMerchDraft,
+  concertMerchDeletionStatements, confirmMerchDraft, countMerchByConcert, createImageUpload, createMerchDraft,
+  deleteMerchBuyer, deleteMerchDraft, deleteMerchItem, deleteMerchRequest, getMerchItemDeletionImpact, getMerchSummary,
+  listMerchDrafts, listMerchList, listMyPurchases, listMyRequests, putMerchBuyer, putMerchPurchaseStatus, putMerchRequest,
+  readMerchImage, updateMerchDraft, updateMerchItem,
 } from "../../src/contexts/merch/index.ts";
 import { heldReminderService, pushSubscriptionService } from "../../src/contexts/notification/index.ts";
 import { countTicketApplicationsByConcert, ticketApplicationService } from "../../src/contexts/ticket/index.ts";
 import type { ConcertDraft } from "../../src/contexts/catalog/index.ts";
-import type { MerchDraft, MerchImageContent, MerchItemResponse, MerchStorage } from "../../src/contexts/merch/index.ts";
+import type {
+  MerchDraft, MerchImageContent, MerchItemResponse, MerchListItem, MerchPurchaseListItem, MerchRequestListItem,
+  MerchStorage,
+} from "../../src/contexts/merch/index.ts";
 import type { TicketApplicationDetail } from "../../src/contexts/ticket/index.ts";
 import { isCrossOriginPost } from "../../src/http/cross-origin-post.ts";
 import {
@@ -57,7 +63,9 @@ type Operation = "verifySetup" | "completeSetup" | "readInvite" | "restartInvite
   "deleteConcertDraft" | "confirmConcertDraft" | "concerts" | "concert" | "updateConcert" | "deleteConcert" | "clearChangeNotice" |
   "setlist" | "saveSetlist" |
   "createImageUpload" | "readMerchImage" | "listMerchDrafts" | "createMerchDraft" | "updateMerchDraft" |
-  "deleteMerchDraft" | "confirmMerchDraft" |
+  "deleteMerchDraft" | "confirmMerchDraft" | "updateMerchItem" | "deleteMerchItem" | "getMerchItemDeletionImpact" |
+  "getMerchSummary" | "listMerchList" | "putMerchRequest" | "deleteMerchRequest" | "putMerchBuyer" | "deleteMerchBuyer" |
+  "putMerchPurchaseStatus" | "listMyPurchases" | "listMyRequests" |
   "pushSubscriptions" | "registerPushSubscription" |
   "ticketApplications" | "createTicketApplication" | "ticketApplication" | "updateTicketApplication" |
   "changeTicketApplicationStatus" | "deleteTicketApplication" | "heldReminders" | "decideHeldReminder" |
@@ -70,7 +78,11 @@ type Environment = {
 
 const catalogWriteOperations: ReadonlySet<Operation> = new Set(["createArtist", "updateArtist", "deleteArtist", "createVenue", "updateVenue", "deleteVenue", "updateTour", "createConcertDraft", "updateConcertDraft", "deleteConcertDraft", "confirmConcertDraft", "updateConcert", "deleteConcert", "clearChangeNotice", "saveSetlist"]);
 const attendanceWriteOperations: ReadonlySet<Operation> = new Set(["createAttendance", "cancelAttendance", "saveAttendanceRecord", "deleteAttendanceRecord"]);
-const merchWriteOperations: ReadonlySet<Operation> = new Set(["createImageUpload", "createMerchDraft", "updateMerchDraft", "deleteMerchDraft", "confirmMerchDraft"]);
+const merchWriteOperations: ReadonlySet<Operation> = new Set([
+  "createImageUpload", "createMerchDraft", "updateMerchDraft", "deleteMerchDraft", "confirmMerchDraft",
+  "updateMerchItem", "deleteMerchItem", "putMerchRequest", "deleteMerchRequest", "putMerchBuyer", "deleteMerchBuyer",
+  "putMerchPurchaseStatus",
+]);
 
 function isGroupWriteOperation(operation: Operation) {
   return catalogWriteOperations.has(operation) || attendanceWriteOperations.has(operation) || merchWriteOperations.has(operation);
@@ -178,6 +190,21 @@ function merchItemResponse(groupId: string, item: MerchItemResponse) {
   return { ...rest, imageUrl: merchImageUrl(groupId, imageKey) };
 }
 
+function merchListItemResponse(groupId: string, item: MerchListItem) {
+  const { imageKey, ...rest } = item;
+  return { ...rest, imageUrl: merchImageUrl(groupId, imageKey) };
+}
+
+function merchPurchaseListItemResponse(groupId: string, item: MerchPurchaseListItem) {
+  const { imageKey, ...rest } = item;
+  return { ...rest, imageUrl: merchImageUrl(groupId, imageKey) };
+}
+
+function merchRequestListItemResponse(groupId: string, item: MerchRequestListItem) {
+  const { imageKey, ...rest } = item;
+  return { ...rest, imageUrl: merchImageUrl(groupId, imageKey) };
+}
+
 function requestContentLength(request: Request) {
   const header = request.headers.get("Content-Length");
   if (header === null) return null;
@@ -281,6 +308,8 @@ export async function groupRequest(
       db,
       countTicketApplications: (groupId, concertId) => countTicketApplicationsByConcert(db, groupId, concertId),
       countAttendances: (groupId, concertId) => countAttendancesByConcert(db, groupId, concertId),
+      countMerchByConcert: (groupId, concertId) => countMerchByConcert(db, groupId, concertId),
+      concertMerchDeletionStatements: (groupId, concertId) => concertMerchDeletionStatements(db, groupId, concertId),
     });
     const attendances = attendanceAttendancesModule({ db });
     const ticketApplications = ticketApplicationService({ db });
@@ -501,6 +530,46 @@ export async function groupRequest(
       case "confirmMerchDraft": {
         const result = await confirmMerchDraft(merchDependencies(db, env.STORAGE), actor, id, resourceId, validated.body);
         return json({ item: merchItemResponse(id, result.item) }, result.status);
+      }
+      case "updateMerchItem":
+        return json(merchItemResponse(id, await updateMerchItem(merchDependencies(db, env.STORAGE), actor, id, resourceId, validated.body)));
+      case "deleteMerchItem":
+        await emptyBody(request);
+        await deleteMerchItem({ db }, actor, id, resourceId);
+        return empty(204);
+      case "getMerchItemDeletionImpact":
+        return json(await getMerchItemDeletionImpact({ db }, actor, id, resourceId));
+      case "getMerchSummary":
+        return json(await getMerchSummary({ db }, actor, id, resourceId));
+      case "listMerchList": {
+        const result = await listMerchList({ db }, actor, id, resourceId);
+        return json({
+          ...result,
+          tourItems: result.tourItems.map((item) => merchListItemResponse(id, item)),
+          concertItems: result.concertItems.map((item) => merchListItemResponse(id, item)),
+        });
+      }
+      case "putMerchRequest":
+        return json(await putMerchRequest({ db }, actor, id, resourceId, subResourceId, validated.body));
+      case "deleteMerchRequest":
+        await emptyBody(request);
+        await deleteMerchRequest({ db }, actor, id, resourceId, subResourceId);
+        return empty(204);
+      case "putMerchBuyer":
+        return json(await putMerchBuyer({ db }, actor, id, resourceId, subResourceId, validated.body));
+      case "deleteMerchBuyer":
+        await emptyBody(request);
+        await deleteMerchBuyer({ db }, actor, id, resourceId, subResourceId);
+        return empty(204);
+      case "putMerchPurchaseStatus":
+        return json(await putMerchPurchaseStatus({ db }, actor, id, resourceId, subResourceId, validated.body));
+      case "listMyPurchases": {
+        const result = await listMyPurchases({ db }, actor, id, resourceId);
+        return json({ ...result, items: result.items.map((item) => merchPurchaseListItemResponse(id, item)) });
+      }
+      case "listMyRequests": {
+        const result = await listMyRequests({ db }, actor, id, resourceId);
+        return json({ ...result, items: result.items.map((item) => merchRequestListItemResponse(id, item)) });
       }
       case "ticketApplications": {
         const search = new URL(request.url).searchParams;
