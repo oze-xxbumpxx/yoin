@@ -37,7 +37,9 @@ type RecoveryResult = { recovered: boolean };
 export type Artist = { id: string; name: string; color: string; inUse: boolean };
 export type Venue = { id: string; name: string; nearestStation: string | null; memo: string | null; inUse: boolean };
 export type Tour = { id: string; name: string; merchSalesInfo: string | null; officialUrl: string | null };
-export type ConcertBlockers = { ticketApplications: number; setlistItems: number; attendances: number };
+export type ConcertBlockers = {
+  ticketApplications: number; setlistItems: number; attendances: number; merchItems: number; merchLists: number;
+};
 export type ConcertChange = "date" | "time" | "venue";
 export type VenueInput = { venueId: string } | { name: string; nearestStation: string | null; memo: string | null };
 export type ArtistInput = { artistId: string } | { name: string };
@@ -155,7 +157,9 @@ function normalizeConcertDraft(draft: WireConcertDraft): ConcertDraft {
 }
 
 type WireConcertListItem = Concert & Partial<Pick<ConcertListItem, "changed">>;
-type WireConcertBlockers = { ticketApplications: number; setlistItems: number; attendances?: number };
+type WireConcertBlockers = {
+  ticketApplications: number; setlistItems: number; attendances?: number; merchItems?: number; merchLists?: number;
+};
 type WireConcertDetail = Concert & Partial<Pick<ConcertDetail, "setlistCount" | "changed" | "changedAt">> & {
   blockers?: WireConcertBlockers;
 };
@@ -169,8 +173,13 @@ function normalizeConcertDetail(concert: WireConcertDetail): ConcertDetail {
     ...concert,
     setlistCount: concert.setlistCount ?? 0,
     blockers: concert.blockers === undefined
-      ? { ticketApplications: 0, setlistItems: 0, attendances: 0 }
-      : { ...concert.blockers, attendances: concert.blockers.attendances ?? 0 },
+      ? { ticketApplications: 0, setlistItems: 0, attendances: 0, merchItems: 0, merchLists: 0 }
+      : {
+        ...concert.blockers,
+        attendances: concert.blockers.attendances ?? 0,
+        merchItems: concert.blockers.merchItems ?? 0,
+        merchLists: concert.blockers.merchLists ?? 0,
+      },
     changed: concert.changed ?? null,
     changedAt: concert.changedAt ?? null,
   };
@@ -194,6 +203,8 @@ function concertBlockers(value: unknown): ConcertBlockers | null {
     ticketApplications: record.ticketApplications,
     setlistItems: record.setlistItems,
     attendances: typeof record.attendances === "number" ? record.attendances : 0,
+    merchItems: typeof record.merchItems === "number" ? record.merchItems : 0,
+    merchLists: typeof record.merchLists === "number" ? record.merchLists : 0,
   };
 }
 
