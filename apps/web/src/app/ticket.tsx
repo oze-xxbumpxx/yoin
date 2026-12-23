@@ -485,6 +485,7 @@ function TicketApplicationDetail({ data, reload }: { data: DetailData; reload: (
         notice={distributionSheetVisible ? distributionNotice : null}
         onClose={() => setDistributionSheetOpen(false)}
         onSaved={() => {
+          setDistributionNotice(null);
           setDistributionSheetOpen(false);
           reload();
         }}

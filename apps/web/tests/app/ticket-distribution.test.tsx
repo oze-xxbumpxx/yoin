@@ -236,9 +236,9 @@ describe("TW ticket distribution sheet", () => {
     const initial = ticketApplication();
     const updated = ticketApplication({ updatedAt: "2027-01-01T11:00:00.000+09:00" });
     const read = vi.fn(async () => initial);
-    const saveTicketDistributions = vi.fn(async () => {
-      throw new RegistrationError(409, "stale_version");
-    });
+    const saveTicketDistributions = vi.fn()
+      .mockRejectedValueOnce(new RegistrationError(409, "stale_version"))
+      .mockResolvedValue(updated);
     renderTicketDetail(initial, { ticketApplication: read, saveTicketDistributions });
     const dialog = await openSheet();
     read.mockResolvedValue(updated);
@@ -249,6 +249,12 @@ describe("TW ticket distribution sheet", () => {
     });
     expect(screen.queryByText("stale_version")).toBeNull();
     expect(read).toHaveBeenCalledTimes(2);
+    const reopened = screen.getByRole("dialog", { name: "スマチケの分配" });
+    const saveButton = within(reopened).getByRole("button", { name: "保存する" }) as HTMLButtonElement;
+    await waitFor(() => expect(saveButton.disabled).toBe(false));
+    fireEvent.click(saveButton);
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "スマチケの分配" })).toBeNull());
+    expect(screen.queryByText("申込が変わっていました。最新の内容を読み直しました。")).toBeNull();
   });
 
   it("keeps the sheet open and editable after an input invalid_input (TW-11)", async () => {
