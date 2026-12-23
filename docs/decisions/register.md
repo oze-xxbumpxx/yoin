@@ -6,7 +6,7 @@
 
 番号は出典へのリンクで、論点の記録は`<機能名>/<論点のid>`、ADRは`ADR-0008/3`の形。ADRの選んだ案と推奨と同じかは、ADRの本文と論点の記録にある。
 
-## 大関さんの決定（204件）
+## 大関さんの決定（205件）
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
@@ -201,6 +201,7 @@
 | [ticket-rest/screen-distribution-sheet](../discussions/ticket-rest.md) | 画面の体験 | スマチケの分配のシートを、この見本で作るか | A）この見本で作る。枚ごとの行に渡し先と「渡した」の印を並べ、下の「保存する」で1回で送る | 同じ | 2026-12-23 |
 | [ticket-rest/screen-concert-my-ticket](../discussions/ticket-rest.md) | 画面の体験 | 公演の画面の「あなたに1枚」の印を、この見本で作るか | A）この見本で作る。申込者と枚数の下に、差し色の「あなたに1枚」を出す | 同じ | 2026-12-23 |
 | [ticket-rest/screen-push-remove-confirm](../discussions/ticket-rest.md) | 画面の体験 | 通知先の端末を外す確かめを、この見本で作るか | A）この見本で作る。最後の1台なら「最後の1台です。外すとリマインドが届かなくなります。あとで『この端末を登録する』から登録し直せます。」と出す。2台以上なら「外した端末には、リマインドが届かなくなります。」とする | 同じ | 2026-12-23 |
+| [ticket-rest/tr-dist-close](../discussions/ticket-rest.md) | 画面の体験 | 分配のシートを変えて閉じるとき、確かめるか | A）変えて閉じるときだけ確かめる。残る方を選ぶとシートと入力が残り、捨てる方を選ぶと閉じて保存済みの内容に戻る | 同じ | 2026-12-23 |
 | [verification-loop/verify-skill](../discussions/verification-loop.md) | 設計判断 | 動いているアプリを操作して確かめるスキルを、いつ作るか | A）最初の1本の実装計画に、アプリを起動してE2Eの流れを操作するスキルを作るタスクを入れる。Devinが作り、Claude CodeとDevinの両方がPRの前に使う | 同じ | 2026-11-18 |
 | [verification-loop/property-tests](../discussions/verification-loop.md) | 設計判断 | 性質で確かめる試験（fast-check）を道具に入れるか | A）ADR-0004にfast-check（Vitestで動く）を足し、試験計画の観点に「決して破れない決まり・2回流しても同じ」を足す。対象はコアの文脈とリマインドに絞る | 同じ | 2026-11-18 |
 | [verification-loop/review-focus](../discussions/verification-loop.md) | 設計判断 | レビューの重ね方を、人数を増やすのでなく1つの重点の文書で整えるか | A）顔ぶれは今のままにし、リポジトリの直下にREVIEW.mdを置いて、AGENTS.mdの「必ず見る」の中身と、差分で当たったら確かめる項目の一覧をそこにまとめる。Codex・`reviewer`・`review-devin-pr`がそれを読む。委譲の記録で、誰の指摘が採用されたかを数え、3回続けて新しい指摘を出さないレビュアーは外す案を出す | 同じ | 2026-11-18 |

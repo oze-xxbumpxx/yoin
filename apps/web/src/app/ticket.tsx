@@ -534,6 +534,13 @@ function distributionDrafts(application: TicketApplication): DistributionDraft[]
   });
 }
 
+function sameDistributionInputs(left: DistributionDraft[], right: DistributionDraft[]) {
+  return left.length === right.length && left.every((row, index) => {
+    const other = right[index];
+    return other !== undefined && row.userId === other.userId && row.guestName === other.guestName && row.distributed === other.distributed;
+  });
+}
+
 function distributionRecipientName(distribution: NonNullable<TicketApplication["distributions"]>[number], currentUserId: string | null) {
   if (distribution.userId !== null) {
     if (distribution.userId === currentUserId) return "自分";
@@ -709,6 +716,9 @@ function TicketDistributionSheet({ open, application, editable, currentUserId, n
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const restoreFocusRef = useRef<HTMLElement | null>(null);
+  const closeConfirmDialogRef = useRef<HTMLDialogElement | null>(null);
+  const closeConfirmStayButtonRef = useRef<HTMLButtonElement | null>(null);
+  const closeConfirmRestoreFocusRef = useRef<HTMLElement | null>(null);
   const [rows, setRows] = useState<DistributionDraft[]>(() => distributionDrafts(application));
   const [activeSeq, setActiveSeq] = useState<number | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
@@ -716,6 +726,7 @@ function TicketDistributionSheet({ open, application, editable, currentUserId, n
   const [membersError, setMembersError] = useState<string | null>(null);
   const [savePending, setSavePending] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [closeConfirmOpen, setCloseConfirmOpen] = useState(false);
 
   const loadMembers = useCallback(async () => {
     if (api === null) return;
@@ -729,6 +740,32 @@ function TicketDistributionSheet({ open, application, editable, currentUserId, n
       setMembersLoading(false);
     }
   }, [api, groupId]);
+
+  useEffect(() => {
+    const dialog = closeConfirmDialogRef.current;
+    if (dialog === null) return;
+    if (closeConfirmOpen && open) {
+      if (!dialog.open) {
+        const active = document.activeElement;
+        closeConfirmRestoreFocusRef.current = active instanceof HTMLElement && dialogRef.current?.contains(active) === true ? active : null;
+        if (typeof dialog.showModal === "function") dialog.showModal();
+        else dialog.setAttribute("open", "");
+      }
+      closeConfirmStayButtonRef.current?.focus();
+      return;
+    }
+    if (!dialog.open) return;
+    if (typeof dialog.close === "function") dialog.close();
+    else dialog.removeAttribute("open");
+    const restoreFocus = closeConfirmRestoreFocusRef.current;
+    closeConfirmRestoreFocusRef.current = null;
+    if (restoreFocus !== null && restoreFocus.isConnected) restoreFocus.focus();
+    else closeButtonRef.current?.focus();
+  }, [closeConfirmOpen, open]);
+
+  useEffect(() => {
+    if (!open) setCloseConfirmOpen(false);
+  }, [open]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -765,6 +802,26 @@ function TicketDistributionSheet({ open, application, editable, currentUserId, n
 
   function updateRow(seq: number, patch: Partial<Omit<DistributionDraft, "seq">>) {
     setRows((current) => current.map((row) => row.seq === seq ? { ...row, ...patch } : row));
+  }
+
+  const dirty = editable && !sameDistributionInputs(rows, distributionDrafts(application));
+
+  function requestClose() {
+    if (closeConfirmOpen) return;
+    if (dirty) {
+      setCloseConfirmOpen(true);
+      return;
+    }
+    onClose();
+  }
+
+  function stayOnSheet() {
+    setCloseConfirmOpen(false);
+  }
+
+  function discardChangesAndClose() {
+    setCloseConfirmOpen(false);
+    onClose();
   }
 
   async function save() {
@@ -806,13 +863,14 @@ function TicketDistributionSheet({ open, application, editable, currentUserId, n
   const titleDetail = `${application.saleName ?? "受付名なし"} ${application.quantity}枚`;
 
   return (
+    <>
     <dialog
       ref={dialogRef}
       aria-labelledby="ticket-distribution-sheet-title"
       className="fixed inset-x-0 bottom-0 top-auto z-50 mx-auto max-h-[88dvh] w-full max-w-lg overflow-y-auto rounded-t-[28px] border-0 bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-foreground shadow-[0_-8px_32px_rgb(0_0_0/0.5)] backdrop:bg-black/60"
       onCancel={(event) => {
         event.preventDefault();
-        onClose();
+        requestClose();
       }}
     >
       <div className="space-y-4">
@@ -824,7 +882,7 @@ function TicketDistributionSheet({ open, application, editable, currentUserId, n
           </div>
           <div className="grid shrink-0 justify-items-end gap-1">
             <p className="max-w-36 truncate text-[13px] font-bold text-muted-foreground">{titleDetail}</p>
-            <button ref={closeButtonRef} type="button" aria-label="閉じる" onClick={onClose} className="grid size-8 place-items-center rounded-full bg-secondary text-xl leading-none focus-visible:outline-2 focus-visible:outline-ring">
+            <button ref={closeButtonRef} type="button" aria-label="閉じる" onClick={requestClose} className="grid size-8 place-items-center rounded-full bg-secondary text-xl leading-none focus-visible:outline-2 focus-visible:outline-ring">
               <span aria-hidden="true">×</span>
             </button>
           </div>
@@ -888,6 +946,27 @@ function TicketDistributionSheet({ open, application, editable, currentUserId, n
         </Button>}
       </div>
     </dialog>
+    <dialog
+      ref={closeConfirmDialogRef}
+      role="alertdialog"
+      aria-labelledby="ticket-distribution-close-title"
+      aria-describedby="ticket-distribution-close-description"
+      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-sm overflow-y-auto rounded-lg border-0 bg-card p-4 text-foreground shadow-[0_8px_24px_rgb(0_0_0/0.5)] backdrop:bg-black/60"
+      onCancel={(event) => {
+        event.preventDefault();
+        stayOnSheet();
+      }}
+    >
+      <div className="space-y-3">
+        <h2 id="ticket-distribution-close-title" className="font-bold">入力を捨てて閉じますか</h2>
+        <p id="ticket-distribution-close-description" className="text-[13px]">シートを閉じると、保存していない渡し先や「渡した」の入力は残りません。</p>
+        <div className="grid grid-cols-2 gap-3">
+          <Button ref={closeConfirmStayButtonRef} onClick={stayOnSheet}>シートに残る</Button>
+          <Button variant="outline" onClick={discardChangesAndClose}>捨てて閉じる</Button>
+        </div>
+      </div>
+    </dialog>
+    </>
   );
 }
 

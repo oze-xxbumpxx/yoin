@@ -427,3 +427,29 @@
 - 選ばなかった理由: B（直す点は無かった）
 - 反映先: docs/design-assets/screens/ticket-rest/screen-push-remove-confirm.jpg、docs/designs/ticket-rest.md
 - 決めた日: 2026-12-23
+
+### 分配のシートを変えて閉じるとき、確かめるか
+
+<!-- id: tr-dist-close -->
+
+- 工程: 設計
+- 種類: 画面
+- 領域: 画面の体験
+- 優先度: 中
+- 状態: 決定
+- なぜ今: PR #514のレビューで、分配のシートは入力を変えたまま閉じると何も聞かずに消えることが分かった。申込を直す画面は離れる前に確かめるので、シートも同じ重さで扱うかを決める。
+- 根拠: Issue #515、apps/web/src/app/ticket.tsxの`TicketApplicationLeaveDialog`、見本docs/design-assets/screens/ticket-rest/screen-distribution-sheet.jpg
+- 選択肢:
+  - A) 変えて閉じるときだけ確かめる。残る方を選ぶとシートと入力が残り、捨てる方を選ぶと閉じて保存済みの内容に戻る
+    - 利点: 入力が黙って消えない。何も変えていないときと、読むだけの人の操作は増えない
+    - 欠点: 変えたあとは閉じるまで1回多く押す
+  - B) 確かめずに閉じる
+    - 利点: いつでも1回で閉じられる
+    - 欠点: 入力が何も聞かずに消える
+- 推奨: A（申込を直す画面で離れる前に確かめる形とそろい、入力の消失を防げる）
+- 決定: A
+- 推奨と同じか: 同じ
+- 理由: 2026-12-23に大関さんが「確かめを出す」と決めた
+- 選ばなかった理由: B（入力が何も聞かずに消える）
+- 反映先: docs/designs/ticket-rest.md、apps/web/src/app/ticket.tsx
+- 決めた日: 2026-12-23
