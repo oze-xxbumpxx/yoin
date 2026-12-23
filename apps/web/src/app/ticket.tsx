@@ -869,7 +869,16 @@ function TicketDistributionSheet({ open, application, editable, currentUserId, n
         requestClose();
       }}
       onClose={() => {
-        if (open) onClose();
+        if (!open) return;
+        if (dirty || savePending) {
+          const dialog = dialogRef.current;
+          if (dialog !== null && !dialog.open) {
+            if (typeof dialog.showModal === "function") dialog.showModal();
+            else dialog.setAttribute("open", "");
+          }
+          return;
+        }
+        onClose();
       }}
     >
       <div className="space-y-4">

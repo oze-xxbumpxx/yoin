@@ -144,6 +144,7 @@ test("TX-01: AがBとゲストへ分配し、Bの公演の画面に「あなた�
   await expect(sheet).toBeVisible();
   await expect(firstRow.getByText("自分")).toBeVisible();
 
+  await sheet.getByRole("heading", { name: "スマチケの分配" }).click();
   await owner.page.keyboard.press("Escape");
   await expect(closeConfirm).toBeVisible();
   await captureMobilePrScreen(owner.page, "ticket-distribution-close-confirm");
