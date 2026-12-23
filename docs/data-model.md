@@ -226,7 +226,7 @@ yoinに登録した人。Better Authの言葉はこのテーブルの`auth_user_
 | `drafts_prefixes` | text | null可。`leave`と退会で、片づける下書きの画像の置き場（`groups/<group_id>/drafts/<user_id>/<joined_at>/`）のJSONの配列。ジョブを作るときに、そのときの所属の`joined_at`から決めて書く。`leave`は1つ、退会は本人が入っていた全部のグループの分になる。`withdrawing`のあいだは新しいグループに入れないので、あとから増えない（R21） |
 | `step` | text | 次に行う段階（例：`attendance`）。ここから再開する |
 | `status` | text | `running` / `failed`。終わった行は消すので、終わりを表す値は無い（2026-12-24）。Queuesの再試行を使い切って失敗キューに移ったら`failed`にし、Cronは入れ直さない（ADR-0008の決定1） |
-| `attempts` | smallint | 失敗した回数 |
+| `attempts` | smallint | 今の段が進まないまま始めた回数。段が進むか、画像を1件でも消せたら0に戻す（2026-12-24） |
 | `last_error` | text | null可。段の名前とエラーの種類だけを書き、個人の情報（名前、メールアドレス、内容）は書かない（2026-11-21） |
 | `created_at` | timestamptz |  |
 | `updated_at` | timestamptz |  |
@@ -563,7 +563,7 @@ APIが一時置き場に画像を上げた記録。R2の容量の上限を、確
 | `title` | text |  |
 | `body` | text |  |
 | `url` | text | null可。通知を押したときに開く画面 |
-| `status` | text | `scheduled` → `sending` → `sent`、または`canceled`。取り消せるのは`scheduled`だけ（F5）。D1を過去の時点に戻したあと、届いたかを確かめられない予約は`held`にし、オーナーが送るか取り消すかを決める（R22） |
+| `status` | text | `scheduled` → `sending` → `sent`、または`canceled`。取り消せるのは`scheduled`だけ（F5）。ただし、解散・退会・外す・抜けるの片づけでは`sending`も`canceled`にし、`claimed_at`と`retry_at`を空にして残りの端末への送信を止める（2026-12-24）。D1を過去の時点に戻したあと、届いたかを確かめられない予約は`held`にし、オーナーが送るか取り消すかを決める（R22） |
 | `claimed_at` | timestamptz | null可。Cronが引き受けた時刻。1回の送信を終えて送れていない端末が残ったとき（`retry_at`も入れる）と、1回のCronの端末の数の上限で止めたとき（`retry_at`はnullのまま）にnullに戻す |
 | `sent_at` | timestamptz | null可。最初に端末の配信サービスが受理した時刻。sentでnullなら、1台も受理されず完了。別IDで作り直す行はnullから始める |
 
