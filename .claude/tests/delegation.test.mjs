@@ -21,7 +21,10 @@ import {
   extractPlanTask,
   checkScreenDesign,
   findTaskIssue,
+  githubRepoSlug,
   openTask,
+  screenImagePaths,
+  splitHumanSection,
   taskIssueBody,
   firstCiCommit,
   formatSummary,
@@ -632,6 +635,116 @@ test('新しい画面: 合意の無い新しい画面のタスクからはIssue�
   const plan = '<!-- delegation-task:record -->\n- 新しい画面: 自分の参戦の画面。デザイン合意: attendance/screen-list\n<!-- /delegation-task -->\n';
   const git = (args) => (args[0] !== 'show' ? '' : args[1].endsWith('register.md') ? REGISTER : plan);
   assert.throws(() => openTask({ planPath: 'docs/implementation-plans/attendance.md', taskKey: 'attendance:record', title: 't', model: 'swe-2-high' }, { run: () => assert.fail('Issueを作った'), git }), /大関さんの決定」にありません/);
+});
+
+const HUMAN_TASK = [
+  '<!-- human -->',
+  '- 今まで → これから: 日付がずれて見えていた。直すと、一覧の日付が手元の日付になる。',
+  '- 使う人の流れ:',
+  '  1. 一覧を開く。',
+  '  2. 日付を見る。',
+  '  3. ずれていないことを確かめる。',
+  '- 気にすること: 日付の境は、使う人の地域の日付で見る。',
+  '<!-- /human -->',
+  '',
+  '## 目的',
+  '',
+  '日付を直す。',
+  '',
+  '- 新しい画面: なし',
+].join('\n');
+
+test('open-task: 人間向け区間が無いタスクは従来どおりの本文', () => {
+  const body = taskIssueBody('polish:fix-date', 'a'.repeat(64), '## 目的\n\n日付を直す。');
+  assert.equal(
+    body,
+    [
+      `<!-- delegation-task-key: polish:fix-date digest: ${'a'.repeat(64)} -->`,
+      '## 目的',
+      '',
+      '日付を直す。',
+      '',
+      '## 進め方',
+      '',
+      '`.agents/skills/devin-workflow/SKILL.md`に従う。ブランチは`devin/<内容>-<この Issue の番号>`。PR本文に`Closes #<この Issue の番号>`を書く。',
+      '',
+    ].join('\n'),
+  );
+  assert.equal(splitHumanSection('## 目的'), null);
+  assert.equal(splitHumanSection('<!-- human -->\n途中で終わる'), null);
+  assert.equal(splitHumanSection('前置き\n<!-- human -->\nあと\n<!-- /human -->'), null);
+});
+
+test('open-task: 人間向け区間があるタスクは上段に出し、残りを折りたたむ', () => {
+  const digest = 'a'.repeat(64);
+  const body = taskIssueBody('polish:fix-date', digest, HUMAN_TASK, { repo: 'oze-xxbumpxx/yoin' });
+  assert.match(body, new RegExp(`^<!-- delegation-task-key: polish:fix-date digest: ${digest} -->\\n`));
+  assert.match(body, /今まで → これから: 日付がずれて見えていた/);
+  assert.doesNotMatch(body, /<!-- human -->/);
+  assert.match(body, /<details>\n<summary>Devin向けの詳細（変更内容・読む資料・完了条件・進め方）<\/summary>\n\n## 目的/);
+  assert.match(body, /## 進め方[\s\S]*<\/details>/);
+  assert.doesNotMatch(body, /<img /);
+  const detailsAt = body.indexOf('<details>');
+  assert.ok(body.indexOf('今まで → これから') < detailsAt);
+  assert.ok(body.indexOf('## 目的') > detailsAt);
+});
+
+test('open-task: 区間の印のあとに空行があっても人間向け上段と折りたたみが出る', () => {
+  const plan = [
+    '<!-- delegation-task:fix-date -->',
+    '',
+    '<!-- human -->',
+    '- 今まで → これから: 日付がずれて見えていた。直すと、一覧の日付が手元の日付になる。',
+    '- 使う人の流れ: 一覧を開く。日付を見る。',
+    '- 気にすること: 日付の境は、使う人の地域の日付で見る。',
+    '<!-- /human -->',
+    '',
+    '## 目的',
+    '',
+    '日付を直す。',
+    '',
+    '- 新しい画面: なし',
+    '<!-- /delegation-task -->',
+    '',
+  ].join('\n');
+  const { body, digest } = extractPlanTask(plan, 'polish:fix-date');
+  assert.equal(body.startsWith('\n'), true);
+  const issue = taskIssueBody('polish:fix-date', digest, body, { repo: 'oze-xxbumpxx/yoin' });
+  assert.match(issue, /今まで → これから: 日付がずれて見えていた/);
+  assert.match(issue, /<details>\n<summary>Devin向けの詳細（変更内容・読む資料・完了条件・進め方）<\/summary>\n\n## 目的/);
+  assert.ok(issue.indexOf('今まで → これから') < issue.indexOf('<details>'));
+  assert.ok(issue.indexOf('## 目的') > issue.indexOf('<details>'));
+});
+
+test('open-task: 画面見本のパスは重複を除いて横に並べ、危ないパスは埋め込まない', () => {
+  const withImages = [
+    '<!-- human -->',
+    '- 今まで → これから: 品目を足せる。',
+    '- 使う人の流れ: 下書きを開く。写真を切る。確定する。',
+    '- 気にすること: 写真が無くても確定できる。',
+    '<!-- /human -->',
+    '',
+    '見本は`docs/design-assets/screens/studio/s14-merch-draft.jpg`と`docs/design-assets/screens/studio/s14-merch-draft-error.jpg`。',
+    '同じ見本`docs/design-assets/screens/studio/s14-merch-draft.jpg`をもう一度書く。',
+    '外の画像`docs/design-assets/screens/../secret.png`と`docs/other/screen.png`は使わない。',
+    '',
+    '- 新しい画面: なし',
+  ].join('\n');
+  assert.deepEqual(screenImagePaths(withImages), [
+    'docs/design-assets/screens/studio/s14-merch-draft.jpg',
+    'docs/design-assets/screens/studio/s14-merch-draft-error.jpg',
+  ]);
+  const body = taskIssueBody('merch:draft', 'b'.repeat(64), withImages, { repo: 'oze-xxbumpxx/yoin' });
+  const first = '<img src="https://github.com/oze-xxbumpxx/yoin/blob/main/docs/design-assets/screens/studio/s14-merch-draft.jpg?raw=true" width="240" alt="画面の見本: studio/s14-merch-draft">';
+  const second = '<img src="https://github.com/oze-xxbumpxx/yoin/blob/main/docs/design-assets/screens/studio/s14-merch-draft-error.jpg?raw=true" width="240" alt="画面の見本: studio/s14-merch-draft-error">';
+  assert.match(body, new RegExp(`${first.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} ${second.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
+  assert.equal([...body.matchAll(/<img /g)].length, 2);
+  assert.doesNotMatch(body, /<img[^>]*secret\.png/);
+  assert.doesNotMatch(body, /<img[^>]*docs\/other/);
+  assert.ok(body.indexOf(first) < body.indexOf('<details>'));
+  assert.equal(githubRepoSlug('https://x-access-token:dummy@github.com/oze-xxbumpxx/yoin.git'), 'oze-xxbumpxx/yoin');
+  assert.equal(githubRepoSlug('git@github.com:oze-xxbumpxx/yoin.git'), 'oze-xxbumpxx/yoin');
+  assert.equal(githubRepoSlug('not-a-repo'), 'oze-xxbumpxx/yoin');
 });
 
 test('open-task: 進め方のブランチ名は手順の1行と同じ形', () => {
