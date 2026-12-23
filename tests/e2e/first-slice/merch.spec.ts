@@ -16,7 +16,6 @@ import type { SeededMember, SeededOwner } from "../../support/first-slice/seeded
 import {
   cleanupFirstSliceMember,
   cleanupFirstSliceOwner,
-  seedFirstSliceMember,
   seedFirstSliceOwner,
 } from "../../support/first-slice/seeded-owner.ts";
 import { executeD1, sqlText, voidServerInfo } from "../../support/first-slice/void-runtime.ts";
@@ -52,7 +51,7 @@ type SharedFlow = {
   owner: UserSession;
   member: UserSession;
   seededOwner: SeededOwner;
-  seededMember: SeededMember;
+  joinedMember: SeededMember | null;
   groupId: string;
   concertId: string;
   concertUrl: string;
@@ -68,12 +67,11 @@ test.beforeAll(async ({ browser }) => {
   const owner = await createUserSession(browser, ownerUserAgent, await createTestPushDevice("merch-mx01-owner"));
   const member = await createUserSession(browser, memberUserAgent, await createTestPushDevice("merch-mx01-member"));
   const seededOwner = await seedFirstSliceOwner(owner.context, { displayName: ownerName, groupName });
-  const seededMember = await seedFirstSliceMember(member.context, { displayName: memberName, groupId: seededOwner.groupId });
   shared = {
     owner,
     member,
     seededOwner,
-    seededMember,
+    joinedMember: null,
     groupId: seededOwner.groupId,
     concertId: "",
     concertUrl: "",
@@ -88,7 +86,7 @@ test.afterAll(async () => {
   if (current !== null) {
     try {
       try {
-        cleanupFirstSliceMember(current.seededMember);
+        if (current.joinedMember !== null) cleanupFirstSliceMember(current.joinedMember);
       } finally {
         cleanupFirstSliceOwner(current.seededOwner);
       }
@@ -104,6 +102,53 @@ test.afterAll(async () => {
 function requireShared(): SharedFlow {
   if (shared === null) throw new Error("shared merch E2E flow is missing");
   return shared;
+}
+
+async function issueMerchInvite(page: Page): Promise<string> {
+  await page.getByRole("link", { name: /メンバーと招待/u }).click();
+  await expect(page.getByRole("heading", { name: "メンバーと招待" })).toBeVisible();
+  await page.getByRole("button", { name: "招待リンクを発行" }).click();
+  const input = page.getByRole("textbox", { name: "招待リンク" });
+  await expect(input).toBeVisible();
+  return await input.inputValue();
+}
+
+async function joinMerchInvite(page: Page, inviteUrl: string): Promise<void> {
+  await page.goto(inviteUrl);
+  await expect(page.getByRole("heading", { name: "ログイン" })).toBeVisible();
+  await page.getByRole("button", { name: "パスキーを登録" }).click();
+  await expect(page.getByRole("heading", { name: `「${groupName}」に招待されました。` })).toBeVisible({ timeout: 15_000 });
+  await page.getByLabel("表示名").fill(memberName);
+  await page.getByRole("button", { name: "参加する" }).click();
+  await expect(page).toHaveURL(/\/groups\/[0-9a-f-]+$/u, { timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: groupName })).toBeVisible();
+}
+
+function readJoinedMember(groupId: string): SeededMember {
+  const userRows = executeD1(
+    "DB",
+    `SELECT id, auth_user_id AS authUserId FROM groups_users WHERE display_name = ${sqlText(memberName)};`,
+  )[0]?.results ?? [];
+  if (userRows.length !== 1) throw new Error("joined member user is missing");
+  const user = recordOf(userRows[0]);
+  if (typeof user?.id !== "string" || typeof user.authUserId !== "string") throw new Error("joined member user has an unexpected shape");
+  const personalRows = executeD1(
+    "DB",
+    `SELECT id FROM groups_groups WHERE owner_user_id = ${sqlText(user.id)} AND kind = 'personal';`,
+  )[0]?.results ?? [];
+  if (personalRows.length !== 1 || typeof personalRows[0]?.id !== "string") throw new Error("joined member personal group is missing");
+  const sessionRows = executeD1(
+    "DB",
+    `SELECT token FROM auth_session WHERE userId = ${sqlText(user.authUserId)};`,
+  )[0]?.results ?? [];
+  if (sessionRows.length !== 1 || typeof sessionRows[0]?.token !== "string") throw new Error("joined member auth session is missing");
+  return {
+    authUserId: user.authUserId,
+    userId: user.id,
+    personalGroupId: personalRows[0].id,
+    groupId,
+    sessionToken: sessionRows[0].token,
+  };
 }
 
 async function blurAndScrollTop(page: Page): Promise<void> {
@@ -354,8 +399,9 @@ test("MX-01準備: オーナーとメンバーのグループにツアー公演�
   const { origin } = voidServerInfo();
   await flow.owner.page.goto(`${origin}/groups/${flow.groupId}`);
   await expect(flow.owner.page.getByRole("heading", { name: groupName })).toBeVisible();
-  await flow.member.page.goto(`${origin}/groups/${flow.groupId}`);
-  await expect(flow.member.page.getByRole("heading", { name: groupName })).toBeVisible();
+  const inviteUrl = await issueMerchInvite(flow.owner.page);
+  await joinMerchInvite(flow.member.page, inviteUrl);
+  flow.joinedMember = readJoinedMember(flow.groupId);
 
   const [firstConcertUrl] = await createTourWithConcerts(flow.owner.page, flow.groupId, {
     tourName,
