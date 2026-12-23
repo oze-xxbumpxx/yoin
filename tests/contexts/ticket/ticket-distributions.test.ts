@@ -8,6 +8,20 @@ import type { DistributionResponseItem } from "./ticket-distribution-test-utils.
 
 setupTicketDistributionFixtures();
 
+function addActiveMembers(countToAdd: number) {
+  return Array.from({ length: countToAdd }, (_, index) => {
+    const authUserId = id();
+    const userId = id();
+    sqlite.prepare("INSERT INTO auth_user (id, name, email, emailVerified, createdAt, updatedAt) VALUES (?, ?, ?, 0, ?, ?)")
+      .run(authUserId, `Member ${index + 1}`, `member-${index + 1}@example.invalid`, now, now);
+    sqlite.prepare("INSERT INTO groups_users (id, auth_user_id, display_name, status, created_at) VALUES (?, ?, ?, 'active', ?)")
+      .run(userId, authUserId, `Member ${index + 1}`, now);
+    sqlite.prepare("INSERT INTO groups_members (group_id, user_id, joined_at, status) VALUES (?, ?, ?, 'active')")
+      .run(groupId, userId, now);
+    return userId;
+  });
+}
+
 describe("TR01 ticket distribution API", () => {
 it("TD-01/TD-06/TD-07 saves members, guests, empty tickets and time-only rows", async () => {
     const applicationId = await createSmartApplication();
@@ -150,6 +164,16 @@ it("TD-01/TD-06/TD-07 saves members, guests, empty tickets and time-only rows", 
     expect(repeated.status).toBe(409);
     expect(repeated.body).toMatchObject({ code: "stale_version" });
     expect(distributionState(applicationId)).toEqual(before);
+
+    const reducedId = await createSmartApplication();
+    const reducedDetail = await api("ticketApplication", { as: "b", resourceId: reducedId });
+    const reducedOriginalVersion = (reducedDetail.body as { updatedAt: string }).updatedAt;
+    expect((await patch(reducedId, { quantity: 2 })).status).toBe(200);
+    const reducedBefore = distributionState(reducedId);
+    const staleOverflow = await putDistributions(reducedId, allDistributionItems(3), { updatedAt: reducedOriginalVersion });
+    expect(staleOverflow.status).toBe(409);
+    expect(staleOverflow.body).toMatchObject({ code: "stale_version" });
+    expect(distributionState(reducedId)).toEqual(reducedBefore);
   });
 
   it("TD-15〜TD-22 validates seq, duplicate seq, exclusivity and guest-name boundaries", async () => {
@@ -422,5 +446,22 @@ it("TD-01/TD-06/TD-07 saves members, guests, empty tickets and time-only rows", 
 
     expect(response.status).not.toBe(200);
     expect(distributionState(applicationId)).toEqual(before);
+  });
+
+  it("regression: saves 95 and 99 distinct member recipients within the D1 bind limit", async () => {
+    const recipientIds = [users.a.user, users.b.user, ...addActiveMembers(97)];
+    expect(new Set(recipientIds).size).toBe(99);
+
+    for (const recipientCount of [95, 99]) {
+      const applicationId = await createSmartApplication({ quantity: 99 });
+      const items = allDistributionItems(99).map((item, index) => ({
+        ...item,
+        userId: index < recipientCount ? recipientIds[index] : null,
+      }));
+      const response = await putDistributions(applicationId, items);
+      expect(response.status).toBe(200);
+      expect(distributionRows(applicationId)).toHaveLength(recipientCount);
+      expect(distributionRows(applicationId).filter((row) => row.userId !== null)).toHaveLength(recipientCount);
+    }
   });
 });

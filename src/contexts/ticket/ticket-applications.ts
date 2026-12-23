@@ -142,11 +142,12 @@ function distributionGuestName(value: unknown, path: string): string | null {
   return trimmed;
 }
 
-function distributionInput(input: unknown, maximumSeq: number): { clientUpdatedAt: number; items: DistributionItemInput[] } {
+function distributionInput(input: unknown, maximumSeq: number, currentUpdatedAt: number): { clientUpdatedAt: number; items: DistributionItemInput[] } {
   const data = objectFields(input, ["updatedAt", "items"]);
   if (!("updatedAt" in data)) invalid("updatedAt", "required");
   const clientUpdatedAt = timestamp(data.updatedAt, "updatedAt");
   if (clientUpdatedAt === null) invalid("updatedAt");
+  if (clientUpdatedAt !== currentUpdatedAt) throw new GroupError("stale_version");
   if (!("items" in data)) invalid("items", "required");
   if (!Array.isArray(data.items)) invalid("items");
   const seen = new Set<number>();
@@ -569,17 +570,17 @@ export function ticketApplicationService({ db, now = Date.now }: { db: GroupData
     row: ApplicationRow, actorId: string, groupId: string, clientUpdatedAt: number, recipientIds: string[],
   ) {
     const uniqueRecipientIds = [...new Set(recipientIds)];
-    const memberCheck = uniqueRecipientIds.length === 0
-      ? "1 = 1"
-      : `(SELECT count(DISTINCT recipient_member.user_id)
-          FROM groups_members recipient_member
-          JOIN groups_users recipient_user ON recipient_user.id = recipient_member.user_id
-          WHERE recipient_member.group_id = a.group_id AND recipient_member.status = 'active'
-            AND recipient_user.status = 'active'
-            AND recipient_member.user_id IN (${uniqueRecipientIds.map(() => "?").join(",")})
-        ) = ?`;
-    const values: BindValue[] = [actorId, row.id, groupId, actorId, clientUpdatedAt];
-    if (uniqueRecipientIds.length > 0) values.push(...uniqueRecipientIds, uniqueRecipientIds.length);
+    const memberCheck = `(? = 0 OR (SELECT count(DISTINCT recipient_member.user_id)
+      FROM groups_members recipient_member
+      JOIN groups_users recipient_user ON recipient_user.id = recipient_member.user_id
+      WHERE recipient_member.group_id = a.group_id AND recipient_member.status = 'active'
+        AND recipient_user.status = 'active'
+        AND recipient_member.user_id IN (SELECT value FROM json_each(?))
+    ) = ?)`;
+    const values: BindValue[] = [
+      actorId, row.id, groupId, actorId, clientUpdatedAt,
+      uniqueRecipientIds.length, JSON.stringify(uniqueRecipientIds), uniqueRecipientIds.length,
+    ];
     return query(`INSERT INTO write_guards (ok) SELECT 0 WHERE NOT EXISTS (
       SELECT 1
       FROM ticket_ticket_applications a
@@ -620,7 +621,7 @@ export function ticketApplicationService({ db, now = Date.now }: { db: GroupData
 
   async function saveTicketDistributions(authUserId: string | null, groupId: string, applicationId: string, input: unknown) {
     const { actor, row } = await applicationForWrite(authUserId, groupId, applicationId);
-    const data = distributionInput(input, row.quantity);
+    const data = distributionInput(input, row.quantity, row.updatedAt);
     const existing = await distributionsForApplication(row.id);
     const distributedAtBySeq = new Map(existing.map((distribution) => [distribution.seq, distribution.distributedAt]));
     const timestamp = now();

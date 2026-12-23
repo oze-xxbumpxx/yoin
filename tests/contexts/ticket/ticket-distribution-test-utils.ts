@@ -20,11 +20,16 @@ function database(sqliteDatabase: DatabaseSync): GroupDatabase {
   class Statement implements GroupStatement {
     constructor(readonly sql: string, readonly values: (string | number | null)[] = []) {}
     bind(...values: (string | number | null)[]): Statement { return new Statement(this.sql, values); }
+    assertD1BindLimit() {
+      if (this.values.length > 100) throw new Error(`D1 bind limit exceeded: ${this.values.length}`);
+    }
     async first<T>(): Promise<T | null> {
+      this.assertD1BindLimit();
       return (sqliteDatabase.prepare(this.sql).get(...this.values) as T | undefined) ?? null;
     }
     async all<T>(): Promise<{ results: T[] }> { return this.execute<T>(); }
     execute<T>(): { results: T[] } {
+      this.assertD1BindLimit();
       return { results: sqliteDatabase.prepare(this.sql).all(...this.values) as T[] };
     }
   }
