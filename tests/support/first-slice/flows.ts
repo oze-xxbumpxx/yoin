@@ -220,12 +220,14 @@ export async function createTicketApplication(page: Page, concertUrl: string, in
   paymentDeadline: string;
   pickupStartsAt: string;
   seatOrEntryNumber: string;
+  pickupMethod?: "convenience" | "smart";
 }): Promise<string> {
   await page.goto(concertUrl);
   await page.getByRole("link", { name: "申込を足す" }).click();
   await expect(page.getByRole("heading", { name: "申込を足す" })).toBeVisible();
   await page.getByLabel("受付名").fill(input.saleName);
   await page.getByLabel("枚数").fill(input.quantity);
+  if (input.pickupMethod === "smart") await page.getByText("スマートチケット", { exact: true }).click();
   await page.getByRole("button", { name: "次へ" }).click();
   await page.getByLabel("結果発表日時").fill(input.resultAnnouncedAt);
   await page.getByLabel("入金期限").fill(input.paymentDeadline);
