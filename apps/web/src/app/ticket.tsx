@@ -866,6 +866,7 @@ function TicketDistributionSheet({ open, application, editable, currentUserId, n
       className="fixed inset-x-0 bottom-0 top-auto z-50 mx-auto max-h-[88dvh] w-full max-w-lg overflow-y-auto rounded-t-[28px] border-0 bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-foreground shadow-[0_-8px_32px_rgb(0_0_0/0.5)] backdrop:bg-black/60"
       onCancel={(event) => {
         event.preventDefault();
+        if (!event.cancelable) return;
         requestClose();
       }}
       onClose={() => {
