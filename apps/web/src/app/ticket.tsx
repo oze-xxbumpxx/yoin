@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { Button } from "../components/ui/button";
@@ -6,10 +6,11 @@ import { ConcertArt } from "../components/ui/concert-art";
 import { StatusBadge } from "../components/ui/status-badge";
 import type { StatusBadgeTone } from "../components/ui/status-badge";
 import { useAccount } from "./account-provider";
-import { concertColor } from "./concert-utils";
+import { concertColor, ticketTextColor } from "./concert-utils";
+import { memberColor } from "./member-color";
 import { NavigationBlocker } from "./navigation-blocker";
 import type { LeaveBlocker } from "./navigation-blocker";
-import type { Concert, PushSubscription, TicketApplication, TicketApplicationInput } from "./registration";
+import type { Concert, Member, PushSubscription, TicketApplication, TicketApplicationInput } from "./registration";
 import { RegistrationError } from "./registration";
 import {
   ActionProgress, detailClass, newRequestId, Notice, notifyTicketApplicationsChanged, RegistrationScreen, registrationMessage, useAction,
@@ -136,6 +137,7 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
   const stepHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const previousStepRef = useRef(step);
   const [heading, setHeading] = useState<HTMLHeadingElement | null>(null);
+  const [distributionRemovalCount, setDistributionRemovalCount] = useState<number | null>(null);
 
   useEffect(() => {
     if (initial === null) return;
@@ -189,9 +191,17 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
     };
   }
 
-  async function save() {
+  function removedDistributionCount(value: TicketApplicationInput) {
+    if (initial === null) return 0;
+    const distributions = initial.distributions ?? [];
+    if (distributions.length === 0) return 0;
+    if (value.pickupMethod === "convenience" && initial.pickupMethod !== "convenience") return distributions.length;
+    if (value.quantity < initial.quantity) return distributions.filter((distribution) => distribution.seq > value.quantity).length;
+    return 0;
+  }
+
+  async function savePayload(value: TicketApplicationInput) {
     if (api === null) return;
-    const value = payload();
     if (initial !== null) {
       try {
         await api.updateTicketApplication(groupId, initial.id, { ...value, updatedAt: initial.updatedAt });
@@ -209,6 +219,16 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
     const created = await api.createTicketApplication(groupId, { id: attempt.current.id, concertId: concert.id, status, ...value });
     notifyTicketApplicationsChanged();
     await navigate(`/groups/${groupId}/ticket-applications/${created.id}`);
+  }
+
+  async function save() {
+    const value = payload();
+    const removed = removedDistributionCount(value);
+    if (removed > 0) {
+      setDistributionRemovalCount(removed);
+      return;
+    }
+    await savePayload(value);
   }
 
   return (
@@ -292,6 +312,16 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
         </form>
       </div>
       <TicketApplicationLeaveDialog blocker={blocker} fallbackFocus={heading} />
+      <DistributionRemovalDialog
+        count={distributionRemovalCount}
+        pending={action.pending}
+        onCancel={() => setDistributionRemovalCount(null)}
+        onConfirm={() => {
+          const value = payload();
+          setDistributionRemovalCount(null);
+          void action.run(() => savePayload(value), "save", ticketError);
+        }}
+      />
     </RegistrationScreen>
     )}</NavigationBlocker>
   );
@@ -370,7 +400,33 @@ function TicketApplicationDetail({ data, reload }: { data: DetailData; reload: (
   const action = useAction<"status" | "delete">();
   const { application, concert } = data;
   const applicant = account?.account?.kind === "registered" && account.account.user.userId === application.applicantUserId;
+  const currentUserId = account?.account?.kind === "registered" ? account.account.user.userId : null;
   const next = nextTicketActions([application], Date.now())[0] ?? null;
+  const [distributionSheetOpen, setDistributionSheetOpen] = useState(false);
+  const [distributionSheetResetKey, setDistributionSheetResetKey] = useState(0);
+  const [distributionNotice, setDistributionNotice] = useState<string | null>(null);
+  const staleDistributionVersionRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const staleVersion = staleDistributionVersionRef.current;
+    if (staleVersion === null || application.updatedAt === staleVersion) return;
+    staleDistributionVersionRef.current = null;
+    setDistributionSheetResetKey((value) => value + 1);
+    setDistributionSheetOpen(true);
+  }, [application.updatedAt]);
+
+  function reloadDistributionsAndReopen() {
+    staleDistributionVersionRef.current = application.updatedAt;
+    setDistributionSheetOpen(false);
+    setDistributionNotice("申込が変わっていました。最新の内容を読み直しました。");
+    reload();
+  }
+
+  function reloadDistributionsForState() {
+    setDistributionSheetOpen(false);
+    setDistributionNotice("申込の状態か受取方法が変わっています。最新の内容を読み直しました。");
+    reload();
+  }
 
   async function changeStatus(status: TicketApplication["status"]) {
     if (api === null) return;
@@ -398,6 +454,13 @@ function TicketApplicationDetail({ data, reload }: { data: DetailData; reload: (
     <RegistrationScreen title="チケット申込" group header={<TicketDetailHeader applicant={applicant} />}>
       <ConcertLine concert={concert} />
       <ApplicationTicket application={application} />
+      {canRecordDistributions(application) && <>
+        <TicketDistributionEntry application={application} currentUserId={currentUserId} onOpen={() => {
+          setDistributionNotice(null);
+          setDistributionSheetOpen(true);
+        }} />
+        <Notice message={distributionNotice} />
+      </>}
       {application.displayStatus !== "lost" && application.displayStatus !== "expired" && <Progress status={application.status} />}
       {next !== null && next.kind !== "pickup" && application.displayStatus !== "expired" && <NextActionPanel
         next={next}
@@ -414,6 +477,20 @@ function TicketApplicationDetail({ data, reload }: { data: DetailData; reload: (
       {applicant && application.status === "paid" && <Button className="w-full" disabled={action.pending} onClick={() => void action.run(() => changeStatus("picked_up"), "status", ticketError)}>受取済みにする</Button>}
       {applicant && application.status === "won" && !paidActionInPanel && <Button className="w-full" disabled={action.pending} onClick={() => void action.run(() => changeStatus("paid"), "status", ticketError)}>入金済みにする</Button>}
       <DeadlineAndReminders application={application} pushSubscriptions={data.pushSubscriptions} />
+      <TicketDistributionSheet
+        key={`${application.id}:${distributionSheetResetKey}`}
+        open={distributionSheetOpen && canRecordDistributions(application)}
+        application={application}
+        editable={applicant}
+        currentUserId={currentUserId}
+        onClose={() => setDistributionSheetOpen(false)}
+        onSaved={() => {
+          setDistributionSheetOpen(false);
+          reload();
+        }}
+        onStaleVersion={reloadDistributionsAndReopen}
+        onApplicationStateChanged={reloadDistributionsForState}
+      />
       <Notice message={action.message} />
       {applicant && <div className="mt-auto grid gap-3 pb-2">
         {application.status === "applied" && <div className="grid grid-cols-2 gap-3">
@@ -425,6 +502,446 @@ function TicketApplicationDetail({ data, reload }: { data: DetailData; reload: (
         </div>
       </div>}
     </RegistrationScreen>
+  );
+}
+
+type DistributionDraft = {
+  seq: number;
+  userId: string | null;
+  displayName: string | null;
+  guestName: string;
+  distributed: boolean;
+};
+
+function canRecordDistributions(application: TicketApplication) {
+  return application.pickupMethod === "smart" &&
+    (application.status === "won" || application.status === "paid" || application.status === "picked_up");
+}
+
+function distributionDrafts(application: TicketApplication): DistributionDraft[] {
+  const bySeq = new Map((application.distributions ?? []).map((distribution) => [distribution.seq, distribution]));
+  return Array.from({ length: application.quantity }, (_, index) => {
+    const seq = index + 1;
+    const distribution = bySeq.get(seq);
+    return {
+      seq,
+      userId: distribution?.userId ?? null,
+      displayName: distribution?.displayName ?? null,
+      guestName: distribution?.guestName ?? "",
+      distributed: (distribution?.distributedAt ?? null) !== null,
+    };
+  });
+}
+
+function distributionRecipientName(distribution: NonNullable<TicketApplication["distributions"]>[number], currentUserId: string | null) {
+  if (distribution.userId !== null) {
+    if (distribution.userId === currentUserId) return "自分";
+    return distribution.displayName;
+  }
+  return distribution.guestName;
+}
+
+function distributionSummary(application: TicketApplication, currentUserId: string | null) {
+  const names: string[] = [];
+  for (const distribution of application.distributions ?? []) {
+    const name = distributionRecipientName(distribution, currentUserId);
+    if (name !== null && name !== "" && !names.includes(name)) names.push(name);
+  }
+  return names.length === 0 ? `${application.quantity}枚` : `${application.quantity}枚・${names.join("、")}`;
+}
+
+function firstCharacter(value: string) {
+  return Array.from(value)[0] ?? "";
+}
+
+function recipientView(row: DistributionDraft, currentUserId: string | null) {
+  if (row.userId !== null) {
+    const self = row.userId === currentUserId;
+    const displayName = row.displayName ?? "メンバー";
+    return {
+      primary: self ? "自分" : displayName,
+      secondary: self ? displayName : "メンバー",
+      avatar: firstCharacter(displayName),
+      color: memberColor(row.userId),
+      empty: false,
+    };
+  }
+  if (row.guestName.trim() !== "") {
+    return {
+      primary: row.guestName.trim(),
+      secondary: "yoinを使っていない人",
+      avatar: firstCharacter(row.guestName.trim()),
+      color: memberColor(`guest:${row.seq}`),
+      empty: false,
+    };
+  }
+  return {
+    primary: "渡し先を選ぶ",
+    secondary: "未入力",
+    avatar: "",
+    color: "",
+    empty: true,
+  };
+}
+
+function DistributionAvatar({ row, currentUserId }: { row: DistributionDraft; currentUserId: string | null }) {
+  const view = recipientView(row, currentUserId);
+  if (view.empty) {
+    return <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-card text-muted-foreground"><DistributionPersonIcon className="size-4" /></span>;
+  }
+  return <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full text-[13px] font-bold" style={{ backgroundColor: view.color, color: ticketTextColor(view.color, false) }}>{view.avatar}</span>;
+}
+
+function DistributionPersonIcon({ className }: { className: string }) {
+  return <svg aria-hidden="true" viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="8" r="3.2" /><path d="M5.5 20a6.5 6.5 0 0 1 13 0" /></svg>;
+}
+
+function DistributionEntryIcon() {
+  return <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="9" cy="8" r="3" /><path d="M3.5 19a5.5 5.5 0 0 1 11 0" /><circle cx="17" cy="9" r="2.4" /><path d="M14.5 19a4.5 4.5 0 0 1 7 0" /></svg>;
+}
+
+function TicketDistributionEntry({ application, currentUserId, onOpen }: {
+  application: TicketApplication;
+  currentUserId: string | null;
+  onOpen: () => void;
+}) {
+  return (
+    <section className="space-y-3">
+      <h2 className="text-[15px] font-bold">スマチケの分配</h2>
+      <button type="button" onClick={onOpen} className="flex min-h-20 w-full items-center gap-3 rounded-2xl bg-card p-4 text-left focus-visible:outline-2 focus-visible:outline-ring">
+        <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-secondary text-muted-foreground"><DistributionEntryIcon /></span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-bold">分配先を記録</span>
+          <span className="mt-1 block text-[13px] text-muted-foreground">{distributionSummary(application, currentUserId)}</span>
+        </span>
+        <span aria-hidden="true" className="shrink-0 text-xl leading-none text-muted-foreground">›</span>
+      </button>
+    </section>
+  );
+}
+
+function DistributionRecipientPicker({ row, members, currentUserId, onSelectMember, onGuestName, onClear }: {
+  row: DistributionDraft;
+  members: Member[];
+  currentUserId: string | null;
+  onSelectMember: (member: Member) => void;
+  onGuestName: (value: string) => void;
+  onClear: () => void;
+}) {
+  return (
+    <div className="space-y-3 border-t border-border px-4 py-3">
+      <div role="radiogroup" aria-label={`${row.seq}枚目の渡し先`} className="grid gap-2">
+        {members.map((member) => {
+          const selected = row.userId === member.userId;
+          const self = member.userId === currentUserId;
+          const label = self ? `自分（${member.displayName}）` : member.displayName;
+          return (
+            <button
+              key={member.userId}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              onClick={() => onSelectMember(member)}
+              className={`flex min-h-11 items-center justify-between rounded-xl px-3 text-left font-bold focus-visible:outline-2 focus-visible:outline-ring ${selected ? "bg-accent-soft text-accent-ink" : "bg-card"}`}
+            >
+              <span>{label}</span>
+              {selected && <StatusBadge tone="info">選択中</StatusBadge>}
+            </button>
+          );
+        })}
+      </div>
+      <label className={ticketLabelClass}>
+        yoinを使っていない人の名前
+        <input
+          value={row.guestName}
+          maxLength={50}
+          placeholder="50字まで"
+          onChange={(event) => onGuestName(event.currentTarget.value)}
+          className={ticketFieldClass}
+        />
+      </label>
+      <Button type="button" variant="outline" className="w-full" onClick={onClear}>空に戻す</Button>
+    </div>
+  );
+}
+
+function DistributedControl({ row, editable, disabled, onToggle }: {
+  row: DistributionDraft;
+  editable: boolean;
+  disabled: boolean;
+  onToggle: () => void;
+}) {
+  const box = <>
+    <span aria-hidden="true" className={`grid size-8 place-items-center rounded-lg border-2 ${row.distributed ? "border-status-success bg-status-success text-primary-foreground" : "border-muted-foreground/60 text-transparent"}`}>
+      <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="m5 13 4 4L19 7" /></svg>
+    </span>
+    <span className="text-[11px] text-muted-foreground">渡した</span>
+  </>;
+  if (!editable) return <div className="grid w-14 shrink-0 justify-items-center gap-1">{box}</div>;
+  return (
+    <button
+      type="button"
+      aria-label={`${row.seq}枚目の「渡した」`}
+      aria-pressed={row.distributed}
+      disabled={disabled}
+      onClick={onToggle}
+      className="grid min-h-11 w-14 shrink-0 justify-items-center gap-1 rounded-lg focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
+    >
+      {box}
+    </button>
+  );
+}
+
+function TicketDistributionSheet({ open, application, editable, currentUserId, onClose, onSaved, onStaleVersion, onApplicationStateChanged }: {
+  open: boolean;
+  application: TicketApplication;
+  editable: boolean;
+  currentUserId: string | null;
+  onClose: () => void;
+  onSaved: () => void;
+  onStaleVersion: () => void;
+  onApplicationStateChanged: () => void;
+}) {
+  const { groupId = "" } = useParams();
+  const api = useApi();
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const restoreFocusRef = useRef<HTMLElement | null>(null);
+  const [rows, setRows] = useState<DistributionDraft[]>(() => distributionDrafts(application));
+  const [activeSeq, setActiveSeq] = useState<number | null>(null);
+  const [members, setMembers] = useState<Member[]>([]);
+  const [membersLoading, setMembersLoading] = useState(false);
+  const [membersError, setMembersError] = useState<string | null>(null);
+  const [savePending, setSavePending] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  const loadMembers = useCallback(async () => {
+    if (api === null) return;
+    setMembersLoading(true);
+    setMembersError(null);
+    try {
+      setMembers(await api.members(groupId));
+    } catch {
+      setMembersError("メンバー一覧を読み込めませんでした。閉じて開き直すと読み直します。");
+    } finally {
+      setMembersLoading(false);
+    }
+  }, [api, groupId]);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (dialog === null) return;
+    if (open) {
+      if (!dialog.open) {
+        const active = document.activeElement;
+        restoreFocusRef.current = active instanceof HTMLElement && active !== document.body ? active : null;
+        if (typeof dialog.showModal === "function") dialog.showModal();
+        else dialog.setAttribute("open", "");
+      }
+      closeButtonRef.current?.focus();
+      return;
+    }
+    if (!dialog.open) return;
+    if (typeof dialog.close === "function") dialog.close();
+    else dialog.removeAttribute("open");
+    const restoreFocus = restoreFocusRef.current;
+    restoreFocusRef.current = null;
+    if (restoreFocus?.isConnected) restoreFocus.focus();
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    setRows(distributionDrafts(application));
+    setActiveSeq(null);
+    setSaveError(null);
+  }, [open, application]);
+
+  useEffect(() => {
+    if (!open || !editable) return;
+    void loadMembers();
+  }, [open, editable, loadMembers]);
+
+  function updateRow(seq: number, patch: Partial<Omit<DistributionDraft, "seq">>) {
+    setRows((current) => current.map((row) => row.seq === seq ? { ...row, ...patch } : row));
+  }
+
+  async function save() {
+    if (api === null || !editable || savePending || membersLoading || membersError !== null) return;
+    setSavePending(true);
+    setSaveError(null);
+    try {
+      await api.saveTicketDistributions(groupId, application.id, {
+        updatedAt: application.updatedAt,
+        items: rows.map((row) => ({
+          seq: row.seq,
+          userId: row.userId,
+          guestName: row.userId === null && row.guestName.trim() !== "" ? row.guestName.trim() : null,
+          distributed: row.distributed,
+        })),
+      });
+      notifyTicketApplicationsChanged();
+      onSaved();
+    } catch (error) {
+      if (error instanceof RegistrationError && error.code === "stale_version") {
+        onStaleVersion();
+      } else if (error instanceof RegistrationError && error.code === "invalid_input" &&
+        error.errors.some((entry) => entry.path === "status" || entry.path === "pickupMethod")) {
+        onApplicationStateChanged();
+      } else if (error instanceof RegistrationError && error.code === "not_found") {
+        setSaveError("選んだメンバーが見つかりません。");
+        void loadMembers();
+      } else if (error instanceof RegistrationError && error.code === "invalid_input") {
+        setSaveError("入力内容を確かめてください。直してからもう一度保存できます。");
+      } else {
+        setSaveError(registrationMessage(error));
+      }
+    } finally {
+      setSavePending(false);
+    }
+  }
+
+  const inputsEnabled = editable && !membersLoading && membersError === null;
+  const titleDetail = `${application.saleName ?? "受付名なし"} ${application.quantity}枚`;
+
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby="ticket-distribution-sheet-title"
+      className="fixed inset-x-0 bottom-0 top-auto z-50 mx-auto max-h-[88dvh] w-full max-w-lg overflow-y-auto rounded-t-[28px] border-0 bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-foreground shadow-[0_-8px_32px_rgb(0_0_0/0.5)] backdrop:bg-black/60"
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+    >
+      <div className="space-y-4">
+        <div aria-hidden="true" className="mx-auto h-1.5 w-12 rounded-full bg-muted-foreground/30" />
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 id="ticket-distribution-sheet-title" className="text-2xl font-bold">スマチケの分配</h2>
+            <p className="mt-1 text-[13px] text-muted-foreground">1枚ずつ、誰に渡すかを選びます。渡したら印を付けます。</p>
+          </div>
+          <div className="grid shrink-0 justify-items-end gap-1">
+            <p className="max-w-36 truncate text-[13px] font-bold text-muted-foreground">{titleDetail}</p>
+            <button ref={closeButtonRef} type="button" aria-label="閉じる" onClick={onClose} className="grid size-8 place-items-center rounded-full bg-secondary text-xl leading-none focus-visible:outline-2 focus-visible:outline-ring">
+              <span aria-hidden="true">×</span>
+            </button>
+          </div>
+        </div>
+        <Notice message={membersError ?? saveError} />
+        {membersLoading && editable && <p className="text-[13px] text-muted-foreground">メンバー一覧を読み込んでいます。</p>}
+        <ul className="overflow-hidden rounded-2xl bg-secondary">
+          {rows.map((row) => {
+            const view = recipientView(row, currentUserId);
+            const pickerOpen = activeSeq === row.seq && inputsEnabled;
+            const recipient = <>
+              <DistributionAvatar row={row} currentUserId={currentUserId} />
+              <span className="min-w-0 flex-1">
+                <span className={`block truncate text-[15px] font-bold ${view.empty ? "text-muted-foreground" : ""}`}>{view.primary}</span>
+                <span className="mt-0.5 block truncate text-[12px] text-muted-foreground">{view.secondary}</span>
+              </span>
+            </>;
+            return (
+              <li key={row.seq} className="border-b border-border last:border-b-0">
+                <div className="flex min-h-16 items-center gap-3 px-4 py-2">
+                  <span className="w-11 shrink-0 text-[13px] font-bold text-muted-foreground">{row.seq}枚目</span>
+                  {editable ? (
+                    <button
+                      type="button"
+                      aria-label={`${row.seq}枚目の渡し先を選ぶ`}
+                      aria-expanded={pickerOpen}
+                      disabled={!inputsEnabled || savePending}
+                      onClick={() => setActiveSeq((current) => current === row.seq ? null : row.seq)}
+                      className="flex min-w-0 flex-1 items-center gap-3 rounded-lg py-1 text-left focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60"
+                    >
+                      {recipient}
+                    </button>
+                  ) : (
+                    <div className="flex min-w-0 flex-1 items-center gap-3 py-1">{recipient}</div>
+                  )}
+                  <DistributedControl
+                    row={row}
+                    editable={editable}
+                    disabled={!inputsEnabled || savePending}
+                    onToggle={() => updateRow(row.seq, { distributed: !row.distributed })}
+                  />
+                </div>
+                {pickerOpen && <DistributionRecipientPicker
+                  row={row}
+                  members={members}
+                  currentUserId={currentUserId}
+                  onSelectMember={(member) => updateRow(row.seq, { userId: member.userId, displayName: member.displayName, guestName: "" })}
+                  onGuestName={(value) => updateRow(row.seq, { userId: null, displayName: null, guestName: value })}
+                  onClear={() => updateRow(row.seq, { userId: null, displayName: null, guestName: "", distributed: false })}
+                />}
+              </li>
+            );
+          })}
+        </ul>
+        {editable && <div className="rounded-2xl border border-dashed border-muted-foreground/50 px-4 py-3">
+          <p className="font-bold">行を押して渡し先を選ぶ</p>
+          <p className="mt-1 text-[13px] text-muted-foreground">メンバー{members.length > 0 ? `（${members.map((member) => member.userId === currentUserId ? "自分" : member.displayName).join("・")}）` : ""}か、yoinを使っていない人の名前（50字まで）を入れられます。</p>
+        </div>}
+        {editable && <Button type="button" className="w-full" disabled={savePending || !inputsEnabled} onClick={() => void save()}>
+          {savePending ? <ActionProgress>保存しています</ActionProgress> : "保存する"}
+        </Button>}
+      </div>
+    </dialog>
+  );
+}
+
+function DistributionRemovalDialog({ count, pending, onCancel, onConfirm }: {
+  count: number | null;
+  pending: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const stayButtonRef = useRef<HTMLButtonElement | null>(null);
+  const restoreFocusRef = useRef<HTMLElement | null>(null);
+  const open = count !== null;
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (dialog === null) return;
+    if (open) {
+      if (!dialog.open) {
+        const active = document.activeElement;
+        restoreFocusRef.current = active instanceof HTMLElement && active !== document.body ? active : null;
+        if (typeof dialog.showModal === "function") dialog.showModal();
+        else dialog.setAttribute("open", "");
+      }
+      stayButtonRef.current?.focus();
+      return;
+    }
+    if (!dialog.open) return;
+    if (typeof dialog.close === "function") dialog.close();
+    else dialog.removeAttribute("open");
+    const restoreFocus = restoreFocusRef.current;
+    restoreFocusRef.current = null;
+    if (restoreFocus?.isConnected) restoreFocus.focus();
+  }, [open]);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      role="alertdialog"
+      aria-labelledby="distribution-removal-title"
+      aria-describedby="distribution-removal-description"
+      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-sm overflow-y-auto rounded-lg border-0 bg-card p-4 text-foreground shadow-[0_8px_24px_rgb(0_0_0/0.5)] backdrop:bg-black/60"
+      onCancel={(event) => {
+        event.preventDefault();
+        onCancel();
+      }}
+    >
+      <div className="space-y-3">
+        <h2 id="distribution-removal-title" className="font-bold">記録した分配が消えます</h2>
+        <p id="distribution-removal-description" className="text-[13px]">この変更では、記録した分配{count ?? 0}件が消えます。保存しますか。</p>
+        <div className="grid grid-cols-2 gap-3">
+          <Button ref={stayButtonRef} variant="outline" disabled={pending} onClick={onCancel}>やめる</Button>
+          <Button disabled={pending} onClick={onConfirm}>{pending ? <ActionProgress>保存しています</ActionProgress> : "保存する"}</Button>
+        </div>
+      </div>
+    </dialog>
   );
 }
 

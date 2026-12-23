@@ -431,6 +431,7 @@ function TicketApplicationRow({ application }: { application: TicketApplication 
         <span className="min-w-0 flex-1">
           <span className="block font-bold wrap-anywhere text-pretty [line-break:strict] [word-break:auto-phrase]">{application.saleName ?? "受付名なし"}</span>
           <span className={`${detailClass} mt-1 block`}>{application.applicantDisplayName}・{application.quantity}枚</span>
+          {(application.myDistributionCount ?? 0) > 0 && <span className="mt-1.5 inline-flex w-fit items-center rounded-full bg-primary px-2.5 py-1 text-[11.5px] leading-none font-bold text-primary-foreground">あなたに{application.myDistributionCount}枚</span>}
         </span>
         <StatusBadge tone={ticketApplicationBadgeTone(application.displayStatus)} className="shrink-0">{ticketStatusLabels[application.displayStatus]}</StatusBadge>
         <ChevronRightIcon />
