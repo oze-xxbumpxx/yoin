@@ -764,10 +764,6 @@ function TicketDistributionSheet({ open, application, editable, currentUserId, n
   }, [closeConfirmOpen, open]);
 
   useEffect(() => {
-    if (!open) setCloseConfirmOpen(false);
-  }, [open]);
-
-  useEffect(() => {
     const dialog = dialogRef.current;
     if (dialog === null) return;
     if (open) {
@@ -807,7 +803,7 @@ function TicketDistributionSheet({ open, application, editable, currentUserId, n
   const dirty = editable && !sameDistributionInputs(rows, distributionDrafts(application));
 
   function requestClose() {
-    if (closeConfirmOpen) return;
+    if (savePending || closeConfirmOpen) return;
     if (dirty) {
       setCloseConfirmOpen(true);
       return;
@@ -882,7 +878,7 @@ function TicketDistributionSheet({ open, application, editable, currentUserId, n
           </div>
           <div className="grid shrink-0 justify-items-end gap-1">
             <p className="max-w-36 truncate text-[13px] font-bold text-muted-foreground">{titleDetail}</p>
-            <button ref={closeButtonRef} type="button" aria-label="閉じる" onClick={requestClose} className="grid size-8 place-items-center rounded-full bg-secondary text-xl leading-none focus-visible:outline-2 focus-visible:outline-ring">
+            <button ref={closeButtonRef} type="button" aria-label="閉じる" disabled={savePending} onClick={requestClose} className="grid size-8 place-items-center rounded-full bg-secondary text-xl leading-none focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50">
               <span aria-hidden="true">×</span>
             </button>
           </div>

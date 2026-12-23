@@ -456,7 +456,7 @@ describe("TW ticket distribution sheet", () => {
     expect(screen.queryByRole("alertdialog", { name: "入力を捨てて閉じますか" })).toBeNull();
   });
 
-  it("does not reopen the close confirmation after an in-flight save closes the sheet", async () => {
+  it("does not close or ask while saving is in flight", async () => {
     const application = ticketApplication({ quantity: 1 });
     const request = deferred<TicketApplication>();
     const saveTicketDistributions = vi.fn(() => request.promise);
@@ -467,15 +467,15 @@ describe("TW ticket distribution sheet", () => {
     fireEvent.click(control);
 
     fireEvent.click(within(dialog).getByRole("button", { name: "保存する" }));
-    fireEvent.click(within(dialog).getByRole("button", { name: "閉じる" }));
-    expect(await screen.findByRole("alertdialog", { name: "入力を捨てて閉じますか" })).toBeTruthy();
+    const closeButton = within(dialog).getByRole("button", { name: "閉じる" }) as HTMLButtonElement;
+    expect(closeButton.disabled).toBe(true);
+    fireEvent.click(closeButton);
+    act(() => { dialog.dispatchEvent(new Event("cancel", { bubbles: true, cancelable: true })); });
+    expect(screen.getByRole("dialog", { name: "スマチケの分配" })).toBeTruthy();
+    expect(screen.queryByRole("alertdialog", { name: "入力を捨てて閉じますか" })).toBeNull();
 
     request.resolve(application);
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "スマチケの分配" })).toBeNull());
-    await waitFor(() => expect(screen.queryByRole("alertdialog", { name: "入力を捨てて閉じますか" })).toBeNull());
-
-    fireEvent.click(screen.getByRole("button", { name: /分配先を記録/u }));
-    expect(await screen.findByRole("dialog", { name: "スマチケの分配" })).toBeTruthy();
     expect(screen.queryByRole("alertdialog", { name: "入力を捨てて閉じますか" })).toBeNull();
   });
 
