@@ -138,4 +138,10 @@ describe("W06 push browser registration", () => {
     expect(browserSubscription.unsubscribe).toHaveBeenCalledTimes(1);
   });
 
+  it("returns false when the browser throws while unsubscribing", async () => {
+    browserSubscription.unsubscribe.mockRejectedValue(new Error("browser failure"));
+    await expect(unsubscribeCurrentPushDevice()).resolves.toBe(false);
+    expect(browserSubscription.unsubscribe).toHaveBeenCalledTimes(1);
+  });
+
 });

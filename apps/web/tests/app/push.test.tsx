@@ -351,9 +351,7 @@ describe("W06 push device screen", () => {
 
   it("PW-08 follows the successful API result even when browser unsubscribe fails", async () => {
     const removePushSubscription = vi.fn(async () => null);
-    unsubscribeCurrentPushDeviceMock.mockRejectedValue(
-      new Error("browser unsubscribe failed"),
-    );
+    unsubscribeCurrentPushDeviceMock.mockResolvedValue(false);
     renderPushDevices(
       apiWithPush({
         pushSubscriptions: vi.fn(async () => [row({ label: "iPhone" })]),

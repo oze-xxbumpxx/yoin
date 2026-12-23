@@ -38,10 +38,14 @@ async function subscribe(registration: ServiceWorkerRegistration, vapidPublicKey
 
 export async function unsubscribeCurrentPushDevice(): Promise<boolean> {
   if (!pushSupported()) return false;
-  const registration = await pushRegistration();
-  const subscription = await registration.pushManager.getSubscription();
-  if (subscription === null) return false;
-  return await subscription.unsubscribe();
+  try {
+    const registration = await pushRegistration();
+    const subscription = await registration.pushManager.getSubscription();
+    if (subscription === null) return false;
+    return await subscription.unsubscribe();
+  } catch {
+    return false;
+  }
 }
 
 export async function registerCurrentPushDevice(register: (subscription: unknown) => Promise<unknown>, vapidPublicKey = __YOIN_VAPID_PUBLIC_KEY__): Promise<"registered" | "denied"> {

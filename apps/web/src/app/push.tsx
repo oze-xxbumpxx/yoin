@@ -81,7 +81,7 @@ export function PushDevices() {
     setRemoveError(null);
     try {
       await api.removePushSubscription(target.id);
-      if (target.endpoint === currentEndpoint) await unsubscribeCurrentPushDevice().catch(() => false);
+      if (target.endpoint === currentEndpoint) await unsubscribeCurrentPushDevice();
       setSubscriptions((current) => current === null ? current : current.filter((subscription) => subscription.id !== target.id));
       setConfirmTarget(null);
     } catch (error) {
