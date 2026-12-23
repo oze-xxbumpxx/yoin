@@ -511,6 +511,25 @@ describe("TW ticket distribution sheet", () => {
     expect(await screen.findByRole("dialog", { name: "スマチケの分配" })).toBeTruthy();
   });
 
+  it("does not open the close confirmation for an uncancelable cancel before a browser close", async () => {
+    renderTicketDetail(ticketApplication({ quantity: 1 }));
+    const dialog = await openSheet();
+    const control = distributedControl(dialog, 1) as HTMLButtonElement;
+    await waitFor(() => expect(control.disabled).toBe(false));
+    fireEvent.click(control);
+    expect(control.getAttribute("aria-pressed")).toBe("true");
+
+    act(() => { dialog.dispatchEvent(new Event("cancel", { bubbles: true, cancelable: false })); });
+    expect(screen.queryByRole("alertdialog", { name: "入力を捨てて閉じますか" })).toBeNull();
+    forceCloseDialog(dialog);
+    expect(screen.getByRole("dialog", { name: "スマチケの分配" })).toBeTruthy();
+    expect(control.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByRole("alertdialog", { name: "入力を捨てて閉じますか" })).toBeNull();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "閉じる" }));
+    expect(await screen.findByRole("alertdialog", { name: "入力を捨てて閉じますか" })).toBeTruthy();
+  });
+
   it("reopens and keeps inputs when the browser force-closes the sheet while saving", async () => {
     const application = ticketApplication({ quantity: 1 });
     const request = deferred<TicketApplication>();
@@ -522,9 +541,11 @@ describe("TW ticket distribution sheet", () => {
     fireEvent.click(control);
     fireEvent.click(within(dialog).getByRole("button", { name: "保存する" }));
 
+    act(() => { dialog.dispatchEvent(new Event("cancel", { bubbles: true, cancelable: false })); });
     forceCloseDialog(dialog);
     expect(screen.getByRole("dialog", { name: "スマチケの分配" })).toBeTruthy();
     expect(control.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByRole("alertdialog", { name: "入力を捨てて閉じますか" })).toBeNull();
     expect((within(dialog).getByRole("button", { name: "閉じる" }) as HTMLButtonElement).disabled).toBe(true);
 
     request.resolve(application);
