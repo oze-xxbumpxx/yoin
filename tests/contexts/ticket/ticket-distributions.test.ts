@@ -192,6 +192,13 @@ it("TD-01/TD-06/TD-07 saves members, guests, empty tickets and time-only rows", 
       expect(distributionState(applicationId)).toEqual(before);
     }
 
+    const nulId = await createSmartApplication();
+    const nulBefore = distributionState(nulId);
+    const nul = await putDistributions(nulId, [distributionInputItem(1, { guestName: "\0x" })]);
+    expect(nul.status).toBe(422);
+    expect(nul.body).toMatchObject({ code: "invalid_input", errors: [{ path: "items.0.guestName", code: "invalid" }] });
+    expect(distributionState(nulId)).toEqual(nulBefore);
+
     const duplicateId = await createSmartApplication({ quantity: 2 });
     const duplicateBefore = distributionState(duplicateId);
     const duplicate = await putDistributions(duplicateId, [

@@ -138,6 +138,7 @@ function distributionGuestName(value: unknown, path: string): string | null {
   if (typeof value !== "string") invalid(path);
   const trimmed = value.trim();
   if (trimmed === "") invalid(path);
+  if (trimmed.includes("\0")) invalid(path);
   if (textLength(trimmed) > 50) invalid(path, "too_long");
   return trimmed;
 }
