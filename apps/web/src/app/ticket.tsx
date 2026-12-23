@@ -449,18 +449,17 @@ function TicketApplicationDetail({ data, reload }: { data: DetailData; reload: (
   const paymentActionInPanel = next?.kind === "payment" && applicant === true;
   const expiredActionInPanel = application.displayStatus === "expired" && applicant === true;
   const paidActionInPanel = paymentActionInPanel || expiredActionInPanel;
+  const distributionSheetVisible = distributionSheetOpen && canRecordDistributions(application);
 
   return (
     <RegistrationScreen title="チケット申込" group header={<TicketDetailHeader applicant={applicant} />}>
       <ConcertLine concert={concert} />
       <ApplicationTicket application={application} />
-      {canRecordDistributions(application) && <>
-        <TicketDistributionEntry application={application} currentUserId={currentUserId} onOpen={() => {
-          setDistributionNotice(null);
-          setDistributionSheetOpen(true);
-        }} />
-        <Notice message={distributionNotice} />
-      </>}
+      {canRecordDistributions(application) && <TicketDistributionEntry application={application} currentUserId={currentUserId} onOpen={() => {
+        setDistributionNotice(null);
+        setDistributionSheetOpen(true);
+      }} />}
+      {!distributionSheetVisible && <Notice message={distributionNotice} />}
       {application.displayStatus !== "lost" && application.displayStatus !== "expired" && <Progress status={application.status} />}
       {next !== null && next.kind !== "pickup" && application.displayStatus !== "expired" && <NextActionPanel
         next={next}
@@ -479,10 +478,11 @@ function TicketApplicationDetail({ data, reload }: { data: DetailData; reload: (
       <DeadlineAndReminders application={application} pushSubscriptions={data.pushSubscriptions} />
       <TicketDistributionSheet
         key={`${application.id}:${distributionSheetResetKey}`}
-        open={distributionSheetOpen && canRecordDistributions(application)}
+        open={distributionSheetVisible}
         application={application}
         editable={applicant}
         currentUserId={currentUserId}
+        notice={distributionSheetVisible ? distributionNotice : null}
         onClose={() => setDistributionSheetOpen(false)}
         onSaved={() => {
           setDistributionSheetOpen(false);
@@ -692,11 +692,12 @@ function DistributedControl({ row, editable, disabled, onToggle }: {
   );
 }
 
-function TicketDistributionSheet({ open, application, editable, currentUserId, onClose, onSaved, onStaleVersion, onApplicationStateChanged }: {
+function TicketDistributionSheet({ open, application, editable, currentUserId, notice, onClose, onSaved, onStaleVersion, onApplicationStateChanged }: {
   open: boolean;
   application: TicketApplication;
   editable: boolean;
   currentUserId: string | null;
+  notice: string | null;
   onClose: () => void;
   onSaved: () => void;
   onStaleVersion: () => void;
@@ -827,7 +828,7 @@ function TicketDistributionSheet({ open, application, editable, currentUserId, o
             </button>
           </div>
         </div>
-        <Notice message={membersError ?? saveError} />
+        <Notice message={membersError ?? saveError ?? notice} />
         {membersLoading && editable && <p className="text-[13px] text-muted-foreground">メンバー一覧を読み込んでいます。</p>}
         <ul className="overflow-hidden rounded-2xl bg-secondary">
           {rows.map((row) => {

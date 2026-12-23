@@ -243,8 +243,10 @@ describe("TW ticket distribution sheet", () => {
     const dialog = await openSheet();
     read.mockResolvedValue(updated);
     fireEvent.click(within(dialog).getByRole("button", { name: "保存する" }));
-    expect(await screen.findByText("申込が変わっていました。最新の内容を読み直しました。")).toBeTruthy();
-    expect(await screen.findByRole("dialog", { name: "スマチケの分配" })).toBeTruthy();
+    await waitFor(() => {
+      const reopened = screen.getByRole("dialog", { name: "スマチケの分配" });
+      expect(within(reopened).getByText("申込が変わっていました。最新の内容を読み直しました。")).toBeTruthy();
+    });
     expect(screen.queryByText("stale_version")).toBeNull();
     expect(read).toHaveBeenCalledTimes(2);
   });
@@ -350,8 +352,8 @@ describe("TW ticket distribution sheet", () => {
     const dialog = await openSheet();
     read.mockResolvedValue(updated);
     fireEvent.click(within(dialog).getByRole("button", { name: "保存する" }));
-    expect(await screen.findByText("申込の状態か受取方法が変わっています。最新の内容を読み直しました。")).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole("button", { name: /分配先を記録/u })).toBeNull());
+    expect(screen.getByText("申込の状態か受取方法が変わっています。最新の内容を読み直しました。")).toBeTruthy();
     expect(screen.queryByRole("dialog", { name: "スマチケの分配" })).toBeNull();
   });
 

@@ -126,6 +126,11 @@ test("TX-01: AがBとゲストへ分配し、Bの公演の画面に「あなた�
     { seq: 2, user_id: null, guest_name: guestName },
   ]);
 
+  await entry.click();
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "1枚目の渡し先を選ぶ" }).getByText(memberDisplayName)).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "2枚目の渡し先を選ぶ" }).getByText(guestName)).toBeVisible();
+
   await member.page.goto(concertUrl);
   await expect(member.page.getByRole("heading", { name: concertTitle })).toBeVisible();
   const applicationRow = member.page.getByRole("link", { name: /E2E分配FC先行/u });
