@@ -6,7 +6,7 @@
 
 番号は出典へのリンクで、論点の記録は`<機能名>/<論点のid>`、ADRは`ADR-0008/3`の形。ADRの選んだ案と推奨と同じかは、ADRの本文と論点の記録にある。
 
-## 大関さんの決定（205件）
+## 大関さんの決定（215件）
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
@@ -137,6 +137,16 @@
 | [first-slice/ticket-text-contrast](../discussions/first-slice.md) | 画面の体験 | 券の文字を読みやすくするには | A）背景はそのまま、文字を白か黒に切り替える／決定の補足: （本体の文字は明るい端から80〜100%に収め、半券の文字は半券の単色の地の内側に置く） | 同じ | 2026-11-23 |
 | [first-slice/entry-number](../discussions/first-slice.md) | アプリの決まり | 券面に整理番号を出すか | B）申込に「座席・整理番号」の欄を1つ足す（null可、自由に書く） | 同じ | 2026-11-23 |
 | [first-slice/light-colors](../discussions/first-slice.md) | 画面の体験 | 明るい表示の色をこの組にするか | A）温かい白の地（#F7F5F1）と、濃くした琥珀の文字（#9A6200） | 同じ | 2026-11-23 |
+| [group-management/gm-scope](../discussions/group-management.md) | 設計判断 | グループの管理の6本を、1つの要件定義書にまとめるか | A）1本にまとめ、実装計画で「作る・切り替える」「抜ける・外す」「解散」「退会」の順にタスクを分ける | 同じ | 2026-12-24 |
+| [group-management/gm-owner-handover](../discussions/group-management.md) | アプリの決まり | オーナーが抜ける・退会するとき、次のオーナーを誰にするか | B）抜けるときはオーナーが選ぶ（はじめは一番前の人を選んでおく）。退会のときは自動で一番前の人 | 違う | 2026-12-24 |
+| [group-management/gm-revoke-invites](../discussions/group-management.md) | セキュリティ方針 | メンバーを外したとき、出してある招待リンクも使えなくするか | A）外すときは、そのグループの招待リンクをすべて無効にする。また入れたいときは、オーナーが新しいリンクを出す | 同じ | 2026-12-24 |
+| [group-management/gm-active-tickets](../discussions/group-management.md) | アプリの決まり | 外す人・抜ける人が、これからの公演のチケットを持っているとき、どうするか | A）止めない。確かめの画面に「1/18 横浜のチケット4枚の記録が消えます。ゆう、まいに渡す分を含みます」と目立たせる | 同じ | 2026-12-24 |
+| [group-management/gm-confirm-strength](../discussions/group-management.md) | 画面の体験 | 消す操作の確かめを、どこまで強くするか | B）解散はグループ名、退会は「退会する」を入力してからボタンが押せる。抜ける・外すはAと同じ確かめを1回 | 同じ | 2026-12-24 |
+| [group-management/gm-withdraw-reauth](../discussions/group-management.md) | セキュリティ方針 | 退会の前に、パスキーで本人をもう一度確かめるか | 削除の前に確かめの画面で確かめればよい（パスキーでは確かめない。Cと同じ中身） | 違う | 2026-12-24 |
+| [group-management/gm-notify](../discussions/group-management.md) | アプリの決まり | 外されたことや解散したことを、メンバーにどう知らせるか | A）記録は残さない。開けなくなったグループを開いたら「このグループは表示できません。解散したか、メンバーから外れています」と出す | 同じ | 2026-12-24 |
+| [group-management/gm-rejoin-past](../discussions/group-management.md) | アプリの決まり | 抜けたあとに入り直した人が、残っている過去の公演をもう一度登録できるか | A）2件になることを許し、本人が写しのほうを消せるようにする | 同じ | 2026-12-24 |
+| [group-management/gm-open-group](../discussions/group-management.md) | 画面の体験 | アプリを開いたとき、どのグループを出すか | A）最後に選んだグループを端末に覚えて出す。そのグループに入っていなければ、一番前から入っている仲間のグループ、それも無ければ自分用グループを出す | 同じ | 2026-12-24 |
+| [group-management/gm-rename](../discussions/group-management.md) | アプリの決まり | グループの名前を、あとから変えられるようにするか | B）オーナーが変えられる | 違う | 2026-12-24 |
 | [human-decisions/hd-scope](../discussions/human-decisions.md) | 設計判断 | 人が決める範囲をどう書くか | A）発表の5つの領域をyoinの言葉で書き、領域ごとに「AIが出すもの」「大関さんが決めるもの」と例を付ける | 同じ | 2026-11-30 |
 | [human-decisions/hd-register](../discussions/human-decisions.md) | 設計判断 | 決めたことをどこに固めるか | A）決定の台帳（`docs/decisions/register.md`）を1本作り、ADRと論点の記録の決定からスクリプトで作る。大関さんの決定とAIの仮決定を別の段に分け、決定ごとに番号を振る | 同じ | 2026-11-30 |
 | [human-decisions/hd-during](../discussions/human-decisions.md) | 設計判断 | 実装の途中で、設計書に無い判断が出たらどうするか | C）決める範囲のうち戻しにくい判断（DB、認可、データを消す処理、リマインド、費用、秘密の値）は、Aのとおり止まって聞く。ほかはBのとおり仮に決めてPRに書く | 同じ | 2026-11-30 |
@@ -216,7 +226,7 @@
 | [verification-pipeline/count-escapes](../discussions/verification-pipeline.md) | 設計判断 | 見逃しと誤検知を、どう数えるか | A）機械が数える。見逃しの候補は、マージから14日以内の`fix:`、`fix(`、`Revert`、`revert:`で、同じファイルを1つ以上変えたPRである。ラベル`not-escape`が無い限り数える。規則で見えない分は、任意のIssueも数える。誤検知は、同じコミットで`Quality`が失敗したあと再実行で成功したものと、ラベル`false-positive`である。`size-exception`は数えない。広げる月は、見逃し0件、誤検知率20%以下、`Quality`が失敗したPRが5件以上、見本の見逃し0件である。見逃し0件の判定は、測る月が終わってから14日後にする。月の終わりにマージされたPRも、14日を全部数える。広げるかは持ち主が決める。この段階では変数を作らない | 同じ | 2026-12-05 |
 | [verification-pipeline/guard-tests](../discussions/verification-pipeline.md) | 設計判断 | 安全を守る試験と、行を減らす変更を、自動マージするか | A）自動マージ、レビューの判定、hookを守る試験と`tests/ci/`は対象外にする。ファイルの削除と、試験で削除行が追加行より多い変更は、人がマージする | 同じ | 2026-12-07 |
 
-## AIの仮決定（63件）
+## AIの仮決定（64件）
 
 大関さんが異議なしで承認するか、PRのマージで決定に移るまで、決まったこととして扱わない。
 
@@ -261,6 +271,7 @@
 | [first-slice/push-service-ttl](../discussions/first-slice.md) | 設計判断 | Pushサービスに通知をどのくらい預けるか | A）送信を始めた時刻から`recover_until`までの残り秒数を`TTL`にする | （推奨で仮に決めた） |  |
 | [group-management/gm-create-limits](../discussions/group-management.md) | アプリの決まり | グループを作るときの名前の決まりと、作れる数 | A）名前は1〜50字にし、はじめの登録のグループ名にも同じ上限を付ける。1人が作れるグループの数に上限は置かない | （推奨で仮に決めた） |  |
 | [group-management/gm-stuck-job](../discussions/group-management.md) | 設計判断 | 解散や退会の片づけが止まったまま進まないとき、誰が気づくか | A）ログに、ジョブの種類と段と件数だけを出す（名前やメールアドレスは出さない）。大関さんがWorkersのログで見る | （推奨で仮に決めた） |  |
+| [group-management/gm-personal-rename](../discussions/group-management.md) | アプリの決まり | 自分用グループの名前も変えられるようにするか | A）変えられない。自分用グループには、グループの設定の画面を出さない | （推奨で仮に決めた） |  |
 | [merch/mp-image-unavailable-copy](../discussions/merch.md) | 画面の体験 | R2の読み書きに失敗したときの共通画面文を、どうするか | A）「写真を読み書きできませんでした。しばらくしてからやり直してください。」にする | （推奨で仮に決めた） | 2026-12-20 |
 | [merch/mp-image-confirmation-retry-started-at](../discussions/merch.md) | 設計判断 | 確定中の行をやり直すとき、started_atをどうするか | A）確定中の行は1つに保ち、やり直しのたびに`started_at`をその回の時刻へ更新する。APIは自分の`batch()`に書いた時刻を使う | （推奨で仮に決めた） | 2026-12-21 |
 | [merch/mc16-editor-layout](../discussions/merch.md) | 画面の体験 | 切り抜きの全画面に、写真と操作をどう置くか | A）写真は縦横比を保ったまま、画面の幅か高さいっぱいに収める。閉じる操作と題を上、「切り抜く」を下に置き、四隅のつまみは44pxにする | （推奨で仮に決めた） |  |
