@@ -1,8 +1,19 @@
 import { lstat, readdir, readFile } from "node:fs/promises";
-import { join, relative } from "node:path";
+import { isAbsolute, join, relative } from "node:path";
 
-export function assertProductionInput(path: string): void {
-  const input = path.replaceAll("\\", "/").replace(/^\0+/u, "").split("?")[0];
+export function assertProductionInput(
+  path: string,
+  root: string | null = null,
+): void {
+  let input = path.replaceAll("\\", "/").replace(/^\0+/u, "").split("?")[0];
+  if (root !== null) {
+    const normalizedRoot = root.replaceAll("\\", "/");
+    if (isAbsolute(input) && isAbsolute(normalizedRoot)) {
+      input = relative(normalizedRoot, input)
+        .replaceAll("\\", "/")
+        .replace(/^(\.\.\/)+/u, "");
+    }
+  }
   if (
     /(^|\/)(tests|__tests__)(\/|$)|\.(spec|test)\.[cm]?[jt]sx?$/u.test(input)
   ) {

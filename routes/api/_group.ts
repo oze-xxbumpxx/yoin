@@ -66,9 +66,9 @@ type Operation = "verifySetup" | "completeSetup" | "readInvite" | "restartInvite
   "deleteMerchDraft" | "confirmMerchDraft" | "updateMerchItem" | "deleteMerchItem" | "getMerchItemDeletionImpact" |
   "getMerchSummary" | "listMerchList" | "putMerchRequest" | "deleteMerchRequest" | "putMerchBuyer" | "deleteMerchBuyer" |
   "putMerchPurchaseStatus" | "listMyPurchases" | "listMyRequests" |
-  "pushSubscriptions" | "registerPushSubscription" |
+  "pushSubscriptions" | "registerPushSubscription" | "removePushSubscription" |
   "ticketApplications" | "createTicketApplication" | "ticketApplication" | "updateTicketApplication" |
-  "changeTicketApplicationStatus" | "deleteTicketApplication" | "heldReminders" | "decideHeldReminder" |
+  "changeTicketApplicationStatus" | "deleteTicketApplication" | "saveTicketDistributions" | "heldReminders" | "decideHeldReminder" |
   "concertAttendances" | "createAttendance" | "cancelAttendance" | "saveAttendanceRecord" | "deleteAttendanceRecord" |
   "myAttendances" | "attendanceYears" | "myAttendance" | "artistSummary" | "companionNames";
 type Environment = {
@@ -162,7 +162,7 @@ function pushSubscriptionResponse(subscription: {
 }
 
 function ticketApplicationResponse(application: TicketApplicationDetail) {
-  const { reminders, ...rest } = application;
+  const { reminders, distributions, ...rest } = application;
   return {
     ...rest,
     resultAnnouncedAt: optionalJapanTime(application.resultAnnouncedAt),
@@ -170,6 +170,9 @@ function ticketApplicationResponse(application: TicketApplicationDetail) {
     pickupStartsAt: optionalJapanTime(application.pickupStartsAt),
     createdAt: japanTime(application.createdAt),
     updatedAt: japanTime(application.updatedAt),
+    ...(distributions === undefined ? {} : {
+      distributions: distributions.map((distribution) => ({ ...distribution, distributedAt: optionalJapanTime(distribution.distributedAt) })),
+    }),
     ...(reminders === undefined ? {} : {
       reminders: reminders.map((reminder) => ({ ...reminder, sendAt: japanTime(reminder.sendAt) })),
     }),
@@ -406,6 +409,10 @@ export async function groupRequest(
         const result = await pushSubscriptions.registerSubscription(actor, await body(request), request.headers.get("User-Agent"));
         return json(pushSubscriptionResponse(result.subscription), result.status);
       }
+      case "removePushSubscription":
+        await emptyBody(request);
+        await pushSubscriptions.removePushSubscription(actor, resourceId);
+        return empty(204);
       case "createGroup": {
         const result = await register.createGroup(actor, await body(request));
         return json({ id: result.id }, result.status);
@@ -592,6 +599,8 @@ export async function groupRequest(
         await emptyBody(request);
         await ticketApplications.deleteApplication(actor, id, resourceId);
         return empty(204);
+      case "saveTicketDistributions":
+        return json(ticketApplicationResponse(await ticketApplications.saveTicketDistributions(actor, id, resourceId, await body(request))));
     }
   } catch (error) {
     return problem(error instanceof GroupError ? error : "internal");

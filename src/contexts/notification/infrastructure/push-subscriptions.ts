@@ -148,6 +148,19 @@ export function pushSubscriptionService({ db, now = () => Date.now(), newId = ne
     };
   }
 
+  async function removePushSubscription(authUserId: string | null, subscriptionId: string): Promise<void> {
+    const actor = await access.requireUser(authUserId);
+    try {
+      await db.batch([
+        guard("SELECT 1 FROM groups_users WHERE id = ? AND status = 'active'", actor.id),
+        query("DELETE FROM notification_push_subscriptions WHERE id = ? AND user_id = ?", subscriptionId, actor.id),
+      ]);
+    } catch (error) {
+      if (isGuardFailure(error)) throw new GroupError("account_closing");
+      throw error;
+    }
+  }
+
   async function registerSubscription(authUserId: string | null, input: unknown, userAgent: string | null) {
     const actor = await access.requireUser(authUserId);
     const parsed = await parseInput(input);
@@ -196,5 +209,5 @@ export function pushSubscriptionService({ db, now = () => Date.now(), newId = ne
     return { subscription, status: 201 as const };
   }
 
-  return { listSubscriptions, registerSubscription };
+  return { listSubscriptions, registerSubscription, removePushSubscription };
 }

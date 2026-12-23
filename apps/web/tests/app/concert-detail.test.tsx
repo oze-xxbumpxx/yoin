@@ -287,6 +287,33 @@ describe("W03 concert detail", () => {
     expect(expiredBadge.className).toContain("bg-status-danger-soft");
   });
 
+  it.each([
+    [1, "あなたに1枚"],
+    [2, "あなたに2枚"],
+  ])("shows the distribution badge for %s ticket(s) (TW-15/TW-16)", async (count, label) => {
+    renderConcertApp("/groups/band/concerts/concert", {
+      concert: async () => concertDetail(),
+      ticketApplications: async () => [ticketApplication({ myDistributionCount: count })],
+      ...attendanceOverrides(),
+    });
+    await screen.findByRole("heading", { name: "Spring Live" });
+    const row = screen.getByRole("link", { name: /FC先行/u });
+    expect(within(row).getByText(label)).toBeTruthy();
+  });
+
+  it.each([0, null])("omits the distribution badge when the count is %s (TW-17)", async (count) => {
+    renderConcertApp("/groups/band/concerts/concert", {
+      concert: async () => concertDetail(),
+      ticketApplications: async () => [count === null ? ticketApplication() : ticketApplication({ myDistributionCount: count })],
+      ...attendanceOverrides(),
+    });
+    await screen.findByRole("heading", { name: "Spring Live" });
+    const row = screen.getByRole("link", { name: /FC先行/u });
+    expect(within(row).queryByText(/あなたに\d+枚/u)).toBeNull();
+    expect(within(row).getByText("User・2枚")).toBeTruthy();
+    expect(within(row).getByText("当選")).toBeTruthy();
+  });
+
   it("shows tour information, the setlist entry, the header edit entry, and the saved song count", async () => {
     renderConcertApp(`/groups/band/concerts/${concertListItem().id}`, {
       concert: async () => concertDetail({

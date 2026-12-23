@@ -1,0 +1,39 @@
+{
+  "feature": "ticket-rest",
+  "title": "チケットの残り（スマチケの分配と端末を外す）",
+  "level": "L2",
+  "page": "https://claude.ai/artifact/SRPZviMbisJk5XRpX4gyof",
+  "round": 2,
+  "stages": {
+    "requirements": {
+      "state": "skipped",
+      "reason": "L2なので要件定義書は作らない"
+    },
+    "design": {
+      "state": "done",
+      "docs": [
+        "docs/designs/ticket-rest.md"
+      ],
+      "approved": {
+        "pr": 504,
+        "at": "2026-12-23"
+      }
+    },
+    "plan": {
+      "state": "pending"
+    },
+    "implement": {
+      "state": "pending"
+    },
+    "review": {
+      "state": "pending"
+    },
+    "merge": {
+      "state": "pending"
+    },
+    "reflect": {
+      "state": "pending"
+    }
+  },
+  "updated_at": "2026-12-22T23:29:55.830Z"
+}

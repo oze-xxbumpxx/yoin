@@ -6,7 +6,7 @@
 
 番号は出典へのリンクで、論点の記録は`<機能名>/<論点のid>`、ADRは`ADR-0008/3`の形。ADRの選んだ案と推奨と同じかは、ADRの本文と論点の記録にある。
 
-## 大関さんの決定（190件）
+## 大関さんの決定（231件）
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
@@ -137,6 +137,32 @@
 | [first-slice/ticket-text-contrast](../discussions/first-slice.md) | 画面の体験 | 券の文字を読みやすくするには | A）背景はそのまま、文字を白か黒に切り替える／決定の補足: （本体の文字は明るい端から80〜100%に収め、半券の文字は半券の単色の地の内側に置く） | 同じ | 2026-11-23 |
 | [first-slice/entry-number](../discussions/first-slice.md) | アプリの決まり | 券面に整理番号を出すか | B）申込に「座席・整理番号」の欄を1つ足す（null可、自由に書く） | 同じ | 2026-11-23 |
 | [first-slice/light-colors](../discussions/first-slice.md) | 画面の体験 | 明るい表示の色をこの組にするか | A）温かい白の地（#F7F5F1）と、濃くした琥珀の文字（#9A6200） | 同じ | 2026-11-23 |
+| [group-management/gm-scope](../discussions/group-management.md) | 設計判断 | グループの管理の6本を、1つの要件定義書にまとめるか | A）1本にまとめ、実装計画で「作る・切り替える」「抜ける・外す」「解散」「退会」の順にタスクを分ける | 同じ | 2026-12-24 |
+| [group-management/gm-owner-handover](../discussions/group-management.md) | アプリの決まり | オーナーが抜ける・退会するとき、次のオーナーを誰にするか | B）抜けるときはオーナーが選ぶ（はじめは一番前の人を選んでおく）。退会のときは自動で一番前の人 | 違う | 2026-12-24 |
+| [group-management/gm-revoke-invites](../discussions/group-management.md) | セキュリティ方針 | メンバーを外したとき、出してある招待リンクも使えなくするか | A）外すときは、そのグループの招待リンクをすべて無効にする。また入れたいときは、オーナーが新しいリンクを出す | 同じ | 2026-12-24 |
+| [group-management/gm-active-tickets](../discussions/group-management.md) | アプリの決まり | 外す人・抜ける人が、これからの公演のチケットを持っているとき、どうするか | A）止めない。確かめの画面に「1/18 横浜のチケット4枚の記録が消えます。ゆう、まいに渡す分を含みます」と目立たせる | 同じ | 2026-12-24 |
+| [group-management/gm-confirm-strength](../discussions/group-management.md) | 画面の体験 | 消す操作の確かめを、どこまで強くするか | B）解散はグループ名、退会は「退会する」を入力してからボタンが押せる。抜ける・外すはAと同じ確かめを1回 | 同じ | 2026-12-24 |
+| [group-management/gm-withdraw-reauth](../discussions/group-management.md) | セキュリティ方針 | 退会の前に、パスキーで本人をもう一度確かめるか | 削除の前に確かめの画面で確かめればよい（パスキーでは確かめない。Cと同じ中身） | 違う | 2026-12-24 |
+| [group-management/gm-notify](../discussions/group-management.md) | アプリの決まり | 外されたことや解散したことを、メンバーにどう知らせるか | A）記録は残さない。開けなくなったグループを開いたら「このグループは表示できません。解散したか、メンバーから外れています」と出す | 同じ | 2026-12-24 |
+| [group-management/gm-rejoin-past](../discussions/group-management.md) | アプリの決まり | 抜けたあとに入り直した人が、残っている過去の公演をもう一度登録できるか | A）2件になることを許し、本人が写しのほうを消せるようにする | 同じ | 2026-12-24 |
+| [group-management/gm-open-group](../discussions/group-management.md) | 画面の体験 | アプリを開いたとき、どのグループを出すか | A）最後に選んだグループを端末に覚えて出す。そのグループに入っていなければ、一番前から入っている仲間のグループ、それも無ければ自分用グループを出す | 同じ | 2026-12-24 |
+| [group-management/gm-rename](../discussions/group-management.md) | アプリの決まり | グループの名前を、あとから変えられるようにするか | B）オーナーが変えられる | 違う | 2026-12-24 |
+| [group-management/gm-create-limits](../discussions/group-management.md) | アプリの決まり | グループを作るときの名前の決まりと、作れる数 | A）名前は1〜50字にし、はじめの登録のグループ名にも同じ上限を付ける。1人が作れるグループの数に上限は置かない | 同じ | 2026-12-24 |
+| [group-management/gm-stuck-job](../discussions/group-management.md) | 設計判断 | 解散や退会の片づけが止まったまま進まないとき、誰が気づくか | A）ログに、ジョブの種類と段と件数だけを出す（名前やメールアドレスは出さない）。大関さんがWorkersのログで見る | 同じ | 2026-12-24 |
+| [group-management/gm-personal-rename](../discussions/group-management.md) | アプリの決まり | 自分用グループの名前も変えられるようにするか | A）変えられない。自分用グループには、グループの設定の画面を出さない | 同じ | 2026-12-24 |
+| [group-management/screen-group-create](../discussions/group-management.md) | 画面の体験 | グループを作るシートの補足を、どの文にするか | A）「作ったあと、招待リンクでメンバーを招待できます。」 | 同じ | 2026-12-24 |
+| [group-management/screen-group-rename](../discussions/group-management.md) | 画面の体験 | グループ名を変えるシートを、この見本で作るか | A）この見本で作る | 同じ | 2026-12-24 |
+| [group-management/screen-member-manage](../discussions/group-management.md) | 画面の体験 | メンバーの「管理」を押した先を、この見本で作るか | A）この見本で作る | 同じ | 2026-12-24 |
+| [group-management/screen-remove-confirm](../discussions/group-management.md) | 画面の体験 | メンバーを外す確かめの画面を、この見本で作るか | A）この見本で作る | 同じ | 2026-12-24 |
+| [group-management/screen-leave-confirm](../discussions/group-management.md) | 画面の体験 | グループを抜ける確かめの画面を、この見本で作るか | A）この見本で作る | 同じ | 2026-12-24 |
+| [group-management/screen-disband-confirm](../discussions/group-management.md) | 画面の体験 | 解散の確かめの画面を、この見本で作るか | A）この見本で作る | 同じ | 2026-12-24 |
+| [group-management/screen-withdraw-confirm](../discussions/group-management.md) | 画面の体験 | 退会の確かめと、受け付けたあとの画面を、この見本で作るか | A）この見本で作る | 同じ | 2026-12-24 |
+| [group-management/screen-group-unavailable](../discussions/group-management.md) | 画面の体験 | グループが開けなくなったときの案内を、この見本で作るか | A）この見本で作る | 同じ | 2026-12-24 |
+| [group-management/screen-snapshot-delete](../discussions/group-management.md) | 画面の体験 | 抜けたあとに残った参戦を消す確かめを、この見本で作るか | A）この見本で作る | 同じ | 2026-12-24 |
+| [group-management/text-recovery-link](../discussions/group-management.md) | 画面の体験 | 「アカウントを戻すリンクを出す」を、どの言葉にするか | A）「再ログイン用のリンクを発行」 | 同じ | 2026-12-24 |
+| [group-management/text-snapshot-delete](../discussions/group-management.md) | 画面の体験 | 「この参戦を消す」を、どの言葉にするか | A）「この公演の記録を消す」 | 同じ | 2026-12-24 |
+| [group-management/gd-queue-failure](../discussions/group-management.md) | 設計判断 | 片づけの失敗を、どうやって数えるか | A）D1のジョブの行で数える。5回続けて失敗したら止め、ログに出す | 同じ | 2026-12-24 |
+| [group-management/gd-restore-replay](../discussions/group-management.md) | 設計判断 | データベースを過去に戻したとき、終わっていた片づけをどうするか | A）片づけの記録を別のD1に残し、戻したあと自動でやり直す | 同じ | 2026-12-24 |
 | [human-decisions/hd-scope](../discussions/human-decisions.md) | 設計判断 | 人が決める範囲をどう書くか | A）発表の5つの領域をyoinの言葉で書き、領域ごとに「AIが出すもの」「大関さんが決めるもの」と例を付ける | 同じ | 2026-11-30 |
 | [human-decisions/hd-register](../discussions/human-decisions.md) | 設計判断 | 決めたことをどこに固めるか | A）決定の台帳（`docs/decisions/register.md`）を1本作り、ADRと論点の記録の決定からスクリプトで作る。大関さんの決定とAIの仮決定を別の段に分け、決定ごとに番号を振る | 同じ | 2026-11-30 |
 | [human-decisions/hd-during](../discussions/human-decisions.md) | 設計判断 | 実装の途中で、設計書に無い判断が出たらどうするか | C）決める範囲のうち戻しにくい判断（DB、認可、データを消す処理、リマインド、費用、秘密の値）は、Aのとおり止まって聞く。ほかはBのとおり仮に決めてPRに書く | 同じ | 2026-11-30 |
@@ -187,6 +213,21 @@
 | [swipe-review/sr-where](../discussions/swipe-review.md) | 設計判断 | どこで開いて、結果をどう返すか | B）claude.aiの非公開のページにswipe-reviewの画面を載せ、結果をページに保存する。Claudeはボードと同じ道で結果を読む | 同じ | 2026-11-30 |
 | [swipe-review/sr-reasons](../discussions/swipe-review.md) | 画面の体験 | 差し戻しの理由をどう選ぶか | A）バッチごとに理由の一覧を渡せるようにする。要件と設計では「別の案にする」「抜けがある」「ほかと食い違う」「読みにくい」「その他」を使う | 同じ | 2026-11-30 |
 | [swipe-review/sr-devin](../discussions/swipe-review.md) | 設計判断 | Devinの実装計画と試験計画にも使うか | A）まず要件と設計だけで使う。実装計画は、要件と設計で2回使ってから決め直す | 同じ | 2026-11-30 |
+| [ticket-rest/tr-scope](../discussions/ticket-rest.md) | 設計判断 | チケットの残りの2本を、1つの設計にまとめるか | A）1つの設計書（L2）にまとめ、実装計画で分配と端末を外すの2つのタスクに分ける | 同じ | 2026-12-23 |
+| [ticket-rest/tr-dist-method](../discussions/ticket-rest.md) | アプリの決まり | 紙のチケット（コンビニ発券）も、誰に渡したかを記録できるようにするか | A）スマチケだけ。受取方法がコンビニ発券の申込には、分配の行を出さない | 同じ | 2026-12-23 |
+| [ticket-rest/tr-dist-when](../discussions/ticket-rest.md) | アプリの決まり | スマチケの渡し先を、いつから決められるようにするか | B）当選してから決められる。「渡した」はいつでも付けられる | 違う | 2026-12-23 |
+| [ticket-rest/tr-dist-see](../discussions/ticket-rest.md) | 画面の体験 | 渡し先に選ばれたメンバーが、自分の分を、どこで分かるようにするか | B）公演の画面の申込区画でも、自分に渡す予定の申込に「あなたに1枚」と印を出す | 同じ | 2026-12-23 |
+| [ticket-rest/tr-dist-screen](../discussions/ticket-rest.md) | 画面の体験 | スマチケの分配を、どの形の画面で入れるか | A）申込の画面の行を押すと、下からシートが出る。1枚目、2枚目と行が並び、メンバーを選ぶか名前を書き、受取済みなら「渡した」を付けて保存する | 同じ | 2026-12-23 |
+| [ticket-rest/tr-device-confirm](../discussions/ticket-rest.md) | 画面の体験 | 通知先の端末を外すとき、確かめるか | A）外すたびに確かめる。最後の1台なら「リマインドが届かなくなります」と添える | 同じ | 2026-12-23 |
+| [ticket-rest/tr-dist-notify](../discussions/ticket-rest.md) | アプリの決まり | 渡し先に選んだ・渡したときに、相手へ通知を送るか | A）送らない。公演の画面と申込の画面で見る | 同じ | 2026-12-23 |
+| [ticket-rest/tr-dist-pick](../discussions/ticket-rest.md) | アプリの決まり | 渡し先の選び方と、yoinを使っていない人の名前 | A）最初はどの枚も空。メンバー一覧（自分を含む）から選ぶか、名前を50字まで書く。名前の候補は出さない。渡し先を空に戻す、「渡した」を外すこともできる | 同じ | 2026-12-23 |
+| [ticket-rest/tr-dist-qty](../discussions/ticket-rest.md) | アプリの決まり | 申込の枚数を減らした・受取方法を変えたとき、分配をどうするか | A）はみ出た枚目（枚数を減らしたとき）か、すべての分配（コンビニ発券に変えたとき）を、申込を直すのと同じ書き込みで消す。消える分配があるときは、画面が数を出して確かめる | 同じ | 2026-12-23 |
+| [ticket-rest/tr-device-inflight](../discussions/ticket-rest.md) | アプリの決まり | 送っている最中の端末を外したとき、その回はどうなるか | A）外したら行を消す。すでに送信を引き受けていた回は、その回のうちに届くことがある。次の回からは送らない | 同じ | 2026-12-23 |
+| [ticket-rest/tr-device-this](../discussions/ticket-rest.md) | 画面の体験 | この端末を外したとき、ブラウザの購読も取り消すか | A）この端末の行を外したら、ブラウザの購読も取り消す。登録し直すときは「この端末を登録する」で新しい購読を作る | 同じ | 2026-12-23 |
+| [ticket-rest/screen-distribution-sheet](../discussions/ticket-rest.md) | 画面の体験 | スマチケの分配のシートを、この見本で作るか | A）この見本で作る。枚ごとの行に渡し先と「渡した」の印を並べ、下の「保存する」で1回で送る | 同じ | 2026-12-23 |
+| [ticket-rest/screen-concert-my-ticket](../discussions/ticket-rest.md) | 画面の体験 | 公演の画面の「あなたに1枚」の印を、この見本で作るか | A）この見本で作る。申込者と枚数の下に、差し色の「あなたに1枚」を出す | 同じ | 2026-12-23 |
+| [ticket-rest/screen-push-remove-confirm](../discussions/ticket-rest.md) | 画面の体験 | 通知先の端末を外す確かめを、この見本で作るか | A）この見本で作る。最後の1台なら「最後の1台です。外すとリマインドが届かなくなります。あとで『この端末を登録する』から登録し直せます。」と出す。2台以上なら「外した端末には、リマインドが届かなくなります。」とする | 同じ | 2026-12-23 |
+| [ticket-rest/tr-dist-close](../discussions/ticket-rest.md) | 画面の体験 | 分配のシートを変えて閉じるとき、確かめるか | A）変えて閉じるときだけ確かめる。残る方を選ぶとシートと入力が残り、捨てる方を選ぶと閉じて保存済みの内容に戻る | 同じ | 2026-12-23 |
 | [verification-loop/verify-skill](../discussions/verification-loop.md) | 設計判断 | 動いているアプリを操作して確かめるスキルを、いつ作るか | A）最初の1本の実装計画に、アプリを起動してE2Eの流れを操作するスキルを作るタスクを入れる。Devinが作り、Claude CodeとDevinの両方がPRの前に使う | 同じ | 2026-11-18 |
 | [verification-loop/property-tests](../discussions/verification-loop.md) | 設計判断 | 性質で確かめる試験（fast-check）を道具に入れるか | A）ADR-0004にfast-check（Vitestで動く）を足し、試験計画の観点に「決して破れない決まり・2回流しても同じ」を足す。対象はコアの文脈とリマインドに絞る | 同じ | 2026-11-18 |
 | [verification-loop/review-focus](../discussions/verification-loop.md) | 設計判断 | レビューの重ね方を、人数を増やすのでなく1つの重点の文書で整えるか | A）顔ぶれは今のままにし、リポジトリの直下にREVIEW.mdを置いて、AGENTS.mdの「必ず見る」の中身と、差分で当たったら確かめる項目の一覧をそこにまとめる。Codex・`reviewer`・`review-devin-pr`がそれを読む。委譲の記録で、誰の指摘が採用されたかを数え、3回続けて新しい指摘を出さないレビュアーは外す案を出す | 同じ | 2026-11-18 |
@@ -201,7 +242,7 @@
 | [verification-pipeline/count-escapes](../discussions/verification-pipeline.md) | 設計判断 | 見逃しと誤検知を、どう数えるか | A）機械が数える。見逃しの候補は、マージから14日以内の`fix:`、`fix(`、`Revert`、`revert:`で、同じファイルを1つ以上変えたPRである。ラベル`not-escape`が無い限り数える。規則で見えない分は、任意のIssueも数える。誤検知は、同じコミットで`Quality`が失敗したあと再実行で成功したものと、ラベル`false-positive`である。`size-exception`は数えない。広げる月は、見逃し0件、誤検知率20%以下、`Quality`が失敗したPRが5件以上、見本の見逃し0件である。見逃し0件の判定は、測る月が終わってから14日後にする。月の終わりにマージされたPRも、14日を全部数える。広げるかは持ち主が決める。この段階では変数を作らない | 同じ | 2026-12-05 |
 | [verification-pipeline/guard-tests](../discussions/verification-pipeline.md) | 設計判断 | 安全を守る試験と、行を減らす変更を、自動マージするか | A）自動マージ、レビューの判定、hookを守る試験と`tests/ci/`は対象外にする。ファイルの削除と、試験で削除行が追加行より多い変更は、人がマージする | 同じ | 2026-12-07 |
 
-## AIの仮決定（61件）
+## AIの仮決定（63件）
 
 大関さんが異議なしで承認するか、PRのマージで決定に移るまで、決まったこととして扱わない。
 
@@ -244,6 +285,8 @@
 | [first-slice/aborted-revocation-retention-start](../discussions/first-slice.md) | 設計判断 | 中止した失効の記録の90日をどこから数えるか | A）中止した記録は、作った時刻から90日で消す | （推奨で仮に決めた） |  |
 | [first-slice/push-redirect-status-retry](../discussions/first-slice.md) | 設計判断 | Pushサービスの3xx応答をどう扱うか | A）一時失敗として送り直す | （推奨で仮に決めた） |  |
 | [first-slice/push-service-ttl](../discussions/first-slice.md) | 設計判断 | Pushサービスに通知をどのくらい預けるか | A）送信を始めた時刻から`recover_until`までの残り秒数を`TTL`にする | （推奨で仮に決めた） |  |
+| [group-management/gd-recovery-issuer](../discussions/group-management.md) | アプリの決まり | 最初のオーナーが退会したあと、再ログイン用のリンクを誰が出せるようにするか | A）誰にも渡さない | （推奨で仮に決めた） |  |
+| [merch/md-image-cache-actual](../discussions/merch.md) | 設計判断 | 画像の応答が`no-store`に書き換わることを、受け入れるか | A）いまの`no-store`を受け入れ、設計と試験の書き方を実際に合わせる | （推奨で仮に決めた） | 2026-12-24 |
 | [merch/mp-image-unavailable-copy](../discussions/merch.md) | 画面の体験 | R2の読み書きに失敗したときの共通画面文を、どうするか | A）「写真を読み書きできませんでした。しばらくしてからやり直してください。」にする | （推奨で仮に決めた） | 2026-12-20 |
 | [merch/mp-image-confirmation-retry-started-at](../discussions/merch.md) | 設計判断 | 確定中の行をやり直すとき、started_atをどうするか | A）確定中の行は1つに保ち、やり直しのたびに`started_at`をその回の時刻へ更新する。APIは自分の`batch()`に書いた時刻を使う | （推奨で仮に決めた） | 2026-12-21 |
 | [merch/mc16-editor-layout](../discussions/merch.md) | 画面の体験 | 切り抜きの全画面に、写真と操作をどう置くか | A）写真は縦横比を保ったまま、画面の幅か高さいっぱいに収める。閉じる操作と題を上、「切り抜く」を下に置き、四隅のつまみは44pxにする | （推奨で仮に決めた） |  |

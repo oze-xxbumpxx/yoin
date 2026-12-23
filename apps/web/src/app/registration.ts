@@ -55,13 +55,20 @@ export type SetlistItemInput = { title: string; note: string | null; artistId: s
 export type Setlist = { version: number; items: SetlistItem[]; updatedBy: string | null; updatedAt: string | null };
 export type SetlistCurrent = { version: number; items: SetlistItem[] };
 export type TicketReminder = { kind: string; sendAt: string; status: "scheduled" | "sent" | "canceled"; sentToAnyDevice: boolean };
+export type TicketDistribution = {
+  seq: number; userId: string | null; displayName: string | null; guestName: string | null; distributedAt: string | null;
+};
+export type TicketDistributionInput = {
+  seq: number; userId: string | null; guestName: string | null; distributed: boolean;
+};
 export type TicketApplication = {
   id: string; concertId: string; applicantUserId: string; saleName: string | null; quantity: number;
   pickupMethod: "convenience" | "smart"; status: "applied" | "won" | "lost" | "paid" | "picked_up";
   displayStatus: "applied" | "won" | "lost" | "paid" | "picked_up" | "expired"; pickupAvailable: boolean;
   resultAnnouncedAt: string | null; paymentDeadline: string | null; pickupStartsAt: string | null;
   seatOrEntryNumber: string | null; concertTitle: string; concertDate: string; applicantDisplayName: string;
-  createdAt: string; updatedAt: string; reminders?: TicketReminder[];
+  createdAt: string; updatedAt: string; reminders?: TicketReminder[]; distributions?: TicketDistribution[];
+  myDistributionCount?: number; removedDistributions?: number;
 };
 export type TicketApplicationInput = {
   saleName: string | null; quantity: number; pickupMethod: "convenience" | "smart";
@@ -313,6 +320,8 @@ export function createRegistrationApi(baseUrl: string, fetcher: typeof fetch = f
     pushSubscriptions: () => call<PushSubscription[]>("/api/me/push-subscriptions", "GET"),
     registerPushSubscription: (subscription: unknown) =>
       call<PushSubscription>("/api/me/push-subscriptions", "POST", subscription),
+    removePushSubscription: (subscriptionId: string) =>
+      call<null>(`/api/me/push-subscriptions/${encodeURIComponent(subscriptionId)}`, "DELETE"),
     group: (id: string) => call<Group>(`/api/groups/${encodeURIComponent(id)}`, "GET"),
     members: (id: string) => call<Member[]>(`/api/groups/${encodeURIComponent(id)}/members`, "GET"),
     artists: (id: string) => call<Artist[]>(`/api/groups/${encodeURIComponent(id)}/artists`, "GET"),
@@ -429,6 +438,8 @@ export function createRegistrationApi(baseUrl: string, fetcher: typeof fetch = f
       call<TicketApplication>(`/api/groups/${encodeURIComponent(id)}/ticket-applications/${encodeURIComponent(applicationId)}`, "PATCH", data),
     changeTicketApplicationStatus: (id: string, applicationId: string, status: TicketApplication["status"]) =>
       call<TicketApplication>(`/api/groups/${encodeURIComponent(id)}/ticket-applications/${encodeURIComponent(applicationId)}/status`, "PUT", { status }),
+    saveTicketDistributions: (id: string, applicationId: string, data: { updatedAt: string; items: TicketDistributionInput[] }) =>
+      call<TicketApplication>(`/api/groups/${encodeURIComponent(id)}/ticket-applications/${encodeURIComponent(applicationId)}/distributions`, "PUT", data),
     deleteTicketApplication: (id: string, applicationId: string) =>
       call<null>(`/api/groups/${encodeURIComponent(id)}/ticket-applications/${encodeURIComponent(applicationId)}`, "DELETE", {}),
     uploadMerchImage: (id: string, data: Blob | ArrayBuffer, contentType: MerchImageContentType) =>

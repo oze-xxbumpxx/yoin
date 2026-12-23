@@ -84,6 +84,8 @@ export function cleanupFirstSliceOwner(seeded: SeededOwner): void {
     "DB",
     `DELETE FROM notification_reminders WHERE user_id = ${user};
 DELETE FROM notification_push_subscriptions WHERE user_id = ${user};
+DELETE FROM ticket_distributions WHERE user_id = ${user} OR ticket_application_id IN
+  (SELECT id FROM ticket_ticket_applications WHERE applicant_user_id = ${user} OR group_id IN ${groups});
 DELETE FROM ticket_ticket_applications WHERE applicant_user_id = ${user} OR group_id IN ${groups};
 DELETE FROM merch_requests WHERE requested_by = ${user};
 DELETE FROM merch_buyers WHERE user_id = ${user};
@@ -166,6 +168,8 @@ export function cleanupFirstSliceMember(seeded: SeededMember): void {
     "DB",
     `DELETE FROM notification_reminders WHERE user_id = ${user};
 DELETE FROM notification_push_subscriptions WHERE user_id = ${user};
+DELETE FROM ticket_distributions WHERE user_id = ${user} OR ticket_application_id IN
+  (SELECT id FROM ticket_ticket_applications WHERE applicant_user_id = ${user} OR group_id IN ${groups});
 DELETE FROM ticket_ticket_applications WHERE applicant_user_id = ${user} OR group_id IN ${groups};
 DELETE FROM merch_requests WHERE requested_by = ${user};
 DELETE FROM merch_buyers WHERE user_id = ${user};

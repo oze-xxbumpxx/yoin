@@ -11,4 +11,4 @@ export {
   merchR2Usage, merchRequests, merchUploadGrants,
 } from "../src/contexts/merch/index.ts";
 export { notificationPushSubscriptions, notificationReminderDeliveries, notificationReminders } from "../src/contexts/notification/index.ts";
-export { ticketTicketApplications } from "../src/contexts/ticket/index.ts";
+export { ticketTicketApplications, ticketTicketDistributions } from "../src/contexts/ticket/index.ts";

@@ -72,6 +72,8 @@ function renderNewDraft(overrides: Parameters<typeof renderConcertApp>[1] = {}, 
   return renderConcertApp(`/groups/band/concerts/${concertId}/merch-drafts/new`, {
     concert: async () => concert,
     merchDrafts: async () => [],
+    merchList: async () => ({ tourItems: [], concertItems: [], imagesPaused: false, myDraftCount: 0 }),
+    members: async () => [],
     ...overrides,
   });
 }
@@ -188,6 +190,7 @@ describe("MW-09 S-14 registration target and required name", () => {
     expect(input.id).toMatch(uuid7);
     expect("uploadKey" in input).toBe(false);
     await waitFor(() => expect(router.state.location.pathname).toBe(`/groups/band/concerts/${concertId}/merch`));
+    expect(await screen.findByText("公演限定グッズはありません。")).toBeTruthy();
   });
 });
 
@@ -467,6 +470,7 @@ describe("MW-12 S-14 next crop from the same screenshot", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "グッズリストへ" }));
     await waitFor(() => expect(router.state.location.pathname).toBe(`/groups/band/concerts/${concertId}/merch`));
+    expect(await screen.findByText("ツアーグッズはありません。")).toBeTruthy();
   });
 
   it("does not ask to crop again when the next item is confirmed without cropping", async () => {
@@ -487,6 +491,7 @@ describe("MW-12 S-14 next crop from the same screenshot", () => {
     await waitFor(() => expect(confirmMerchDraft).toHaveBeenCalledTimes(2));
     expect(screen.queryByRole("dialog")).toBeNull();
     await waitFor(() => expect(router.state.location.pathname).toBe(`/groups/band/concerts/${concertId}/merch`));
+    expect(await screen.findByText("ツアーグッズはありません。")).toBeTruthy();
     expect(uploadMerchImage).toHaveBeenCalledTimes(1);
     const secondCreate = (createMerchDraft.mock.calls[1] as unknown as [string, MerchDraftCreateInput])[1];
     expect("uploadKey" in secondCreate).toBe(false);
