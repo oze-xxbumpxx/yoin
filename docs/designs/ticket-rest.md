@@ -39,7 +39,7 @@
 
 | タスク | 触るところ |
 |---|---|
-| 分配 | `src/contexts/ticket/`（分配の表と処理）、`routes/api/groups/[groupId]/ticket-applications/[applicationId]/distributions.ts`、`apps/web/src/app/ticket.tsx`（S-13のシート）、`apps/web/src/app/concert-ticket.tsx`（S-07の印）、`db/migrations/`、`tests/` |
+| 分配 | `src/contexts/ticket/`（分配の表と処理）、`routes/api/groups/[groupId]/ticket-applications/[applicationId]/distributions.ts`、`apps/web/src/app/ticket.tsx`（S-13のシート）、`apps/web/src/app/concert-detail.tsx`（S-07の印）、`db/migrations/`、`tests/` |
 | 端末を外す | `src/contexts/notification/infrastructure/push-subscriptions.ts`、`routes/api/me/push-subscriptions/[subscriptionId].ts`、`apps/web/src/app/push.tsx`、`apps/web/src/app/push-client.ts`、`tests/` |
 
 ## 対象外
@@ -111,6 +111,8 @@ sequenceDiagram
 
 シートには枚数の分だけ「1枚目」「2枚目」の行を並べる。行を押すとメンバーの一覧（自分は「自分」）と「yoinを使っていない人」の名前の欄が出る。行の右に「渡した」の印を置き、押すと付け外しできる。渡し先を空に戻す操作も行に置く。保存はシートの下のボタンで、全体を1回の`PUT`で送る。グッズの品目のシート（`merch-list.tsx`）の部品を使う。
 
+渡し先か「渡した」を変えたまま×かEscで閉じようとしたときは、入力を捨てて閉じるか確かめる。残る方を選ぶとシートと入力が残り、捨てる方を選ぶと保存済みの内容に戻る。変えていないとき、元に戻したとき、申込者でない人が読んでいるとき、保存や読み直しで閉じるときは確かめない。保存を送っているあいだは、×とEscの操作を受けてもアプリ側からは閉じない。ブラウザがEscの連打でシートを強制的に閉じることがある。入力を変えているときと保存を送っているときは、入力を残したままシートを開き直す。変えていないときは、画面の開閉状態をそろえて閉じる。
+
 見本は`docs/design-assets/screens/ticket-rest/`に置く。新しい画面のデザイン合意は「ticket-rest/screen-distribution-sheet」である。
 
 ### 公演の画面（S-07）の申込区画
@@ -126,7 +128,7 @@ sequenceDiagram
 | 場面 | 応答 | 画面 |
 |---|---|---|
 | 申込者でない人が分配を保存した | 403 `forbidden` | シートは読むだけなので、ふつうは起きない |
-| 当選前・落選・コンビニ発券 | 400 `invalid_input` | 行を出していないので、ふつうは起きない。起きたら申込を読み直す |
+| 当選前・落選・コンビニ発券 | 422 `invalid_input` | 行を出していないので、ふつうは起きない。起きたら申込を読み直す |
 | 指定したメンバーが抜けていた | 404 `not_found` | 「選んだメンバーが見つかりません」と出し、メンバー一覧を読み直す |
 | ほかの画面で申込が直っていた | 409 `stale_version` | 「申込が変わっていました」と出し、読み直してシートを開き直す |
 | 外す端末がもう無い | 204 | そのまま一覧から消す |

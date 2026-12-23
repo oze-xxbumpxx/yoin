@@ -131,6 +131,40 @@ test("TX-01: AがBとゲストへ分配し、Bの公演の画面に「あなた�
   await expect(sheet.getByRole("button", { name: "1枚目の渡し先を選ぶ" }).getByText(memberDisplayName)).toBeVisible();
   await expect(sheet.getByRole("button", { name: "2枚目の渡し先を選ぶ" }).getByText(guestName)).toBeVisible();
 
+  await sheet.getByRole("button", { name: "1枚目の渡し先を選ぶ" }).click();
+  await sheet.getByRole("radio", { name: `自分（${ownerDisplayName}）` }).click();
+  const firstRow = sheet.getByRole("button", { name: "1枚目の渡し先を選ぶ" });
+  await expect(firstRow.getByText("自分")).toBeVisible();
+  const closeConfirm = owner.page.getByRole("alertdialog", { name: "入力を捨てて閉じますか" });
+
+  await owner.page.keyboard.press("Escape");
+  await expect(closeConfirm).toBeVisible();
+  await owner.page.keyboard.press("Escape");
+  await expect(closeConfirm).toHaveCount(0);
+  await expect(sheet).toBeVisible();
+  await expect(firstRow.getByText("自分")).toBeVisible();
+
+  await sheet.getByRole("heading", { name: "スマチケの分配" }).click();
+  await owner.page.keyboard.press("Escape");
+  await expect(closeConfirm).toBeVisible();
+  await captureMobilePrScreen(owner.page, "ticket-distribution-close-confirm");
+  await closeConfirm.getByRole("button", { name: "シートに残る" }).click();
+  await expect(closeConfirm).toHaveCount(0);
+  await expect(firstRow.getByText("自分")).toBeVisible();
+
+  await sheet.getByRole("button", { name: "閉じる" }).click();
+  await expect(closeConfirm).toBeVisible();
+  await closeConfirm.getByRole("button", { name: "捨てて閉じる" }).click();
+  await expect(sheet).toBeHidden();
+
+  await entry.click();
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "1枚目の渡し先を選ぶ" }).getByText(memberDisplayName)).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "2枚目の渡し先を選ぶ" }).getByText(guestName)).toBeVisible();
+  await owner.page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+  await expect(closeConfirm).toHaveCount(0);
+
   await member.page.goto(concertUrl);
   await expect(member.page.getByRole("heading", { name: concertTitle })).toBeVisible();
   const applicationRow = member.page.getByRole("link", { name: /E2E分配FC先行/u });
