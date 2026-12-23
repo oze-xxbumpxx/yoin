@@ -235,19 +235,19 @@ D1は`batch()`を1つずつ流すので、引き継ぐ相手の退会と重な�
 
 ### 片づけが失敗したとき
 
-論点gd-queue-failureの推奨Aで書いた。失敗はジョブの行の`attempts`で数え、Queuesの失敗キューは使わない。
+失敗はジョブの行の`attempts`で数え、Queuesの失敗キューは使わない（論点gd-queue-failure、ADR-0008の2026-12-24の追記）。
 
 `failed`は、原因を直した版を配置したあと、大関さんがCloudflareの管理画面のD1で`status`を`running`に、`attempts`を0に戻す。次のCronが続きから進める。戻す文は実装計画の手順に書く。
 
 ### D1を過去の時点に戻したとき
 
-論点gd-restore-replayの推奨Aで書いた。受け手は最初に、別のD1（`yoin-send-log`）の新しい表`erasure_log`へ、ジョブの名前、対象のID、`joined_at`、受け付けた時刻を書く。本体を戻したあとの突き合わせで、この記録より前の時点に戻っていたら、同じジョブをもう一度作る。境目の日は、もとの受け付けた時刻で決める。
+退会や解散で消したデータが、戻したあとに残らないようにする（論点gd-restore-replay）。受け手は最初に、別のD1（`yoin-send-log`）の新しい表`erasure_log`へ、ジョブの名前、対象のID、`joined_at`、受け付けた時刻を書く。本体を戻したあとの突き合わせで、この記録より前の時点に戻っていたら、同じジョブをもう一度作る。境目の日は、もとの受け付けた時刻で決める。
 
 記録するのはIDだけで、名前は書かない。90日で消す（`send_log`と同じ）。
 
 ## フロントエンド設計
 
-新しい画面とシートは次のとおり。見本は[docs/design-assets/screens/group-management/](../design-assets/screens/group-management/)にある。9つのうち8つは2026-12-24に合意した。グループを作るシートは、補足の文だけを選び直してもらっている。
+新しい画面とシートは次のとおり。見本は[docs/design-assets/screens/group-management/](../design-assets/screens/group-management/)にある。9つとも2026-12-24に合意した。
 
 | 画面 | デザイン合意 | 見本 |
 | --- | --- | --- |
@@ -263,7 +263,11 @@ D1は`batch()`を1つずつ流すので、引き継ぐ相手の退会と重な�
 | グループが開けないときの案内 | group-management/screen-group-unavailable | `screen-group-unavailable.jpg` |
 | 写しの参戦を消す | group-management/screen-snapshot-delete | `screen-snapshot-delete.jpg` |
 
-メンバーの管理と、写しの参戦を消す画面は、形は合意済みで、文言だけを論点text-recovery-linkとtext-snapshot-deleteで決める。見本には推奨の文言を入れた。
+文言は次のとおりにする（論点screen-group-create、text-recovery-link、text-snapshot-delete）。
+
+- グループを作るシートの補足は「作ったあと、招待リンクでメンバーを招待できます。」
+- メンバーの管理は「再ログイン用のリンクを発行」。リンクを開いた先の画面（S-25）の題も、「アカウントを戻す」から「もう一度ログインする」に替える。リンクの動きは変えない。
+- 写しの参戦を消す操作は「この公演の記録を消す」、確かめは「この公演の記録を消しますか」。
 
 - 最後に選んだグループは`localStorage`に`yoin:last-group:<ユーザーID>`で覚える。ユーザーIDを入れるので、別の人がログインしても使わない（B-11）。読み書きに失敗したら、覚えていないものとして扱う（B-10）。
 - 起動したら自分のグループ一覧を読み、`active`なグループの中に覚えたものがあれば開く。無ければ一番前から入っている仲間のグループ、それも無ければ自分用グループを開く。一覧の応答に`joinedAt`を足す。
@@ -343,7 +347,6 @@ D1は`batch()`を1つずつ流すので、引き継ぐ相手の退会と重な�
 
 ## 未決事項
 
-[論点の記録](../discussions/group-management.md)に、回答待ちが5、仮決定が1ある。
+[論点の記録](../discussions/group-management.md)に、仮決定が1ある。異議が無ければ、この設計書のマージで決定に移す。
 
-- 回答待ち: 画面の文言3つ（screen-group-create、text-recovery-link、text-snapshot-delete）、片づけの失敗の数え方（gd-queue-failure）、D1を戻したあとの片づけのやり直し（gd-restore-replay）。
-- 仮決定: 最初のオーナーが退会したあとの、戻すリンクを出す役（gd-recovery-issuer）。
+- 最初のオーナーが退会したあとの、戻すリンクを出す役（gd-recovery-issuer）。

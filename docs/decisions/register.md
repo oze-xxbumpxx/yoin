@@ -6,7 +6,7 @@
 
 番号は出典へのリンクで、論点の記録は`<機能名>/<論点のid>`、ADRは`ADR-0008/3`の形。ADRの選んだ案と推奨と同じかは、ADRの本文と論点の記録にある。
 
-## 大関さんの決定（226件）
+## 大関さんの決定（231件）
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
@@ -150,6 +150,7 @@
 | [group-management/gm-create-limits](../discussions/group-management.md) | アプリの決まり | グループを作るときの名前の決まりと、作れる数 | A）名前は1〜50字にし、はじめの登録のグループ名にも同じ上限を付ける。1人が作れるグループの数に上限は置かない | 同じ | 2026-12-24 |
 | [group-management/gm-stuck-job](../discussions/group-management.md) | 設計判断 | 解散や退会の片づけが止まったまま進まないとき、誰が気づくか | A）ログに、ジョブの種類と段と件数だけを出す（名前やメールアドレスは出さない）。大関さんがWorkersのログで見る | 同じ | 2026-12-24 |
 | [group-management/gm-personal-rename](../discussions/group-management.md) | アプリの決まり | 自分用グループの名前も変えられるようにするか | A）変えられない。自分用グループには、グループの設定の画面を出さない | 同じ | 2026-12-24 |
+| [group-management/screen-group-create](../discussions/group-management.md) | 画面の体験 | グループを作るシートの補足を、どの文にするか | A）「作ったあと、招待リンクでメンバーを招待できます。」 | 同じ | 2026-12-24 |
 | [group-management/screen-group-rename](../discussions/group-management.md) | 画面の体験 | グループ名を変えるシートを、この見本で作るか | A）この見本で作る | 同じ | 2026-12-24 |
 | [group-management/screen-member-manage](../discussions/group-management.md) | 画面の体験 | メンバーの「管理」を押した先を、この見本で作るか | A）この見本で作る | 同じ | 2026-12-24 |
 | [group-management/screen-remove-confirm](../discussions/group-management.md) | 画面の体験 | メンバーを外す確かめの画面を、この見本で作るか | A）この見本で作る | 同じ | 2026-12-24 |
@@ -158,6 +159,10 @@
 | [group-management/screen-withdraw-confirm](../discussions/group-management.md) | 画面の体験 | 退会の確かめと、受け付けたあとの画面を、この見本で作るか | A）この見本で作る | 同じ | 2026-12-24 |
 | [group-management/screen-group-unavailable](../discussions/group-management.md) | 画面の体験 | グループが開けなくなったときの案内を、この見本で作るか | A）この見本で作る | 同じ | 2026-12-24 |
 | [group-management/screen-snapshot-delete](../discussions/group-management.md) | 画面の体験 | 抜けたあとに残った参戦を消す確かめを、この見本で作るか | A）この見本で作る | 同じ | 2026-12-24 |
+| [group-management/text-recovery-link](../discussions/group-management.md) | 画面の体験 | 「アカウントを戻すリンクを出す」を、どの言葉にするか | A）「再ログイン用のリンクを発行」 | 同じ | 2026-12-24 |
+| [group-management/text-snapshot-delete](../discussions/group-management.md) | 画面の体験 | 「この参戦を消す」を、どの言葉にするか | A）「この公演の記録を消す」 | 同じ | 2026-12-24 |
+| [group-management/gd-queue-failure](../discussions/group-management.md) | 設計判断 | 片づけの失敗を、どうやって数えるか | A）D1のジョブの行で数える。5回続けて失敗したら止め、ログに出す | 同じ | 2026-12-24 |
+| [group-management/gd-restore-replay](../discussions/group-management.md) | 設計判断 | データベースを過去に戻したとき、終わっていた片づけをどうするか | A）片づけの記録を別のD1に残し、戻したあと自動でやり直す | 同じ | 2026-12-24 |
 | [human-decisions/hd-scope](../discussions/human-decisions.md) | 設計判断 | 人が決める範囲をどう書くか | A）発表の5つの領域をyoinの言葉で書き、領域ごとに「AIが出すもの」「大関さんが決めるもの」と例を付ける | 同じ | 2026-11-30 |
 | [human-decisions/hd-register](../discussions/human-decisions.md) | 設計判断 | 決めたことをどこに固めるか | A）決定の台帳（`docs/decisions/register.md`）を1本作り、ADRと論点の記録の決定からスクリプトで作る。大関さんの決定とAIの仮決定を別の段に分け、決定ごとに番号を振る | 同じ | 2026-11-30 |
 | [human-decisions/hd-during](../discussions/human-decisions.md) | 設計判断 | 実装の途中で、設計書に無い判断が出たらどうするか | C）決める範囲のうち戻しにくい判断（DB、認可、データを消す処理、リマインド、費用、秘密の値）は、Aのとおり止まって聞く。ほかはBのとおり仮に決めてPRに書く | 同じ | 2026-11-30 |

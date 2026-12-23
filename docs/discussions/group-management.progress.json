@@ -16,7 +16,7 @@
       }
     },
     "design": {
-      "state": "waiting",
+      "state": "approval",
       "docs": [
         "docs/designs/group-management.md"
       ]
@@ -37,5 +37,5 @@
       "state": "pending"
     }
   },
-  "updated_at": "2026-12-23T23:12:44.538Z"
+  "updated_at": "2026-12-23T23:24:18.352Z"
 }
