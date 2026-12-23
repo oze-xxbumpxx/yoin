@@ -140,6 +140,7 @@ test("TX-01: AがBとゲストへ分配し、Bの公演の画面に「あなた�
   await owner.page.keyboard.press("Escape");
   await expect(closeConfirm).toBeVisible();
   await owner.page.keyboard.press("Escape");
+  await expect(closeConfirm).toHaveCount(0);
   await owner.page.keyboard.press("Escape");
   await expect(sheet).toBeVisible();
   await expect(firstRow.getByText("自分")).toBeVisible();
