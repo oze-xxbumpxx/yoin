@@ -868,6 +868,9 @@ function TicketDistributionSheet({ open, application, editable, currentUserId, n
         event.preventDefault();
         requestClose();
       }}
+      onClose={() => {
+        if (open) onClose();
+      }}
     >
       <div className="space-y-4">
         <div aria-hidden="true" className="mx-auto h-1.5 w-12 rounded-full bg-muted-foreground/30" />
@@ -951,6 +954,9 @@ function TicketDistributionSheet({ open, application, editable, currentUserId, n
       onCancel={(event) => {
         event.preventDefault();
         stayOnSheet();
+      }}
+      onClose={() => {
+        if (closeConfirmOpen) stayOnSheet();
       }}
     >
       <div className="space-y-3">

@@ -479,6 +479,46 @@ describe("TW ticket distribution sheet", () => {
     expect(screen.queryByRole("alertdialog", { name: "入力を捨てて閉じますか" })).toBeNull();
   });
 
+  it("keeps sheet state aligned when the browser force-closes it while saving", async () => {
+    const application = ticketApplication({ quantity: 1 });
+    const request = deferred<TicketApplication>();
+    const saveTicketDistributions = vi.fn(() => request.promise);
+    renderTicketDetail(application, { saveTicketDistributions });
+    const dialog = await openSheet();
+    const control = distributedControl(dialog, 1) as HTMLButtonElement;
+    await waitFor(() => expect(control.disabled).toBe(false));
+    fireEvent.click(control);
+    fireEvent.click(within(dialog).getByRole("button", { name: "保存する" }));
+
+    act(() => { dialog.dispatchEvent(new Event("close")); });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "スマチケの分配" })).toBeNull());
+
+    fireEvent.click(screen.getByRole("button", { name: /分配先を記録/u }));
+    const reopened = await screen.findByRole("dialog", { name: "スマチケの分配" });
+    expect((within(reopened).getByRole("button", { name: "閉じる" }) as HTMLButtonElement).disabled).toBe(true);
+
+    request.resolve(application);
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "スマチケの分配" })).toBeNull());
+  });
+
+  it("keeps confirmation state aligned when the browser force-closes it", async () => {
+    renderTicketDetail(ticketApplication({ quantity: 1 }));
+    const dialog = await openSheet();
+    const control = distributedControl(dialog, 1) as HTMLButtonElement;
+    await waitFor(() => expect(control.disabled).toBe(false));
+    fireEvent.click(control);
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "閉じる" }));
+    const confirmation = await screen.findByRole("alertdialog", { name: "入力を捨てて閉じますか" });
+    act(() => { confirmation.dispatchEvent(new Event("close")); });
+    await waitFor(() => expect(screen.queryByRole("alertdialog", { name: "入力を捨てて閉じますか" })).toBeNull());
+    expect(screen.getByRole("dialog", { name: "スマチケの分配" })).toBeTruthy();
+    expect(control.getAttribute("aria-pressed")).toBe("true");
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "閉じる" }));
+    expect(await screen.findByRole("alertdialog", { name: "入力を捨てて閉じますか" })).toBeTruthy();
+  });
+
   it("keeps changed inputs and dialog state aligned when cancel is repeated", async () => {
     renderTicketDetail(ticketApplication({ quantity: 1 }));
     const dialog = await openSheet();
