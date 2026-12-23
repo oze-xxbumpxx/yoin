@@ -18,6 +18,13 @@ export type TicketApplicationInput = {
   pickupStartsAt: number | null;
   seatOrEntryNumber: string | null;
 };
+export type TicketDistribution = {
+  seq: number;
+  userId: string | null;
+  displayName: string | null;
+  guestName: string | null;
+  distributedAt: number | null;
+};
 export type TicketApplication = TicketApplicationInput & {
   id: string;
   concertId: string;
@@ -30,8 +37,11 @@ export type TicketApplication = TicketApplicationInput & {
   applicantDisplayName: string;
   createdAt: number;
   updatedAt: number;
+  myDistributionCount?: number;
+  removedDistributions?: number;
 };
 export type TicketApplicationDetail = TicketApplication & {
+  distributions?: TicketDistribution[];
   reminders?: { kind: string; sendAt: number; status: string; sentToAnyDevice: boolean }[];
 };
 
@@ -41,7 +51,15 @@ type ApplicationRow = {
   resultAnnouncedAt: number | null; paymentDeadline: number | null; pickupStartsAt: number | null;
   seatOrEntryNumber: string | null; createdAt: number; updatedAt: number;
 };
-type JoinedApplicationRow = ApplicationRow & { concertTitle: string; concertDate: string; applicantDisplayName: string };
+type JoinedApplicationRow = ApplicationRow & {
+  concertTitle: string; concertDate: string; applicantDisplayName: string; myDistributionCount?: number;
+};
+type DistributionRow = {
+  seq: number; userId: string | null; displayName: string | null; guestName: string | null; distributedAt: number | null;
+};
+type DistributionItemInput = {
+  seq: number; userId: string | null; guestName: string | null; distributed: boolean;
+};
 
 const createFields = [
   "id", "concertId", "saleName", "quantity", "pickupMethod", "status", "resultAnnouncedAt", "paymentDeadline",
@@ -107,6 +125,51 @@ function quantity(value: unknown): number {
 function pickupMethod(value: unknown): "convenience" | "smart" {
   if (typeof value !== "string" || !(pickupMethods as readonly string[]).includes(value)) invalid("pickupMethod");
   return value as "convenience" | "smart";
+}
+
+function distributionUserId(value: unknown, path: string): string | null {
+  if (value === null) return null;
+  if (typeof value !== "string") invalid(path);
+  return value;
+}
+
+function distributionGuestName(value: unknown, path: string): string | null {
+  if (value === null) return null;
+  if (typeof value !== "string") invalid(path);
+  const trimmed = value.trim();
+  if (trimmed === "") invalid(path);
+  if (trimmed.includes("\0")) invalid(path);
+  if (textLength(trimmed) > 50) invalid(path, "too_long");
+  return trimmed;
+}
+
+function distributionInput(input: unknown, maximumSeq: number, currentUpdatedAt: number): { clientUpdatedAt: number; items: DistributionItemInput[] } {
+  const data = objectFields(input, ["updatedAt", "items"]);
+  if (!("updatedAt" in data)) invalid("updatedAt", "required");
+  const clientUpdatedAt = timestamp(data.updatedAt, "updatedAt");
+  if (clientUpdatedAt === null) invalid("updatedAt");
+  if (clientUpdatedAt !== currentUpdatedAt) throw new GroupError("stale_version");
+  if (!("items" in data)) invalid("items", "required");
+  if (!Array.isArray(data.items)) invalid("items");
+  const seen = new Set<number>();
+  const items = data.items.map((entry, index): DistributionItemInput => {
+    const path = `items.${index}`;
+    const item = objectFields(entry, ["seq", "userId", "guestName", "distributed"]);
+    for (const key of ["seq", "userId", "guestName", "distributed"] as const) {
+      if (!(key in item)) invalid(`${path}.${key}`, "required");
+    }
+    if (typeof item.seq !== "number" || !Number.isInteger(item.seq) || item.seq < 1 || item.seq > maximumSeq) {
+      invalid(`${path}.seq`);
+    }
+    if (seen.has(item.seq)) invalid(`${path}.seq`, "duplicate");
+    seen.add(item.seq);
+    const userId = distributionUserId(item.userId, `${path}.userId`);
+    const guestName = distributionGuestName(item.guestName, `${path}.guestName`);
+    if (userId !== null && guestName !== null) invalid(path);
+    if (typeof item.distributed !== "boolean") invalid(`${path}.distributed`);
+    return { seq: item.seq, userId, guestName, distributed: item.distributed };
+  });
+  return { clientUpdatedAt, items };
 }
 
 function inputFrom(record: Record<string, unknown>, base?: TicketApplicationInput): TicketApplicationInput {
@@ -211,6 +274,20 @@ export function ticketApplicationService({ db, now = Date.now }: { db: GroupData
     return { actor, row: { ...row, concertTitle: row.concertTitle } };
   }
 
+  async function distributionsForApplication(applicationId: string): Promise<TicketDistribution[]> {
+    const { results } = await query(`SELECT d.seq, d.user_id AS userId, u.display_name AS displayName,
+        d.guest_name AS guestName, d.distributed_at AS distributedAt
+      FROM ticket_distributions d LEFT JOIN groups_users u ON u.id = d.user_id
+      WHERE d.ticket_application_id = ? ORDER BY d.seq`, applicationId).all<DistributionRow>();
+    return results.map((row) => ({
+      seq: row.seq,
+      userId: row.userId,
+      displayName: row.displayName,
+      guestName: row.guestName,
+      distributedAt: row.distributedAt,
+    }));
+  }
+
   function mapApplication(row: JoinedApplicationRow): TicketApplication {
     const timestamp = now();
     return {
@@ -304,20 +381,29 @@ export function ticketApplicationService({ db, now = Date.now }: { db: GroupData
         a.pickup_method AS pickupMethod, a.status, a.result_announced_at AS resultAnnouncedAt,
         a.payment_deadline AS paymentDeadline, a.pickup_starts_at AS pickupStartsAt,
         a.seat_or_entry_number AS seatOrEntryNumber, a.created_at AS createdAt, a.updated_at AS updatedAt,
-        COALESCE(c.title, t.name) AS concertTitle, c.date AS concertDate, u.display_name AS applicantDisplayName
+        COALESCE(c.title, t.name) AS concertTitle, c.date AS concertDate, u.display_name AS applicantDisplayName,
+        count(d.seq) AS myDistributionCount
       FROM ticket_ticket_applications a
       JOIN catalog_concerts c ON c.id = a.concert_id
       LEFT JOIN catalog_tours t ON t.id = c.tour_id
       JOIN groups_users u ON u.id = a.applicant_user_id
+      LEFT JOIN ticket_distributions d ON d.ticket_application_id = a.id AND d.user_id = ?
       WHERE ${conditions.join(" AND ")}
-      ORDER BY a.created_at, a.id`, ...values).all<JoinedApplicationRow>();
-    return results.flatMap((row) => row.concertTitle === null ? [] : [mapApplication({ ...row, concertTitle: row.concertTitle })]);
+      GROUP BY a.id
+      ORDER BY a.created_at, a.id`, actor.id, ...values).all<JoinedApplicationRow>();
+    return results.flatMap((row) => row.concertTitle === null ? [] : [{
+      ...mapApplication({ ...row, concertTitle: row.concertTitle }),
+      myDistributionCount: Number(row.myDistributionCount ?? 0),
+    }]);
   }
 
   async function readApplication(authUserId: string | null, groupId: string, applicationId: string): Promise<TicketApplicationDetail> {
     if (!isUuid7(applicationId)) throw new GroupError("not_found");
     const { actor, row } = await applicationForRead(authUserId, groupId, applicationId);
-    const application = mapApplication(row);
+    const application: TicketApplicationDetail = {
+      ...mapApplication(row),
+      distributions: await distributionsForApplication(applicationId),
+    };
     if (row.applicantUserId !== actor.id) return application;
     return { ...application, reminders: await reminders.remindersForApplication(applicationId, actor.id) };
   }
@@ -424,17 +510,36 @@ export function ticketApplicationService({ db, now = Date.now }: { db: GroupData
     }
     assignments.push("updated_at = max(?, updated_at + 1)");
     parameters.push(now());
+    const removeAllDistributions = next.pickupMethod === "convenience";
+    const removeOverflowDistributions = !removeAllDistributions && next.quantity < row.quantity;
+    const removalValues: BindValue[] = removeAllDistributions
+      ? [row.id]
+      : removeOverflowDistributions ? [row.id, next.quantity] : [];
+    const removalWhere = removeAllDistributions
+      ? "ticket_application_id = ?"
+      : removeOverflowDistributions ? "ticket_application_id = ? AND seq > ?" : "0";
+    const removalCount = query(`SELECT count(*) AS removalCount FROM ticket_distributions WHERE ${removalWhere}`, ...removalValues);
+    const statements: GroupStatement[] = [
+      access.membershipGuard(actor.id, groupId),
+      applicationVersionGuard(row, clientUpdatedAt),
+      removalCount,
+    ];
+    if (removeAllDistributions || removeOverflowDistributions) {
+      statements.push(query(`DELETE FROM ticket_distributions WHERE ${removalWhere}`, ...removalValues));
+    }
+    statements.push(
+      query(`UPDATE ticket_ticket_applications SET ${assignments.join(", ")} WHERE id = ?`, ...parameters, row.id),
+      ...alignment.statements,
+    );
+    let batchResults: { results: unknown[] }[] = [];
     try {
-      await db.batch([
-        access.membershipGuard(actor.id, groupId),
-        applicationVersionGuard(row, clientUpdatedAt),
-        query(`UPDATE ticket_ticket_applications SET ${assignments.join(", ")} WHERE id = ?`, ...parameters, row.id),
-        ...alignment.statements,
-      ]);
+      batchResults = await db.batch(statements);
     } catch (error) {
       await handleMutationGuardFailure(error, authUserId, groupId, row, alignment.racedRows, clientUpdatedAt);
     }
-    return readApplication(authUserId, groupId, applicationId);
+    const removalRow = batchResults[2]?.results[0] as { removalCount?: number } | undefined;
+    const application = await readApplication(authUserId, groupId, applicationId);
+    return { ...application, removedDistributions: Number(removalRow?.removalCount ?? 0) };
   }
 
   async function changeStatus(authUserId: string | null, groupId: string, applicationId: string, input: unknown) {
@@ -462,6 +567,86 @@ export function ticketApplicationService({ db, now = Date.now }: { db: GroupData
     return readApplication(authUserId, groupId, applicationId);
   }
 
+  function saveDistributionsGuard(
+    row: ApplicationRow, actorId: string, groupId: string, clientUpdatedAt: number, recipientIds: string[],
+  ) {
+    const uniqueRecipientIds = [...new Set(recipientIds)];
+    const memberCheck = `(? = 0 OR (SELECT count(DISTINCT recipient_member.user_id)
+      FROM groups_members recipient_member
+      JOIN groups_users recipient_user ON recipient_user.id = recipient_member.user_id
+      WHERE recipient_member.group_id = a.group_id AND recipient_member.status = 'active'
+        AND recipient_user.status = 'active'
+        AND recipient_member.user_id IN (SELECT value FROM json_each(?))
+    ) = ?)`;
+    const values: BindValue[] = [
+      actorId, row.id, groupId, actorId, clientUpdatedAt,
+      uniqueRecipientIds.length, JSON.stringify(uniqueRecipientIds), uniqueRecipientIds.length,
+    ];
+    return query(`INSERT INTO write_guards (ok) SELECT 0 WHERE NOT EXISTS (
+      SELECT 1
+      FROM ticket_ticket_applications a
+      JOIN groups_groups g ON g.id = a.group_id AND g.status = 'active'
+      JOIN groups_members actor_member ON actor_member.group_id = a.group_id
+        AND actor_member.user_id = ? AND actor_member.status = 'active'
+      JOIN groups_users actor_user ON actor_user.id = actor_member.user_id AND actor_user.status = 'active'
+      WHERE a.id = ? AND a.group_id = ? AND a.applicant_user_id = ? AND a.updated_at = ?
+        AND a.pickup_method = 'smart' AND a.status IN ('won', 'paid', 'picked_up') AND ${memberCheck}
+    )`, ...values);
+  }
+
+  async function handleSaveDistributionsGuardFailure(
+    error: unknown, authUserId: string | null, groupId: string, row: ApplicationRow,
+    clientUpdatedAt: number, recipientIds: string[],
+  ): Promise<never> {
+    await checkGuardFailure(error, authUserId, groupId);
+    const latest = await applicationRow(row.id);
+    if (latest === null || latest.groupId !== groupId) throw new GroupError("not_found");
+    if (latest.updatedAt !== clientUpdatedAt) throw new GroupError("stale_version");
+    if (latest.pickupMethod !== "smart") invalid("pickupMethod");
+    if (latest.status !== "won" && latest.status !== "paid" && latest.status !== "picked_up") invalid("status");
+    if (recipientIds.length > 0) {
+      const uniqueRecipientIds = [...new Set(recipientIds)];
+      const { results } = await query(`SELECT recipient_member.user_id AS userId
+        FROM groups_members recipient_member
+        JOIN groups_users recipient_user ON recipient_user.id = recipient_member.user_id
+        WHERE recipient_member.group_id = ? AND recipient_member.status = 'active'
+          AND recipient_user.status = 'active'
+          AND recipient_member.user_id IN (${uniqueRecipientIds.map(() => "?").join(",")})`,
+        groupId, ...uniqueRecipientIds).all<{ userId: string }>();
+      if (new Set(results.map((result) => result.userId)).size !== uniqueRecipientIds.length) {
+        throw new GroupError("not_found");
+      }
+    }
+    throw error;
+  }
+
+  async function saveTicketDistributions(authUserId: string | null, groupId: string, applicationId: string, input: unknown) {
+    const { actor, row } = await applicationForWrite(authUserId, groupId, applicationId);
+    const data = distributionInput(input, row.quantity, row.updatedAt);
+    const existing = await distributionsForApplication(row.id);
+    const distributedAtBySeq = new Map(existing.map((distribution) => [distribution.seq, distribution.distributedAt]));
+    const timestamp = now();
+    const rows = data.items.flatMap((item) => {
+      if (!item.distributed && item.userId === null && item.guestName === null) return [];
+      const distributedAt = item.distributed ? distributedAtBySeq.get(item.seq) ?? timestamp : null;
+      return [{ seq: item.seq, userId: item.userId, guestName: item.guestName, distributedAt }];
+    });
+    const recipientIds = data.items.flatMap((item) => item.userId === null ? [] : [item.userId]);
+    try {
+      await db.batch([
+        saveDistributionsGuard(row, actor.id, groupId, data.clientUpdatedAt, recipientIds),
+        query("DELETE FROM ticket_distributions WHERE ticket_application_id = ?", row.id),
+        ...rows.map((distribution) => query(`INSERT INTO ticket_distributions
+          (ticket_application_id, seq, user_id, guest_name, distributed_at) VALUES (?, ?, ?, ?, ?)`,
+          row.id, distribution.seq, distribution.userId, distribution.guestName, distribution.distributedAt)),
+        query("UPDATE ticket_ticket_applications SET updated_at = max(?, updated_at + 1) WHERE id = ?", timestamp, row.id),
+      ]);
+    } catch (error) {
+      await handleSaveDistributionsGuardFailure(error, authUserId, groupId, row, data.clientUpdatedAt, recipientIds);
+    }
+    return readApplication(authUserId, groupId, applicationId);
+  }
+
   async function deleteApplication(authUserId: string | null, groupId: string, applicationId: string) {
     const { actor, row } = await applicationForWrite(authUserId, groupId, applicationId);
     const alignment = await reminders.alignForApplication(row.id, actor.id, []);
@@ -477,5 +662,5 @@ export function ticketApplicationService({ db, now = Date.now }: { db: GroupData
     }
   }
 
-  return { listApplications, readApplication, createApplication, updateApplication, changeStatus, deleteApplication };
+  return { listApplications, readApplication, createApplication, updateApplication, changeStatus, deleteApplication, saveTicketDistributions };
 }
