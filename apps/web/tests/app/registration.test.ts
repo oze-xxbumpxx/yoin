@@ -85,6 +85,24 @@ describe("registration API", () => {
     expect(inviteNextStep({ ...invite, usable: false }, provisional)).toBe("unusable");
     expect(inviteNextStep({ ...invite, registered: true, member: true, usable: false }, registered)).toBe("open_group");
   });
+
+  it("TC-01 saves ticket distributions with the planned PUT URL and body", async () => {
+    const application = { id: "application", distributions: [], updatedAt: "2027-01-01T09:00:00.000+09:00" };
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json(application));
+    const api = createRegistrationApi(origin, fetcher);
+    const input = {
+      updatedAt: "2027-01-01T09:00:00.000+09:00",
+      items: [{ seq: 1, userId: "member-id", guestName: null, distributed: true }],
+    };
+
+    await expect(api.saveTicketDistributions("group id", "application id", input)).resolves.toEqual(application);
+    const [request] = fetcher.mock.calls.map(([value]) => value as Request);
+    expect(request).toMatchObject({
+      url: origin + "/api/groups/group%20id/ticket-applications/application%20id/distributions",
+      method: "PUT",
+    });
+    expect(await request.json()).toEqual(input);
+  });
 });
 
 

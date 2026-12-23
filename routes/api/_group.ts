@@ -68,7 +68,7 @@ type Operation = "verifySetup" | "completeSetup" | "readInvite" | "restartInvite
   "putMerchPurchaseStatus" | "listMyPurchases" | "listMyRequests" |
   "pushSubscriptions" | "registerPushSubscription" |
   "ticketApplications" | "createTicketApplication" | "ticketApplication" | "updateTicketApplication" |
-  "changeTicketApplicationStatus" | "deleteTicketApplication" | "heldReminders" | "decideHeldReminder" |
+  "changeTicketApplicationStatus" | "deleteTicketApplication" | "saveTicketDistributions" | "heldReminders" | "decideHeldReminder" |
   "concertAttendances" | "createAttendance" | "cancelAttendance" | "saveAttendanceRecord" | "deleteAttendanceRecord" |
   "myAttendances" | "attendanceYears" | "myAttendance" | "artistSummary" | "companionNames";
 type Environment = {
@@ -162,7 +162,7 @@ function pushSubscriptionResponse(subscription: {
 }
 
 function ticketApplicationResponse(application: TicketApplicationDetail) {
-  const { reminders, ...rest } = application;
+  const { reminders, distributions, ...rest } = application;
   return {
     ...rest,
     resultAnnouncedAt: optionalJapanTime(application.resultAnnouncedAt),
@@ -170,6 +170,9 @@ function ticketApplicationResponse(application: TicketApplicationDetail) {
     pickupStartsAt: optionalJapanTime(application.pickupStartsAt),
     createdAt: japanTime(application.createdAt),
     updatedAt: japanTime(application.updatedAt),
+    ...(distributions === undefined ? {} : {
+      distributions: distributions.map((distribution) => ({ ...distribution, distributedAt: optionalJapanTime(distribution.distributedAt) })),
+    }),
     ...(reminders === undefined ? {} : {
       reminders: reminders.map((reminder) => ({ ...reminder, sendAt: japanTime(reminder.sendAt) })),
     }),
@@ -592,6 +595,8 @@ export async function groupRequest(
         await emptyBody(request);
         await ticketApplications.deleteApplication(actor, id, resourceId);
         return empty(204);
+      case "saveTicketDistributions":
+        return json(ticketApplicationResponse(await ticketApplications.saveTicketDistributions(actor, id, resourceId, await body(request))));
     }
   } catch (error) {
     return problem(error instanceof GroupError ? error : "internal");
