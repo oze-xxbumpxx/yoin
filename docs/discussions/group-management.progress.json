@@ -1,0 +1,31 @@
+{
+  "feature": "group-management",
+  "title": "グループの管理（作る・切り替える・抜ける・外す・解散・退会）",
+  "level": "L3",
+  "page": "https://claude.ai/artifact/UKpv9CoxT3Jz6Eg9wLsmSD",
+  "round": 1,
+  "stages": {
+    "requirements": {
+      "state": "waiting"
+    },
+    "design": {
+      "state": "pending"
+    },
+    "plan": {
+      "state": "pending"
+    },
+    "implement": {
+      "state": "pending"
+    },
+    "review": {
+      "state": "pending"
+    },
+    "merge": {
+      "state": "pending"
+    },
+    "reflect": {
+      "state": "pending"
+    }
+  },
+  "updated_at": "2026-12-23T13:22:26.220Z"
+}
