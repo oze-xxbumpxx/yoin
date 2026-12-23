@@ -7,7 +7,7 @@ P-01〜P-09とE-01〜E-10は手元のD1と差し替えたR2を使うAPI試験で
 - 実装計画: [docs/implementation-plans/merch.md](../implementation-plans/merch.md)
 - レベル: L3
 
-AC-04とE-07の文言には署名付きURLが残るが、画像はADR-0008の2026-12-19の追記どおりAPIを通す。この計画では、署名付きURLを出さないこと、APIの画像パスだけが返ること、`Cache-Control: private, max-age=300`でブラウザにしまう時間が5分であることを確かめる。
+AC-04とE-07の文言には署名付きURLが残るが、画像はADR-0008の2026-12-19の追記どおりAPIを通す。この計画では、署名付きURLを出さないこと、APIの画像パスだけが返ること、ブラウザにしまう時間が5分を超えないことを確かめる。画像の口の処理が付ける`Cache-Control: private, max-age=300`はMI-05で、認証の統合を通る実際の応答の`Cache-Control: no-store`は2人のE2Eで確かめる（論点`md-image-cache-actual`）。
 
 ## 試験種別
 
