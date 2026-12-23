@@ -703,17 +703,112 @@ export function checkScreenDesign(body, register) {
   return ids;
 }
 
-/** Issueの本文。先頭の印で同じタスクのIssueを見分ける。 */
-export function taskIssueBody(taskKey, digest, body) {
-  return [
-    `<!-- delegation-task-key: ${taskKey} digest: ${digest} -->`,
-    body,
+const HUMAN_OPEN = '<!-- human -->';
+const HUMAN_CLOSE = '<!-- /human -->';
+const DEFAULT_GITHUB_REPO = 'oze-xxbumpxx/yoin';
+const GITHUB_REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const SCREEN_IMAGE_PATH = /docs\/design-assets\/screens\/[A-Za-z0-9._/-]+\.(?:jpe?g|png|webp|gif)/gi;
+const HOW_TO_PROCEED = [
+  '## 進め方',
+  '',
+  '`.agents/skills/devin-workflow/SKILL.md`に従う。ブランチは`devin/<内容>-<この Issue の番号>`。PR本文に`Closes #<この Issue の番号>`を書く。',
+];
+
+/** タスク区間の先頭にある人間向け区間。無い・閉じていないときはnull（従来の本文のまま）。 */
+export function splitHumanSection(body) {
+  if (typeof body !== 'string') return null;
+  const text = body.replace(/\r\n?/g, '\n').replace(/^(?:[ \t]*\n)+/, '');
+  if (!text.startsWith(HUMAN_OPEN)) return null;
+  const closeAt = text.indexOf(HUMAN_CLOSE, HUMAN_OPEN.length);
+  if (closeAt < 0) return null;
+  return {
+    human: text.slice(HUMAN_OPEN.length, closeAt).replace(/^\n+/, '').replace(/\n+$/, ''),
+    rest: text.slice(closeAt + HUMAN_CLOSE.length).replace(/^\n+/, '').replace(/\n+$/, ''),
+  };
+}
+
+function isSafeScreenImagePath(path) {
+  if (typeof path !== 'string' || !path.startsWith('docs/design-assets/screens/')) return false;
+  const parts = path.split('/');
+  if (parts.some((part) => part === '' || part === '.' || part === '..')) return false;
+  return /\.(?:jpe?g|png|webp|gif)$/i.test(parts.at(-1) ?? '');
+}
+
+/** タスク本文に出てくる画面見本のパス。先に出た順で、同じパスは1回だけ。 */
+export function screenImagePaths(body) {
+  const seen = new Set();
+  const paths = [];
+  for (const match of String(body ?? '').matchAll(SCREEN_IMAGE_PATH)) {
+    const path = match[0];
+    if (!isSafeScreenImagePath(path) || seen.has(path)) continue;
+    seen.add(path);
+    paths.push(path);
+  }
+  return paths;
+}
+
+function escapeHtmlAttr(value) {
+  return String(value).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+}
+
+function encodeRepoPath(path) {
+  return path.split('/').map(encodeURIComponent).join('/');
+}
+
+function screenImageAlt(path) {
+  const name = path.slice('docs/design-assets/screens/'.length).replace(/\.(?:jpe?g|png|webp|gif)$/i, '');
+  return `画面の見本: ${name}`;
+}
+
+/** GitHubの owner/repo。環境変数、originのURL、既定の順。トークン付きURLでもowner/repoだけを取る。 */
+export function githubRepoSlug(remoteUrl = process.env.GITHUB_REPOSITORY ?? '') {
+  const text = String(remoteUrl).trim();
+  if (GITHUB_REPO.test(text)) return text;
+  const matched = /github\.com[:/]([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?(?:[/?#]|$)/.exec(text);
+  return matched ? `${matched[1]}/${matched[2]}` : DEFAULT_GITHUB_REPO;
+}
+
+function currentGithubRepo() {
+  if (typeof process.env.GITHUB_REPOSITORY === 'string' && GITHUB_REPO.test(process.env.GITHUB_REPOSITORY)) {
+    return process.env.GITHUB_REPOSITORY;
+  }
+  try {
+    return githubRepoSlug(execFileSync('git', ['remote', 'get-url', 'origin'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim());
+  } catch {
+    return DEFAULT_GITHUB_REPO;
+  }
+}
+
+function screenImageTags(body, repo) {
+  return screenImagePaths(body).map((path) => {
+    const src = `https://github.com/${repo}/blob/main/${encodeRepoPath(path)}?raw=true`;
+    return `<img src="${escapeHtmlAttr(src)}" width="240" alt="${escapeHtmlAttr(screenImageAlt(path))}">`;
+  });
+}
+
+/** Issueの本文。先頭の印で同じタスクのIssueを見分ける。人間向け区間があるときだけ上段と折りたたみに分ける。 */
+export function taskIssueBody(taskKey, digest, body, { repo = currentGithubRepo() } = {}) {
+  const mark = `<!-- delegation-task-key: ${taskKey} digest: ${digest} -->`;
+  const human = splitHumanSection(body);
+  if (human === null) {
+    return [mark, body, '', ...HOW_TO_PROCEED, ''].join('\n');
+  }
+  const images = screenImageTags(body, GITHUB_REPO.test(repo) ? repo : DEFAULT_GITHUB_REPO);
+  const parts = [mark, human.human];
+  if (images.length > 0) parts.push('', images.join(' '));
+  parts.push(
     '',
-    '## 進め方',
+    '<details>',
+    '<summary>Devin向けの詳細（変更内容・読む資料・完了条件・進め方）</summary>',
     '',
-    '`.agents/skills/devin-workflow/SKILL.md`に従う。ブランチは`devin/<内容>-<この Issue の番号>`。PR本文に`Closes #<この Issue の番号>`を書く。',
+    human.rest,
     '',
-  ].join('\n');
+    ...HOW_TO_PROCEED,
+    '',
+    '</details>',
+    '',
+  );
+  return parts.join('\n');
 }
 
 /** 開いたIssueの中から同じタスクの印を探す。digestが違うものがあれば止める。 */
