@@ -9,7 +9,7 @@ import type { AsyncCommand } from "fast-check";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { newUuid7 } from "../../../src/contexts/group/index.ts";
 import type { GroupDatabase, GroupStatement } from "../../../src/contexts/group/index.ts";
-import { base64UrlToBytes, bytesToBase64Url, notificationSender, pushPayload } from "../../../src/contexts/notification/index.ts";
+import { base64UrlToBytes, bytesToBase64Url, notificationSender, pushPayload, pushSubscriptionService } from "../../../src/contexts/notification/index.ts";
 
 const migrations = "db/migrations";
 const minute = 60_000;
@@ -590,6 +590,30 @@ describe("N04-N07 reminder sender", () => {
     expect(summary).toMatchObject({ claimed: 1, attemptedDevices: 1, completed: 1 });
     expect(calls).toEqual([first.endpoint]);
     expect(sqlite.prepare("SELECT COUNT(*) AS count FROM notification_push_subscriptions WHERE id = ?").get(removed.id)?.count).toBe(0);
+  });
+
+  it("NP-09 does not send the next reminder to a subscription removed through the service", async () => {
+    const removed = await makeDevice("https://push.invalid/remove-before-send");
+    const kept = await makeDevice("https://push.invalid/keep-before-send");
+    insertReminder();
+    await pushSubscriptionService({ db }).removePushSubscription(
+      "auth-user-b",
+      removed.id,
+    );
+    const calls: string[] = [];
+    const fetcher = (input: RequestInfo | URL) => {
+      calls.push(String(input));
+      return Promise.resolve(new Response(null, { status: 201 }));
+    };
+
+    const summary = await sender(fetcher as typeof fetch).sendDueReminders();
+
+    expect(summary).toMatchObject({
+      claimed: 1,
+      attemptedDevices: 1,
+      completed: 1,
+    });
+    expect(calls).toEqual([kept.endpoint]);
   });
 
   it("reclaims a sending reminder only after its claim is more than ten minutes old without increasing attempts", async () => {

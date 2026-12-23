@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "../components/ui/button";
 import { EmptyState } from "../components/ui/empty-state";
 import { useAccount } from "./account-provider";
-import { currentPushEndpoint, pushPermission, registerCurrentPushDevice } from "./push-client";
+import { currentPushEndpoint, pushPermission, registerCurrentPushDevice, unsubscribeCurrentPushDevice } from "./push-client";
 import type { PushSubscription } from "./registration";
 import { RegistrationError } from "./registration";
 import { ActionProgress, detailClass, Notice, RegistrationScreen, registrationMessage, useAction } from "./registration-screen";
@@ -36,6 +36,9 @@ export function PushDevices() {
   const [currentEndpoint, setCurrentEndpoint] = useState<string | null>(null);
   const [permission, setPermission] = useState<NotificationPermission | "unsupported">("unsupported");
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [confirmTarget, setConfirmTarget] = useState<PushSubscription | null>(null);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  const [removePending, setRemovePending] = useState(false);
   const action = useAction<"register">();
 
   useEffect(() => {
@@ -66,6 +69,32 @@ export function PushDevices() {
       await reload();
       if (result === "denied") throw new RegistrationError(409, "notification_denied");
     }, "register", pushMessage);
+  }
+
+  function openRemoveConfirm(subscription: PushSubscription) {
+    setRemoveError(null);
+    setConfirmTarget(subscription);
+  }
+
+  async function removeDevice(target: PushSubscription) {
+    if (api === null) return;
+    setRemoveError(null);
+    try {
+      await api.removePushSubscription(target.id);
+      if (target.endpoint === currentEndpoint) await unsubscribeCurrentPushDevice().catch(() => false);
+      setSubscriptions((current) => current === null ? current : current.filter((subscription) => subscription.id !== target.id));
+      setConfirmTarget(null);
+    } catch (error) {
+      setRemoveError(pushMessage(error));
+      throw error;
+    }
+  }
+
+  function confirmRemoval() {
+    const target = confirmTarget;
+    if (target === null || removePending) return;
+    setRemovePending(true);
+    void removeDevice(target).catch(() => undefined).finally(() => setRemovePending(false));
   }
 
   const registrationControls = <>
@@ -99,6 +128,13 @@ export function PushDevices() {
                         : <span className={`mt-1 block ${detailClass}`}>登録 <time dateTime={subscription.createdAt}>{formatJapanShortDateTime(subscription.createdAt)}</time></span>}
                       {failed && <span className="mt-1 block text-[13px] text-destructive">最後に送れなかった時刻 <time dateTime={subscription.lastFailedAt ?? ""}>{formatJapanShortDateTime(subscription.lastFailedAt ?? "")}</time></span>}
                     </span>
+                    <button
+                      type="button"
+                      aria-label={`${subscription.label}を外す`}
+                      className="min-h-11 shrink-0 rounded-full px-3 text-[14px] font-bold text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
+                      disabled={action.pending || removePending}
+                      onClick={() => openRemoveConfirm(subscription)}
+                    >外す</button>
                   </li>;
                 })}
               </ul>
@@ -111,6 +147,78 @@ export function PushDevices() {
         )}
         {subscriptions === null && loadError !== null && <div className="grid gap-3">{registrationControls}</div>}
       </div>
+      <RemovePushSubscriptionDialog
+        target={confirmTarget}
+        lastDevice={subscriptions?.length === 1}
+        pending={removePending}
+        error={removeError}
+        onClose={() => setConfirmTarget(null)}
+        onConfirm={confirmRemoval}
+      />
     </RegistrationScreen>
+  );
+}
+
+function RemovePushSubscriptionDialog({ target, lastDevice, pending, error, onClose, onConfirm }: {
+  target: PushSubscription | null;
+  lastDevice: boolean;
+  pending: boolean;
+  error: string | null;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const stayButtonRef = useRef<HTMLButtonElement | null>(null);
+  const restoreFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (dialog === null) return;
+    if (target !== null) {
+      if (!dialog.open) {
+        const active = document.activeElement;
+        restoreFocusRef.current = active instanceof HTMLElement && active !== document.body ? active : null;
+        if (typeof dialog.showModal === "function") dialog.showModal();
+        else dialog.setAttribute("open", "");
+      }
+      stayButtonRef.current?.focus();
+      return;
+    }
+    if (!dialog.open) return;
+    if (typeof dialog.close === "function") dialog.close();
+    else dialog.removeAttribute("open");
+    const restoreFocus = restoreFocusRef.current;
+    restoreFocusRef.current = null;
+    if (restoreFocus?.isConnected) restoreFocus.focus();
+  }, [target]);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      role="alertdialog"
+      aria-labelledby="remove-push-subscription-title"
+      aria-describedby="remove-push-subscription-description"
+      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-sm overflow-y-auto rounded-lg border-0 bg-card p-4 text-foreground shadow-[0_8px_24px_rgb(0_0_0/0.5)] backdrop:bg-black/60"
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!pending) onClose();
+      }}
+    >
+      <div className="space-y-4">
+        <h2 id="remove-push-subscription-title" className="text-xl font-bold">{target?.label ?? "端末"}を外しますか</h2>
+        <p id="remove-push-subscription-description" className="text-[15px] leading-7">
+          {lastDevice
+            ? "最後の1台です。外すとリマインドが届かなくなります。あとで「この端末を登録する」から登録し直せます。"
+            : "外した端末には、リマインドが届かなくなります。"}
+        </p>
+        {error !== null && <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-[13px] text-destructive">{error}</p>}
+        <div className="grid grid-cols-2 gap-3">
+          <Button ref={stayButtonRef} variant="outline" disabled={pending} onClick={onClose}>やめる</Button>
+          <Button className="bg-destructive text-background hover:brightness-105" aria-busy={pending} disabled={pending} onClick={onConfirm}>
+            {pending ? <ActionProgress>外しています</ActionProgress> : "外す"}
+          </Button>
+        </div>
+      </div>
+    </dialog>
   );
 }
