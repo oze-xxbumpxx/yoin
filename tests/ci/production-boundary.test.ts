@@ -117,8 +117,52 @@ describe("production input module guard", () => {
     expect(() => assertProductionInput(path)).toThrow("Test input is not allowed in a production bundle");
   });
 
+  it.each([
+    ["test helper directory", "/product/tests/support/auth.ts"],
+    ["test file", "/product/src/auth.test.ts"],
+    ["test helper with a query", "/product/tests/support/auth.ts?import"],
+    ["virtual test module", "\0/product/tests/support/auth.ts"],
+  ])("rejects %s below the root", (_name, path) => {
+    expect(() => assertProductionInput(path, "/product")).toThrow("Test input is not allowed in a production bundle");
+  });
+
   it("allows production paths that only contain similar words", () => {
     expect(() => assertProductionInput("/product/src/latest/contest-results.ts")).not.toThrow();
+  });
+
+  it("allows an input when only directories above the root contain tests", () => {
+    expect(() => assertProductionInput("/Users/x/tests/yoin/src/main.ts", "/Users/x/tests/yoin")).not.toThrow();
+  });
+
+  it.each([
+    ["a dependency below the root", "/Users/x/tests/yoin/node_modules/example/dist/index.js"],
+    ["a dependency above the root", "/Users/x/tests/shared/node_modules/example/dist/index.js"],
+    ["a path above the root", "/Users/x/tests/shared/src/index.ts"],
+  ])("allows %s when its remaining path has no test marker", (_name, path) => {
+    expect(() => assertProductionInput(path, "/Users/x/tests/yoin")).not.toThrow();
+  });
+
+  it.each([
+    ["a test directory above the root", "/Users/x/tests/shared/tests/auth.ts"],
+    ["a test directory in a dependency", "/Users/x/tests/yoin/node_modules/example/tests/auth.ts"],
+    ["a relative test path", "tests/support/auth.ts"],
+  ])("still rejects %s", (_name, path) => {
+    expect(() => assertProductionInput(path, "/Users/x/tests/yoin")).toThrow("Test input is not allowed in a production bundle");
+  });
+
+  it("builds when only directories above the Vite root are named tests", async () => {
+    const root = join(fixture, "tests", "app");
+    await mkdir(root, { recursive: true });
+    await writeFile(join(root, "index.html"), '<script type="module" src="/entry.ts"></script>');
+    await writeFile(join(root, "entry.ts"), 'document.title = "production";');
+
+    await expect(build({
+      root,
+      configFile: false,
+      logLevel: "silent",
+      plugins: [productionInputs()],
+      build: { outDir: "out" },
+    })).resolves.toBeDefined();
   });
 
   it("rejects test helper code in a Vite input graph", async () => {
