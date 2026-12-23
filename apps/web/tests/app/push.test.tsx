@@ -328,6 +328,7 @@ describe("W06 push device screen", () => {
     await waitFor(() =>
       expect(unsubscribeCurrentPushDeviceMock).toHaveBeenCalledTimes(1),
     );
+    expect(unsubscribeCurrentPushDeviceMock).toHaveBeenCalledWith(row().endpoint);
     await screen.findByText("通知先がありません");
   });
 

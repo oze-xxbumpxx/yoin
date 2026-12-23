@@ -112,7 +112,7 @@ describe("W06 push browser registration", () => {
     expect(pushPermission()).toBe("unsupported");
     await expect(registerCurrentPushDevice(vi.fn(), await vapidPublicKey())).rejects.toMatchObject({ code: "push_unsupported" });
     await expect(currentPushEndpoint()).resolves.toBeNull();
-    await expect(unsubscribeCurrentPushDevice()).resolves.toBe(false);
+    await expect(unsubscribeCurrentPushDevice(endpoint)).resolves.toBe(false);
   });
 
   it("returns the current endpoint and null when the browser has no subscription", async () => {
@@ -123,24 +123,29 @@ describe("W06 push browser registration", () => {
 
   it("PW-09 finishes without a browser subscription and does not call unsubscribe", async () => {
     serviceWorkerRegistration.pushManager.getSubscription.mockResolvedValue(null);
-    await expect(unsubscribeCurrentPushDevice()).resolves.toBe(false);
+    await expect(unsubscribeCurrentPushDevice(endpoint)).resolves.toBe(false);
     expect(browserSubscription.unsubscribe).not.toHaveBeenCalled();
   });
 
   it("PW-10 returns false without throwing when the browser refuses unsubscribe", async () => {
     browserSubscription.unsubscribe.mockResolvedValue(false);
-    await expect(unsubscribeCurrentPushDevice()).resolves.toBe(false);
+    await expect(unsubscribeCurrentPushDevice(endpoint)).resolves.toBe(false);
     expect(browserSubscription.unsubscribe).toHaveBeenCalledTimes(1);
   });
 
   it("unsubscribes the current browser subscription", async () => {
-    await expect(unsubscribeCurrentPushDevice()).resolves.toBe(true);
+    await expect(unsubscribeCurrentPushDevice(endpoint)).resolves.toBe(true);
     expect(browserSubscription.unsubscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a subscription that replaced the removed one in another tab", async () => {
+    await expect(unsubscribeCurrentPushDevice("https://fcm.googleapis.com/fcm/send/removed-device")).resolves.toBe(false);
+    expect(browserSubscription.unsubscribe).not.toHaveBeenCalled();
   });
 
   it("returns false when the browser throws while unsubscribing", async () => {
     browserSubscription.unsubscribe.mockRejectedValue(new Error("browser failure"));
-    await expect(unsubscribeCurrentPushDevice()).resolves.toBe(false);
+    await expect(unsubscribeCurrentPushDevice(endpoint)).resolves.toBe(false);
     expect(browserSubscription.unsubscribe).toHaveBeenCalledTimes(1);
   });
 

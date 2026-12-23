@@ -36,12 +36,13 @@ async function subscribe(registration: ServiceWorkerRegistration, vapidPublicKey
   });
 }
 
-export async function unsubscribeCurrentPushDevice(): Promise<boolean> {
+/** ブラウザの今の購読が`endpoint`と同じときだけ取り消す。別のタブで登録し直した購読は残す。 */
+export async function unsubscribeCurrentPushDevice(endpoint: string): Promise<boolean> {
   if (!pushSupported()) return false;
   try {
     const registration = await pushRegistration();
     const subscription = await registration.pushManager.getSubscription();
-    if (subscription === null) return false;
+    if (subscription === null || subscription.endpoint !== endpoint) return false;
     return await subscription.unsubscribe();
   } catch {
     return false;
