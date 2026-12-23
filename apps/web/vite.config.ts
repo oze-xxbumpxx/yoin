@@ -30,7 +30,7 @@ function findForbiddenEnvReference(node: ts.Node): ts.Node | null {
 }
 
 function productionInputs(): Plugin {
-  let root = "";
+  let root: string | null = null;
   return {
     name: "production-inputs",
     apply: "build",
@@ -40,8 +40,10 @@ function productionInputs(): Plugin {
     transform: {
       order: "pre",
       handler(code, id) {
+        const currentRoot = root;
+        if (currentRoot === null) return;
         const path = id.split("?")[0];
-        const source = relative(root, path);
+        const source = relative(currentRoot, path);
         const htmlModule = source.endsWith(".html") && /\?html-proxy&index=\d+\.js$/u.test(id);
         if (!isAbsolute(path) || isAbsolute(source) || source.startsWith(`..${sep}`)
           || source.split(sep).includes("node_modules") || (!htmlModule && !/\.[cm]?[jt]sx?$/u.test(source))) {
@@ -58,7 +60,7 @@ function productionInputs(): Plugin {
       for (const output of Object.values(bundle)) {
         if (output.type === "chunk") {
           for (const input of Object.keys(output.modules)) {
-            assertProductionInput(input);
+            assertProductionInput(input, root);
           }
         }
       }
