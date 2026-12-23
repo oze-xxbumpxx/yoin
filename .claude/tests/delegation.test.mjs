@@ -689,6 +689,33 @@ test('open-task: 人間向け区間があるタスクは上段に出し、残り
   assert.ok(body.indexOf('## 目的') > detailsAt);
 });
 
+test('open-task: 区間の印のあとに空行があっても人間向け上段と折りたたみが出る', () => {
+  const plan = [
+    '<!-- delegation-task:fix-date -->',
+    '',
+    '<!-- human -->',
+    '- 今まで → これから: 日付がずれて見えていた。直すと、一覧の日付が手元の日付になる。',
+    '- 使う人の流れ: 一覧を開く。日付を見る。',
+    '- 気にすること: 日付の境は、使う人の地域の日付で見る。',
+    '<!-- /human -->',
+    '',
+    '## 目的',
+    '',
+    '日付を直す。',
+    '',
+    '- 新しい画面: なし',
+    '<!-- /delegation-task -->',
+    '',
+  ].join('\n');
+  const { body, digest } = extractPlanTask(plan, 'polish:fix-date');
+  assert.equal(body.startsWith('\n'), true);
+  const issue = taskIssueBody('polish:fix-date', digest, body, { repo: 'oze-xxbumpxx/yoin' });
+  assert.match(issue, /今まで → これから: 日付がずれて見えていた/);
+  assert.match(issue, /<details>\n<summary>Devin向けの詳細（変更内容・読む資料・完了条件・進め方）<\/summary>\n\n## 目的/);
+  assert.ok(issue.indexOf('今まで → これから') < issue.indexOf('<details>'));
+  assert.ok(issue.indexOf('## 目的') > issue.indexOf('<details>'));
+});
+
 test('open-task: 画面見本のパスは重複を除いて横に並べ、危ないパスは埋め込まない', () => {
   const withImages = [
     '<!-- human -->',

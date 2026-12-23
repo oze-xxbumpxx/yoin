@@ -44,4 +44,10 @@ test("人間向けの欄は目的より前にある", () => {
   for (const label of ["今まで → これから", "使う人の流れ", "気にすること", "見本の画像"]) {
     assert.match(text, new RegExp(label));
   }
+  const comment = text.slice(human, purpose);
+  const open = comment.indexOf("<!--");
+  const close = comment.indexOf("-->");
+  assert.notEqual(open, -1);
+  assert.ok(close > open);
+  assert.equal(comment.slice(open + 4, close).includes("-->"), false);
 });

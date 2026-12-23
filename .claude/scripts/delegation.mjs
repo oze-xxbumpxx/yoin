@@ -717,7 +717,7 @@ const HOW_TO_PROCEED = [
 /** タスク区間の先頭にある人間向け区間。無い・閉じていないときはnull（従来の本文のまま）。 */
 export function splitHumanSection(body) {
   if (typeof body !== 'string') return null;
-  const text = body.replace(/\r\n?/g, '\n');
+  const text = body.replace(/\r\n?/g, '\n').replace(/^(?:[ \t]*\n)+/, '');
   if (!text.startsWith(HUMAN_OPEN)) return null;
   const closeAt = text.indexOf(HUMAN_CLOSE, HUMAN_OPEN.length);
   if (closeAt < 0) return null;
