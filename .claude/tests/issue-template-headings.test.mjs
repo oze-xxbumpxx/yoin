@@ -35,3 +35,13 @@ test("今ある節は残る", () => {
     assert.match(text, new RegExp(`^## ${heading}$`, "m"));
   }
 });
+
+test("人間向けの欄は目的より前にある", () => {
+  const human = text.indexOf("## この変更でできるようになること");
+  const purpose = text.indexOf("## 目的");
+  assert.notEqual(human, -1);
+  assert.ok(human < purpose);
+  for (const label of ["今まで → これから", "使う人の流れ", "気にすること", "見本の画像"]) {
+    assert.match(text, new RegExp(label));
+  }
+});
