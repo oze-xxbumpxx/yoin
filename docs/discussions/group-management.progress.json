@@ -16,10 +16,14 @@
       }
     },
     "design": {
-      "state": "approval",
+      "state": "done",
       "docs": [
         "docs/designs/group-management.md"
-      ]
+      ],
+      "approved": {
+        "pr": 523,
+        "at": "2026-12-24"
+      }
     },
     "plan": {
       "state": "pending"
@@ -37,5 +41,5 @@
       "state": "pending"
     }
   },
-  "updated_at": "2026-12-23T23:24:18.352Z"
+  "updated_at": "2026-12-23T23:43:42.783Z"
 }
