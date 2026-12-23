@@ -57,6 +57,20 @@ describe("production build guards", () => {
     await expect(assertProductionFiles(output, ["process-only-value", "file-only-value"])).resolves.toBeUndefined();
   });
 
+  it("builds with the web config when only directories above the root are named tests", async () => {
+    const root = join(fixture, "tests", "app");
+    await mkdir(root, { recursive: true });
+    await writeFile(join(root, "index.html"), '<script type="module" src="/entry.ts"></script>');
+    await writeFile(join(root, "entry.ts"), 'document.title = "production";');
+
+    await expect(build({
+      root,
+      configFile,
+      logLevel: "silent",
+      build: { outDir: "out" },
+    })).resolves.toBeDefined();
+  });
+
   it.each([
     ["custom property", "document.title = import.meta.env.VITE_API_URL;"],
     ["bracket access", 'document.title = import.meta.env["VITE_API_URL"];'],
