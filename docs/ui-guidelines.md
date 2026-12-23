@@ -3,7 +3,7 @@
 yoinの画面は、大関さんが2026-12-18に描き直したMVP1のデザイン（PDF、26画面）に合わせる。暗い地に、公演ごとの絵のカードと、明るい黄色の差し色を置く見た目である。
 この文書は、そのデザインを、画面を作る人（Devin）がそのまま使える値と決まりにしたものである。PDFと食い違う8点の決定は`docs/discussions/studio-design.md`にある。
 
-PDFの各画面は、画像にして`docs/design-assets/screens/studio/`に置いた。ファイル名は画面の番号と名前である（例 `s05-home.jpg`）。文言とデータは見本で、要件ではない。見本と要件が食い違ったら要件に従う。見本とこの文書が食い違ったら、この文書に従う。
+PDFの各画面は、画像にして`docs/design-assets/screens/studio/`に置いた。ファイル名は画面の番号と名前である（例 `s05-home.jpg`）。2026-12-23に足した見本は、`docs/design-assets/screens/ticket-rest/`にある。文言とデータは見本で、要件ではない。見本と要件が食い違ったら要件に従う。見本とこの文書が食い違ったら、この文書に従う。
 
 ただし次の3つは、2026-12-18の大関さんの決定で、この文書が先に変わった。最初の1本の要件、設計、試験の観点（`docs/requirements/first-slice.md`のF-17・F-25・F-42・F-43・F-46など、`docs/tests/first-slice.md`のW03・W05など）は、画面を直す前の文書だけのPRで合わせた。
 
@@ -14,13 +14,13 @@ PDFの各画面は、画像にして`docs/design-assets/screens/studio/`に置�
 | 領域 | 画面と画像 |
 | --- | --- |
 | はじめと招待 | はじめの登録（S-24）`s24-setup`、ログイン（S-01）`s01-login`、招待（S-02）`s02-join`、初回の案内（S-03）`s03-first-run`・`s03-first-run-home`、アカウントを戻す（S-25）`s25-recovery` |
-| ホームとグループ | グループのホーム（S-05）`s05-home`・`s05-home-empty`、グループの切り替え（S-04）`s04-group-switch`、メンバーと招待（S-21）`s21-members`、止めたリマインド（S-26）`s26-held-reminders`、グループの設定（S-20）`s20-group-settings`、自分の設定（S-22）`s22-account`、通知先（S-23）`s23-push`・`s23-push-empty` |
+| ホームとグループ | グループのホーム（S-05）`s05-home`・`s05-home-empty`、グループの切り替え（S-04）`s04-group-switch`、メンバーと招待（S-21）`s21-members`、止めたリマインド（S-26）`s26-held-reminders`、グループの設定（S-20）`s20-group-settings`、自分の設定（S-22）`s22-account`、通知先（S-23）`s23-push`・`s23-push-empty`・端末を外す確かめ`ticket-rest/screen-push-remove-confirm` |
 | 公演とセトリ | 公演一覧（S-06）`s06-concert-list`、公演の下書き（S-08）`s08-concert-draft`、公演（S-07）`s07-concert`・`s07-concert-today`、公演の編集（S-09）`s09-concert-edit`、セトリ（S-10）`s10-setlist` |
-| チケット | 公演の申込（S-12）`s12-concert-applications`、申込（S-13）`s13-ticket-application`・`s13-ticket-application-paid` |
+| チケット | 公演の申込（S-12）`s12-concert-applications`、申込（S-13）`s13-ticket-application`・`s13-ticket-application-paid`、スマチケの分配シート`ticket-rest/screen-distribution-sheet`、公演の画面の「あなたに◯枚」`ticket-rest/screen-concert-my-ticket` |
 | 参戦記録 | 参戦記録（S-11）`s11-attendance-record`、自分の参戦（S-18）`s18-my-attendances`、アーティストごと（S-19）`s19-artist-summary` |
 | グッズ | グッズリスト（S-15）`s15-merch-list`、品目の下書き（S-14）`s14-merch-draft`・`s14-merch-draft-error`、買う物（S-16）`s16-buy-list`・`s16-buy-list-empty`、頼んだ物（S-17）`s17-requested` |
 
-まだ作っていない画面のうち、S-04、S-20、S-14〜S-17は、この画像を合意の見本にした（`studio-design`の論点 screen-group-switch など6つ）。S-11、S-18、S-19の合意は参戦記録の論点の記録にある。
+グッズの画面（S-14〜S-17）は、2026-12-22に作った。まだ作っていない画面は、グループの切り替え（S-04）とグループの設定（S-20）である。この2画面は、この画像を合意の見本にした（`studio-design`の論点 screen-group-switch など）。S-11、S-18、S-19の合意は参戦記録の論点の記録にある。
 
 PDFにある、招待リンクの「参加人数の上限」の欄は、要件に無いので出さない（`studio-design`の論点「PDFにあって要件に無い欄をどうするか」）。同じ論点で出さないことにした、メンバーごとの「管理」は、グループの管理の要件に入ったので出す（2026-12-24、`group-management`の論点 screen-member-manage）。
 
@@ -74,14 +74,15 @@ PDFにある、招待リンクの「参加人数の上限」の欄は、要件�
 - 欄ができるまでと、絵を選んでいない公演は、アーティストの色から絵を1つ決めて出す。同じ色なら同じ絵になる。
 - 絵の上に文字を置くとき（公演の題、`NEXT LIVE`、`TODAY`）は、絵の左下を暗くする重ねを敷き、白い文字が4.5:1以上になるようにする。
 
-絵を出す場所は次の4つである。
+絵を出す場所は次の3つである。
 
 | 場所 | 形 |
 | --- | --- |
 | ホームの次の公演、公演の画面の上 | 幅いっぱいの帯（高さ約140px、角丸16px）。左上に`NEXT LIVE`か`TODAY`、左下に公演の題、右下に「あと○日」か「本日」の札 |
-| 行った公演の棚 | 2列のカード。上半分が絵で、題を重ねる |
 | 公演一覧、自分の参戦の行、申込の画面の上 | 左の正方形のサムネイル（44〜56px、角丸10px） |
 | はじめと招待の画面の上 | 幅いっぱいの帯にロゴを重ねる。アカウントを戻す画面だけ青緑の絵にする |
+
+行った公演の棚は、半券を横に並べ、横に送れるようにする。3枚目の端を画面の右に少し見せる。券の色は、公演の日から日がたつほどアーティストの色から余韻の薄れる先（`--fade-to`）へ近づく（`docs/requirements/attendance.md`のF-17〜F-20）。
 
 ## 文字
 
