@@ -315,6 +315,22 @@ describe("attendance API client", () => {
   });
 });
 
+describe("push subscription API client", () => {
+  it("TC-02 sends DELETE to the encoded subscription URL with an empty body", async () => {
+    const fetcher = vi.fn<typeof fetch>(async () => new Response(null, { status: 204 }));
+    const api = createRegistrationApi(origin, fetcher);
+
+    await expect(api.removePushSubscription("device/1?")).resolves.toBeNull();
+
+    const [request] = fetcher.mock.calls.map(([input]) => input as Request);
+    expect(request).toMatchObject({
+      url: origin + "/api/me/push-subscriptions/device%2F1%3F",
+      method: "DELETE",
+    });
+    expect(request.body).toBeNull();
+  });
+});
+
 describe("account actions", () => {
   it("starts a session after login and preserves it on failed sign-out until the server accepts sign-out", async () => {
     const fetcher = vi.fn<typeof fetch>()

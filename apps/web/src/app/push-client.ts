@@ -36,6 +36,19 @@ async function subscribe(registration: ServiceWorkerRegistration, vapidPublicKey
   });
 }
 
+/** ブラウザの今の購読が`endpoint`と同じときだけ取り消す。別のタブで登録し直した購読は残す。 */
+export async function unsubscribeCurrentPushDevice(endpoint: string): Promise<boolean> {
+  if (!pushSupported()) return false;
+  try {
+    const registration = await pushRegistration();
+    const subscription = await registration.pushManager.getSubscription();
+    if (subscription === null || subscription.endpoint !== endpoint) return false;
+    return await subscription.unsubscribe();
+  } catch {
+    return false;
+  }
+}
+
 export async function registerCurrentPushDevice(register: (subscription: unknown) => Promise<unknown>, vapidPublicKey = __YOIN_VAPID_PUBLIC_KEY__): Promise<"registered" | "denied"> {
   if (!pushSupported()) throw new RegistrationError(0, "push_unsupported");
   const permission = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
