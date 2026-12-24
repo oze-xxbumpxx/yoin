@@ -738,7 +738,9 @@ describe("senderとの組み立て", () => {
     pushes: string[],
     reminderId: string,
     mode: "cancel" | "delete",
+    clock: { current: number },
   ) {
+    clock.current += 11 * minute;
     const second = await sender.sendDueReminders({ cleanup: false });
     expect(pushes).toHaveLength(1);
     expect(second.claimed).toBe(0);
@@ -768,6 +770,7 @@ describe("senderとの組み立て", () => {
             ? disbandTarget()
             : withdrawTarget();
       const pushes: string[] = [];
+      const clock = { current: now };
       const fetchImplementation = (async (input: RequestInfo | URL) => {
         pushes.push(String(input));
         return new Response(null, { status: 201 });
@@ -789,7 +792,7 @@ describe("senderとの組み立て", () => {
         db: wrappedDb,
         sendLogDb,
         vapid: vapidCredentials(),
-        now: () => now,
+        now: () => clock.current,
         fetchImplementation,
       });
 
@@ -797,7 +800,7 @@ describe("senderとの組み立て", () => {
       expect(pushes).toHaveLength(1);
       expect(first.lostClaims).toBeGreaterThanOrEqual(1);
 
-      await expectNoFurtherSend(sender, pushes, reminder, mode);
+      await expectNoFurtherSend(sender, pushes, reminder, mode, clock);
     },
   );
 });
