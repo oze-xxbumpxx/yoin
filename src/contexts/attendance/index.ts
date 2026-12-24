@@ -7,6 +7,7 @@ export { getMyAttendance } from "./attendance-detail.ts";
 export { getArtistSummary } from "./artist-summary.ts";
 export { listCompanionNames } from "./companion-names.ts";
 export { countAttendancesByConcert } from "./concert-counts.ts";
+export { attendanceErasure } from "./erasure.ts";
 
 export {
   attendanceAttendances,

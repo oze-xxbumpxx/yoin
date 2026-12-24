@@ -6,7 +6,9 @@ import { describe, expect, it } from "vitest";
 const migrationDirectory = "db/migrations";
 const files = readdirSync(migrationDirectory).filter((file) => file.endsWith(".sql")).sort();
 const ticketMigration = files.find((file) => readFileSync(join(migrationDirectory, file), "utf8").includes("ticket_ticket_applications"));
+const distributionMigration = files.find((file) => readFileSync(join(migrationDirectory, file), "utf8").includes("ticket_distributions"));
 if (ticketMigration === undefined) throw new Error("Ticket migration missing");
+if (distributionMigration === undefined) throw new Error("Ticket distribution migration missing");
 
 function database(through?: string) {
   const sqlite = new DatabaseSync(":memory:");
@@ -109,6 +111,68 @@ describe("C06 ticket and reminder migration", () => {
   });
 });
 
+describe("TR01 ticket distribution migration", () => {
+  it("applies to empty and incremental local databases exactly once", () => {
+    const empty = database();
+    const index = files.indexOf(distributionMigration);
+    const incremental = database(files[index - 1]);
+    expect(() => incremental.exec(readFileSync(join(migrationDirectory, distributionMigration), "utf8"))).not.toThrow();
+    for (const file of files.slice(index + 1)) incremental.exec(readFileSync(join(migrationDirectory, file), "utf8"));
+    expect(schemaRows(incremental)).toEqual(schemaRows(empty));
+    expect(() => incremental.exec(readFileSync(join(migrationDirectory, distributionMigration), "utf8"))).toThrow();
+    empty.close();
+    incremental.close();
+  });
+
+  it("creates the composite key, recipient checks and foreign keys required by the data model", () => {
+    const sqlite = database();
+    const sql = String(sqlite.prepare("SELECT sql FROM sqlite_master WHERE name = 'ticket_distributions'").get()?.sql);
+    expect(sql).toContain("PRIMARY KEY(`ticket_application_id`, `seq`)");
+    expect(sql).toContain("ticket_distributions_seq");
+    expect(sql).toContain("BETWEEN 1 AND 99");
+    expect(sql).toContain("ticket_distributions_recipient");
+    expect(sql).toContain("NOT (");
+    expect(sql).toContain("ticket_distributions_guest_name");
+    expect(sql).toContain("length(trim");
+    expect(sql).toContain("ticket_distributions_not_empty");
+    expect(sql).toContain("REFERENCES `ticket_ticket_applications`(`id`) ON UPDATE no action ON DELETE cascade");
+    expect(sql).toContain("REFERENCES `groups_users`(`id`) ON UPDATE no action ON DELETE restrict");
+    sqlite.close();
+  });
+
+  it("cascades with the application, restricts deleting a recipient and rejects invalid rows", () => {
+    const sqlite = database();
+    const { user, group, concert } = fixture(sqlite);
+    const application = "00000000-0000-7000-8000-000000000005";
+    sqlite.prepare(`INSERT INTO ticket_ticket_applications
+      (id, group_id, concert_id, applicant_user_id, sale_name, quantity, pickup_method, status,
+        result_announced_at, payment_deadline, pickup_starts_at, seat_or_entry_number, created_at, updated_at)
+      VALUES (?, ?, ?, ?, NULL, 3, 'smart', 'won', NULL, NULL, NULL, NULL, 0, 0)`).run(application, group, concert, user);
+    const insert = sqlite.prepare(`INSERT INTO ticket_distributions
+      (ticket_application_id, seq, user_id, guest_name, distributed_at) VALUES (?, ?, ?, ?, ?)`);
+    insert.run(application, 1, user, null, 1);
+    insert.run(application, 2, null, "母", null);
+    insert.run(application, 3, null, null, 1);
+    expect(sqlite.prepare("SELECT count(*) AS n FROM ticket_distributions WHERE ticket_application_id = ?").get(application))
+      .toMatchObject({ n: 3 });
+    expect(() => sqlite.prepare("DELETE FROM groups_users WHERE id = ?").run(user)).toThrow(/FOREIGN KEY/u);
+    expect(() => sqlite.prepare("DELETE FROM ticket_ticket_applications WHERE id = ?").run(application)).not.toThrow();
+    expect(sqlite.prepare("SELECT count(*) AS n FROM ticket_distributions WHERE ticket_application_id = ?").get(application))
+      .toMatchObject({ n: 0 });
+    sqlite.prepare(`INSERT INTO ticket_ticket_applications
+      (id, group_id, concert_id, applicant_user_id, sale_name, quantity, pickup_method, status,
+        result_announced_at, payment_deadline, pickup_starts_at, seat_or_entry_number, created_at, updated_at)
+      VALUES (?, ?, ?, ?, NULL, 3, 'smart', 'won', NULL, NULL, NULL, NULL, 0, 0)`).run(application, group, concert, user);
+    for (const [seq, userId, guestName, distributedAt] of [
+      [0, user, null, null], [100, user, null, null], [1, user, "母", null], [1, null, null, null],
+      [1, null, "   ", null], [1, null, "あ".repeat(51), null],
+    ] as const) {
+      expect(() => insert.run(application, seq, userId, guestName, distributedAt)).toThrow(/CHECK/u);
+    }
+    expect(() => insert.run(application, 1, null, null, 1)).not.toThrow();
+    sqlite.close();
+  });
+});
 
 describe("C06 send-log migration", () => {
   const sendMigrationDirectory = join(migrationDirectory, "send-log");
@@ -161,7 +225,7 @@ describe("C06 send-log migration", () => {
 });
 
 describe("C07 main database table inventory", () => {
-  it("contains exactly the twenty-three business tables and verifies write_guards separately", () => {
+  it("contains exactly the thirty-five business tables and verifies write_guards separately", () => {
     const sqlite = database();
     const tables = sqlite.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
       ORDER BY name`).all().map((row) => String(row.name));
@@ -184,15 +248,27 @@ describe("C07 main database table inventory", () => {
       "catalog_setlists",
       "catalog_tours",
       "catalog_venues",
+      "groups_erasure_jobs",
       "groups_groups",
       "groups_invite_links",
       "groups_members",
       "groups_recovery_links",
       "groups_setup_state",
       "groups_users",
+      "merch_buyers",
+      "merch_drafts",
+      "merch_image_confirmations",
+      "merch_items",
+      "merch_lists",
+      "merch_object_deletions",
+      "merch_prefix_sweeps",
+      "merch_r2_usage",
+      "merch_requests",
+      "merch_upload_grants",
       "notification_push_subscriptions",
       "notification_reminder_deliveries",
       "notification_reminders",
+      "ticket_distributions",
       "ticket_ticket_applications",
       "write_guards",
     ]);
@@ -212,18 +288,30 @@ describe("C07 main database table inventory", () => {
       "catalog_setlists",
       "catalog_tours",
       "catalog_venues",
+      "groups_erasure_jobs",
       "groups_groups",
       "groups_invite_links",
       "groups_members",
       "groups_recovery_links",
       "groups_setup_state",
       "groups_users",
+      "merch_buyers",
+      "merch_drafts",
+      "merch_image_confirmations",
+      "merch_items",
+      "merch_lists",
+      "merch_object_deletions",
+      "merch_prefix_sweeps",
+      "merch_r2_usage",
+      "merch_requests",
+      "merch_upload_grants",
       "notification_push_subscriptions",
       "notification_reminder_deliveries",
       "notification_reminders",
+      "ticket_distributions",
       "ticket_ticket_applications",
     ]);
-    expect(businessTables).toHaveLength(23);
+    expect(businessTables).toHaveLength(35);
 
     const sendLogSqlite = new DatabaseSync(":memory:");
     for (const file of readdirSync(join(migrationDirectory, "send-log")).filter((name) => name.endsWith(".sql")).sort()) {
@@ -231,7 +319,7 @@ describe("C07 main database table inventory", () => {
     }
     const sendLogTables = sendLogSqlite.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
       ORDER BY name`).all().map((row) => String(row.name));
-    expect(sendLogTables).toEqual(["control", "revocations", "send_log"]);
+    expect(sendLogTables).toEqual(["control", "erasure_log", "revocations", "send_log"]);
     sendLogSqlite.close();
 
     const guardSql = String(sqlite.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'write_guards'").get()?.sql);

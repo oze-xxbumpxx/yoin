@@ -82,6 +82,7 @@ function renderRecordScreen(overrides: Partial<ReturnType<typeof createRegistrat
   const router = createMemoryRouter([
     { path: "/groups/:groupId/attendances/:attendanceId/record", element: <AttendanceRecordScreen /> },
     { path: "/groups/:groupId/concerts/:concertId", element: <p>公演の画面</p> },
+    { path: "/me/attendances", element: <p>自分の参戦の画面</p> },
   ], { initialEntries: [initialEntry] });
   const store = createSessionStore();
   const api = {
@@ -110,9 +111,9 @@ describe("AW-08 attendance record screen", () => {
     expect(screen.getByRole("button", { name: "Ben" }).getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "Benを外す" }));
     fireEvent.change(screen.getByLabelText("同行者の名前"), { target: { value: "母" } });
-    fireEvent.click(screen.getByRole("button", { name: "名前を足す" }));
+    fireEvent.click(screen.getByRole("button", { name: "名前を追加" }));
     fireEvent.change(screen.getByLabelText("ひとこと"), { target: { value: "  最高でした  " } });
-    fireEvent.click(screen.getByRole("button", { name: "記録を保存" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
 
     await waitFor(() => expect(saveAttendanceRecord).toHaveBeenCalledTimes(1));
     expect(saveAttendanceRecord).toHaveBeenCalledWith("band", attendanceId, {
@@ -122,7 +123,7 @@ describe("AW-08 attendance record screen", () => {
     });
     await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band/concerts/concert"));
     expect(await screen.findByText("公演の画面")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "記録を消す" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "記録を削除" })).toBeNull();
   });
 
   it("sends null for whitespace-only seat and comment without trimming other values", async () => {
@@ -132,7 +133,7 @@ describe("AW-08 attendance record screen", () => {
 
     fireEvent.change(await screen.findByLabelText("座席"), { target: { value: "   " } });
     fireEvent.change(screen.getByLabelText("ひとこと"), { target: { value: "\n\t  " } });
-    fireEvent.click(screen.getByRole("button", { name: "記録を保存" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
 
     await waitFor(() => expect(saveAttendanceRecord).toHaveBeenCalledTimes(1));
     expect(saveAttendanceRecord).toHaveBeenCalledWith("band", attendanceId, {
@@ -160,7 +161,7 @@ describe("AW-08 attendance record screen", () => {
     fireEvent.change(companionInput, { target: { value: companionName } });
     fireEvent.keyDown(companionInput, { key: "Enter" });
     fireEvent.change(commentInput, { target: { value: comment } });
-    fireEvent.click(screen.getByRole("button", { name: "記録を保存" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
 
     await waitFor(() => expect(saveAttendanceRecord).toHaveBeenCalledTimes(1));
     expect(saveAttendanceRecord).toHaveBeenCalledWith("band", attendanceId, {
@@ -177,7 +178,7 @@ describe("AW-08 attendance record screen", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Aya" }));
     fireEvent.change(screen.getByLabelText("同行者の名前"), { target: { value: "  母  " } });
-    fireEvent.click(screen.getByRole("button", { name: "記録を保存" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
 
     await waitFor(() => expect(saveAttendanceRecord).toHaveBeenCalledTimes(1));
     expect(saveAttendanceRecord).toHaveBeenCalledWith("band", attendanceId, {
@@ -195,7 +196,7 @@ describe("AW-08 attendance record screen", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Aya" }));
     fireEvent.change(screen.getByLabelText("同行者の名前"), { target: { value: "  \n\t  " } });
-    fireEvent.click(screen.getByRole("button", { name: "記録を保存" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
 
     await waitFor(() => expect(saveAttendanceRecord).toHaveBeenCalledTimes(1));
     expect(saveAttendanceRecord).toHaveBeenCalledWith("band", attendanceId, {
@@ -212,9 +213,9 @@ describe("AW-08 attendance record screen", () => {
 
     const input = await screen.findByLabelText("同行者の名前");
     fireEvent.change(input, { target: { value: "母" } });
-    fireEvent.click(screen.getByRole("button", { name: "名前を足す" }));
+    fireEvent.click(screen.getByRole("button", { name: "名前を追加" }));
     fireEvent.change(input, { target: { value: "  母  " } });
-    fireEvent.click(screen.getByRole("button", { name: "記録を保存" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
 
     await waitFor(() => expect(saveAttendanceRecord).toHaveBeenCalledTimes(1));
     expect(saveAttendanceRecord).toHaveBeenCalledWith("band", attendanceId, {
@@ -241,7 +242,7 @@ describe("AW-08 attendance record screen", () => {
     const input = await screen.findByLabelText("同行者の名前");
     fireEvent.change(input, { target: { value: "新しい名前" } });
     fireEvent.click(screen.getByRole("button", { name: "Aya" }));
-    fireEvent.click(screen.getByRole("button", { name: "記録を保存" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
 
     expect((await screen.findByRole("alert")).textContent).toContain("同行者は20人までです。");
     expect((input as HTMLInputElement).value).toBe("新しい名前");
@@ -297,7 +298,7 @@ describe("AW-10 attendance record validation errors", () => {
 
     fireEvent.change(await screen.findByLabelText("座席"), { target: { value: "長い座席" } });
     fireEvent.change(screen.getByLabelText("ひとこと"), { target: { value: "長いひとこと" } });
-    fireEvent.click(screen.getByRole("button", { name: "記録を保存" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
 
     expect((await screen.findByText("座席は100字までです。"))).toBeTruthy();
     expect(screen.getByText("ひとことは1000字までです。")).toBeTruthy();
@@ -316,7 +317,7 @@ describe("AW-10 attendance record validation errors", () => {
     renderRecordScreen({ saveAttendanceRecord });
 
     fireEvent.change(await screen.findByLabelText("座席"), { target: { value: "A-1" } });
-    fireEvent.click(screen.getByRole("button", { name: "記録を保存" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
 
     expect((await screen.findByText("公演日の前なので、まだ記録を保存できません。"))).toBeTruthy();
     expect((screen.getByLabelText("座席") as HTMLInputElement).value).toBe("A-1");
@@ -330,7 +331,7 @@ describe("AW-10 attendance record validation errors", () => {
 
     expect((await screen.findByText("公演日の前なので、記録はまだ書けません。公演日に開いてください。"))).toBeTruthy();
     expect(screen.queryByLabelText("座席")).toBeNull();
-    expect(screen.queryByRole("button", { name: "記録を保存" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "保存" })).toBeNull();
     expect(screen.getByRole("link", { name: "公演の画面へ戻る" }).getAttribute("href")).toBe("/groups/band/concerts/concert");
     expect(saveAttendanceRecord).not.toHaveBeenCalled();
   });
@@ -354,14 +355,23 @@ describe("AW-11 delete attendance record", () => {
     expect((await screen.findByLabelText("座席") as HTMLInputElement).value).toBe("A-1");
     expect((screen.getByLabelText("ひとこと") as HTMLTextAreaElement).value).toBe("楽しかった");
     expect(screen.getAllByText("Aya").length).toBeGreaterThan(0);
-    expect(screen.getByText("母")).toBeTruthy();
+    expect(screen.getByRole("listitem", { name: "母" })).toBeTruthy();
     expect(screen.getByText("記録だけが消えます。参戦は残ります。")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "記録を消す" }));
+    fireEvent.click(screen.getByRole("button", { name: "記録を削除" }));
 
     await waitFor(() => expect(deleteAttendanceRecord).toHaveBeenCalledTimes(1));
     expect(deleteAttendanceRecord).toHaveBeenCalledWith("band", attendanceId);
     await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band/concerts/concert"));
     expect(await screen.findByText("公演の画面")).toBeTruthy();
+  });
+
+  it("uses the concert as the direct-link back destination", async () => {
+    mockNow();
+    const { router } = renderRecordScreen();
+
+    expect(await screen.findByLabelText("座席")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "戻る" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band/concerts/concert"));
   });
 });
 
@@ -388,9 +398,12 @@ describe("attendance record loading boundaries", () => {
   });
 
   it("shows a safe notice when the attendance is missing", async () => {
-    renderRecordScreen({ myAttendance: async () => { throw new RegistrationError(404, "not_found"); } });
+    const { router } = renderRecordScreen({ myAttendance: async () => { throw new RegistrationError(404, "not_found"); } });
 
-    expect((await screen.findByRole("alert")).textContent).toContain("参戦が見つかりません");
+    expect((await screen.findByRole("alert")).textContent).toContain("参戦または公演が見つかりません");
+    expect(screen.getByRole("link", { name: "自分の参戦へ戻る" })).toBeTruthy();
     expect(screen.queryByLabelText("座席")).toBeNull();
+    await waitFor(() => expect(router.state.location.pathname).toBe("/me/attendances"), { timeout: 2000 });
+    expect(screen.getByText("自分の参戦の画面")).toBeTruthy();
   });
 });

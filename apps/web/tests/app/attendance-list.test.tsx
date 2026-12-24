@@ -52,6 +52,7 @@ function renderAttendanceList(
   const api = {
     ...createRegistrationApi(window.location.origin),
     readAccount: async () => concertAccount,
+    groups: async () => [],
     myAttendances: async () => [],
     attendanceYears: async () => [],
     myAttendance: async () => {
@@ -158,7 +159,9 @@ describe("AW-16 自分の参戦の一覧", () => {
         .getByRole("button", { name: "これから" })
         .getAttribute("aria-pressed"),
     ).toBe("true");
-    expect(screen.getByRole("link", { name: /Next A/u })).toBeTruthy();
+    const nextA = screen.getByRole("link", { name: /Next A/u });
+    expect(nextA).toBeTruthy();
+    expect(within(nextA).getByText("2027")).toBeTruthy();
     expect(screen.getByRole("link", { name: /Next B/u })).toBeTruthy();
     expect(screen.getByText("Group A")).toBeTruthy();
     expect(screen.getByText("Group B")).toBeTruthy();
@@ -188,7 +191,7 @@ describe("AW-16 自分の参戦の一覧", () => {
     expect(
       await screen.findByRole("heading", { name: "自分の参戦" }),
     ).toBeTruthy();
-    fireEvent.click(screen.getByRole("link", { name: "アーティストごと" }));
+    fireEvent.click(screen.getByRole("link", { name: "アーティストごとに見る" }));
     await waitFor(() =>
       expect(view.router.state.location.pathname).toBe("/me/artist-summary"),
     );
@@ -248,14 +251,24 @@ describe("AW-17 行った公演の年代と年", () => {
     const filter = screen.getByRole("navigation", { name: "行った公演の年" });
     expect(within(filter).getByText("2020年代")).toBeTruthy();
     expect(within(filter).getByText("2010年代")).toBeTruthy();
-    expect(within(filter).getByRole("button", { name: "2026年" })).toBeTruthy();
-    expect(within(filter).getByRole("button", { name: "2020年" })).toBeTruthy();
-    expect(within(filter).getByRole("button", { name: "2019年" })).toBeTruthy();
-    expect(within(filter).queryByRole("button", { name: "2027年" })).toBeNull();
+    expect(within(filter).getByRole("button", { name: "2026" })).toBeTruthy();
+    expect(within(filter).getByRole("button", { name: "2020" })).toBeTruthy();
+    expect(within(filter).queryByRole("button", { name: "2019" })).toBeNull();
+    expect(within(filter).queryByRole("button", { name: "2027" })).toBeNull();
+
+    fireEvent.click(within(filter).getByRole("button", { name: "2010年代" }));
+    expect(
+      within(filter)
+        .getByRole("button", { name: "2010年代" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(within(filter).getByRole("button", { name: "2019" })).toBeTruthy();
+    expect(within(filter).queryByRole("button", { name: "2026" })).toBeNull();
+    fireEvent.click(within(filter).getByRole("button", { name: "2020年代" }));
     expect(screen.getByRole("heading", { name: "2020年代" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "2010年代" })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "2026年" }));
+    fireEvent.click(screen.getByRole("button", { name: "2026" }));
     await waitFor(() =>
       expect(view.router.state.location.search).toBe("?tab=past&year=2026"),
     );
@@ -281,7 +294,7 @@ describe("AW-17 行った公演の年代と年", () => {
     );
     expect(
       screen
-        .getByRole("button", { name: "2026年" })
+        .getByRole("button", { name: "2026" })
         .getAttribute("aria-pressed"),
     ).toBe("true");
   });
@@ -299,7 +312,7 @@ describe("AW-17 行った公演の年代と年", () => {
     expect(screen.queryByText("2020 Live")).toBeNull();
     expect(
       screen
-        .getByRole("button", { name: "2026年" })
+        .getByRole("button", { name: "2026" })
         .getAttribute("aria-pressed"),
     ).toBe("true");
     expect(myAttendances).toHaveBeenCalledWith({ when: "past", year: 2026 });

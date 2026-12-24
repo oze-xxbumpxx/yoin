@@ -2,9 +2,7 @@ import type { Concert } from "./registration";
 
 export const defaultConcertColor = "#C2185B";
 const blackTextColors = new Set(["#E65100", "#00838F", "#558B2F"]);
-const second = 1000;
-const minute = 60 * second;
-const hour = 60 * minute;
+const hour = 60 * 60 * 1000;
 const day = 24 * hour;
 
 export function shade(hex: string, amount: number) {
@@ -46,12 +44,16 @@ export function contrastRatio(left: string, right: string) {
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 }
 
-export function mixHexColors(from: string, to: string, ratio: number) {
+function mixHexColors(from: string, to: string, ratio: number) {
   const amount = Math.min(Math.max(ratio, 0), 1);
   const start = colorChannels(from);
   const end = colorChannels(to);
   const mixed = start.map((channel, index) => Math.round(channel + ((end[index] ?? channel) - channel) * amount));
   return colorHex([mixed[0] ?? 0, mixed[1] ?? 0, mixed[2] ?? 0]);
+}
+
+export function artistBarColor(color: string) {
+  return contrastRatio(color, "#0D0E14") >= 3 ? color : mixHexColors(color, "#FFFFFF", 0.35);
 }
 
 function japanDateString(now: number) {
@@ -75,21 +77,6 @@ export function fadedTicketColors(color: string, date: string, dark: boolean, no
   const background = mixHexColors(color, target, ratio);
   const ink = contrastRatio("#FFFFFF", background) >= 4.5 ? "#FFFFFF" : "#000000";
   return { background, ink };
-}
-
-export function countdownTarget(concert: Pick<Concert, "date" | "doorsOpenAt" | "startsAt">) {
-  const time = concert.startsAt ?? concert.doorsOpenAt ?? "00:00";
-  return Date.parse(`${concert.date}T${time}:00+09:00`);
-}
-
-export function countdownParts(target: number, now: number) {
-  const remaining = target - now;
-  if (remaining <= 0 || remaining >= 7 * day) return null;
-  const days = Math.floor(remaining / day);
-  const hours = Math.floor((remaining % day) / hour);
-  const minutes = Math.floor((remaining % hour) / minute);
-  const seconds = Math.floor((remaining % minute) / second);
-  return { days, hours, minutes, seconds, ticks: days };
 }
 
 export function formatConcertDate(date: string) {

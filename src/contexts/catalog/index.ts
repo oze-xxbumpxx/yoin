@@ -3,6 +3,10 @@ export {
   catalogSetlists, catalogTours, catalogVenues,
 } from "./infrastructure/schema.ts";
 export { artistColorForName, artistColors, normalizeArtistName } from "./domain/artist-color.ts";
+export { catalogErasure } from "./erasure.ts";
+export type { CatalogErasurePreview } from "./erasure.ts";
+export { readConcertGroupAndTour, readTourGroup } from "./concert-placement.ts";
+export type { ConcertPlacement, TourPlacement } from "./concert-placement.ts";
 export type { Concert, ConcertArtist, ConcertBlockers, ConcertChange, ConcertDetail, ConcertListItem } from "./concerts.ts";
 export type { ConcertDraft, ConcertDraftPayload } from "./draft-payload.ts";
 export type { CatalogServiceOptions } from "./shared.ts";

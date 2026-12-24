@@ -3,7 +3,7 @@ import type { GroupDatabase } from "./infrastructure/queries.ts";
 
 type GroupErrorCode = "unauthenticated" | "not_registered" | "account_closing" | "not_found" |
   "forbidden" | "group_closing" | "invalid_input" | "id_conflict" | "already_exists" | "invite_unusable" | "setup_closed" | "too_many_attempts" |
-  "recovery_unusable" | "recovery_pending" | "invalid_transition" | "reminder_conflict" | "stale_version" | "in_use";
+  "recovery_unusable" | "recovery_pending" | "invalid_transition" | "reminder_conflict" | "stale_version" | "in_use" | "limit_reached" | "retry_later" | "unavailable";
 
 type GroupErrorDetails = {
   errors?: { path: string; code: string }[];
@@ -78,6 +78,21 @@ export function groupAccess(db: GroupDatabase) {
     return results.map((row) => ({ ...row, isOwner: row.isOwner === 1 }));
   }
 
+  async function memberDirectory(authUserId: string | null, groupId: string) {
+    const { actor, group } = await requireGroup(authUserId, groupId);
+    const { results } = await query(`SELECT u.id AS userId, u.display_name AS displayName, m.joined_at AS joinedAt,
+      (u.id = g.ownerUserId) AS isOwner, u.status AS userStatus, m.status AS memberStatus
+      FROM (${membership} AND g.id = ?) g
+      JOIN groups_members m ON m.group_id = g.id JOIN groups_users u ON m.user_id = u.id
+      ORDER BY m.joined_at, u.id`, actor.id, group.id)
+      .all<{
+        userId: string; displayName: string; joinedAt: number; isOwner: 0 | 1;
+        userStatus: "active" | "withdrawing"; memberStatus: "active" | "leaving";
+      }>();
+    if (!results.length) throw new GroupError("not_found");
+    return results.map((row) => ({ ...row, isOwner: row.isOwner === 1 }));
+  }
+
   function activeMembersSelection(groupId: string, excludeUserId: string) {
     return {
       sql: `SELECT m.user_id AS userId, m.group_id AS groupId
@@ -87,5 +102,5 @@ export function groupAccess(db: GroupDatabase) {
     };
   }
 
-  return { requireUser, requireGroup, membershipGuard, me, myGroups, members, activeMembersSelection };
+  return { requireUser, requireGroup, membershipGuard, me, myGroups, members, memberDirectory, activeMembersSelection };
 }

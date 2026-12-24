@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryRouter, MemoryRouter, Route, RouterProvider, Routes } from "react-router";
 import { AccountProvider } from "../src/app/account-provider";
 import { ConcertTicket } from "../src/app/concert-ticket";
 import { contrastRatio, defaultConcertColor, fadedTicketColors, japanDaysSince, shade, ticketTextColor } from "../src/app/concert-utils";
 import { GroupHome } from "../src/app/home";
-import { memberRingGradient } from "../src/app/member-color";
+import { memberColor, memberRingGradient } from "../src/app/member-color";
 import type { Concert, ConcertDetail, ConcertListItem, MyAttendanceListItem, PushSubscription, TicketApplication } from "../src/app/registration";
 import { createRegistrationApi, RegistrationError } from "../src/app/registration";
 import { appRoutes } from "../src/app/routes";
@@ -32,7 +32,7 @@ const concert: Concert = {
 const concertDetail: ConcertDetail = {
   ...concert,
   setlistCount: 0,
-  blockers: { ticketApplications: 0, setlistItems: 0, attendances: 0 },
+  blockers: { ticketApplications: 0, setlistItems: 0, attendances: 0, merchItems: 0, merchLists: 0 },
   changed: null,
   changedAt: null,
 };
@@ -429,11 +429,11 @@ describe("W05 home next concerts, next actions and empty states", () => {
     expect(await screen.findByRole("heading", { name: "いつもの5人" })).toBeTruthy();
   });
 
-  it("shows the nearest concert as a ticket, future own deadlines in order, and the nearest deadline ribbon", async () => {
+  it("shows the nearest concert as full-width art, future own deadlines in order, and accent only on the nearest row", async () => {
     const first = application({ paymentDeadline: "2027-01-10T21:00:00.000+09:00" });
     const second = application({
       id: "01936a5c-7c00-7000-8000-000000000202", status: "applied", resultAnnouncedAt: "2027-01-15T12:00:00.000+09:00",
-      paymentDeadline: null,
+      paymentDeadline: null, concertTitle: "OSAKA LIVE", saleName: "一般", displayStatus: "applied",
     });
     const past = application({
       id: "01936a5c-7c00-7000-8000-000000000203", paymentDeadline: "2026-01-01T21:00:00.000+09:00",
@@ -459,15 +459,29 @@ describe("W05 home next concerts, next actions and empty states", () => {
     });
     renderWithAccount("/groups/g", "/groups/:groupId", <GroupHome />, api);
     expect(await screen.findByRole("heading", { name: "いつもの5人" })).toBeTruthy();
-    expect(screen.getByLabelText("公演の券").textContent).toContain("NIGHTFALL");
-    expect(screen.getByLabelText("公演の券").textContent).toContain("MEMBERS");
-    expect(screen.getByLabelText("公演の券").textContent).toContain("1階A12列34・35番");
-    expect(screen.getByLabelText("公演の券").textContent).not.toContain("変更あり");
-    expect(screen.getByLabelText("公演まであと17日")).toBeTruthy();
-    const actionLinks = screen.getAllByRole("link", { name: /結果発表|入金期限/u });
-    expect(actionLinks.length).toBeGreaterThanOrEqual(3);
-    expect(screen.getAllByText("入金期限").length).toBeGreaterThanOrEqual(2);
+
+    const nextConcert = screen.getByRole("link", { name: `次の公演 ${concert.title}` });
+    expect(nextConcert.querySelector('[data-slot="concert-art"][data-shape="banner"]')).not.toBeNull();
+    expect(within(nextConcert).getByText("NEXT LIVE")).toBeTruthy();
+    expect(within(nextConcert).getByText(concert.title)).toBeTruthy();
+    expect(within(nextConcert).getByText("あと17日")).toBeTruthy();
+    expect(within(nextConcert).getByText("月")).toBeTruthy();
+    expect(within(nextConcert).getByText("Zepp Haneda")).toBeTruthy();
+    expect(within(nextConcert).getByText("開場 17:30・開演 18:30")).toBeTruthy();
+
+    const actionRegion = screen.getByRole("region", { name: "次にすること" });
+    const actionLinks = within(actionRegion).getAllByRole("link");
+    expect(actionLinks).toHaveLength(2);
+    expect(within(actionLinks[0]).getByText("入金期限")).toBeTruthy();
+    expect(within(actionLinks[0]).getByText(/NIGHTFALL TOUR 2027 東京公演・FC先行・当選/u)).toBeTruthy();
+    expect(within(actionLinks[0]).getByText("あと9日")).toBeTruthy();
+    expect(actionLinks[0].querySelector("time")?.className).toContain("text-accent-ink");
+    expect(within(actionLinks[1]).getByText("結果発表")).toBeTruthy();
+    expect(within(actionLinks[1]).getByText(/OSAKA LIVE・一般・申込済み/u)).toBeTruthy();
+    expect(within(actionLinks[1]).queryByText(/あと\d+日/u)).toBeNull();
+    expect(actionLinks[1].querySelector("time")?.className).not.toContain("text-accent-ink");
     expect(screen.queryByText("1/1 21:00")).toBeNull();
+
     const pastTicket = screen.getByText("HAZE ワンマン").closest("[data-past-concert-ticket]");
     expect(pastTicket).not.toBeNull();
     const faded = fadedTicketColors("#1565C0", "2026-11-19", true, Date.parse("2027-01-01T00:00:00+09:00"));
@@ -476,7 +490,7 @@ describe("W05 home next concerts, next actions and empty states", () => {
     vi.useRealTimers();
   });
 
-  it("shows only a change badge on the next concert ticket and keeps the link to open it", async () => {
+  it("shows only a change badge on the next concert art and keeps the link to open it", async () => {
     const changedConcert = { ...concertListItem, changed: ["venue" as const] };
     const api = apiFor("user-b", {
       group: vi.fn(async () => ({ id: "g", name: "いつもの5人", kind: "shared" as const, status: "active" as const, isOwner: false })),
@@ -488,14 +502,29 @@ describe("W05 home next concerts, next actions and empty states", () => {
     const store = createSessionStore();
     const router = createMemoryRouter(appRoutes, { initialEntries: ["/groups/g"] });
     render(<AccountProvider store={store} api={api}><SessionProvider store={store}><RouterProvider router={router} /></SessionProvider></AccountProvider>);
-    const ticket = await screen.findByLabelText("公演の券");
-    expect(within(ticket).getByText("変更あり")).toBeTruthy();
-    expect(within(ticket).queryByText("日付")).toBeNull();
-    expect(within(ticket).queryByText("時刻")).toBeNull();
-    expect(within(ticket).queryByText("会場")).toBeNull();
-    fireEvent.click(screen.getByRole("link", { name: "公演の券" }));
+    const nextConcert = await screen.findByRole("link", { name: `次の公演 ${concert.title}` });
+    expect(within(nextConcert).getByText("変更あり")).toBeTruthy();
+    expect(within(nextConcert).getByText("Zepp Haneda")).toBeTruthy();
+    expect(within(nextConcert).getByText("開場 17:30・開演 18:30")).toBeTruthy();
+    fireEvent.click(nextConcert);
     expect(await screen.findByRole("heading", { name: "NIGHTFALL TOUR 2027 東京公演", level: 1 })).toBeTruthy();
     expect(router.state.location.pathname).toBe(`/groups/g/concerts/${concert.id}`);
+  });
+
+  it("marks a concert on the same Japan date as TODAY and 本日", async () => {
+    vi.setSystemTime(new Date("2027-01-18T09:00:00+09:00"));
+    const api = apiFor("user-b", {
+      group: vi.fn(async () => ({ id: "g", name: "いつもの5人", kind: "shared" as const, status: "active" as const, isOwner: false })),
+      members: vi.fn(async () => []),
+      concerts: vi.fn(async (_group: string, when: "upcoming" | "past") => when === "upcoming" ? [concertListItem] : []),
+      ticketApplications: vi.fn(async () => []),
+    });
+    renderWithAccount("/groups/g", "/groups/:groupId", <GroupHome />, api);
+    const nextConcert = await screen.findByRole("link", { name: `次の公演 ${concert.title}` });
+    expect(within(nextConcert).getByText("TODAY")).toBeTruthy();
+    expect(within(nextConcert).getByText("本日")).toBeTruthy();
+    expect(within(nextConcert).queryByText(/あと\d+日/u)).toBeNull();
+    vi.useRealTimers();
   });
 
   it("shows the designed empty concert and empty action messages", async () => {
@@ -509,7 +538,15 @@ describe("W05 home next concerts, next actions and empty states", () => {
     expect(await screen.findByText("これからの公演はありません。")).toBeTruthy();
     expect(screen.getByRole("link", { name: "公演を追加する" })).toBeTruthy();
     expect(screen.getByText("次にすることはありません。")).toBeTruthy();
-    expect(screen.queryByLabelText("次の期限")).toBeNull();
+    const navigation = screen.getByRole("navigation", { name: "グループのナビゲーション" });
+    const tabContainer = navigation.parentElement;
+    if (tabContainer === null) throw new Error("bottom tab container is missing");
+    expect(within(tabContainer).getAllByRole("link")).toHaveLength(3);
+    const homeTab = within(navigation).getByRole("link", { name: /ホーム/u });
+    expect(homeTab.getAttribute("aria-current")).toBe("page");
+    expect(homeTab.className).toContain("text-accent-ink");
+    expect(within(navigation).getByRole("link", { name: /公演/u }).className).toContain("text-muted-foreground");
+    expect(within(navigation).getByRole("link", { name: /自分/u }).className).toContain("text-muted-foreground");
   });
 
   it("links the member count ring to the members and invites screen with member colors", async () => {
@@ -530,10 +567,10 @@ describe("W05 home next concerts, next actions and empty states", () => {
     expect(link.getAttribute("href")).toBe("/groups/g/members");
     const probe = document.createElement("div");
     probe.style.background = memberRingGradient([firstId, secondId]);
-    expect(link.style.background).toBe(probe.style.background);
+    expect(link.querySelector<HTMLElement>("span[style*='conic-gradient']")?.style.background).toBe(probe.style.background);
   });
 
-  it("uses the same member colors in the members and invites ring", async () => {
+  it("uses member colors in the members and invites initial avatars", async () => {
     const firstId = "018f0c1a-0000-7000-8000-000000000001";
     const secondId = "018f0c1a-0000-7000-8000-000000000002";
     const members = [
@@ -551,10 +588,11 @@ describe("W05 home next concerts, next actions and empty states", () => {
     const router = createMemoryRouter(appRoutes, { initialEntries: ["/groups/g/members"] });
     const view = render(<AccountProvider store={store} api={api}><SessionProvider store={store}><RouterProvider router={router} /></SessionProvider></AccountProvider>);
     expect(await screen.findByRole("heading", { name: "メンバーと招待" })).toBeTruthy();
-    const ring = view.container.querySelector("span[style*='conic-gradient']");
-    const probe = document.createElement("div");
-    probe.style.background = memberRingGradient([firstId, secondId]);
-    expect((ring as HTMLElement | null)?.style.background).toBe(probe.style.background);
+    const avatars = Array.from(view.container.querySelectorAll<HTMLElement>("[data-slot=initial-avatar]"));
+    expect(avatars.map((avatar) => avatar.textContent)).toEqual(["A", "B"]);
+    expect(avatars.map((avatar) => avatar.style.getPropertyValue("--avatar-color"))).toEqual([memberColor(firstId), memberColor(secondId)]);
+    expect(screen.queryByText("管理")).toBeNull();
+    expect(screen.queryByText("参加人数の上限")).toBeNull();
   });
 
   it("nextTicketActions keeps only future deadlines appropriate to the stored status", () => {
@@ -688,7 +726,7 @@ describe("行った公演の半券", () => {
 });
 
 
-describe("W06 home notification ribbon", () => {
+describe("W06 home notification row", () => {
   function homeApi(pushSubscriptions: PushSubscription[]) {
     return apiFor("user-b", {
       group: vi.fn(async () => ({ id: "g", name: "いつもの5人", kind: "shared" as const, status: "active" as const, isOwner: false })),
@@ -705,24 +743,27 @@ describe("W06 home notification ribbon", () => {
 
   it("links to notification destinations when there is no device or a failed device", async () => {
     const empty = renderWithAccount("/groups/g", "/groups/:groupId", <GroupHome />, homeApi([]));
-    const link = await screen.findByRole("link", { name: /通知を受け取れるようにする/u });
+    const link = await screen.findByRole("link", { name: /設定する/u });
     expect(link.getAttribute("href")).toBe("/groups/g/push");
+    expect(within(link).getByText("通知先が未登録です")).toBeTruthy();
+    const actionRegion = screen.getByRole("region", { name: "次にすること" });
+    expect(actionRegion.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     empty.unmount();
 
     renderWithAccount("/groups/g", "/groups/:groupId", <GroupHome />, homeApi([{ ...device, lastFailedAt: "2027-01-02T10:00:00.000+09:00" }]));
-    expect(await screen.findByRole("link", { name: /通知を受け取れるようにする/u })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: /設定する/u })).toBeTruthy();
   });
 
-  it("hides the ribbon after one normal device and keeps it when permission is denied", async () => {
+  it("hides the row after one normal device and keeps it when permission is denied", async () => {
     Object.defineProperty(window, "Notification", { configurable: true, value: { permission: "granted" } });
     const first = renderWithAccount("/groups/g", "/groups/:groupId", <GroupHome />, homeApi([device]));
     expect(await screen.findByRole("heading", { name: "いつもの5人" })).toBeTruthy();
-    expect(screen.queryByRole("link", { name: /通知を受け取れるようにする/u })).toBeNull();
+    expect(screen.queryByRole("link", { name: /設定する/u })).toBeNull();
     first.unmount();
 
     Object.defineProperty(window, "Notification", { configurable: true, value: { permission: "denied" } });
     renderWithAccount("/groups/g", "/groups/:groupId", <GroupHome />, homeApi([device]));
-    expect(await screen.findByRole("link", { name: /通知を受け取れるようにする/u })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: /設定する/u })).toBeTruthy();
     Reflect.deleteProperty(window, "Notification");
   });
   it("still renders the group home when notification destinations cannot be read", async () => {
@@ -735,7 +776,7 @@ describe("W06 home notification ribbon", () => {
     });
     renderWithAccount("/groups/g", "/groups/:groupId", <GroupHome />, api);
     expect(await screen.findByRole("heading", { name: "いつもの5人" })).toBeTruthy();
-    expect(await screen.findByRole("link", { name: /通知を受け取れるようにする/u })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: /設定する/u })).toBeTruthy();
   });
 });
 

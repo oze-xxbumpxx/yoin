@@ -1,15 +1,19 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const registerCurrentPushDeviceMock = vi.hoisted(() => vi.fn());
+const unsubscribeCurrentPushDeviceMock = vi.hoisted(() => vi.fn());
 vi.mock("../../src/app/push-client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../src/app/push-client")>();
-  return { ...actual, registerCurrentPushDevice: registerCurrentPushDeviceMock };
+  return {
+    ...actual,
+    registerCurrentPushDevice: registerCurrentPushDeviceMock,
+    unsubscribeCurrentPushDevice: unsubscribeCurrentPushDeviceMock,
+  };
 });
 import { AccountProvider } from "../../src/app/account-provider";
-import { FirstRun } from "../../src/app/join";
 import { PushDevices } from "../../src/app/push";
 import type { PushSubscription } from "../../src/app/registration";
 import { createRegistrationApi, RegistrationError } from "../../src/app/registration";
@@ -83,6 +87,7 @@ function apiWithPush(values: Partial<Api>): Api {
     signIn: vi.fn(async () => null),
     signOut: vi.fn(async () => undefined),
     pushSubscriptions: vi.fn(async () => []),
+    removePushSubscription: vi.fn(async () => null),
     ...values,
   } as unknown as Api;
 }
@@ -107,7 +112,11 @@ function row(overrides: Partial<PushSubscription> = {}): PushSubscription {
   };
 }
 
-beforeEach(installPushBrowser);
+beforeEach(() => {
+  installPushBrowser();
+  registerCurrentPushDeviceMock.mockReset();
+  unsubscribeCurrentPushDeviceMock.mockReset().mockResolvedValue(true);
+});
 afterEach(cleanup);
 
 describe("W06 push device screen", () => {
@@ -163,14 +172,202 @@ describe("W06 push device screen", () => {
     expect(pushSubscriptions).toHaveBeenCalledTimes(2);
   });
 
-  it("shows failure time without a removal control", async () => {
+  it("shows failure time with a removal control", async () => {
     const rows = [row({ lastFailedAt: "2027-01-02T10:00:00.000+09:00" })];
     const api = apiWithPush({
       pushSubscriptions: vi.fn(async () => rows),
     });
     renderPushDevices(api);
     expect(await screen.findByText(/最後に送れなかった時刻/u)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "外す" })).toBeNull();
+    expect(screen.getByRole("button", { name: "iPhone Safariを外す" })).toBeTruthy();
   });
 
+  it("PW-01 confirms with the device name and the multi-device warning", async () => {
+    const rows = [
+      row({ id: "subscription-iphone", label: "iPhone" }),
+      row({
+        id: "subscription-mac",
+        label: "Mac Chrome",
+        endpoint: "https://fcm.googleapis.com/fcm/send/other-device",
+      }),
+    ];
+    const removePushSubscription = vi.fn(async () => null);
+    renderPushDevices(
+      apiWithPush({
+        pushSubscriptions: vi.fn(async () => rows),
+        removePushSubscription,
+      }),
+    );
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "iPhoneを外す" }),
+    );
+
+    expect(await screen.findByRole("alertdialog")).toBeTruthy();
+    expect(screen.getByText("iPhoneを外しますか")).toBeTruthy();
+    expect(
+      screen.getByText("外した端末には、リマインドが届かなくなります。"),
+    ).toBeTruthy();
+    expect(screen.queryByText(/最後の1台です/u)).toBeNull();
+    expect(removePushSubscription).not.toHaveBeenCalled();
+  });
+
+  it("PW-02 warns when removing the last device", async () => {
+    renderPushDevices(
+      apiWithPush({
+        pushSubscriptions: vi.fn(async () => [row({ label: "iPhone" })]),
+      }),
+    );
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "iPhoneを外す" }),
+    );
+
+    expect(await screen.findByRole("alertdialog")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "最後の1台です。外すとリマインドが届かなくなります。あとで「この端末を登録する」から登録し直せます。",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("PW-03 closes the confirmation without DELETE when choosing to stop", async () => {
+    const removePushSubscription = vi.fn(async () => null);
+    renderPushDevices(
+      apiWithPush({
+        pushSubscriptions: vi.fn(async () => [row({ label: "iPhone" })]),
+        removePushSubscription,
+      }),
+    );
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "iPhoneを外す" }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "やめる" }));
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(removePushSubscription).not.toHaveBeenCalled();
+    expect(screen.getByText("iPhone")).toBeTruthy();
+  });
+
+  it("PW-04 removes the row after success, prevents duplicate submission, and shows the empty state", async () => {
+    const removal = Promise.withResolvers<null>();
+    const removePushSubscription = vi.fn(() => removal.promise);
+    renderPushDevices(
+      apiWithPush({
+        pushSubscriptions: vi.fn(async () => [row({ label: "iPhone" })]),
+        removePushSubscription,
+      }),
+    );
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "iPhoneを外す" }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "外す" }));
+
+    await waitFor(() =>
+      expect(removePushSubscription).toHaveBeenCalledTimes(1),
+    );
+    expect(removePushSubscription).toHaveBeenCalledWith(row().id);
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
+    const confirming = screen.getByRole("button", { name: "外しています" });
+    expect(confirming).toHaveProperty("disabled", true);
+    fireEvent.click(confirming);
+    expect(removePushSubscription).toHaveBeenCalledTimes(1);
+
+    removal.resolve(null);
+    await screen.findByText("通知先がありません");
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(screen.queryByText("iPhone")).toBeNull();
+  });
+
+  it("PW-05 keeps the row and dialog with a generic error when DELETE fails", async () => {
+    const removePushSubscription = vi.fn(async () => {
+      throw new Error("secret network detail");
+    });
+    renderPushDevices(
+      apiWithPush({
+        pushSubscriptions: vi.fn(async () => [row({ label: "iPhone" })]),
+        removePushSubscription,
+      }),
+    );
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "iPhoneを外す" }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "外す" }));
+
+    expect(
+      await screen.findByText("時間をおいてやり直してください。"),
+    ).toBeTruthy();
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
+    expect(screen.getByText("iPhone")).toBeTruthy();
+    expect(document.body.textContent).not.toContain("secret network detail");
+  });
+
+  it("PW-06 unsubscribes only after DELETE succeeds for the current device", async () => {
+    const removal = Promise.withResolvers<null>();
+    const removePushSubscription = vi.fn(() => removal.promise);
+    renderPushDevices(
+      apiWithPush({
+        pushSubscriptions: vi.fn(async () => [row({ label: "iPhone" })]),
+        removePushSubscription,
+      }),
+    );
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "iPhoneを外す" }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "外す" }));
+    await waitFor(() =>
+      expect(removePushSubscription).toHaveBeenCalledTimes(1),
+    );
+    expect(unsubscribeCurrentPushDeviceMock).not.toHaveBeenCalled();
+
+    removal.resolve(null);
+    await waitFor(() =>
+      expect(unsubscribeCurrentPushDeviceMock).toHaveBeenCalledTimes(1),
+    );
+    expect(unsubscribeCurrentPushDeviceMock).toHaveBeenCalledWith(row().endpoint);
+    await screen.findByText("通知先がありません");
+  });
+
+  it("PW-07 does not unsubscribe when removing another device", async () => {
+    const other = row({
+      label: "Mac Chrome",
+      endpoint: "https://fcm.googleapis.com/fcm/send/other-device",
+    });
+    renderPushDevices(
+      apiWithPush({ pushSubscriptions: vi.fn(async () => [other]) }),
+    );
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Mac Chromeを外す" }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "外す" }));
+
+    await screen.findByText("通知先がありません");
+    expect(unsubscribeCurrentPushDeviceMock).not.toHaveBeenCalled();
+  });
+
+  it("PW-08 follows the successful API result even when browser unsubscribe fails", async () => {
+    const removePushSubscription = vi.fn(async () => null);
+    unsubscribeCurrentPushDeviceMock.mockResolvedValue(false);
+    renderPushDevices(
+      apiWithPush({
+        pushSubscriptions: vi.fn(async () => [row({ label: "iPhone" })]),
+        removePushSubscription,
+      }),
+    );
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "iPhoneを外す" }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "外す" }));
+
+    await screen.findByText("通知先がありません");
+    expect(removePushSubscription).toHaveBeenCalledTimes(1);
+    expect(unsubscribeCurrentPushDeviceMock).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("時間をおいてやり直してください。")).toBeNull();
+  });
 });

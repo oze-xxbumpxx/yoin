@@ -8,9 +8,12 @@ import { fileURLToPath } from "node:url";
 import {
   API_VERSION,
   artifactArgs,
+  deleteArgs,
   httpStatusFromGh,
   parseArgs,
   publishCodeTour,
+  readCheckRuns,
+  readPrFiles,
   tourProblem,
 } from "../../scripts/publish-code-tour.mjs";
 
@@ -85,7 +88,7 @@ test("公開リクエストは公式のPUTと同じ形", () => {
     `X-GitHub-Api-Version: ${API_VERSION}`,
     "repos/oze-xxbumpxx/yoin/pulls/12/artifacts/code-tour",
     "-f",
-    "type=generic",
+    "type=embedded_html",
     "-f",
     `commit_oid=${SHA}`,
     "-F",
@@ -102,15 +105,127 @@ test("APIが404なら注記して終了0", () => {
     run(args) {
       calls.push(args);
       if (args.includes("--jq")) {
-        return { status: 0, stdout: `${SHA}\n`, stderr: "" };
+        return { status: 0, stdout: `${SHA}\nタイトル\n`, stderr: "" };
+      }
+      if (String(args[1]).includes("/files?")) {
+        return { status: 0, stdout: "[]", stderr: "" };
       }
       return { status: 1, stdout: "", stderr: "gh: HTTP 404: Not Found\n" };
     },
   });
   assert.equal(result.code, 0);
   assert.match(result.message, /載せていない（HTTP 404）/);
-  assert.equal(calls.length, 2);
-  assert.equal(calls[1][2], "PUT");
+  assert.equal(calls.length, 4);
+  assert.equal(calls[2][1], `repos/oze-xxbumpxx/yoin/commits/${SHA}/check-runs?per_page=100`);
+  assert.equal(calls[3][2], "PUT");
+});
+
+test("前の版がMarkdownで断られたら、消してから載せ直す", () => {
+  const calls = [];
+  let puts = 0;
+  const result = publishCodeTour({
+    repo: "oze-xxbumpxx/yoin",
+    number: "12",
+    file: writeTour("## どこを見るか\n\n- `routes/api/x.ts`: 入口。"),
+    run(args) {
+      calls.push(args);
+      if (args.includes("--jq") && String(args[3]).includes("/artifacts?")) {
+        return { status: 0, stdout: "generic\n", stderr: "" };
+      }
+      if (args.includes("--jq")) {
+        return { status: 0, stdout: `${SHA}\nタイトル\n`, stderr: "" };
+      }
+      if (String(args[1]).includes("/files?")) {
+        return {
+          status: 0,
+          stdout: JSON.stringify([
+            {
+              filename: "routes/api/x.ts",
+              status: "added",
+              additions: 3,
+              deletions: 0,
+            },
+          ]),
+          stderr: "",
+        };
+      }
+      if (String(args[1]).includes("/check-runs?")) {
+        return { status: 1, stdout: "", stderr: "gh: HTTP 403\n" };
+      }
+      if (args[2] === "DELETE") return { status: 0, stdout: "", stderr: "" };
+      puts += 1;
+      if (puts === 1) {
+        return {
+          status: 1,
+          stdout: "",
+          stderr: "gh: HTTP 422: Unprocessable\n",
+        };
+      }
+      return { status: 0, stdout: "", stderr: "" };
+    },
+  });
+  assert.equal(result.code, 0);
+  assert.match(result.message, /載せた/);
+  assert.deepEqual(
+    calls.map((args) =>
+      args[1] === "--method" ? args[2] : args[1] === "-H" ? args[3] : args[1],
+    ),
+    [
+      "repos/oze-xxbumpxx/yoin/pulls/12",
+      "repos/oze-xxbumpxx/yoin/pulls/12/files?per_page=100&page=1",
+      `repos/oze-xxbumpxx/yoin/commits/${SHA}/check-runs?per_page=100`,
+      "PUT",
+      "repos/oze-xxbumpxx/yoin/pulls/12/artifacts?per_page=100",
+      "DELETE",
+      "PUT",
+    ],
+  );
+  assert.deepEqual(calls[5], deleteArgs("oze-xxbumpxx/yoin", "12"));
+});
+
+test("今の版がHTMLなら、断られても消さない", () => {
+  const calls = [];
+  const result = publishCodeTour({
+    repo: "oze-xxbumpxx/yoin",
+    number: "12",
+    file: writeTour("変更の案内。"),
+    run(args) {
+      calls.push(args);
+      if (args.includes("--jq") && String(args[3]).includes("/artifacts?")) {
+        return { status: 0, stdout: "embedded_html\n", stderr: "" };
+      }
+      if (args.includes("--jq")) {
+        return { status: 0, stdout: `${SHA}\nタイトル\n`, stderr: "" };
+      }
+      if (String(args[1]).includes("/files?")) {
+        return { status: 0, stdout: "[]", stderr: "" };
+      }
+      return { status: 1, stdout: "", stderr: "gh: HTTP 422: Unprocessable\n" };
+    },
+  });
+  assert.equal(result.code, 0);
+  assert.match(result.message, /載せていない（HTTP 422）/);
+  assert.doesNotMatch(result.message, /消した/);
+  assert.equal(
+    calls.some((args) => args[2] === "DELETE"),
+    false,
+  );
+});
+
+test("変更ファイルの一覧を読めなければ注記して終了0", () => {
+  const result = publishCodeTour({
+    repo: "oze-xxbumpxx/yoin",
+    number: "12",
+    file: writeTour("変更の案内。"),
+    run(args) {
+      if (args.includes("--jq")) {
+        return { status: 0, stdout: `${SHA}\nタイトル\n`, stderr: "" };
+      }
+      return { status: 1, stdout: "", stderr: "gh: HTTP 500\n" };
+    },
+  });
+  assert.equal(result.code, 0);
+  assert.match(result.message, /変更ファイルの一覧を読めない/);
 });
 
 test("ghが無ければ注記して終了0", () => {
@@ -137,7 +252,11 @@ const { appendFileSync } = require("node:fs");
 const args = process.argv.slice(2);
 appendFileSync(${JSON.stringify(join(dir, "gh.log"))}, JSON.stringify(args) + "\\n");
 if (args.includes("--jq")) {
-  process.stdout.write("${SHA}\\n");
+  process.stdout.write("${SHA}\\nタイトル\\n");
+  process.exit(0);
+}
+if (String(args[1]).includes("/files?")) {
+  process.stdout.write("[]");
   process.exit(0);
 }
 console.error("gh: HTTP 404: Not Found");
@@ -179,3 +298,50 @@ function runCli(file, bin) {
     },
   );
 }
+
+test("CIの結果は同じ名前の新しい実行だけを残し、読めなければnull", () => {
+  const runs = readCheckRuns("oze-xxbumpxx/yoin", SHA, () => ({
+    status: 0,
+    stdout: JSON.stringify({
+      check_runs: [
+        { id: 1, name: "Quality", status: "completed", conclusion: "failure" },
+        { id: 2, name: "Quality", status: "completed", conclusion: "success" },
+        { id: 3, name: "security", status: "in_progress", conclusion: null },
+      ],
+    }),
+    stderr: "",
+  }));
+  assert.deepEqual(runs, [
+    { name: "Quality", status: "completed", conclusion: "success" },
+    { name: "security", status: "in_progress", conclusion: null },
+  ]);
+  assert.equal(
+    readCheckRuns("oze-xxbumpxx/yoin", SHA, () => ({
+      status: 1,
+      stdout: "",
+      stderr: "gh: HTTP 403\n",
+    })),
+    null,
+  );
+  assert.equal(
+    readCheckRuns("oze-xxbumpxx/yoin", SHA, () => ({
+      status: 0,
+      stdout: "{",
+      stderr: "",
+    })),
+    null,
+  );
+});
+
+test("変更ファイルの差分（patch）を残す。無いファイルはundefined", () => {
+  const files = readPrFiles("oze-xxbumpxx/yoin", "12", () => ({
+    status: 0,
+    stdout: JSON.stringify([
+      { filename: "a.ts", additions: 1, deletions: 0, patch: "@@ -0,0 +1 @@\n+x" },
+      { filename: "big.ts", additions: 9000, deletions: 0 },
+    ]),
+    stderr: "",
+  }));
+  assert.equal(files?.[0].patch, "@@ -0,0 +1 @@\n+x");
+  assert.equal(files?.[1].patch, undefined);
+});

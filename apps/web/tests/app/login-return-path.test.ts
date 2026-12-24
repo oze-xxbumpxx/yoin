@@ -28,6 +28,14 @@ describe("safeLoginReturnPath", () => {
     "/groups/shared/ticket-applications/application",
     "/groups/shared/ticket-applications/application?from=notification#reminder",
     "/groups/shared/ticket-applications/new",
+    "/groups/shared/attendances/attendance/record",
+    "/groups/shared/attendances/attendance/record/",
+    "/groups/shared/attendances/attendance/record?from=concert#form",
+    "/me/attendances",
+    "/me/attendances/",
+    "/me/attendances?tab=past&year=2026#list",
+    "/me/artist-summary",
+    "/me/artist-summary/",
   ])("ログイン後に戻してよい %s は、問い合わせと断片も残す", (path) => {
     expect(safeLoginReturnPath(path, origin)).toBe(path);
   });
@@ -58,6 +66,12 @@ describe("safeLoginReturnPath", () => {
     "/groups/shared/push",
     "/groups/shared/concert-drafts/new",
     "/groups/shared/concert-drafts/draft",
+    "/groups/shared/attendances/attendance",
+    "/groups/shared/attendances/attendance/record/extra",
+    "/me",
+    "/me/",
+    "/me/account",
+    "/me/attendances/extra",
     "/groups/shared/ticket-applications",
     "/groups/shared/ticket-applications/application/edit",
     "/groups/shared/settings",

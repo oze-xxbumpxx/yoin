@@ -1,9 +1,8 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { ReactNode } from "react";
-import { Link, NavLink, useLocation, useParams } from "react-router";
+import { Link, useLocation, useParams } from "react-router";
+import { BackButton } from "../components/ui/back-button";
 import { RegistrationError } from "./registration";
-import { useAccount } from "./account-provider";
-import { formatJapanShortDateTime, nextTicketActions, remainingText } from "./ticket-utils";
 
 const messages: Record<string, string> = {
   account_closing: "退会の手続き中です。",
@@ -25,6 +24,9 @@ const messages: Record<string, string> = {
   reminder_conflict: "リマインドの送信と重なったため保存できませんでした。もう一度やり直してください。",
   stale_version: "ほかの画面で内容が変わっています。最新の内容を読み直して、もう一度やり直してください。",
   in_use: "ほかのデータが使っているため、いまは消せません。",
+  limit_reached: "今は写真を追加できません。",
+  retry_later: "しばらくしてから試してください。",
+  unavailable: "写真を読み書きできませんでした。しばらくしてからやり直してください。",
   maintenance: "ただいまメンテナンス中です。",
   internal: "処理できませんでした。しばらくしてからやり直してください。",
   AUTH_CANCELLED: "パスキーの操作を取り消しました。もう一度お試しください。",
@@ -59,42 +61,49 @@ export const labelClass = "block min-w-0 text-[13px] font-bold";
 export const detailClass = "text-[13px] text-muted-foreground";
 const headingClass = "font-bold text-balance wrap-anywhere [line-break:strict] focus-visible:outline-none";
 
-export function RegistrationScreen({ title, headingRef, eyebrow, description, invitation = false, group = false, back = false, header, children }: {
+type GroupNavigationTab = "home" | "concerts" | "account";
+
+export function RegistrationScreen({ title, headingRef, eyebrow, description, invitation = false, group = false, groupNavGroupId, groupNavActive, back = false, header, children }: {
   title: string; headingRef?: (heading: HTMLHeadingElement | null) => void; eyebrow?: string; description?: string;
-  invitation?: boolean; group?: boolean; back?: boolean; header?: ReactNode; children: ReactNode;
+  invitation?: boolean; group?: boolean; groupNavGroupId?: string; groupNavActive?: GroupNavigationTab; back?: boolean; header?: ReactNode; children: ReactNode;
 }) {
   const { groupId } = useParams();
+  const bottomNavGroupId = groupNavGroupId ?? groupId;
   const { pathname } = useLocation();
-  const groupHome = groupId === undefined ? ".." : `/groups/${groupId}`;
-  const groupConcerts = groupId === undefined ? "../concerts" : `/groups/${groupId}/concerts`;
-  const groupAccount = groupId === undefined ? "../account" : `/groups/${groupId}/account`;
-  const concertsActive = pathname.includes("/concerts") || pathname.includes("/ticket-applications");
+  const groupHome = bottomNavGroupId === undefined ? ".." : `/groups/${bottomNavGroupId}`;
+  const groupConcerts = bottomNavGroupId === undefined ? "../concerts" : `/groups/${bottomNavGroupId}/concerts`;
+  const groupAccount = bottomNavGroupId === undefined ? "../account" : `/groups/${bottomNavGroupId}/account`;
+  const currentConcertsActive = pathname.includes("/concerts") || pathname.includes("/ticket-applications") || pathname.includes("/concert-drafts");
+  const currentAccountActive = pathname.includes("/account") || pathname.includes("/push");
+  const currentHomeActive = !currentConcertsActive && !currentAccountActive;
+  const concertsActive = groupNavActive === undefined ? currentConcertsActive : groupNavActive === "concerts";
+  const accountActive = groupNavActive === undefined ? currentAccountActive : groupNavActive === "account";
+  const homeActive = groupNavActive === undefined ? currentHomeActive : groupNavActive === "home";
   return (
     <section data-registration-screen="" data-group-shell={group ? "" : undefined} className={`flex w-full flex-col gap-6 [&_[data-slot=button]]:min-h-12 [&_[aria-busy=true]:disabled]:opacity-70 ${group ? "pb-36" : ""}`}>
       {header ?? <div className={back ? "flex items-center gap-4" : invitation ? "rounded-md bg-card p-4" : undefined}>
-        {back && <Link to=".." aria-label="戻る" className="grid size-11 shrink-0 place-items-center rounded-full bg-secondary focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"><span aria-hidden="true">❮</span></Link>}
+        {back && <BackButton asChild><Link to=".."><span aria-hidden="true" className="-mt-0.5 text-[26px] leading-none">‹</span></Link></BackButton>}
         <div className="min-w-0">
           {eyebrow && <p className="mb-2 font-latin text-[11px] font-bold tracking-[0.14em] text-muted-foreground">{eyebrow}</p>}
-          <h1 ref={headingRef} tabIndex={-1} className={`${headingClass} ${invitation ? "text-xl" : "text-2xl"}`}>{title}</h1>
+          <h1 ref={headingRef} tabIndex={-1} className={`${headingClass} ${invitation ? "text-xl" : back ? "text-lg" : "text-2xl"}`}>{title}</h1>
           {description && <p className="mt-2 text-muted-foreground">{description}</p>}
         </div>
       </div>}
       {children}
-      {group && <div className="fixed inset-x-0 bottom-0 z-40 mx-auto w-full max-w-lg px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        <DeadlineRibbon groupId={groupId} />
-        <nav aria-label="グループのナビゲーション" className="app-bottom-nav flex justify-around text-[13px]">
-          <NavLink to={groupHome} end className={({ isActive }) => `flex min-h-11 min-w-16 flex-col items-center justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-ring ${isActive ? "font-bold" : "text-muted-foreground"}`}>
-            <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round"><path d="m3 10 9-7 9 7v10h-6v-6H9v6H3z" /></svg>
+      {group && <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
+        <nav aria-label="グループのナビゲーション" className="mx-auto flex h-16 w-full max-w-lg justify-around text-xs font-bold">
+          <Link to={groupHome} aria-current={homeActive ? "page" : undefined} className={`flex min-h-11 min-w-16 flex-col items-center justify-center gap-1 rounded-lg focus-visible:outline-2 focus-visible:outline-ring ${homeActive ? "text-accent-ink" : "text-muted-foreground"}`}>
+            <svg aria-hidden="true" viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round"><path d="m3 10 9-7 9 7v10h-6v-6H9v6H3z" /></svg>
             ホーム
-          </NavLink>
-          <Link to={groupConcerts} aria-current={concertsActive ? "page" : undefined} className={`flex min-h-11 min-w-16 flex-col items-center justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-ring ${concertsActive ? "font-bold" : "text-muted-foreground"}`}>
-            <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round"><path d="M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4z" /><path d="M13 6v12" strokeDasharray="2 3" /></svg>
+          </Link>
+          <Link to={groupConcerts} aria-current={concertsActive ? "page" : undefined} className={`flex min-h-11 min-w-16 flex-col items-center justify-center gap-1 rounded-lg focus-visible:outline-2 focus-visible:outline-ring ${concertsActive ? "text-accent-ink" : "text-muted-foreground"}`}>
+            <svg aria-hidden="true" viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round"><path d="M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4z" /><path d="M13 6v12" strokeDasharray="2 3" /></svg>
             公演
           </Link>
-          <NavLink to={groupAccount} className={({ isActive }) => `flex min-h-11 min-w-16 flex-col items-center justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-ring ${isActive ? "font-bold" : "text-muted-foreground"}`}>
-            <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="currentColor"><circle cx="12" cy="7" r="4" /><path d="M4 21a8 8 0 0 1 16 0z" /></svg>
+          <Link to={groupAccount} aria-current={accountActive ? "page" : undefined} className={`flex min-h-11 min-w-16 flex-col items-center justify-center gap-1 rounded-lg focus-visible:outline-2 focus-visible:outline-ring ${accountActive ? "text-accent-ink" : "text-muted-foreground"}`}>
+            <svg aria-hidden="true" viewBox="0 0 24 24" className="size-6" fill="currentColor"><circle cx="12" cy="7" r="4" /><path d="M4 21a8 8 0 0 1 16 0z" /></svg>
             自分
-          </NavLink>
+          </Link>
         </nav>
       </div>}
     </section>
@@ -106,40 +115,6 @@ const ticketApplicationsChangedEvent = "yoin:ticket-applications-changed";
 
 export function notifyTicketApplicationsChanged() {
   window.dispatchEvent(new Event(ticketApplicationsChangedEvent));
-}
-
-function DeadlineRibbon({ groupId }: { groupId: string | undefined }) {
-  const account = useAccount();
-  const api = account?.api ?? null;
-  const [action, setAction] = useState<ReturnType<typeof nextTicketActions>[number] | null>(null);
-  const [revision, setRevision] = useState(0);
-  useEffect(() => {
-    const listener = () => setRevision((value) => value + 1);
-    window.addEventListener(ticketApplicationsChangedEvent, listener);
-    return () => window.removeEventListener(ticketApplicationsChangedEvent, listener);
-  }, []);
-  useEffect(() => {
-    if (api === null || groupId === undefined) return;
-    let active = true;
-    void api.ticketApplications(groupId, { applicant: "me" }).then((applications) => {
-      if (active) setAction(nextTicketActions(applications, Date.now())[0] ?? null);
-    }).catch(() => { if (active) setAction(null); });
-    return () => { active = false; };
-  }, [api, groupId, revision]);
-  if (action === null || groupId === undefined) return null;
-  return (
-    <Link to={`/groups/${groupId}/ticket-applications/${action.application.id}`}
-      className="mb-2 flex min-h-14 items-center gap-3 rounded-md bg-accent-soft px-4 py-3 focus-visible:outline-2 focus-visible:outline-ring">
-      <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full border-4 border-accent font-latin text-[11px] font-bold leading-none">
-        {remainingText(action.timestamp, Date.now()).replace(" のこり", "")}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block font-bold">{action.label} <time dateTime={action.at}>{formatJapanShortDateTime(action.at)}</time></span>
-        <span className="block truncate text-[13px] text-muted-foreground">{action.application.concertTitle}・{action.application.saleName ?? "受付名なし"}</span>
-      </span>
-      <span aria-hidden="true" className="ml-1 flex h-8 shrink-0 items-center border-l border-dashed border-current/30 pl-2">›</span>
-    </Link>
-  );
 }
 
 export function Notice({ message }: { message: string | null }) {

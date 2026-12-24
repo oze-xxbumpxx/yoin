@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, Navigate, Outlet, useLocation, useRoutes } from "react-router";
+import { Link, Navigate, Outlet, useLocation, useParams, useRoutes, useSearchParams } from "react-router";
 import type { RouteObject } from "react-router";
 import { Button } from "../components/ui/button";
 import { useAccount } from "./account-provider";
+import { ArtistSummary } from "./artist-summary";
+import { AttendanceList } from "./attendance-list";
+import { AttendanceRecordScreen } from "./attendance-record";
 import { FirstRun, Join } from "./join";
 import { AccountSettings, Login } from "./login";
 import { ConcertDetail } from "./concert-detail";
@@ -13,7 +16,12 @@ import { GroupHome } from "./home";
 import { PushDevices } from "./push";
 import { NewTicketApplicationScreen, TicketApplicationScreen } from "./ticket";
 import { MembersAndInvites } from "./members-and-invites";
+import { MerchDraftRoute } from "./merch-draft";
+import { MerchBuyListScreen } from "./merch-buy-list";
+import { MerchList } from "./merch-list";
+import { MerchRequestedListRoute } from "./merch-requested-list";
 import { HeldReminders } from "./held-reminders";
+import { myGroupNavigationState } from "./my-navigation";
 import { Recovery } from "./recovery";
 import { safeLoginReturnPath } from "./return-path";
 import { useSession } from "./session-provider";
@@ -25,12 +33,7 @@ function AppLayout() {
   const account = useAccount();
   const remoteSignOut = account?.remoteSignOut;
   const main = useRef<HTMLElement>(null);
-  const focusSearch = new URLSearchParams(search);
-  if (focusSearch.has("album")) {
-    focusSearch.delete("q");
-    focusSearch.delete("year");
-  }
-  const focusTarget = focusSearch.toString();
+  const focusTarget = search;
   useEffect(() => {
     main.current?.querySelector("h1")?.focus();
   }, [pathname, focusTarget, remoteSignOut]);
@@ -81,6 +84,19 @@ function Welcome() {
   );
 }
 
+function LegacyGroupHome() {
+  const { groupId } = useParams();
+  const [params] = useSearchParams();
+  const stub = params.get("stub");
+  if (groupId !== undefined && stub !== null && stub !== "") {
+    return <Navigate replace to={`/groups/${encodeURIComponent(groupId)}/concerts/${encodeURIComponent(stub)}`} />;
+  }
+  if (params.has("album")) {
+    return <Navigate replace to="/me/attendances?tab=past" state={groupId === undefined ? null : myGroupNavigationState(groupId)} />;
+  }
+  return <GroupHome />;
+}
+
 function RequireSession() {
   const { pathname, search, hash } = useLocation();
   const session = useSession();
@@ -118,7 +134,7 @@ export const appRoutes: RouteObject[] = [{
       path: "groups/:groupId",
       element: <RequireSession />,
       children: [
-        { index: true, element: <GroupHome /> },
+        { index: true, element: <LegacyGroupHome /> },
         { path: "members", element: <MembersAndInvites /> },
         { path: "held-reminders", element: <HeldReminders /> },
         { path: "concerts", element: <ConcertList /> },
@@ -128,15 +144,30 @@ export const appRoutes: RouteObject[] = [{
             { index: true, element: <ConcertDetail /> },
             { path: "edit", element: <ConcertEdit /> },
             { path: "setlist", element: <SetlistScreen /> },
+            { path: "merch", element: <MerchList /> },
+            { path: "merch-drafts/new", element: <MerchDraftRoute /> },
+            { path: "merch/buy", element: <MerchBuyListScreen /> },
+            { path: "merch-drafts/:draftId", element: <MerchDraftRoute /> },
+            { path: "merch/requested", element: <MerchRequestedListRoute /> },
           ],
         },
         { path: "ticket-applications/new", element: <NewTicketApplicationScreen /> },
         { path: "ticket-applications/:applicationId", element: <TicketApplicationScreen /> },
+        { path: "attendances/:attendanceId/record", element: <AttendanceRecordScreen /> },
         { path: "concert-drafts/new", element: <ConcertDraftScreen /> },
         { path: "concert-drafts/:draftId", element: <ConcertDraftScreen /> },
         { path: "account", element: <AccountSettings /> },
         { path: "push", element: <PushDevices /> },
         { path: "first-run", element: <FirstRun /> },
+        { path: "*", element: <NotFound /> },
+      ],
+    },
+    {
+      path: "me",
+      element: <RequireSession />,
+      children: [
+        { path: "attendances", element: <AttendanceList /> },
+        { path: "artist-summary", element: <ArtistSummary /> },
         { path: "*", element: <NotFound /> },
       ],
     },

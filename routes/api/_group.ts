@@ -5,9 +5,19 @@ import {
   attendanceAttendancesModule, countAttendancesByConcert, deleteAttendanceRecord, getArtistSummary, getMyAttendance,
   listAttendanceYears, listCompanionNames, listConcertAttendances, listMyAttendances, saveAttendanceRecord,
 } from "../../src/contexts/attendance/index.ts";
+import {
+  concertMerchDeletionStatements, confirmMerchDraft, countMerchByConcert, createImageUpload, createMerchDraft,
+  deleteMerchBuyer, deleteMerchDraft, deleteMerchItem, deleteMerchRequest, getMerchItemDeletionImpact, getMerchSummary,
+  listMerchDrafts, listMerchList, listMyPurchases, listMyRequests, putMerchBuyer, putMerchPurchaseStatus, putMerchRequest,
+  readMerchImage, updateMerchDraft, updateMerchItem,
+} from "../../src/contexts/merch/index.ts";
 import { heldReminderService, pushSubscriptionService } from "../../src/contexts/notification/index.ts";
 import { countTicketApplicationsByConcert, ticketApplicationService } from "../../src/contexts/ticket/index.ts";
 import type { ConcertDraft } from "../../src/contexts/catalog/index.ts";
+import type {
+  MerchDraft, MerchImageContent, MerchItemResponse, MerchListItem, MerchPurchaseListItem, MerchRequestListItem,
+  MerchStorage,
+} from "../../src/contexts/merch/index.ts";
 import type { TicketApplicationDetail } from "../../src/contexts/ticket/index.ts";
 import { isCrossOriginPost } from "../../src/http/cross-origin-post.ts";
 import {
@@ -18,6 +28,7 @@ import type { GroupDatabase, RegistrationSession } from "../../src/contexts/grou
 import { maintenanceClosed } from "../../src/maintenance-control.ts";
 import { catalogInputSchemas, zodIssueErrors } from "./_catalog-input.ts";
 import type { OperationInput } from "./_catalog-input.ts";
+import { merchInputSchemas } from "./_merch-input.ts";
 
 export const problems = {
   unauthenticated: [401, "Unauthorized"],
@@ -37,9 +48,12 @@ export const problems = {
   reminder_conflict: [409, "Conflict"],
   stale_version: [409, "Conflict"],
   in_use: [409, "Conflict"],
+  limit_reached: [409, "Conflict"],
+  retry_later: [409, "Conflict"],
   too_many_attempts: [429, "Too Many Requests"],
   internal: [500, "Internal Server Error"],
   maintenance: [503, "Service Unavailable"],
+  unavailable: [503, "Service Unavailable"],
 } as const;
 
 type Operation = "verifySetup" | "completeSetup" | "readInvite" | "restartInvite" | "acceptInvite" | "issueInvite" |
@@ -48,18 +62,31 @@ type Operation = "verifySetup" | "completeSetup" | "readInvite" | "restartInvite
   "deleteVenue" | "tours" | "updateTour" | "listConcertDrafts" | "createConcertDraft" | "updateConcertDraft" |
   "deleteConcertDraft" | "confirmConcertDraft" | "concerts" | "concert" | "updateConcert" | "deleteConcert" | "clearChangeNotice" |
   "setlist" | "saveSetlist" |
-  "pushSubscriptions" | "registerPushSubscription" |
+  "createImageUpload" | "readMerchImage" | "listMerchDrafts" | "createMerchDraft" | "updateMerchDraft" |
+  "deleteMerchDraft" | "confirmMerchDraft" | "updateMerchItem" | "deleteMerchItem" | "getMerchItemDeletionImpact" |
+  "getMerchSummary" | "listMerchList" | "putMerchRequest" | "deleteMerchRequest" | "putMerchBuyer" | "deleteMerchBuyer" |
+  "putMerchPurchaseStatus" | "listMyPurchases" | "listMyRequests" |
+  "pushSubscriptions" | "registerPushSubscription" | "removePushSubscription" |
   "ticketApplications" | "createTicketApplication" | "ticketApplication" | "updateTicketApplication" |
-  "changeTicketApplicationStatus" | "deleteTicketApplication" | "heldReminders" | "decideHeldReminder" |
+  "changeTicketApplicationStatus" | "deleteTicketApplication" | "saveTicketDistributions" | "heldReminders" | "decideHeldReminder" |
   "concertAttendances" | "createAttendance" | "cancelAttendance" | "saveAttendanceRecord" | "deleteAttendanceRecord" |
   "myAttendances" | "attendanceYears" | "myAttendance" | "artistSummary" | "companionNames";
 type Environment = {
   DB: GroupDatabase; SEND_LOG_DB: GroupDatabase; BETTER_AUTH_SECRET: string; INVITE_TOKEN_SECRET: string;
-  RECOVERY_TOKEN_SECRET: string; SETUP_PASSPHRASE: string; MAINTENANCE: string;
+  RECOVERY_TOKEN_SECRET: string; SETUP_PASSPHRASE: string; MAINTENANCE: string; STORAGE?: MerchStorage;
 };
 
 const catalogWriteOperations: ReadonlySet<Operation> = new Set(["createArtist", "updateArtist", "deleteArtist", "createVenue", "updateVenue", "deleteVenue", "updateTour", "createConcertDraft", "updateConcertDraft", "deleteConcertDraft", "confirmConcertDraft", "updateConcert", "deleteConcert", "clearChangeNotice", "saveSetlist"]);
 const attendanceWriteOperations: ReadonlySet<Operation> = new Set(["createAttendance", "cancelAttendance", "saveAttendanceRecord", "deleteAttendanceRecord"]);
+const merchWriteOperations: ReadonlySet<Operation> = new Set([
+  "createImageUpload", "createMerchDraft", "updateMerchDraft", "deleteMerchDraft", "confirmMerchDraft",
+  "updateMerchItem", "deleteMerchItem", "putMerchRequest", "deleteMerchRequest", "putMerchBuyer", "deleteMerchBuyer",
+  "putMerchPurchaseStatus",
+]);
+
+function isGroupWriteOperation(operation: Operation) {
+  return catalogWriteOperations.has(operation) || attendanceWriteOperations.has(operation) || merchWriteOperations.has(operation);
+}
 
 function staleVersionCurrent(input: unknown) {
   if (input === null || typeof input !== "object" || Array.isArray(input)) return undefined;
@@ -135,7 +162,7 @@ function pushSubscriptionResponse(subscription: {
 }
 
 function ticketApplicationResponse(application: TicketApplicationDetail) {
-  const { reminders, ...rest } = application;
+  const { reminders, distributions, ...rest } = application;
   return {
     ...rest,
     resultAnnouncedAt: optionalJapanTime(application.resultAnnouncedAt),
@@ -143,10 +170,68 @@ function ticketApplicationResponse(application: TicketApplicationDetail) {
     pickupStartsAt: optionalJapanTime(application.pickupStartsAt),
     createdAt: japanTime(application.createdAt),
     updatedAt: japanTime(application.updatedAt),
+    ...(distributions === undefined ? {} : {
+      distributions: distributions.map((distribution) => ({ ...distribution, distributedAt: optionalJapanTime(distribution.distributedAt) })),
+    }),
     ...(reminders === undefined ? {} : {
       reminders: reminders.map((reminder) => ({ ...reminder, sendAt: japanTime(reminder.sendAt) })),
     }),
   };
+}
+
+function merchImageUrl(groupId: string, imageKey: string | null) {
+  return imageKey === null ? null : `/api/groups/${groupId}/images/${imageKey.split("/").map(encodeURIComponent).join("/")}`;
+}
+
+function merchDraftResponse(groupId: string, draft: MerchDraft) {
+  const { imageKey, ...rest } = draft;
+  return { ...rest, createdAt: japanTime(draft.createdAt), imageUrl: merchImageUrl(groupId, imageKey) };
+}
+
+function merchItemResponse(groupId: string, item: MerchItemResponse) {
+  const { imageKey, ...rest } = item;
+  return { ...rest, imageUrl: merchImageUrl(groupId, imageKey) };
+}
+
+function merchListItemResponse(groupId: string, item: MerchListItem) {
+  const { imageKey, ...rest } = item;
+  return { ...rest, imageUrl: merchImageUrl(groupId, imageKey) };
+}
+
+function merchPurchaseListItemResponse(groupId: string, item: MerchPurchaseListItem) {
+  const { imageKey, ...rest } = item;
+  return { ...rest, imageUrl: merchImageUrl(groupId, imageKey) };
+}
+
+function merchRequestListItemResponse(groupId: string, item: MerchRequestListItem) {
+  const { imageKey, ...rest } = item;
+  return { ...rest, imageUrl: merchImageUrl(groupId, imageKey) };
+}
+
+function requestContentLength(request: Request) {
+  const header = request.headers.get("Content-Length");
+  if (header === null) return null;
+  return /^\d+$/u.test(header) ? Number(header) : Number.NaN;
+}
+
+function requireMerchStorage(storage: MerchStorage | undefined) {
+  if (storage === undefined) throw new GroupError("unavailable");
+  return storage;
+}
+
+function merchDependencies(db: GroupDatabase, storage: MerchStorage | undefined) {
+  return { db, storage: requireMerchStorage(storage) };
+}
+
+function merchImageResponse(image: MerchImageContent) {
+  const headers = new Headers({
+    "X-Content-Type-Options": "nosniff",
+    "Content-Disposition": "attachment",
+    "Cache-Control": "private, max-age=300",
+    "Vary": "Cookie",
+  });
+  if (image.contentType !== null) headers.set("Content-Type", image.contentType);
+  return new Response(image.body, { status: 200, headers });
 }
 
 function empty(status: number) {
@@ -200,6 +285,7 @@ export async function groupRequest(
   operation: Operation, request: Request, env: Environment, session: RegistrationSession | null, id: string, resourceId = "",
   inputSchema?: OperationInput,
   isGroupRoute = true,
+  subResourceId = "",
 ) {
   try {
     if (env.MAINTENANCE === "1") return problem("maintenance");
@@ -225,6 +311,8 @@ export async function groupRequest(
       db,
       countTicketApplications: (groupId, concertId) => countTicketApplicationsByConcert(db, groupId, concertId),
       countAttendances: (groupId, concertId) => countAttendancesByConcert(db, groupId, concertId),
+      countMerchByConcert: (groupId, concertId) => countMerchByConcert(db, groupId, concertId),
+      concertMerchDeletionStatements: (groupId, concertId) => concertMerchDeletionStatements(db, groupId, concertId),
     });
     const attendances = attendanceAttendancesModule({ db });
     const ticketApplications = ticketApplicationService({ db });
@@ -234,10 +322,10 @@ export async function groupRequest(
     if (actor === null && operation !== "verifySetup" && operation !== "readInvite" && operation !== "readRecovery" &&
       operation !== "completeRecovery" && operation !== "readOwnerRecovery") return problem("unauthenticated");
     if (actor !== null && session !== null && !await auth.canUseSession(session)) return problem("recovery_pending");
-    const schema = inputSchema ?? catalogInputSchemas[operation];
-    if (isGroupRoute && (schema !== undefined || catalogWriteOperations.has(operation) || attendanceWriteOperations.has(operation))) {
+    const schema = inputSchema ?? merchInputSchemas[operation] ?? catalogInputSchemas[operation];
+    if (isGroupRoute && (schema !== undefined || isGroupWriteOperation(operation))) {
       const { group } = await access.requireGroup(actor, id);
-      if ((catalogWriteOperations.has(operation) || attendanceWriteOperations.has(operation)) && group.status !== "active") {
+      if (isGroupWriteOperation(operation) && group.status !== "active") {
         throw new GroupError("group_closing");
       }
     }
@@ -321,6 +409,10 @@ export async function groupRequest(
         const result = await pushSubscriptions.registerSubscription(actor, await body(request), request.headers.get("User-Agent"));
         return json(pushSubscriptionResponse(result.subscription), result.status);
       }
+      case "removePushSubscription":
+        await emptyBody(request);
+        await pushSubscriptions.removePushSubscription(actor, resourceId);
+        return empty(204);
       case "createGroup": {
         const result = await register.createGroup(actor, await body(request));
         return json({ id: result.id }, result.status);
@@ -420,6 +512,72 @@ export async function groupRequest(
         return json(await getArtistSummary({ db }, actor));
       case "companionNames":
         return json(await listCompanionNames({ db }, actor));
+      case "createImageUpload": {
+        const result = await createImageUpload(merchDependencies(db, env.STORAGE), actor, id, {
+          contentType: request.headers.get("Content-Type"),
+          contentLength: requestContentLength(request),
+          body: request.body,
+        });
+        return json(result, 201);
+      }
+      case "readMerchImage":
+        return merchImageResponse(await readMerchImage(merchDependencies(db, env.STORAGE), actor, id, resourceId));
+      case "listMerchDrafts":
+        return json((await listMerchDrafts(merchDependencies(db, env.STORAGE), actor, id)).map((draft) => merchDraftResponse(id, draft)));
+      case "createMerchDraft": {
+        const result = await createMerchDraft(merchDependencies(db, env.STORAGE), actor, id, validated.body);
+        return json(merchDraftResponse(id, result.draft), result.status);
+      }
+      case "updateMerchDraft":
+        return json(merchDraftResponse(id, await updateMerchDraft(merchDependencies(db, env.STORAGE), actor, id, resourceId, validated.body)));
+      case "deleteMerchDraft":
+        await emptyBody(request);
+        await deleteMerchDraft(merchDependencies(db, env.STORAGE), actor, id, resourceId);
+        return empty(204);
+      case "confirmMerchDraft": {
+        const result = await confirmMerchDraft(merchDependencies(db, env.STORAGE), actor, id, resourceId, validated.body);
+        return json({ item: merchItemResponse(id, result.item) }, result.status);
+      }
+      case "updateMerchItem":
+        return json(merchItemResponse(id, await updateMerchItem(merchDependencies(db, env.STORAGE), actor, id, resourceId, validated.body)));
+      case "deleteMerchItem":
+        await emptyBody(request);
+        await deleteMerchItem({ db }, actor, id, resourceId);
+        return empty(204);
+      case "getMerchItemDeletionImpact":
+        return json(await getMerchItemDeletionImpact({ db }, actor, id, resourceId));
+      case "getMerchSummary":
+        return json(await getMerchSummary({ db }, actor, id, resourceId));
+      case "listMerchList": {
+        const result = await listMerchList({ db }, actor, id, resourceId);
+        return json({
+          ...result,
+          tourItems: result.tourItems.map((item) => merchListItemResponse(id, item)),
+          concertItems: result.concertItems.map((item) => merchListItemResponse(id, item)),
+        });
+      }
+      case "putMerchRequest":
+        return json(await putMerchRequest({ db }, actor, id, resourceId, subResourceId, validated.body));
+      case "deleteMerchRequest":
+        await emptyBody(request);
+        await deleteMerchRequest({ db }, actor, id, resourceId, subResourceId);
+        return empty(204);
+      case "putMerchBuyer":
+        return json(await putMerchBuyer({ db }, actor, id, resourceId, subResourceId, validated.body));
+      case "deleteMerchBuyer":
+        await emptyBody(request);
+        await deleteMerchBuyer({ db }, actor, id, resourceId, subResourceId);
+        return empty(204);
+      case "putMerchPurchaseStatus":
+        return json(await putMerchPurchaseStatus({ db }, actor, id, resourceId, subResourceId, validated.body));
+      case "listMyPurchases": {
+        const result = await listMyPurchases({ db }, actor, id, resourceId);
+        return json({ ...result, items: result.items.map((item) => merchPurchaseListItemResponse(id, item)) });
+      }
+      case "listMyRequests": {
+        const result = await listMyRequests({ db }, actor, id, resourceId);
+        return json({ ...result, items: result.items.map((item) => merchRequestListItemResponse(id, item)) });
+      }
       case "ticketApplications": {
         const search = new URL(request.url).searchParams;
         return json((await ticketApplications.listApplications(actor, id, {
@@ -441,6 +599,8 @@ export async function groupRequest(
         await emptyBody(request);
         await ticketApplications.deleteApplication(actor, id, resourceId);
         return empty(204);
+      case "saveTicketDistributions":
+        return json(ticketApplicationResponse(await ticketApplications.saveTicketDistributions(actor, id, resourceId, await body(request))));
     }
   } catch (error) {
     return problem(error instanceof GroupError ? error : "internal");
@@ -451,8 +611,9 @@ export function groupHandler(
   operation: Operation,
   param: "token" | "groupId" | null = null,
   resourceParam: "userId" | "draftId" | "concertId" | "applicationId" | "subscriptionId" | "reminderId" |
-    "artistId" | "venueId" | "tourId" | "attendanceId" | null = null,
+    "artistId" | "venueId" | "tourId" | "attendanceId" | "itemId" | "key" | null = null,
   inputSchema?: OperationInput,
+  subResourceParam: "itemId" | null = null,
 ) {
   return defineHandler((c) => {
     const state = getSession();
@@ -471,7 +632,8 @@ export function groupHandler(
       SEND_LOG_DB: c.env.SEND_LOG_DB as GroupDatabase,
       SETUP_PASSPHRASE: c.env.SETUP_PASSPHRASE as string,
       MAINTENANCE: c.env.MAINTENANCE as string,
+      STORAGE: c.env.STORAGE as MerchStorage | undefined,
     }, session, param === null ? "" : c.req.param(param) ?? "", resourceParam === null ? "" : c.req.param(resourceParam) ?? "", inputSchema,
-      param === "groupId");
+      param === "groupId", subResourceParam === null ? "" : c.req.param(subResourceParam) ?? "");
   });
 }

@@ -20,3 +20,5 @@ PRを開いたときの自動レビューは、Codex（設定はリポジトリ�
 人が読む文章は`.claude/rules/writing-style.md`。
 フックは`.claude/settings.json`。危険な操作はフックが止める。
 Devinへ渡したIssueのあとは`.claude/scripts/wait-for-pr.mjs`と`review-devin-pr`スキル。
+確認の止め方: 変更した範囲のテストは1回、全体のテストは最後に1回だけ回す。頼まれた範囲外の改善に気づいても触らず、最後にメモだけ残す。
+他Botへの向き合い方: DevinやCodexなど他Botの指摘をうのみにせず、自分でコードや一次情報を裏取りしてから採否を判断する。

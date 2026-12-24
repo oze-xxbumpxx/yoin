@@ -102,6 +102,7 @@ export type ArtistSummaryItem = {
   displayName: string;
   count: number;
   dates: string[];
+  artistColor: string | null;
 };
 
 export const firstConcertArtistColorSql = `(SELECT ar.color
@@ -136,16 +137,8 @@ export function compareJapanDate(date: string, now: number) {
   return date.localeCompare(japanToday(now));
 }
 
-export function isJapanDateBeforeToday(date: string, now: number) {
-  return compareJapanDate(date, now) < 0;
-}
-
 export function isJapanDateTodayOrBefore(date: string, now: number) {
   return compareJapanDate(date, now) <= 0;
-}
-
-export function attendanceWhen(date: string, now: number): "upcoming" | "past" {
-  return isJapanDateBeforeToday(date, now) ? "past" : "upcoming";
 }
 
 export function nullIfEmpty(value: string): string | null {

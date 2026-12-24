@@ -85,6 +85,24 @@ describe("registration API", () => {
     expect(inviteNextStep({ ...invite, usable: false }, provisional)).toBe("unusable");
     expect(inviteNextStep({ ...invite, registered: true, member: true, usable: false }, registered)).toBe("open_group");
   });
+
+  it("TC-01 saves ticket distributions with the planned PUT URL and body", async () => {
+    const application = { id: "application", distributions: [], updatedAt: "2027-01-01T09:00:00.000+09:00" };
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json(application));
+    const api = createRegistrationApi(origin, fetcher);
+    const input = {
+      updatedAt: "2027-01-01T09:00:00.000+09:00",
+      items: [{ seq: 1, userId: "member-id", guestName: null, distributed: true }],
+    };
+
+    await expect(api.saveTicketDistributions("group id", "application id", input)).resolves.toEqual(application);
+    const [request] = fetcher.mock.calls.map(([value]) => value as Request);
+    expect(request).toMatchObject({
+      url: origin + "/api/groups/group%20id/ticket-applications/application%20id/distributions",
+      method: "PUT",
+    });
+    expect(await request.json()).toEqual(input);
+  });
 });
 
 
@@ -145,16 +163,16 @@ describe("catalog API client", () => {
     const item = { id: "item", position: 1, title: "Song", artistId: null, note: null };
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(Response.json({ code: "in_use", blockers: { ticketApplications: 2, setlistItems: 3 } }, { status: 409 }))
-      .mockResolvedValueOnce(Response.json({ code: "in_use", blockers: { ticketApplications: 2, setlistItems: 3, attendances: 4 } }, { status: 409 }))
+      .mockResolvedValueOnce(Response.json({ code: "in_use", blockers: { ticketApplications: 2, setlistItems: 3, attendances: 4, merchItems: 5, merchLists: 6 } }, { status: 409 }))
       .mockResolvedValueOnce(Response.json({ code: "stale_version", current: { version: 4, items: [item] } }, { status: 409 }))
       .mockResolvedValueOnce(Response.json({ code: "already_exists", existingId: "existing-artist" }, { status: 409 }));
     const api = createRegistrationApi(origin, fetcher);
 
     await expect(api.deleteConcert("group", "concert")).rejects.toMatchObject({
-      code: "in_use", blockers: { ticketApplications: 2, setlistItems: 3, attendances: 0 },
+      code: "in_use", blockers: { ticketApplications: 2, setlistItems: 3, attendances: 0, merchItems: 0, merchLists: 0 },
     });
     await expect(api.deleteConcert("group", "concert")).rejects.toMatchObject({
-      code: "in_use", blockers: { ticketApplications: 2, setlistItems: 3, attendances: 4 },
+      code: "in_use", blockers: { ticketApplications: 2, setlistItems: 3, attendances: 4, merchItems: 5, merchLists: 6 },
     });
     await expect(api.saveSetlist("group", "concert", { version: 2, items: [] })).rejects.toMatchObject({
       code: "stale_version", current: { version: 4, items: [item] },
@@ -179,12 +197,12 @@ describe("catalog API client", () => {
     await expect(api.concert("group", "concert")).resolves.toEqual({
       ...concert,
       setlistCount: 0,
-      blockers: { ticketApplications: 0, setlistItems: 0, attendances: 0 },
+      blockers: { ticketApplications: 0, setlistItems: 0, attendances: 0, merchItems: 0, merchLists: 0 },
       changed: null,
       changedAt: null,
     });
     await expect(api.concert("group", "concert")).resolves.toMatchObject({
-      blockers: { ticketApplications: 1, setlistItems: 2, attendances: 0 },
+      blockers: { ticketApplications: 1, setlistItems: 2, attendances: 0, merchItems: 0, merchLists: 0 },
     });
   });
 
@@ -294,6 +312,22 @@ describe("attendance API client", () => {
     expect(await requests[3].json()).toEqual(record);
     expect(requests[2].body).toBeNull();
     expect(requests[4].body).toBeNull();
+  });
+});
+
+describe("push subscription API client", () => {
+  it("TC-02 sends DELETE to the encoded subscription URL with an empty body", async () => {
+    const fetcher = vi.fn<typeof fetch>(async () => new Response(null, { status: 204 }));
+    const api = createRegistrationApi(origin, fetcher);
+
+    await expect(api.removePushSubscription("device/1?")).resolves.toBeNull();
+
+    const [request] = fetcher.mock.calls.map(([input]) => input as Request);
+    expect(request).toMatchObject({
+      url: origin + "/api/me/push-subscriptions/device%2F1%3F",
+      method: "DELETE",
+    });
+    expect(request.body).toBeNull();
   });
 });
 

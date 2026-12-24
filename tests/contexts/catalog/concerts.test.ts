@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { groupRequest } from "../../../routes/api/_group.ts";
-import { artistColors, catalogService } from "../../../src/contexts/catalog/index.ts";
+import { catalogService } from "../../../src/contexts/catalog/index.ts";
 import { newUuid7 } from "../../../src/contexts/group/index.ts";
 import type { GroupDatabase, GroupStatement, RegistrationSession } from "../../../src/contexts/group/index.ts";
 import { countAttendancesByConcert, createAttendanceFixture, insertConcert } from "../attendance/write-test-utils.ts";
@@ -131,10 +131,6 @@ async function api(operation: Parameters<typeof groupRequest>[0], options: {
   };
 }
 
-function count(table: string) {
-  return Number(sqlite.prepare(`SELECT count(*) AS n FROM ${table}`).get()?.n);
-}
-
 function insertOtherCatalog() {
   const venue = id();
   const artist = id();
@@ -220,7 +216,7 @@ describe("W03 concert list boundaries", () => {
       id: concert,
       changed: ["venue"],
       setlistCount: 0,
-      blockers: { ticketApplications: 1, setlistItems: 0, attendances: 0 },
+      blockers: { ticketApplications: 1, setlistItems: 0, attendances: 0, merchItems: 0, merchLists: 0 },
     });
   });
 
@@ -330,10 +326,10 @@ describe("AT08 attendance concert blockers", () => {
       const service = attendanceCatalogService(fixture);
 
       const detail = await service.readConcert(fixture.users.a.auth, fixture.groupId, fixture.concertId);
-      expect(detail.blockers).toEqual({ ticketApplications: 0, setlistItems: 0, attendances: 2 });
+      expect(detail.blockers).toEqual({ ticketApplications: 0, setlistItems: 0, attendances: 2, merchItems: 0, merchLists: 0 });
       await expect(service.deleteConcert(fixture.users.a.auth, fixture.groupId, fixture.concertId)).rejects.toMatchObject({
         code: "in_use",
-        details: { blockers: { ticketApplications: 0, setlistItems: 0, attendances: 2 } },
+        details: { blockers: { ticketApplications: 0, setlistItems: 0, attendances: 2, merchItems: 0, merchLists: 0 } },
       });
       expect(fixture.count("catalog_concerts", `id = '${fixture.concertId}'`)).toBe(1);
       expect(fixture.count("attendance_attendances", `concert_id = '${fixture.concertId}'`)).toBe(2);
@@ -347,7 +343,7 @@ describe("AT08 attendance concert blockers", () => {
     try {
       const service = attendanceCatalogService(fixture);
       const detail = await service.readConcert(fixture.users.a.auth, fixture.groupId, fixture.concertId);
-      expect(detail.blockers).toEqual({ ticketApplications: 0, setlistItems: 0, attendances: 0 });
+      expect(detail.blockers).toEqual({ ticketApplications: 0, setlistItems: 0, attendances: 0, merchItems: 0, merchLists: 0 });
 
       await expect(service.deleteConcert(fixture.users.a.auth, fixture.groupId, fixture.concertId)).resolves.toBeUndefined();
       expect(fixture.count("catalog_concerts", `id = '${fixture.concertId}'`)).toBe(0);
@@ -379,7 +375,7 @@ describe("AT08 attendance concert blockers", () => {
         await expect(attendanceCatalogService(fixture).deleteConcert(fixture.users.a.auth, fixture.groupId, fixture.concertId))
           .rejects.toMatchObject({
             code: "in_use",
-            details: { blockers: { ticketApplications: 0, setlistItems: 0, attendances: 1 } },
+            details: { blockers: { ticketApplications: 0, setlistItems: 0, attendances: 1, merchItems: 0, merchLists: 0 } },
           });
       } finally {
         fixture.db.batch = originalBatch;
@@ -418,7 +414,7 @@ describe("AT08 attendance concert blockers", () => {
           if (!deleted.ok) {
             expect(deleted.error).toMatchObject({
               code: "in_use",
-              details: { blockers: { ticketApplications: 0, setlistItems: 0, attendances: 1 } },
+              details: { blockers: { ticketApplications: 0, setlistItems: 0, attendances: 1, merchItems: 0, merchLists: 0 } },
             });
           }
           expect(concerts).toBe(1);

@@ -2,6 +2,19 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createCatalogFixture, start } from "./write-test-utils.ts";
 import type { CatalogFixture } from "./write-test-utils.ts";
 import type { GroupStatement } from "../../../src/contexts/group/index.ts";
+import { catalogService } from "../../../src/contexts/catalog/index.ts";
+import { countTicketApplicationsByConcert } from "../../../src/contexts/ticket/index.ts";
+import {
+  insertMerchBuyer,
+  insertMerchDraft,
+  insertMerchItem,
+  insertMerchList,
+  insertMerchObjectDeletion,
+  insertMerchRequest,
+  insertTour,
+} from "../merch/write-test-utils.ts";
+
+const { concertMerchDeletionStatements, countMerchByConcert } = await import("../../../src/contexts/merch/concert-counts.ts");
 
 let fixture: CatalogFixture;
 
@@ -19,6 +32,49 @@ function auth(user: "a" | "b" | "c") {
 
 async function expectCode(promise: Promise<unknown>, code: string) {
   await expect(promise).rejects.toMatchObject({ code });
+}
+
+function merchCatalogService(target: CatalogFixture) {
+  return catalogService({
+    db: target.db,
+    now: () => target.now,
+    countTicketApplications: (groupId, concertId) => countTicketApplicationsByConcert(target.db, groupId, concertId),
+    countMerchByConcert: (groupId, concertId) => countMerchByConcert(target.db, groupId, concertId),
+    concertMerchDeletionStatements: (groupId, concertId) =>
+      concertMerchDeletionStatements(target.db, groupId, concertId, () => target.now),
+  });
+}
+
+function attachTourToConcert(target: CatalogFixture) {
+  const tourId = target.id();
+  insertTour(target.sqlite, { id: tourId, groupId: target.groupId, name: "Spring Tour" });
+  target.sqlite.prepare("UPDATE catalog_concerts SET tour_id = ? WHERE id = ?").run(tourId, target.concertId);
+  return tourId;
+}
+
+function insertBareConcert(target: CatalogFixture, groupId: string, venueId: string, title: string) {
+  const concertId = target.id();
+  target.sqlite.prepare("INSERT INTO catalog_concerts (id, group_id, venue_id, title, date) VALUES (?, ?, ?, ?, '2027-01-11')")
+    .run(concertId, groupId, venueId, title);
+  return concertId;
+}
+
+function insertDraft(
+  target: CatalogFixture,
+  { id, owner, imageKey, createdBy }: {
+    id: string;
+    owner: { kind: "tour" | "concert"; id: string };
+    imageKey: string | null;
+    createdBy: "a" | "b" | "c";
+  },
+) {
+  insertMerchDraft(target.sqlite, {
+    id,
+    groupId: target.groupId,
+    createdBy: target.users[createdBy].user,
+    payload: { name: "Draft item", price: null, owner, imageKey },
+    createdAt: target.now,
+  });
 }
 
 describe("updateConcert", () => {
@@ -39,7 +95,7 @@ describe("updateConcert", () => {
       changed: null,
       changedAt: null,
       setlistCount: 0,
-      blockers: { ticketApplications: 0, setlistItems: 0 },
+      blockers: { ticketApplications: 0, setlistItems: 0, attendances: 0, merchItems: 0, merchLists: 0 },
     });
     expect(result.artists.map((artist) => artist.id)).toEqual([fixture.artistId]);
     const row = fixture.sqlite.prepare(`SELECT date, doors_open_at AS doorsOpenAt, starts_at AS startsAt, official_url AS officialUrl, title
@@ -468,12 +524,12 @@ describe("deleteConcert", () => {
 
     await expect(service.deleteConcert(auth("a"), fixture.groupId, fixture.concertId)).rejects.toMatchObject({
       code: "in_use",
-      details: { blockers: { ticketApplications: 1, setlistItems: 1 } },
+      details: { blockers: { ticketApplications: 1, setlistItems: 1, attendances: 0, merchItems: 0, merchLists: 0 } },
     });
     expect(fixture.count("catalog_concerts", `id = '${fixture.concertId}'`)).toBe(1);
     await expect(service.deleteConcert(auth("a"), fixture.groupId, fixture.concertId)).rejects.toMatchObject({
       code: "in_use",
-      details: { blockers: { ticketApplications: 1, setlistItems: 1 } },
+      details: { blockers: { ticketApplications: 1, setlistItems: 1, attendances: 0, merchItems: 0, merchLists: 0 } },
     });
   });
 
@@ -483,7 +539,7 @@ describe("deleteConcert", () => {
 
     await expect(service.deleteConcert(auth("a"), fixture.groupId, fixture.concertId)).rejects.toMatchObject({
       code: "in_use",
-      details: { blockers: { ticketApplications: 1, setlistItems: 0 } },
+      details: { blockers: { ticketApplications: 1, setlistItems: 0, attendances: 0, merchItems: 0, merchLists: 0 } },
     });
     expect(fixture.count("catalog_concerts", `id = '${fixture.concertId}'`)).toBe(1);
     expect(fixture.count("ticket_ticket_applications", `concert_id = '${fixture.concertId}'`)).toBe(1);
@@ -511,5 +567,326 @@ describe("deleteConcert", () => {
     const service = fixture.service();
     await expectCode(service.deleteConcert(auth("c"), fixture.otherGroupId, fixture.concertId), "not_found");
     await expectCode(service.deleteConcert(auth("a"), fixture.groupId, fixture.id()), "not_found");
+  });
+});
+
+describe("MC12 merch concert deletion blockers", () => {
+  it("counts concert items and non-empty lists without counting drafts or empty lists", async () => {
+    const tourId = attachTourToConcert(fixture);
+    const concertItemId = fixture.id();
+    const tourItemId = fixture.id();
+    const listId = fixture.id();
+    insertMerchItem(fixture.sqlite, {
+      id: concertItemId,
+      groupId: fixture.groupId,
+      concertId: fixture.concertId,
+      name: "Concert towel",
+      position: 1,
+    });
+    insertMerchItem(fixture.sqlite, {
+      id: tourItemId,
+      groupId: fixture.groupId,
+      tourId,
+      name: "Tour shirt",
+      position: 1,
+    });
+    insertMerchList(fixture.sqlite, { id: listId, groupId: fixture.groupId, concertId: fixture.concertId });
+    insertDraft(fixture, {
+      id: fixture.id(),
+      owner: { kind: "concert", id: fixture.concertId },
+      imageKey: "groups/g/drafts/a/1/draft/upload",
+      createdBy: "a",
+    });
+    for (const noise of [
+      { groupId: fixture.groupId, venueId: fixture.secondVenueId, requestedBy: fixture.users.b.user, title: "Same Group Noise" },
+      { groupId: fixture.otherGroupId, venueId: fixture.otherVenueId, requestedBy: fixture.users.c.user, title: "Other Group Noise" },
+    ]) {
+      const noiseConcertId = insertBareConcert(fixture, noise.groupId, noise.venueId, noise.title);
+      const noiseItemId = fixture.id();
+      const noiseListId = fixture.id();
+      insertMerchItem(fixture.sqlite, {
+        id: noiseItemId,
+        groupId: noise.groupId,
+        concertId: noiseConcertId,
+        name: "Noise item",
+        position: 1,
+      });
+      insertMerchList(fixture.sqlite, { id: noiseListId, groupId: noise.groupId, concertId: noiseConcertId });
+      insertMerchRequest(fixture.sqlite, {
+        id: fixture.id(),
+        merchListId: noiseListId,
+        merchItemId: noiseItemId,
+        requestedBy: noise.requestedBy,
+        quantity: 1,
+      });
+    }
+
+    expect(await countMerchByConcert(fixture.db, fixture.groupId, fixture.concertId))
+      .toEqual({ merchItems: 1, merchLists: 0 });
+
+    insertMerchRequest(fixture.sqlite, {
+      id: fixture.id(),
+      merchListId: listId,
+      merchItemId: tourItemId,
+      requestedBy: fixture.users.b.user,
+      quantity: 2,
+    });
+
+    expect(await countMerchByConcert(fixture.db, fixture.groupId, fixture.concertId))
+      .toEqual({ merchItems: 1, merchLists: 1 });
+    const detail = await merchCatalogService(fixture).readConcert(auth("a"), fixture.groupId, fixture.concertId);
+    expect(detail.blockers).toMatchObject({ merchItems: 1, merchLists: 1 });
+  });
+
+  it("deletes a concert when only an empty list and tour items remain", async () => {
+    const tourId = attachTourToConcert(fixture);
+    const tourItemId = fixture.id();
+    const listId = fixture.id();
+    insertMerchItem(fixture.sqlite, {
+      id: tourItemId,
+      groupId: fixture.groupId,
+      tourId,
+      name: "Tour shirt",
+      position: 1,
+    });
+    insertMerchList(fixture.sqlite, { id: listId, groupId: fixture.groupId, concertId: fixture.concertId });
+    const sameGroupConcertId = insertBareConcert(fixture, fixture.groupId, fixture.secondVenueId, "Same Group Other Live");
+    const otherGroupConcertId = insertBareConcert(fixture, fixture.otherGroupId, fixture.otherVenueId, "Other Group Live");
+    const sameGroupListId = fixture.id();
+    const otherGroupListId = fixture.id();
+    insertMerchList(fixture.sqlite, { id: sameGroupListId, groupId: fixture.groupId, concertId: sameGroupConcertId });
+    insertMerchList(fixture.sqlite, { id: otherGroupListId, groupId: fixture.otherGroupId, concertId: otherGroupConcertId });
+
+    await expect(merchCatalogService(fixture).deleteConcert(auth("a"), fixture.groupId, fixture.concertId))
+      .resolves.toBeUndefined();
+
+    expect(fixture.count("catalog_concerts", `id = '${fixture.concertId}'`)).toBe(0);
+    expect(fixture.count("merch_lists", `id = '${listId}'`)).toBe(0);
+    expect(fixture.count("merch_lists", `id = '${sameGroupListId}'`)).toBe(1);
+    expect(fixture.count("merch_lists", `id = '${otherGroupListId}'`)).toBe(1);
+    expect(fixture.count("merch_items", `id = '${tourItemId}'`)).toBe(1);
+  });
+
+  it("rejects deletion when a concert-limited item remains and keeps every row", async () => {
+    const itemId = fixture.id();
+    insertMerchItem(fixture.sqlite, {
+      id: itemId,
+      groupId: fixture.groupId,
+      concertId: fixture.concertId,
+      name: "Concert towel",
+      position: 1,
+    });
+
+    await expect(merchCatalogService(fixture).deleteConcert(auth("a"), fixture.groupId, fixture.concertId))
+      .rejects.toMatchObject({
+        code: "in_use",
+        details: { blockers: { merchItems: 1, merchLists: 0 } },
+      });
+
+    expect(fixture.count("catalog_concerts", `id = '${fixture.concertId}'`)).toBe(1);
+    expect(fixture.count("merch_items", `id = '${itemId}'`)).toBe(1);
+  });
+
+  it.each(["request", "buyer"] as const)("rejects deletion when a %s makes the list non-empty", async (kind) => {
+    const tourId = attachTourToConcert(fixture);
+    const tourItemId = fixture.id();
+    const listId = fixture.id();
+    insertMerchItem(fixture.sqlite, {
+      id: tourItemId,
+      groupId: fixture.groupId,
+      tourId,
+      name: "Tour shirt",
+      position: 1,
+    });
+    insertMerchList(fixture.sqlite, { id: listId, groupId: fixture.groupId, concertId: fixture.concertId });
+    if (kind === "request") {
+      insertMerchRequest(fixture.sqlite, {
+        id: fixture.id(),
+        merchListId: listId,
+        merchItemId: tourItemId,
+        requestedBy: fixture.users.b.user,
+        quantity: 2,
+      });
+    } else {
+      insertMerchBuyer(fixture.sqlite, {
+        merchListId: listId,
+        merchItemId: tourItemId,
+        userId: fixture.users.a.user,
+      });
+    }
+
+    await expect(merchCatalogService(fixture).deleteConcert(auth("a"), fixture.groupId, fixture.concertId))
+      .rejects.toMatchObject({
+        code: "in_use",
+        details: { blockers: { merchItems: 0, merchLists: 1 } },
+      });
+
+    expect(fixture.count("catalog_concerts", `id = '${fixture.concertId}'`)).toBe(1);
+    expect(fixture.count("merch_lists", `id = '${listId}'`)).toBe(1);
+    expect(fixture.count(kind === "request" ? "merch_requests" : "merch_buyers", `merch_list_id = '${listId}'`)).toBe(1);
+  });
+
+  it("deletes every draft for the concert, queues only their image keys, and keeps the required statement order", async () => {
+    const otherConcertId = fixture.id();
+    fixture.sqlite.prepare("INSERT INTO catalog_concerts (id, group_id, venue_id, title, date) VALUES (?, ?, ?, 'Other Live', '2027-01-11')")
+      .run(otherConcertId, fixture.groupId, fixture.venueId);
+    const tourId = fixture.id();
+    insertTour(fixture.sqlite, { id: tourId, groupId: fixture.groupId, name: "Draft Tour" });
+    const targetImageDraftId = fixture.id();
+    const targetNoImageDraftId = fixture.id();
+    const targetOtherCreatorDraftId = fixture.id();
+    const otherConcertDraftId = fixture.id();
+    const tourDraftId = fixture.id();
+    insertDraft(fixture, {
+      id: targetImageDraftId,
+      owner: { kind: "concert", id: fixture.concertId },
+      imageKey: "groups/g/drafts/a/1/target-image/upload",
+      createdBy: "a",
+    });
+    insertDraft(fixture, {
+      id: targetNoImageDraftId,
+      owner: { kind: "concert", id: fixture.concertId },
+      imageKey: null,
+      createdBy: "b",
+    });
+    insertDraft(fixture, {
+      id: targetOtherCreatorDraftId,
+      owner: { kind: "concert", id: fixture.concertId },
+      imageKey: "groups/g/drafts/c/1/target-other/upload",
+      createdBy: "c",
+    });
+    insertDraft(fixture, {
+      id: otherConcertDraftId,
+      owner: { kind: "concert", id: otherConcertId },
+      imageKey: "groups/g/drafts/a/1/other-concert/upload",
+      createdBy: "a",
+    });
+    insertDraft(fixture, {
+      id: tourDraftId,
+      owner: { kind: "tour", id: tourId },
+      imageKey: "groups/g/drafts/b/1/tour/upload",
+      createdBy: "b",
+    });
+
+    const service = merchCatalogService(fixture);
+    const originalBatch = fixture.db.batch.bind(fixture.db);
+    let batchSql: string[] = [];
+    fixture.db.batch = async <T,>(statements: GroupStatement[]) => {
+      batchSql = statements.map((statement) => (statement as { sql?: string }).sql ?? "");
+      return originalBatch<T>(statements);
+    };
+
+    await expect(service.deleteConcert(auth("a"), fixture.groupId, fixture.concertId)).resolves.toBeUndefined();
+
+    for (const draftId of [targetImageDraftId, targetNoImageDraftId, targetOtherCreatorDraftId]) {
+      expect(fixture.count("merch_drafts", `id = '${draftId}'`)).toBe(0);
+    }
+    expect(fixture.count("merch_drafts", `id = '${otherConcertDraftId}'`)).toBe(1);
+    expect(fixture.count("merch_drafts", `id = '${tourDraftId}'`)).toBe(1);
+    const deletions = fixture.sqlite.prepare(`SELECT object_key AS objectKey, requested_at AS requestedAt, attempts
+      FROM merch_object_deletions ORDER BY object_key`).all();
+    expect(deletions).toEqual([
+      { objectKey: "groups/g/drafts/a/1/target-image/upload", requestedAt: fixture.now, attempts: 0 },
+      { objectKey: "groups/g/drafts/c/1/target-other/upload", requestedAt: fixture.now, attempts: 0 },
+    ]);
+
+    const indexOf = (fragment: string) => batchSql.findIndex((sql) => sql.includes(fragment));
+    expect(indexOf("INSERT INTO merch_object_deletions")).toBeGreaterThan(indexOf("FROM catalog_setlist_items"));
+    expect(indexOf("INSERT INTO merch_object_deletions")).toBeLessThan(indexOf("DELETE FROM merch_drafts"));
+    expect(indexOf("DELETE FROM merch_drafts")).toBeLessThan(indexOf("DELETE FROM merch_lists"));
+    expect(indexOf("DELETE FROM merch_lists")).toBeLessThan(indexOf("DELETE FROM catalog_setlists"));
+    expect(indexOf("DELETE FROM catalog_setlists")).toBeLessThan(indexOf("DELETE FROM catalog_concerts"));
+  });
+
+  it("keeps object deletion keys unique when the same cleanup statements run twice", async () => {
+    const draftId = fixture.id();
+    const listId = fixture.id();
+    insertDraft(fixture, {
+      id: draftId,
+      owner: { kind: "concert", id: fixture.concertId },
+      imageKey: "groups/g/drafts/a/1/repeated/upload",
+      createdBy: "a",
+    });
+    insertMerchList(fixture.sqlite, { id: listId, groupId: fixture.groupId, concertId: fixture.concertId });
+    insertMerchObjectDeletion(fixture.sqlite, {
+      objectKey: "groups/g/drafts/a/1/repeated/upload",
+      requestedAt: fixture.now - 10,
+      attempts: 2,
+    });
+
+    await fixture.db.batch(concertMerchDeletionStatements(fixture.db, fixture.groupId, fixture.concertId, () => fixture.now));
+    await fixture.db.batch(concertMerchDeletionStatements(fixture.db, fixture.groupId, fixture.concertId, () => fixture.now));
+
+    const deletions = fixture.sqlite.prepare(`SELECT object_key AS objectKey, requested_at AS requestedAt, attempts
+      FROM merch_object_deletions WHERE object_key = 'groups/g/drafts/a/1/repeated/upload'`).all();
+    expect(deletions).toEqual([
+      { objectKey: "groups/g/drafts/a/1/repeated/upload", requestedAt: fixture.now - 10, attempts: 2 },
+    ]);
+    expect(fixture.count("merch_drafts", `id = '${draftId}'`)).toBe(0);
+    expect(fixture.count("merch_lists", `id = '${listId}'`)).toBe(0);
+  });
+
+  it("uses the reread current merch counts when a setlist guard failure is mapped", async () => {
+    fixture.insertSetlist([{ title: "Song", artistId: fixture.artistId }]);
+    insertMerchItem(fixture.sqlite, {
+      id: fixture.id(),
+      groupId: fixture.groupId,
+      concertId: fixture.concertId,
+      name: "Concert towel",
+      position: 1,
+    });
+    const service = merchCatalogService(fixture);
+    const originalBatch = fixture.db.batch.bind(fixture.db);
+    fixture.db.batch = async <T,>(statements: GroupStatement[]) => {
+      try {
+        return await originalBatch<T>(statements);
+      } catch (error) {
+        fixture.sqlite.prepare("DELETE FROM catalog_setlist_items WHERE concert_id = ?").run(fixture.concertId);
+        fixture.sqlite.prepare("DELETE FROM catalog_setlists WHERE concert_id = ?").run(fixture.concertId);
+        throw error;
+      }
+    };
+
+    await expect(service.deleteConcert(auth("a"), fixture.groupId, fixture.concertId)).rejects.toMatchObject({
+      code: "in_use",
+      details: { blockers: { setlistItems: 0, merchItems: 1, merchLists: 0 } },
+    });
+  });
+
+  it("keeps merch lists, requests, buyers and purchase status unchanged when the concert date changes", async () => {
+    const tourId = attachTourToConcert(fixture);
+    const tourItemId = fixture.id();
+    const listId = fixture.id();
+    insertMerchItem(fixture.sqlite, {
+      id: tourItemId,
+      groupId: fixture.groupId,
+      tourId,
+      name: "Tour shirt",
+      position: 1,
+    });
+    insertMerchList(fixture.sqlite, { id: listId, groupId: fixture.groupId, concertId: fixture.concertId });
+    insertMerchRequest(fixture.sqlite, {
+      id: fixture.id(),
+      merchListId: listId,
+      merchItemId: tourItemId,
+      requestedBy: fixture.users.b.user,
+      quantity: 2,
+    });
+    insertMerchBuyer(fixture.sqlite, {
+      merchListId: listId,
+      merchItemId: tourItemId,
+      userId: fixture.users.a.user,
+      purchaseStatus: "bought",
+    });
+    const readRows = () => ({
+      lists: fixture.sqlite.prepare("SELECT * FROM merch_lists ORDER BY id").all(),
+      requests: fixture.sqlite.prepare("SELECT * FROM merch_requests ORDER BY id").all(),
+      buyers: fixture.sqlite.prepare("SELECT * FROM merch_buyers ORDER BY merch_list_id, merch_item_id").all(),
+    });
+    const before = readRows();
+
+    await fixture.service().updateConcert(auth("a"), fixture.groupId, fixture.concertId, { date: "2027-01-12" });
+
+    expect(readRows()).toEqual(before);
   });
 });

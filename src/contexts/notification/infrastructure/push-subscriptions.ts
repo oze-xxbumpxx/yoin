@@ -104,7 +104,7 @@ function browserKind(userAgent: string): string {
   return "ブラウザ";
 }
 
-export function pushSubscriptionLabel(userAgent: string | null): string {
+function pushSubscriptionLabel(userAgent: string | null): string {
   if (userAgent === null || userAgent.trim() === "") return "この端末";
   return `${deviceKind(userAgent)} ${browserKind(userAgent)}`;
 }
@@ -146,6 +146,19 @@ export function pushSubscriptionService({ db, now = () => Date.now(), newId = ne
       subscription: { ...existing, p256dh: parsed.p256dh, auth: parsed.auth, label, expiresAt: parsed.expiresAt },
       status: 200 as const,
     };
+  }
+
+  async function removePushSubscription(authUserId: string | null, subscriptionId: string): Promise<void> {
+    const actor = await access.requireUser(authUserId);
+    try {
+      await db.batch([
+        guard("SELECT 1 FROM groups_users WHERE id = ? AND status = 'active'", actor.id),
+        query("DELETE FROM notification_push_subscriptions WHERE id = ? AND user_id = ?", subscriptionId, actor.id),
+      ]);
+    } catch (error) {
+      if (isGuardFailure(error)) throw new GroupError("account_closing");
+      throw error;
+    }
   }
 
   async function registerSubscription(authUserId: string | null, input: unknown, userAgent: string | null) {
@@ -196,5 +209,5 @@ export function pushSubscriptionService({ db, now = () => Date.now(), newId = ne
     return { subscription, status: 201 as const };
   }
 
-  return { listSubscriptions, registerSubscription };
+  return { listSubscriptions, registerSubscription, removePushSubscription };
 }

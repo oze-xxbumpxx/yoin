@@ -8,7 +8,7 @@ function base64UrlToBytes(value: string): Uint8Array {
   return bytes;
 }
 
-export function pushSupported(): boolean {
+function pushSupported(): boolean {
   return typeof window !== "undefined" && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 }
 
@@ -34,6 +34,19 @@ async function subscribe(registration: ServiceWorkerRegistration, vapidPublicKey
     userVisibleOnly: true,
     applicationServerKey: key as BufferSource,
   });
+}
+
+/** ブラウザの今の購読が`endpoint`と同じときだけ取り消す。別のタブで登録し直した購読は残す。 */
+export async function unsubscribeCurrentPushDevice(endpoint: string): Promise<boolean> {
+  if (!pushSupported()) return false;
+  try {
+    const registration = await pushRegistration();
+    const subscription = await registration.pushManager.getSubscription();
+    if (subscription === null || subscription.endpoint !== endpoint) return false;
+    return await subscription.unsubscribe();
+  } catch {
+    return false;
+  }
 }
 
 export async function registerCurrentPushDevice(register: (subscription: unknown) => Promise<unknown>, vapidPublicKey = __YOIN_VAPID_PUBLIC_KEY__): Promise<"registered" | "denied"> {

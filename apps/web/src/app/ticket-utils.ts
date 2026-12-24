@@ -102,10 +102,3 @@ export function concertDaysRemaining(date: string, now: number) {
   const today = Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate());
   return Math.round((concertDay - today) / day);
 }
-
-export function remainingText(timestampMs: number, now: number) {
-  const remaining = timestampMs - now;
-  if (remaining <= 0) return "期限を過ぎています";
-  if (remaining < day) return `${Math.max(1, Math.ceil(remaining / hour))}h のこり`;
-  return `${Math.ceil(remaining / day)}日 のこり`;
-}

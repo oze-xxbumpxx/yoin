@@ -3,7 +3,7 @@
   "title": "グッズリスト",
   "level": "L3",
   "page": "https://claude.ai/artifact/4HDyYfWPRtpgyv4pKRmzc2",
-  "round": 2,
+  "round": 3,
   "stages": {
     "requirements": {
       "state": "done",
@@ -26,7 +26,11 @@
       }
     },
     "plan": {
-      "state": "pending"
+      "state": "done",
+      "approved": {
+        "pr": 425,
+        "at": "2026-12-20"
+      }
     },
     "implement": {
       "state": "pending"
@@ -41,5 +45,5 @@
       "state": "pending"
     }
   },
-  "updated_at": "2026-12-19T01:47:06.999Z"
+  "updated_at": "2026-12-20T09:31:01.729Z"
 }
