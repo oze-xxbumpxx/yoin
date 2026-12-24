@@ -11,7 +11,7 @@ description: >
 計画・決定・案について、共有の理解に届くまでユーザーへ問いを出す。
 決定どうしの関係は**決定の木**として扱う。ある決定の下に、それにぶら下がる決定が枝分かれする。
 
-元にしたスキルはMatt Pocock氏の`grilling`（https://github.com/mattpocock/skills/tree/main/skills/productivity/grilling）。MIT License、Copyright (c) 2026 Matt Pocock。
+元にしたスキルはMatt Pocock氏の`grilling`（https://github.com/mattpocock/skills/tree/main/skills/productivity/grilling）。MIT License、Copyright (c) 2026 Matt Pocock。許諾文の全文は同じディレクトリの`LICENSE`。
 
 ## いつ使うか
 
