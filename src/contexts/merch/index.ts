@@ -27,6 +27,12 @@ export {
   processImageConfirmations,
   processImageDeletions,
 } from "./image-cleanup.ts";
+export { merchErasure, merchObjectsChunkSize } from "./erasure.ts";
+export type {
+  MerchErasureDependencies,
+  MerchObjectsChunkDeletionInput,
+  MerchObjectsChunkDeletionResult,
+} from "./erasure.ts";
 export type {
   ExpiredUploadCleanupResult,
   ImageConfirmationCleanupResult,
