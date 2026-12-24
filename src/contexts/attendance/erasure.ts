@@ -339,12 +339,11 @@ function invalidAttendanceId(): never {
   });
 }
 
-/**
- * 返す文は1回の`batch()`で流す。同じ文を2回流しても、写しと人数が増えない。
- */
+/** attendanceの片づけの文と、写しの参戦を消す処理を作る。 */
 export function attendanceErasure({ db }: AttendanceServiceOptions) {
   const { access, query } = attendanceShared({ db });
 
+  /** attendanceの段の文を返す。1回の`batch()`で流す。同じ文を2回流しても、写しと人数が増えない。 */
   function statements(target: ErasureTarget): GroupStatement[] {
     if (target.kind === "withdraw") {
       const targetCount = addTargetCompanionsToCountsStatement(query, target);
@@ -364,6 +363,7 @@ export function attendanceErasure({ db }: AttendanceServiceOptions) {
     ];
   }
 
+  /** `statements`と同じ条件で、残る参戦、消える参戦、人数に変わる同行者の件数を返す。 */
   async function preview(target: ErasureTarget): Promise<ErasurePreview> {
     if (target.kind === "withdraw") return withdrawPreview(query, target);
     const scope = snapshotScope(target);
@@ -371,6 +371,7 @@ export function attendanceErasure({ db }: AttendanceServiceOptions) {
     return snapshotPreview(query, target, scope);
   }
 
+  /** 本人の写し付きの参戦だけを消す。他人・写しでない・無いものは、区別できない`not_found`にする。 */
   async function deleteSnapshotAttendance(
     authUserId: string | null,
     attendanceId: string,
