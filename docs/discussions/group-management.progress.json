@@ -26,7 +26,11 @@
       }
     },
     "plan": {
-      "state": "active"
+      "state": "done",
+      "approved": {
+        "pr": 531,
+        "at": "2026-12-24"
+      }
     },
     "implement": {
       "state": "pending"
@@ -41,5 +45,5 @@
       "state": "pending"
     }
   },
-  "updated_at": "2026-12-24T02:36:50.969Z"
+  "updated_at": "2026-12-24T05:18:42.127Z"
 }
