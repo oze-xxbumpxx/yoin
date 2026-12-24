@@ -1,5 +1,5 @@
 import type { ErasurePreview, ErasureTarget } from "../../erasure-types.ts";
-import { GroupError, isUuid7 } from "../group/index.ts";
+import { GroupError, groupQueries, isGuardFailure, isUuid7 } from "../group/index.ts";
 import type { GroupStatement } from "../group/index.ts";
 import { attendanceShared, japanToday } from "./shared.ts";
 import type { AttendanceServiceOptions, BindValue, Query } from "./shared.ts";
@@ -330,6 +330,7 @@ function invalidAttendanceId(): never {
 /** attendanceの片づけの文と、写しの参戦を消す処理を作る。 */
 export function attendanceErasure({ db }: AttendanceServiceOptions) {
   const { access, query } = attendanceShared({ db });
+  const { guard } = groupQueries(db);
 
   /** attendanceの段の文を返す。1回の`batch()`で流す。同じ文を2回流しても、写しと人数が増えない。 */
   function statements(target: ErasureTarget): GroupStatement[] {
@@ -366,21 +367,27 @@ export function attendanceErasure({ db }: AttendanceServiceOptions) {
   ): Promise<void> {
     const actor = await access.requireUser(authUserId);
     if (!isUuid7(attendanceId)) invalidAttendanceId();
-    const result = await db.batch<{ id: string }>([
-      query(
-        `DELETE FROM attendance_attendances
-        WHERE id = ? AND user_id = ? AND concert_id IS NULL AND group_id IS NULL
-          AND EXISTS (
-            SELECT 1
-            FROM attendance_concert_snapshots snapshot
-            WHERE snapshot.attendance_id = attendance_attendances.id
-          )
-        RETURNING id`,
-        attendanceId,
-        actor.id,
-      ),
-    ]);
-    if (result[0].results.length === 0) throw new GroupError("not_found");
+    try {
+      const result = await db.batch<{ id: string }>([
+        guard("SELECT 1 FROM groups_users WHERE id = ? AND status = 'active'", actor.id),
+        query(
+          `DELETE FROM attendance_attendances
+          WHERE id = ? AND user_id = ? AND concert_id IS NULL AND group_id IS NULL
+            AND EXISTS (
+              SELECT 1
+              FROM attendance_concert_snapshots snapshot
+              WHERE snapshot.attendance_id = attendance_attendances.id
+            )
+          RETURNING id`,
+          attendanceId,
+          actor.id,
+        ),
+      ]);
+      if (result[1].results.length === 0) throw new GroupError("not_found");
+    } catch (error) {
+      if (isGuardFailure(error)) await access.requireUser(authUserId);
+      throw error;
+    }
   }
 
   return { statements, preview, deleteSnapshotAttendance };

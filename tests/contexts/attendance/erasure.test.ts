@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ErasureTarget } from "../../../src/erasure-types.ts";
+import type { GroupStatement } from "../../../src/contexts/group/index.ts";
 import { getArtistSummary } from "../../../src/contexts/attendance/artist-summary.ts";
 import { attendanceErasure } from "../../../src/contexts/attendance/erasure.ts";
 import type { SnapshotSetlistItem } from "../../../src/contexts/attendance/shared.ts";
@@ -536,6 +537,27 @@ describe("deleteSnapshotAttendance", () => {
       fixture.count("attendance_attendance_records"),
       fixture.count("attendance_concert_snapshots"),
     ]).toEqual(counts);
+  });
+
+  it("rejects deletion when withdrawal starts before the write batch", async () => {
+    const attendanceId = fixture.insertSnapshotAttendance(fixture.id(), "a");
+    const service = erasure();
+    const originalBatch = fixture.db.batch.bind(fixture.db);
+    fixture.db.batch = async <T>(statements: GroupStatement[]) => {
+      fixture.sqlite.prepare("UPDATE groups_users SET status = 'withdrawing' WHERE id = ?")
+        .run(fixture.users.a.user);
+      return originalBatch<T>(statements);
+    };
+
+    try {
+      await expect(service.deleteSnapshotAttendance(auth("a"), attendanceId))
+        .rejects.toMatchObject({ code: "account_closing" });
+    } finally {
+      fixture.db.batch = originalBatch;
+    }
+
+    expect(attendanceRow(attendanceId)).not.toBeNull();
+    expect(snapshotRow(attendanceId)).not.toBeNull();
   });
 
   it("GA-15 keeps the new attendance and restores the artist count after deleting the snapshot", async () => {
