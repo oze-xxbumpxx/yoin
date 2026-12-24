@@ -14,3 +14,5 @@ export {
   desiredTicketReminders, japanMonthDayTime, paymentEveSendAt,
 } from "./domain/reminders.ts";
 export type { DesiredReminder, ReminderKind, TicketReminderSnapshot } from "./domain/reminders.ts";
+export { notificationErasure } from "./erasure.ts";
+export type { NotificationErasurePreview, TicketReminderErasureScope } from "./erasure.ts";
