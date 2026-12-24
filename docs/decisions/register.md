@@ -6,7 +6,7 @@
 
 番号は出典へのリンクで、論点の記録は`<機能名>/<論点のid>`、ADRは`ADR-0008/3`の形。ADRの選んだ案と推奨と同じかは、ADRの本文と論点の記録にある。
 
-## 大関さんの決定（232件）
+## 大関さんの決定（234件）
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
@@ -164,6 +164,8 @@
 | [group-management/gd-queue-failure](../discussions/group-management.md) | 設計判断 | 片づけの失敗を、どうやって数えるか | A）D1のジョブの行で数える。5回続けて失敗したら止め、ログに出す | 同じ | 2026-12-24 |
 | [group-management/gd-restore-replay](../discussions/group-management.md) | 設計判断 | データベースを過去に戻したとき、終わっていた片づけをどうするか | A）片づけの記録を別のD1に残し、戻したあと自動でやり直す | 同じ | 2026-12-24 |
 | [group-management/gd-recovery-issuer](../discussions/group-management.md) | アプリの決まり | 最初のオーナーが退会したあと、再ログイン用のリンクを誰が出せるようにするか | A）誰にも渡さない | 同じ | 2026-12-24 |
+| [group-management/gp-restore-owner](../discussions/group-management.md) | 設計判断 | データベースを過去に戻したとき、オーナーが抜けた分の次のオーナーをどう決め直すか | A）退会のときと同じ順で、自動で決め直す | 同じ | 2026-12-24 |
+| [group-management/gp-restore-invites](../discussions/group-management.md) | 設計判断 | データベースを過去に戻したとき、抜けたグループの招待リンクをどうするか | A）どちらでも、招待リンクを全部無効にする | 同じ | 2026-12-24 |
 | [human-decisions/hd-scope](../discussions/human-decisions.md) | 設計判断 | 人が決める範囲をどう書くか | A）発表の5つの領域をyoinの言葉で書き、領域ごとに「AIが出すもの」「大関さんが決めるもの」と例を付ける | 同じ | 2026-11-30 |
 | [human-decisions/hd-register](../discussions/human-decisions.md) | 設計判断 | 決めたことをどこに固めるか | A）決定の台帳（`docs/decisions/register.md`）を1本作り、ADRと論点の記録の決定からスクリプトで作る。大関さんの決定とAIの仮決定を別の段に分け、決定ごとに番号を振る | 同じ | 2026-11-30 |
 | [human-decisions/hd-during](../discussions/human-decisions.md) | 設計判断 | 実装の途中で、設計書に無い判断が出たらどうするか | C）決める範囲のうち戻しにくい判断（DB、認可、データを消す処理、リマインド、費用、秘密の値）は、Aのとおり止まって聞く。ほかはBのとおり仮に決めてPRに書く | 同じ | 2026-11-30 |
