@@ -1,5 +1,5 @@
 import { sql } from "void/db";
-import { check, integer, primaryKey, sqliteTable, text, uniqueIndex } from "void/schema-d1";
+import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "void/schema-d1";
 
 export const groupUsers = sqliteTable("groups_users", {
   id: text().primaryKey(),
@@ -68,6 +68,27 @@ export const groupSetupState = sqliteTable("groups_setup_state", {
   recoveryAttempts: text("recovery_attempts").notNull().default("{}"),
   completedRecoveryId: text("completed_recovery_id"),
 }, (t) => [check("groups_one_setup_state", sql`${t.id} = 1`)]);
+
+export const groupErasureJobs = sqliteTable("groups_erasure_jobs", {
+  id: text().primaryKey(),
+  kind: text({ enum: ["disband", "leave", "withdraw"] }).notNull(),
+  groupId: text("group_id"),
+  userId: text("user_id"),
+  draftsPrefixes: text("drafts_prefixes"),
+  step: text({ enum: ["attendance", "ticket", "merch", "catalog", "notification", "objects", "group"] }).notNull(),
+  status: text({ enum: ["running", "failed"] }).notNull(),
+  attempts: integer().notNull(),
+  lastError: text("last_error"),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+  queuedAt: integer("queued_at").notNull(),
+}, (t) => [
+  index("groups_erasure_jobs_status_queued_at").on(t.status, t.queuedAt),
+  check("groups_erasure_jobs_kind", sql`${t.kind} IN ('disband', 'leave', 'withdraw')`),
+  check("groups_erasure_jobs_step", sql`${t.step} IN ('attendance', 'ticket', 'merch', 'catalog', 'notification', 'objects', 'group')`),
+  check("groups_erasure_jobs_status", sql`${t.status} IN ('running', 'failed')`),
+  check("groups_erasure_jobs_attempts", sql`${t.attempts} BETWEEN 0 AND 5`),
+]);
 
 export const writeGuards = sqliteTable("write_guards", {
   ok: integer().notNull(),
