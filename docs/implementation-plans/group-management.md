@@ -17,16 +17,12 @@
 
 ## 設計書との食い違い（未決事項）
 
-次の点をPRの説明にも書く。実装は原則として設計書の新しい決まりに従う。5は設計に穴があるので、データを残さないほうへ倒した実装上の扱いを決め、PRで大関さんに確かめてもらう。
+実装は原則として設計書の新しい決まりに従う。レビューで出た食い違いのうち、同行者の数え方とS-25の題はPR #532で`docs/data-model.md`と`docs/api.md`が直され、復元の2件（オーナーの決め直しと招待リンク）は同じPRで論点`gp-restore-owner`・`gp-restore-invites`の決定になった。設計書はPR #528で`approved`になっている。残る食い違いは次のとおり。
 
-1. `docs/data-model.md`の「解散と退会」は、同行者を人数に足すとき「途中の確かめの文を使う」と書いている。設計書の「段ごとの注意」は、人数を消す前の行から同じ`batch()`で数え、途中の確かめの文は要らないとしている。この計画は設計書に従う。
-2. `docs/data-model.md`の`erasure_jobs`は部分一意インデックスの前提が残っている。設計書はIDを`disband:<G>`、`leave:<G>:<U>`、`withdraw:<U>`に決め、部分一意インデックスを要らないとしている。この計画は設計書に従う。
-3. `docs/data-model.md`の論理名は`groups.erasure_jobs`だが、D1の物理表はほかの表と同じ命名で`groups_erasure_jobs`にする。設計書もこの名前である。
-4. `docs/api.md`の画面表はS-25を「アカウントを戻す」としている。設計書は題を「もう一度ログインする」に替えると決めている。GM21で画面だけを替え、リンクの動きは変えない。
-5. `erasure_log`にはジョブの名前、対象のID、`joined_at`、受け付けた時刻だけを書く決まりであり、「外す」と「抜ける」を区別する欄が無い。D1を戻したあとの再現だけでは、もとの操作が外すだったかを知れない。この計画は、再現した`leave`では、そのグループの招待リンクを操作種別に関係なく無効にする。ふだんの抜けるでリンクを残すF-15は変えず、事故からの復元のときだけ安全側に倒す。外すのF-10は再現できるが、自分から抜けたあとに本体を戻した稀な場合は、残っているはずのリンクも無効になる。正確に戻したければ`erasure_log`に操作種別を足す必要があるので、この扱いでよいかをPRで大関さんに確かめてもらう。
-6. `erasure_log`は同じ人が入り直して再度抜けると、同じジョブ名が複数回現れる。設計書は表の主キーを書いていない。この計画は`(job_id, accepted_at)`を主キーにし、`joined_at`で所属のどの回かを区別する。記録する項目は増やさない。
-7. 退会では`joined_at`が1つに決まらない。`erasure_log.joined_at`は`leave`だけに入れ、`withdraw`と`disband`ではnullにする。退会の下書きの置き場は、再現時に本体へ残っている所属の`joined_at`から同じ手順で作り直す。
-8. `docs/designs/group-management.md`の先頭は`draft`のままだが、Issue #527はPR #523のマージで承認済みとしている。この計画はIssueの記載どおり承認済みとして扱い、設計書のステータスはこの回では直さない。
+1. `docs/data-model.md`の`erasure_jobs`は部分一意インデックスの前提が残っている。設計書はIDを`disband:<G>`、`leave:<G>:<U>`、`withdraw:<U>`に決め、部分一意インデックスを要らないとしている。この計画は設計書に従う。
+2. `docs/data-model.md`の論理名は`groups.erasure_jobs`だが、D1の物理表はほかの表と同じ命名で`groups_erasure_jobs`にする。設計書もこの名前である。
+3. `erasure_log`は同じ人が入り直して再度抜けると、同じジョブ名が複数回現れる。設計書は表の主キーを書いていない。この計画は`(job_id, accepted_at)`を主キーにし、`joined_at`で所属のどの回かを区別する。記録する項目は増やさない。
+4. 退会では`joined_at`が1つに決まらない。`erasure_log.joined_at`は`leave`だけに入れ、`withdraw`と`disband`ではnullにする。退会の下書きの置き場は、再現時に本体へ残っている所属の`joined_at`から同じ手順で作り直す。
 
 ## 変更対象ファイル
 
@@ -132,14 +128,14 @@
   - `notification`は、`scheduled`・`held`・`sending`を`canceled`にする文と、退会では予約・送信結果・通知先を消す文を返す。`dedupe_key`は`history:<予約ID>`へ移し、`claimed_at`と`retry_at`を空にする。
   - 文と件数の対応は次の表に固定する。`preview`は同じ条件の`COUNT`を使い、0件でも削除側とずらさない。`leave`は外すと抜けるの両方を指す。
 
-| 文脈         | `leave`の文                                                                                                                                                                                                                                                                                       | `disband`の文                                                                                                                                                                                                  | `withdraw`の文                                                                                                                                                            | `preview`で数えるもの                                                  |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| attendance   | 対象メンバーの境目以前の`attendance_attendances`へ`attendance_concert_snapshots`を冪等に付け、`concert_id`と`group_id`を空にする。境目より後の行は消し、記録と同行者は cascade に任せる。ほかの人の`attendance_companions`では対象者の行だけを消し、同じ`batch()`で`hidden_companion_count`へ足す | グループの全メンバーについて`leave`と同じ処理を行う                                                                                                                                                            | 本人の全`attendance_attendances`を消し、ほかの人の同行者にいる分だけ人数へ置き換える                                                                                      | `kept.attendances`、`lost.attendances`、`lost.companions`              |
-| ticket       | 対象者が申込者の`ticket_ticket_applications`を消し、分配は cascade に任せる。ほかの人の申込で対象者へ向かう`ticket_distributions`は、`distributed_at`が無ければ行を消し、あれば`user_id`だけを空にする。申込の`updated_at`を進め、対象の予約をnotificationの文で止める                            | グループの全申込と分配を消し、対応する予約を止める                                                                                                                                                             | 全グループで本人の申込・分配・予約を消す                                                                                                                                  | `lost.ticketApplications`、空に戻る分配、申込ごとの`activeTickets`     |
-| merch        | 対象者の`merch_requests`、`merch_buyers`、`merch_drafts`を消す。対象者の下書き画像と確定中画像のキーを`merch_object_deletions`へ冪等に移し、移した`merch_image_confirmations`の行は消す                                                                                                           | 全メンバーの依頼・担当・下書きに加え、`merch_items`と`merch_lists`を消し、グループの確定画像も削除待ちへ移して確定中の行を消す                                                                                 | 全グループで本人の依頼・担当・下書きを消し、本人の下書き画像を削除待ちへ移して確定中の行を消す                                                                            | `lost.merchRequests`、`lost.merchDrafts`、`lost.merchBuyerAssignments` |
-| catalog      | 対象者の`catalog_drafts`と`catalog_concert_change_notices`を消す                                                                                                                                                                                                                                  | `catalog_concert_change_notices`、`catalog_drafts`、`catalog_setlist_items`、`catalog_setlists`、`catalog_concert_artists`、`catalog_concerts`、`catalog_tours`、`catalog_venues`、`catalog_artists`の順に消す | 全グループで本人の下書きと印を消し、`catalog_setlists.updated_by`を空にする                                                                                               | `lost.catalogDrafts`、`lost.changeNotices`、解散では`lost.concerts`    |
-| notification | 文脈の段では空。ticketの段から呼ぶ取消しだけを返す                                                                                                                                                                                                                                                | 文脈の段では空。ticketの段から呼ぶ取消しだけを返す                                                                                                                                                             | 本人の`notification_reminders`、連鎖する送信結果、`notification_push_subscriptions`を消す                                                                                 | `lost.reminders`、`lost.pushSubscriptions`                             |
-| group        | 最後の段で対象者あての`groups_recovery_links`と`groups_members`を消す                                                                                                                                                                                                                             | 最後の段で`groups_recovery_links`、`groups_invite_links`、`groups_members`、`groups_groups`を消す                                                                                                              | 最後の段で本人あてと本人が出した`groups_recovery_links`、本人の所属、`auth_user`（cascadeで`auth_session`・`auth_passkey`・`auth_account`も消える）、`groups_users`を消す | 解散では`lost.members`。退会の確かめでは引き継ぐ先か解散になるか       |
+| 文脈         | `leave`の文                                                                                                                                                                                                                                                                                       | `disband`の文                                                                                                                                                                                                  | `withdraw`の文                                                                                                                                                                                             | `preview`で数えるもの                                                  |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| attendance   | 対象メンバーの境目以前の`attendance_attendances`へ`attendance_concert_snapshots`を冪等に付け、`concert_id`と`group_id`を空にする。境目より後の行は消し、記録と同行者は cascade に任せる。ほかの人の`attendance_companions`では対象者の行だけを消し、同じ`batch()`で`hidden_companion_count`へ足す | グループの全メンバーについて`leave`と同じ処理を行う                                                                                                                                                            | 本人の全`attendance_attendances`を消し、ほかの人の同行者にいる分だけ人数へ置き換える                                                                                                                       | `kept.attendances`、`lost.attendances`、`lost.companions`              |
+| ticket       | 対象者が申込者の`ticket_ticket_applications`を消し、分配は cascade に任せる。ほかの人の申込で対象者へ向かう`ticket_distributions`は、`distributed_at`が無ければ行を消し、あれば`user_id`だけを空にする。申込の`updated_at`を進め、対象の予約をnotificationの文で止める                            | グループの全申込と分配を消し、対応する予約を止める                                                                                                                                                             | 全グループで`leave`と同じ処理を行う。本人が申込者の申込・分配・予約を消し、ほかの人の申込で本人へ向かう分配は、`distributed_at`があれば`user_id`だけを空にし、無ければ行を消す。申込の`updated_at`を進める | `lost.ticketApplications`、空に戻る分配、申込ごとの`activeTickets`     |
+| merch        | 対象者の`merch_requests`、`merch_buyers`、`merch_drafts`を消す。対象者の下書き画像と確定中画像のキーを`merch_object_deletions`へ冪等に移し、移した`merch_image_confirmations`の行は消す                                                                                                           | 全メンバーの依頼・担当・下書きに加え、`merch_items`と`merch_lists`を消し、グループの確定画像も削除待ちへ移して確定中の行を消す                                                                                 | 全グループで本人の依頼・担当・下書きを消し、本人の下書き画像を削除待ちへ移して確定中の行を消す                                                                                                             | `lost.merchRequests`、`lost.merchDrafts`、`lost.merchBuyerAssignments` |
+| catalog      | 対象者の`catalog_drafts`と`catalog_concert_change_notices`を消す                                                                                                                                                                                                                                  | `catalog_concert_change_notices`、`catalog_drafts`、`catalog_setlist_items`、`catalog_setlists`、`catalog_concert_artists`、`catalog_concerts`、`catalog_tours`、`catalog_venues`、`catalog_artists`の順に消す | 全グループで本人の下書きと印を消し、`catalog_setlists.updated_by`を空にする                                                                                                                                | `lost.catalogDrafts`、`lost.changeNotices`、解散では`lost.concerts`    |
+| notification | 文脈の段では空。ticketの段から呼ぶ取消しだけを返す                                                                                                                                                                                                                                                | 文脈の段では空。ticketの段から呼ぶ取消しだけを返す                                                                                                                                                             | 本人の`notification_reminders`、連鎖する送信結果、`notification_push_subscriptions`を消す                                                                                                                  | `lost.reminders`、`lost.pushSubscriptions`                             |
+| group        | 最後の段で対象者あての`groups_recovery_links`と`groups_members`を消す                                                                                                                                                                                                                             | 最後の段で`groups_recovery_links`、`groups_invite_links`、`groups_members`、`groups_groups`を消す                                                                                                              | 最後の段で本人あてと本人が出した`groups_recovery_links`、本人の所属、`auth_user`（cascadeで`auth_session`・`auth_passkey`・`auth_account`も消える）、`groups_users`を消す                                  | 解散では`lost.members`。退会の確かめでは引き継ぐ先か解散になるか       |
 
 - `auth_session`・`auth_passkey`・`auth_account`は`auth_user`からのcascadeで消える。`auth_verification`は登録の札の再利用を防ぐ印で、ユーザーを指す外部キーと個人の情報を持たないので消さない。
 - 完了条件: どの段も2回流して同じ結果になり、ほかのグループとほかの人の行が変わらない。`preview`と削除の条件が一致する。
@@ -175,7 +171,7 @@
 - 変更内容:
   - `erasure_log`のうち`accepted_at <= paused_at`の行を時刻順に読む。本体に同じジョブが無く、対象が残っていれば、同じ受け付け時刻を境にジョブを作り直す。
   - `leave`は`joined_at`が同じ所属があるときだけ作り直す。入り直したあとの違う`joined_at`には使わない。
-  - `withdraw`はオーナーの引き継ぎと個人・1人だけのグループの解散を、受け付けと同じ決まりで再度適用する。引き継ぎ相手は本人を除く。`disband`と`leave`も、片づけが進むのに必要な状態を冪等に適用する。再現した`leave`では、未決事項5のとおり、そのグループの招待リンクを安全側に無効にする。
+  - `withdraw`はオーナーの引き継ぎと個人・1人だけのグループの解散を、受け付けと同じ決まりで再度適用する。引き継ぎ相手は本人を除く。`disband`と`leave`も、片づけが進むのに必要な状態を冪等に適用する。再現した`leave`で抜けた人がオーナーに戻っていたら、退会と同じ順（`joined_at`、同じなら`user_id`）で次のオーナーを決め直し、ほかに`active`なメンバーがいなければ解散にする（gp-restore-owner）。再現した`leave`では、外す・抜けるの区別を付けず、そのグループの招待リンクを全部無効にする（gp-restore-invites）。
   - 作り直したジョブはすぐQueuesへ送る。送れなくても既存の入れ直しが拾う。突き合わせが全部終わるまで`reconciled_at`を書かない。
 - 完了条件: 同じ突き合わせを2回流してもジョブが増えない。戻していないときと、受け付けより後の時点へ戻したときは何もしない。
 
@@ -245,7 +241,7 @@ WHERE status = 'failed';
 3. GM03〜GM06 … attendance、ticket、merch、catalogの文と件数 / GA、GT、GME、GCが通る。GM03・GM05・GM06は並行できる。
 4. GM07 … 段を進める実行部と最後の段 / GE-01〜GE-12、GP-01〜GP-03が通る。
 5. GM08 … 受け手 / GE-17と手元のVoidのqueue結合試験が通る。GE-25として10ミリ秒CPU時間の見積もりを手元で測り、結果をPRに書く。
-6. GM09とGM10 … Cronと復元の突き合わせ / GE-13〜GE-16、GE-19〜GE-24、GP-07が通る。並行できる。GM11はGM08が済んだ時点で始め、GM09・GM10と並行してよい。
+6. GM09とGM10 … Cronと復元の突き合わせ / GE-13、GE-15、GE-16、GE-19〜GE-24、GE-28、GE-29、GP-07が通る。並行できる。GM11はGM08が済んだ時点で始め、GM09・GM10と並行してよい。APIを呼ぶGE-14はGM14で確かめる。
 7. GM11〜GM16 … 名前、受け付け、確かめ、写しを消すAPI / GAPIとGP-04〜GP-06が通る。`_group.ts`の衝突を避けるため順に行う。
 8. GM17 … WebのAPIクライアントと最後に選んだグループ / GW-01〜GW-08が通る。GX-01はGM12で`pnpm test:integration`により確かめる。
 9. GM18〜GM23 … 画面 / GW-09以降が通る。独立したファイルの画面は並行できる。GM18〜GM20はE2Eから開けないため手で撮った画像をPRに貼り、GM21〜GM23は撮影用のE2Eで`captureMobilePrScreen`を呼ぶ。
@@ -275,9 +271,9 @@ WHERE status = 'failed';
 | `tests/contexts/notification/erasure.test.ts`                                               | GN-01〜GN-06                                                                       |
 | `tests/erasure.test.ts`                                                                     | GE-01〜GE-12、GE-18、GE-26〜GE-27                                                  |
 | `tests/erasure-performance.test.ts`                                                         | GE-25（計測してPRへ記録する。本番CPU時間の証明にはしない）                         |
-| `tests/erasure-cron.test.ts`                                                                | GE-13〜GE-16、GE-23                                                                |
-| `tests/erasure-restore.test.ts`、`tests/d1-reconciliation.test.ts`                          | GE-19〜GE-22、GE-24                                                                |
-| `tests/contexts/group/group-management-api.test.ts`                                         | GAPI-01〜GAPI-33                                                                   |
+| `tests/erasure-cron.test.ts`                                                                | GE-13、GE-15、GE-16、GE-23                                                         |
+| `tests/erasure-restore.test.ts`、`tests/d1-reconciliation.test.ts`                          | GE-19〜GE-22、GE-24、GE-28〜GE-29                                                  |
+| `tests/contexts/group/group-management-api.test.ts`                                         | GAPI-01〜GAPI-33、GE-14                                                            |
 | `tests/erasure-property.test.ts`                                                            | GP-01〜GP-03                                                                       |
 | `tests/group-management-property.test.ts`                                                   | GP-04〜GP-06                                                                       |
 | `tests/erasure-restore-property.test.ts`                                                    | GP-07                                                                              |
@@ -308,7 +304,7 @@ WHERE status = 'failed';
 | 送信中のリマインドの確かめと取り消しが重なり、残りの端末へ送る  | GN-05、GT-07               | `sending`も取り消し、`stillOwned`で止まることを結合試験で確かめる。確かめのあとに送り始めた1台は設計どおり許す                                                                           |
 | 600件の画像で`objects`が終わらず`failed`になる                  | GE-08                      | 100件ずつに分け、1件でも消せたら`attempts`を0に戻す                                                                                                                                      |
 | 本番の配置が既存の失敗で止まる                                  | 配置時                     | この計画では直さない。後の回に渡し、配置前に大関さんがQueuesの権限と既存の失敗を確かめる                                                                                                 |
-| 復元した`leave`で、自分から抜けた場合の招待リンクまで無効にする | GM10のレビュー             | 未決事項5の安全側の扱いをPRで大関さんに確かめてもらう。正確な再現が必要なら`erasure_log`の形とGM10を変える                                                                               |
+| 復元した`leave`で、自分から抜けた場合の招待リンクまで無効にする | GM10のレビュー             | 論点gp-restore-invitesで全部無効にすると決定済み。本体を戻した稀な事故のあとだけに限られ、正確な再現が必要になれば`erasure_log`の形とGM10を変える                                        |
 
 ## ロールバック方法
 
@@ -320,10 +316,10 @@ WHERE status = 'failed';
 
 ## ドキュメント更新対象
 
-- `docs/api.md`: 対象外。必要なAPIは設計書のPRで入っている。S-25の題の食い違いは未決事項4として報告する。
-- `docs/data-model.md`: 対象外。`erasure_jobs`の一意の決まりと同行者の確かめの文の食い違いは未決事項1〜3として報告する。
+- `docs/api.md`: 対象外。必要なAPIは設計書のPRで入っている。S-25の題はPR #532で直済み。
+- `docs/data-model.md`: 対象外。`erasure_jobs`の一意の決まりと論理名の食い違いは未決事項1〜2として報告する。同行者の数え方はPR #532で直済み。
 - ADR: 対象外。新しい技術判断はない。
-- `docs/designs/group-management.md`、`docs/discussions/group-management.md`: 対象外。設計の判断は変えない。未決事項5への答えが出たら、呼び出し側が設計と論点の記録を直す。
+- `docs/designs/group-management.md`、`docs/discussions/group-management.md`: 対象外。設計の判断は変えない。復元の2件はPR #532で論点gp-restore-owner・gp-restore-invitesの決定として記録済み。
 
 ## 実装ステップ
 
@@ -455,7 +451,7 @@ WHERE status = 'failed';
   - `src/contexts/ticket/ticket-applications.ts`
   - `src/contexts/notification/infrastructure/reminders.ts`
   - `docs/designs/group-management.md`の「確かめの画面の件数」「段ごとの注意」
-- 完了条件: GT-01〜GT-12が通る。notification文脈の表はGM02が返す文だけで更新する。
+- 完了条件: GT-01〜GT-13が通る。notification文脈の表はGM02が返す文だけで更新する。
 
 <!-- /delegation-task -->
 
@@ -614,7 +610,7 @@ WHERE status = 'failed';
   - `crons/first-slice.ts`
   - `src/contexts/merch/image-cleanup.ts`
   - `docs/designs/group-management.md`の「Cronに足すこと」
-- 完了条件: GE-13〜GE-16とGE-23が通る。Cronが失敗しても既存の片づけを二重に消さない。
+- 完了条件: GE-13、GE-15、GE-16、GE-23が通る。Cronが失敗しても既存の片づけを二重に消さない。APIを呼ぶGE-14はGM14で確かめる。
 
 <!-- /delegation-task -->
 
@@ -641,12 +637,12 @@ WHERE status = 'failed';
   - `leave`は`joined_at`が同じ所属だけに適用する。`withdraw`は本人を除く引き継ぎと子の解散ジョブも冪等に作り直す。
   - `src/d1-reconciliation.ts`にこの処理を足し、既存の失効とリマインドの突き合わせと同じ40問い合わせの予算で進める。全部終わるまで`reconciled_at`を書かない。
   - 作り直したジョブをQueuesへ送る。送れないときはCronの入れ直しに任せる。
-  - 再現した`leave`では、未決事項5の安全側の扱いとして、そのグループの招待リンクを無効にする。この差し引きをPRに書く。
+  - 再現した`leave`で抜けた人がオーナーに戻っていたら、退会と同じ順（`joined_at`、同じなら`user_id`）で次のオーナーを決め直す。ほかに`active`なメンバーがいなければ、退会と同じように解散にする。`erasure_log`の列は増やさない（論点gp-restore-ownerの決定A）。再現した`leave`では、外す・抜けるの区別を付けず、そのグループの招待リンクを全部無効にする（論点gp-restore-invitesの決定A）。
 - 読む資料:
   - `src/d1-reconciliation.ts`
   - `tests/d1-reconciliation.test.ts`
   - `docs/designs/group-management.md`の「D1を過去の時点に戻したとき」
-- 完了条件: GE-19〜GE-22、GE-24、GP-07が通る。戻していないときは何もしない。
+- 完了条件: GE-19〜GE-22、GE-24、GE-28、GE-29、GP-07が通る。戻していないときは何もしない。
 
 <!-- /delegation-task -->
 
@@ -704,7 +700,7 @@ WHERE status = 'failed';
   - 外すはオーナーだけ、対象は本人以外の`active`なユーザーと所属に限る。招待リンクをすべて無効にする。抜けるでは無効にしない。どちらも対象者あての戻すリンクを無効にする。
   - オーナーが抜けるときは`nextOwnerUserId`を必須にし、次の人が`active`な本人以外のメンバーであることを`batch()`でも確かめる。ほかにメンバーがいなければ409 `last_member`にする。`GroupErrorCode`と`problems`に`last_member`を足す。
   - `leaving`とジョブを同じ`batch()`で書き、ジョブ名を返す。ジョブには対象の所属の`joined_at`から`merchDraftObjectsPrefix`を作った1つの`drafts_prefixes`を入れる。routeは返されたジョブ名をQueuesへ送り、送れなくても202を返す。
-  - 進行中の同じ対象への2回目は、始められる人にだけ202を返す。
+  - 進行中の同じ対象への2回目は、終わっていないジョブがあるかと、操作した人がそのジョブを始められる人（外すはオーナー、抜けるは本人）かを、`requireGroup`と`not_found`の確かめより先に見る。route側でも`routes/api/_group.ts`の共通の`requireGroup`を先に通さない。始められる人には202を返し、それ以外にはふだんの確かめどおり403か404を返し、処理中かどうかを知らせない（`docs/api.md`の「時間のかかる操作」）。
 - 読む資料:
   - `docs/designs/group-management.md`の「受け付けの`batch()`」
   - `src/contexts/group/group-access.ts`
@@ -735,7 +731,7 @@ WHERE status = 'failed';
   - `group-management.ts`に`disbandGroup`を作る。オーナー、仲間と使う`active`なグループ、本文の`name`を確かめる。名前は前後の空白を除いて比べる。操作は`isGroupWriteOperation`へ入れず、`disbandGroup`自身の`batch()`で状態を確かめる。
   - 違うときは409 `stale_version`にし、現在名は応答へ足さず何も書かない。同じなら`disbanding`、招待リンクと戻すリンクの無効化、ジョブを同じ`batch()`で書く。
   - routeは`routes/api/groups/[groupId]/index.ts`に`DELETE`を足し、ジョブ名をQueuesへ送る。送れなくても202を返す。
-  - 進行中の2回目は、オーナーにだけ202を返す。
+  - 進行中の2回目も、終わっていないジョブと操作した人がオーナーかを`requireGroup`と`not_found`の確かめより先に見る。GM12と同じ順で、オーナーにだけ202を返す。
 - 読む資料:
   - `docs/designs/group-management.md`の「API設計」「受け付けの`batch()`」
   - GM12のキュー送信
@@ -771,7 +767,7 @@ WHERE status = 'failed';
   - `docs/designs/group-management.md`の「退会の受け付け」
   - `src/contexts/group/registration-auth.ts`、`registration-cleanup.ts`
   - `src/contexts/merch/shared.ts`
-- 完了条件: GAPI-22〜GAPI-27、GAPI-33、GP-04〜GP-06が通る。退会を始めた人はグループを作れず、招待リンクから入れない。
+- 完了条件: GAPI-23〜GAPI-27、GAPI-29、GAPI-33、GE-14、GP-04〜GP-06が通る。退会を始めた人はグループを作れず、招待リンクから入れない。確かめのGAPI-22はwithdrawal-previewを作るGM16で確かめる。GE-14ではAPIとCronの入れ直しを同じ試験でつなぎ、Cronの関数は`tests/contexts/group/group-management-api.test.ts`から直接呼ぶ。
 
 <!-- /delegation-task -->
 
@@ -801,7 +797,7 @@ WHERE status = 'failed';
 - 読む資料:
   - `docs/designs/group-management.md`の「確かめの画面の件数」
   - GM03〜GM06の公開関数
-- 完了条件: GAPI-08、GAPI-17、GAPI-30〜GAPI-31が通る。件数を返すだけで書き込まない。
+- 完了条件: GAPI-08、GAPI-17、GAPI-30が通る。件数を返すだけで書き込まない。withdrawal-previewを含むGAPI-31はGM16で確かめる。
 
 <!-- /delegation-task -->
 
@@ -830,7 +826,7 @@ WHERE status = 'failed';
 - 読む資料:
   - `docs/api.md`の自分の節
   - GM03の写しを消す処理
-- 完了条件: GAPI-22、GAPI-28が通る。消すときに記録と写しが一緒に消え、ほかの人の行は変わらない。
+- 完了条件: GAPI-22、GAPI-28、GAPI-31が通る。消すときに記録と写しが一緒に消え、ほかの人の行は変わらない。
 
 <!-- /delegation-task -->
 
