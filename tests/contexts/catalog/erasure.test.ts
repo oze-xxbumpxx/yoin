@@ -173,6 +173,17 @@ describe("catalogErasure", () => {
     insertNotice(secondConcertId, fixture.users.b.user);
     insertDraft(fixture.users.a.user);
     insertDraft(fixture.users.b.user);
+    const otherTourId = insertTour(fixture.otherGroupId, "Other tour");
+    const otherConcertId = insertConcert({
+      groupId: fixture.otherGroupId,
+      venueId: fixture.otherVenueId,
+      tourId: otherTourId,
+      title: "Other concert",
+    });
+    insertConcertArtist(otherConcertId, fixture.otherArtistId);
+    insertSetlist(otherConcertId, fixture.users.c.user, fixture.otherArtistId);
+    insertNotice(otherConcertId, fixture.users.c.user, fixture.otherGroupId);
+    insertDraft(fixture.users.c.user, fixture.otherGroupId);
     const concertIds = [fixture.concertId, secondConcertId];
     const venueIds = [fixture.venueId, fixture.secondVenueId];
     const artistIds = [fixture.artistId, fixture.secondArtistId];
@@ -197,6 +208,26 @@ describe("catalogErasure", () => {
     expect(countIn("catalog_tours", "id", [tourId])).toBe(0);
     expect(countIn("catalog_venues", "id", venueIds)).toBe(0);
     expect(countIn("catalog_artists", "id", artistIds)).toBe(0);
+    expect(countIn("catalog_concerts", "id", [otherConcertId])).toBe(1);
+    expect(countIn("catalog_setlists", "concert_id", [otherConcertId])).toBe(1);
+    expect(
+      countIn("catalog_setlist_items", "concert_id", [otherConcertId]),
+    ).toBe(1);
+    expect(
+      countIn("catalog_concert_artists", "concert_id", [otherConcertId]),
+    ).toBe(1);
+    expect(countIn("catalog_tours", "id", [otherTourId])).toBe(1);
+    expect(countIn("catalog_venues", "id", [fixture.otherVenueId])).toBe(1);
+    expect(countIn("catalog_artists", "id", [fixture.otherArtistId])).toBe(1);
+    expect(
+      count("FROM catalog_drafts WHERE group_id = ?", fixture.otherGroupId),
+    ).toBe(1);
+    expect(
+      count(
+        "FROM catalog_concert_change_notices WHERE group_id = ?",
+        fixture.otherGroupId,
+      ),
+    ).toBe(1);
   });
 
   it("GC-01の文は印・下書き・曲目・セトリ・出演者・公演・ツアー・会場・アーティストの順である", () => {
