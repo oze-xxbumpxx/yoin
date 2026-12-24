@@ -225,7 +225,7 @@ describe("C06 send-log migration", () => {
 });
 
 describe("C07 main database table inventory", () => {
-  it("contains exactly the thirty-four business tables and verifies write_guards separately", () => {
+  it("contains exactly the thirty-five business tables and verifies write_guards separately", () => {
     const sqlite = database();
     const tables = sqlite.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
       ORDER BY name`).all().map((row) => String(row.name));
@@ -248,6 +248,7 @@ describe("C07 main database table inventory", () => {
       "catalog_setlists",
       "catalog_tours",
       "catalog_venues",
+      "groups_erasure_jobs",
       "groups_groups",
       "groups_invite_links",
       "groups_members",
@@ -287,6 +288,7 @@ describe("C07 main database table inventory", () => {
       "catalog_setlists",
       "catalog_tours",
       "catalog_venues",
+      "groups_erasure_jobs",
       "groups_groups",
       "groups_invite_links",
       "groups_members",
@@ -309,7 +311,7 @@ describe("C07 main database table inventory", () => {
       "ticket_distributions",
       "ticket_ticket_applications",
     ]);
-    expect(businessTables).toHaveLength(34);
+    expect(businessTables).toHaveLength(35);
 
     const sendLogSqlite = new DatabaseSync(":memory:");
     for (const file of readdirSync(join(migrationDirectory, "send-log")).filter((name) => name.endsWith(".sql")).sort()) {
@@ -317,7 +319,7 @@ describe("C07 main database table inventory", () => {
     }
     const sendLogTables = sendLogSqlite.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
       ORDER BY name`).all().map((row) => String(row.name));
-    expect(sendLogTables).toEqual(["control", "revocations", "send_log"]);
+    expect(sendLogTables).toEqual(["control", "erasure_log", "revocations", "send_log"]);
     sendLogSqlite.close();
 
     const guardSql = String(sqlite.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'write_guards'").get()?.sql);

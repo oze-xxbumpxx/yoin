@@ -1,0 +1,3570 @@
+{
+  "version": "6",
+  "dialect": "sqlite",
+  "id": "112cec6f-4d11-4cf2-bb28-d7fb3e86dc07",
+  "prevId": "aa76fa55-9db0-4925-bed9-d4c6f89c4ba1",
+  "tables": {
+    "attendance_attendance_records": {
+      "name": "attendance_attendance_records",
+      "columns": {
+        "attendance_id": {
+          "name": "attendance_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "seat": {
+          "name": "seat",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "comment": {
+          "name": "comment",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "hidden_companion_count": {
+          "name": "hidden_companion_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "recorded_at": {
+          "name": "recorded_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "attendance_attendance_records_attendance_id_attendance_attendances_id_fk": {
+          "name": "attendance_attendance_records_attendance_id_attendance_attendances_id_fk",
+          "tableFrom": "attendance_attendance_records",
+          "tableTo": "attendance_attendances",
+          "columnsFrom": [
+            "attendance_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "attendance_attendance_records_hidden_companion_count": {
+          "name": "attendance_attendance_records_hidden_companion_count",
+          "value": "\"attendance_attendance_records\".\"hidden_companion_count\" >= 0"
+        }
+      }
+    },
+    "attendance_attendances": {
+      "name": "attendance_attendances",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "group_id": {
+          "name": "group_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "concert_id": {
+          "name": "concert_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "attendance_attendances_user_concert": {
+          "name": "attendance_attendances_user_concert",
+          "columns": [
+            "user_id",
+            "concert_id"
+          ],
+          "isUnique": true
+        },
+        "attendance_attendances_group_concert": {
+          "name": "attendance_attendances_group_concert",
+          "columns": [
+            "group_id",
+            "concert_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "attendance_attendances_user_id_groups_users_id_fk": {
+          "name": "attendance_attendances_user_id_groups_users_id_fk",
+          "tableFrom": "attendance_attendances",
+          "tableTo": "groups_users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "attendance_attendances_group_id_groups_groups_id_fk": {
+          "name": "attendance_attendances_group_id_groups_groups_id_fk",
+          "tableFrom": "attendance_attendances",
+          "tableTo": "groups_groups",
+          "columnsFrom": [
+            "group_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "attendance_attendances_concert_id_catalog_concerts_id_fk": {
+          "name": "attendance_attendances_concert_id_catalog_concerts_id_fk",
+          "tableFrom": "attendance_attendances",
+          "tableTo": "catalog_concerts",
+          "columnsFrom": [
+            "concert_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "attendance_companions": {
+      "name": "attendance_companions",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "attendance_id": {
+          "name": "attendance_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "attendance_companions_user_id": {
+          "name": "attendance_companions_user_id",
+          "columns": [
+            "user_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "attendance_companions_attendance_id_attendance_attendance_records_attendance_id_fk": {
+          "name": "attendance_companions_attendance_id_attendance_attendance_records_attendance_id_fk",
+          "tableFrom": "attendance_companions",
+          "tableTo": "attendance_attendance_records",
+          "columnsFrom": [
+            "attendance_id"
+          ],
+          "columnsTo": [
+            "attendance_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "attendance_companions_user_id_groups_users_id_fk": {
+          "name": "attendance_companions_user_id_groups_users_id_fk",
+          "tableFrom": "attendance_companions",
+          "tableTo": "groups_users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "attendance_companions_user_or_name": {
+          "name": "attendance_companions_user_or_name",
+          "value": "(\"attendance_companions\".\"user_id\" IS NOT NULL AND \"attendance_companions\".\"name\" IS NULL) OR (\"attendance_companions\".\"user_id\" IS NULL AND \"attendance_companions\".\"name\" IS NOT NULL)"
+        }
+      }
+    },
+    "attendance_concert_snapshots": {
+      "name": "attendance_concert_snapshots",
+      "columns": {
+        "attendance_id": {
+          "name": "attendance_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "date": {
+          "name": "date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "venue_name": {
+          "name": "venue_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "artist_names": {
+          "name": "artist_names",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "artist_name_keys": {
+          "name": "artist_name_keys",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "setlist": {
+          "name": "setlist",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "taken_at": {
+          "name": "taken_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "attendance_concert_snapshots_attendance_id_attendance_attendances_id_fk": {
+          "name": "attendance_concert_snapshots_attendance_id_attendance_attendances_id_fk",
+          "tableFrom": "attendance_concert_snapshots",
+          "tableTo": "attendance_attendances",
+          "columnsFrom": [
+            "attendance_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "catalog_artists": {
+      "name": "catalog_artists",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "group_id": {
+          "name": "group_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name_key": {
+          "name": "name_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "color": {
+          "name": "color",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "catalog_artists_group_id_id": {
+          "name": "catalog_artists_group_id_id",
+          "columns": [
+            "group_id",
+            "id"
+          ],
+          "isUnique": true
+        },
+        "catalog_artists_group_name_key": {
+          "name": "catalog_artists_group_name_key",
+          "columns": [
+            "group_id",
+            "name_key"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "catalog_artists_group_id_groups_groups_id_fk": {
+          "name": "catalog_artists_group_id_groups_groups_id_fk",
+          "tableFrom": "catalog_artists",
+          "tableTo": "groups_groups",
+          "columnsFrom": [
+            "group_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "catalog_artists_color": {
+          "name": "catalog_artists_color",
+          "value": "\"catalog_artists\".\"color\" IN (\n    '#C2185B', '#1565C0', '#2E7D32', '#6A1B9A', '#E65100', '#00838F',\n    '#AD1457', '#283593', '#558B2F', '#4527A0', '#BF360C', '#00695C'\n  )"
+        }
+      }
+    },
+    "catalog_concert_artists": {
+      "name": "catalog_concert_artists",
+      "columns": {
+        "concert_id": {
+          "name": "concert_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "artist_id": {
+          "name": "artist_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "catalog_concert_artists_concert_id_catalog_concerts_id_fk": {
+          "name": "catalog_concert_artists_concert_id_catalog_concerts_id_fk",
+          "tableFrom": "catalog_concert_artists",
+          "tableTo": "catalog_concerts",
+          "columnsFrom": [
+            "concert_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "catalog_concert_artists_artist_id_catalog_artists_id_fk": {
+          "name": "catalog_concert_artists_artist_id_catalog_artists_id_fk",
+          "tableFrom": "catalog_concert_artists",
+          "tableTo": "catalog_artists",
+          "columnsFrom": [
+            "artist_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "catalog_concert_artists_concert_id_artist_id_pk": {
+          "columns": [
+            "concert_id",
+            "artist_id"
+          ],
+          "name": "catalog_concert_artists_concert_id_artist_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "catalog_concert_artists_position": {
+          "name": "catalog_concert_artists_position",
+          "value": "\"catalog_concert_artists\".\"position\" > 0"
+        }
+      }
+    },
+    "catalog_concert_change_notices": {
+      "name": "catalog_concert_change_notices",
+      "columns": {
+        "concert_id": {
+          "name": "concert_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "group_id": {
+          "name": "group_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "changed": {
+          "name": "changed",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "changed_at": {
+          "name": "changed_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "catalog_concert_change_notices_user_id": {
+          "name": "catalog_concert_change_notices_user_id",
+          "columns": [
+            "user_id"
+          ],
+          "isUnique": false
+        },
+        "catalog_concert_change_notices_group_id": {
+          "name": "catalog_concert_change_notices_group_id",
+          "columns": [
+            "group_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "catalog_concert_change_notices_concert_id_catalog_concerts_id_fk": {
+          "name": "catalog_concert_change_notices_concert_id_catalog_concerts_id_fk",
+          "tableFrom": "catalog_concert_change_notices",
+          "tableTo": "catalog_concerts",
+          "columnsFrom": [
+            "concert_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "catalog_concert_change_notices_user_id_groups_users_id_fk": {
+          "name": "catalog_concert_change_notices_user_id_groups_users_id_fk",
+          "tableFrom": "catalog_concert_change_notices",
+          "tableTo": "groups_users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "catalog_concert_change_notices_group_id_groups_groups_id_fk": {
+          "name": "catalog_concert_change_notices_group_id_groups_groups_id_fk",
+          "tableFrom": "catalog_concert_change_notices",
+          "tableTo": "groups_groups",
+          "columnsFrom": [
+            "group_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "catalog_concert_change_notices_concert_id_user_id_pk": {
+          "columns": [
+            "concert_id",
+            "user_id"
+          ],
+          "name": "catalog_concert_change_notices_concert_id_user_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "catalog_concert_change_notices_changed": {
+          "name": "catalog_concert_change_notices_changed",
+          "value": "\"catalog_concert_change_notices\".\"changed\" BETWEEN 1 AND 7"
+        }
+      }
+    },
+    "catalog_concerts": {
+      "name": "catalog_concerts",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "group_id": {
+          "name": "group_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tour_id": {
+          "name": "tour_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "venue_id": {
+          "name": "venue_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "date": {
+          "name": "date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "doors_open_at": {
+          "name": "doors_open_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "starts_at": {
+          "name": "starts_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "official_url": {
+          "name": "official_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "catalog_concerts_group_id_groups_groups_id_fk": {
+          "name": "catalog_concerts_group_id_groups_groups_id_fk",
+          "tableFrom": "catalog_concerts",
+          "tableTo": "groups_groups",
+          "columnsFrom": [
+            "group_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "catalog_concerts_tour_fk": {
+          "name": "catalog_concerts_tour_fk",
+          "tableFrom": "catalog_concerts",
+          "tableTo": "catalog_tours",
+          "columnsFrom": [
+            "group_id",
+            "tour_id"
+          ],
+          "columnsTo": [
+            "group_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "catalog_concerts_venue_fk": {
+          "name": "catalog_concerts_venue_fk",
+          "tableFrom": "catalog_concerts",
+          "tableTo": "catalog_venues",
+          "columnsFrom": [
+            "group_id",
+            "venue_id"
+          ],
+          "columnsTo": [
+            "group_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "catalog_concerts_title_or_tour": {
+          "name": "catalog_concerts_title_or_tour",
+          "value": "\"catalog_concerts\".\"tour_id\" IS NOT NULL OR \"catalog_concerts\".\"title\" IS NOT NULL"
+        },
+        "catalog_concerts_date": {
+          "name": "catalog_concerts_date",
+          "value": "\"catalog_concerts\".\"date\" GLOB '????-??-??'"
+        },
+        "catalog_concerts_doors_open_at": {
+          "name": "catalog_concerts_doors_open_at",
+          "value": "\"catalog_concerts\".\"doors_open_at\" IS NULL OR \"catalog_concerts\".\"doors_open_at\" GLOB '??:??'"
+        },
+        "catalog_concerts_starts_at": {
+          "name": "catalog_concerts_starts_at",
+          "value": "\"catalog_concerts\".\"starts_at\" IS NULL OR \"catalog_concerts\".\"starts_at\" GLOB '??:??'"
+        }
+      }
+    },
+    "catalog_drafts": {
+      "name": "catalog_drafts",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "group_id": {
+          "name": "group_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "payload": {
+          "name": "payload",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "catalog_drafts_group_id_groups_groups_id_fk": {
+          "name": "catalog_drafts_group_id_groups_groups_id_fk",
+          "tableFrom": "catalog_drafts",
+          "tableTo": "groups_groups",
+          "columnsFrom": [
+            "group_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "catalog_drafts_created_by_groups_users_id_fk": {
+          "name": "catalog_drafts_created_by_groups_users_id_fk",
+          "tableFrom": "catalog_drafts",
+          "tableTo": "groups_users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "catalog_drafts_source": {
+          "name": "catalog_drafts_source",
+          "value": "\"catalog_drafts\".\"source\" IN ('manual', 'autofill')"
+        }
+      }
+    },
+    "catalog_setlist_items": {
+      "name": "catalog_setlist_items",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "concert_id": {
+          "name": "concert_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "artist_id": {
+          "name": "artist_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "catalog_setlist_items_concert_position": {
+          "name": "catalog_setlist_items_concert_position",
+          "columns": [
+            "concert_id",
+            "position"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "catalog_setlist_items_concert_id_catalog_setlists_concert_id_fk": {
+          "name": "catalog_setlist_items_concert_id_catalog_setlists_concert_id_fk",
+          "tableFrom": "catalog_setlist_items",
+          "tableTo": "catalog_setlists",
+          "columnsFrom": [
+            "concert_id"
+          ],
+          "columnsTo": [
+            "concert_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "catalog_setlist_items_artist_id_catalog_artists_id_fk": {
+          "name": "catalog_setlist_items_artist_id_catalog_artists_id_fk",
+          "tableFrom": "catalog_setlist_items",
+          "tableTo": "catalog_artists",
+          "columnsFrom": [
+            "artist_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "catalog_setlist_items_position": {
+          "name": "catalog_setlist_items_position",
+          "value": "\"catalog_setlist_items\".\"position\" > 0"
+        }
+      }
+    },
+    "catalog_setlists": {
+      "name": "catalog_setlists",
+      "columns": {
+        "concert_id": {
+          "name": "concert_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "catalog_setlists_concert_id_catalog_concerts_id_fk": {
+          "name": "catalog_setlists_concert_id_catalog_concerts_id_fk",
+          "tableFrom": "catalog_setlists",
+          "tableTo": "catalog_concerts",
+          "columnsFrom": [
+            "concert_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "catalog_setlists_updated_by_groups_users_id_fk": {
+          "name": "catalog_setlists_updated_by_groups_users_id_fk",
+          "tableFrom": "catalog_setlists",
+          "tableTo": "groups_users",
+          "columnsFrom": [
+            "updated_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "catalog_tours": {
+      "name": "catalog_tours",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "group_id": {
+          "name": "group_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "merch_sales_info": {
+          "name": "merch_sales_info",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "official_url": {
+          "name": "official_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "catalog_tours_group_id_id": {
+          "name": "catalog_tours_group_id_id",
+          "columns": [
+            "group_id",
+            "id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "catalog_tours_group_id_groups_groups_id_fk": {
+          "name": "catalog_tours_group_id_groups_groups_id_fk",
+          "tableFrom": "catalog_tours",
+          "tableTo": "groups_groups",
+          "columnsFrom": [
+            "group_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "catalog_venues": {
+      "name": "catalog_venues",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "group_id": {
+          "name": "group_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "nearest_station": {
+          "name": "nearest_station",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "memo": {
+          "name": "memo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "catalog_venues_group_id_id": {
+          "name": "catalog_venues_group_id_id",
+          "columns": [
+            "group_id",
+            "id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "catalog_venues_group_id_groups_groups_id_fk": {
+          "name": "catalog_venues_group_id_groups_groups_id_fk",
+          "tableFrom": "catalog_venues",
+          "tableTo": "groups_groups",
+          "columnsFrom": [
+            "group_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "groups_erasure_jobs": {
+      "name": "groups_erasure_jobs",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "group_id": {
+          "name": "group_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "drafts_prefixes": {
+          "name": "drafts_prefixes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "step": {
+          "name": "step",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "attempts": {
+          "name": "attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "last_error": {
+          "name": "last_error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "queued_at": {
+          "name": "queued_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "groups_erasure_jobs_status_queued_at": {
+          "name": "groups_erasure_jobs_status_queued_at",
+          "columns": [
+            "status",
+            "queued_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "groups_erasure_jobs_kind": {
+          "name": "groups_erasure_jobs_kind",
+          "value": "\"groups_erasure_jobs\".\"kind\" IN ('disband', 'leave', 'withdraw')"
+        },
+        "groups_erasure_jobs_step": {
+          "name": "groups_erasure_jobs_step",
+          "value": "\"groups_erasure_jobs\".\"step\" IN ('attendance', 'ticket', 'merch', 'catalog', 'notification', 'objects', 'group')"
+        },
+        "groups_erasure_jobs_status": {
+          "name": "groups_erasure_jobs_status",
+          "value": "\"groups_erasure_jobs\".\"status\" IN ('running', 'failed')"
+        },
+        "groups_erasure_jobs_attempts": {
+          "name": "groups_erasure_jobs_attempts",
+          "value": "\"groups_erasure_jobs\".\"attempts\" BETWEEN 0 AND 5"
+        }
+      }
+    },
+    "groups_invite_links": {
+      "name": "groups_invite_links",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "group_id": {
+          "name": "group_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "token_hash": {
+          "name": "token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expires_in_days": {
+          "name": "expires_in_days",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "max_uses": {
+          "name": "max_uses",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "used_count": {
+          "name": "used_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "revoked_at": {
+          "name": "revoked_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "groups_invite_links_token_hash_unique": {
+          "name": "groups_invite_links_token_hash_unique",
+          "columns": [
+            "token_hash"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "groups_invite_links_group_id_groups_groups_id_fk": {
+          "name": "groups_invite_links_group_id_groups_groups_id_fk",
+          "tableFrom": "groups_invite_links",
+          "tableTo": "groups_groups",
+          "columnsFrom": [
+            "group_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "groups_invite_limits": {
+          "name": "groups_invite_limits",
+          "value": "\"groups_invite_links\".\"max_uses\" BETWEEN 1 AND 10 AND \"groups_invite_links\".\"used_count\" BETWEEN 0 AND \"groups_invite_links\".\"max_uses\""
+        }
+      }
+    },
+    "groups_members": {
+      "name": "groups_members",
+      "columns": {
+        "group_id": {
+          "name": "group_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "joined_at": {
+          "name": "joined_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "groups_members_group_id_groups_groups_id_fk": {
+          "name": "groups_members_group_id_groups_groups_id_fk",
+          "tableFrom": "groups_members",
+          "tableTo": "groups_groups",
+          "columnsFrom": [
+            "group_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "groups_members_user_id_groups_users_id_fk": {
+          "name": "groups_members_user_id_groups_users_id_fk",
+          "tableFrom": "groups_members",
+          "tableTo": "groups_users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "groups_members_group_id_user_id_pk": {
+          "columns": [
+            "group_id",
+            "user_id"
+          ],
+          "name": "groups_members_group_id_user_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "groups_members_status": {
+          "name": "groups_members_status",
+          "value": "\"groups_members\".\"status\" IN ('active', 'leaving')"
+        }
+      }
+    },
+    "groups_recovery_links": {
+      "name": "groups_recovery_links",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "group_id": {
+          "name": "group_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "token_hash": {
+          "name": "token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "used_at": {
+          "name": "used_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "revoked_at": {
+          "name": "revoked_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "recovery_attempts": {
+          "name": "recovery_attempts",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'{}'"
+        },
+        "completed_recovery_id": {
+          "name": "completed_recovery_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "groups_recovery_links_token_hash_unique": {
+          "name": "groups_recovery_links_token_hash_unique",
+          "columns": [
+            "token_hash"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "groups_recovery_links_user_id_groups_users_id_fk": {
+          "name": "groups_recovery_links_user_id_groups_users_id_fk",
+          "tableFrom": "groups_recovery_links",
+          "tableTo": "groups_users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "groups_recovery_links_group_id_groups_groups_id_fk": {
+          "name": "groups_recovery_links_group_id_groups_groups_id_fk",
+          "tableFrom": "groups_recovery_links",
+          "tableTo": "groups_groups",
+          "columnsFrom": [
+            "group_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "groups_recovery_links_created_by_groups_users_id_fk": {
+          "name": "groups_recovery_links_created_by_groups_users_id_fk",
+          "tableFrom": "groups_recovery_links",
+          "tableTo": "groups_users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "groups_recovery_different_user": {
+          "name": "groups_recovery_different_user",
+          "value": "\"groups_recovery_links\".\"user_id\" <> \"groups_recovery_links\".\"created_by\""
+        }
+      }
+    },
+    "groups_setup_state": {
+      "name": "groups_setup_state",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "failed_count": {
+          "name": "failed_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "locked_until": {
+          "name": "locked_until",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "owner_user_id": {
+          "name": "owner_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "recovery_attempts": {
+          "name": "recovery_attempts",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'{}'"
+        },
+        "completed_recovery_id": {
+          "name": "completed_recovery_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "groups_setup_state_owner_user_id_groups_users_id_fk": {
+          "name": "groups_setup_state_owner_user_id_groups_users_id_fk",
+          "tableFrom": "groups_setup_state",
+          "tableTo": "groups_users",
+          "columnsFrom": [
+            "owner_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "groups_one_setup_state": {
+          "name": "groups_one_setup_state",
+          "value": "\"groups_setup_state\".\"id\" = 1"
+        }
+      }
+    },
+    "groups_users": {
+      "name": "groups_users",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "auth_user_id": {
+          "name": "auth_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "display_name": {
+          "name": "display_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "groups_users_auth_user_id_unique": {
+          "name": "groups_users_auth_user_id_unique",
+          "columns": [
+            "auth_user_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "groups_users_status": {
+          "name": "groups_users_status",
+          "value": "\"groups_users\".\"status\" IN ('active', 'withdrawing')"
+        }
+      }
+    },
+    "groups_groups": {
+      "name": "groups_groups",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "owner_user_id": {
+          "name": "owner_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "groups_one_personal": {
+          "name": "groups_one_personal",
+          "columns": [
+            "owner_user_id"
+          ],
+          "isUnique": true,
+          "where": "\"groups_groups\".\"kind\" = 'personal'"
+        }
+      },
+      "foreignKeys": {
+        "groups_groups_owner_user_id_groups_users_id_fk": {
+          "name": "groups_groups_owner_user_id_groups_users_id_fk",
+          "tableFrom": "groups_groups",
+          "tableTo": "groups_users",
+          "columnsFrom": [
+            "owner_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "groups_kind": {
+          "name": "groups_kind",
+          "value": "\"groups_groups\".\"kind\" IN ('shared', 'personal')"
+        },
+        "groups_status": {
+          "name": "groups_status",
+          "value": "\"groups_groups\".\"status\" IN ('active', 'disbanding')"
+        }
+      }
+    },
+    "merch_buyers": {
+      "name": "merch_buyers",
+      "columns": {
+        "merch_list_id": {
+          "name": "merch_list_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "merch_item_id": {
+          "name": "merch_item_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "purchase_status": {
+          "name": "purchase_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "merch_buyers_user_id": {
+          "name": "merch_buyers_user_id",
+          "columns": [
+            "user_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "merch_buyers_merch_list_id_merch_lists_id_fk": {
+          "name": "merch_buyers_merch_list_id_merch_lists_id_fk",
+          "tableFrom": "merch_buyers",
+          "tableTo": "merch_lists",
+          "columnsFrom": [
+            "merch_list_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "merch_buyers_merch_item_id_merch_items_id_fk": {
+          "name": "merch_buyers_merch_item_id_merch_items_id_fk",
+          "tableFrom": "merch_buyers",
+          "tableTo": "merch_items",
+          "columnsFrom": [
+            "merch_item_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "merch_buyers_user_id_groups_users_id_fk": {
+          "name": "merch_buyers_user_id_groups_users_id_fk",
+          "tableFrom": "merch_buyers",
+          "tableTo": "groups_users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "merch_buyers_merch_list_id_merch_item_id_pk": {
+          "columns": [
+            "merch_list_id",
+            "merch_item_id"
+          ],
+          "name": "merch_buyers_merch_list_id_merch_item_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "merch_buyers_purchase_status": {
+          "name": "merch_buyers_purchase_status",
+          "value": "\"merch_buyers\".\"purchase_status\" IS NULL OR \"merch_buyers\".\"purchase_status\" IN ('bought', 'sold_out')"
+        }
+      }
+    },
+    "merch_drafts": {
+      "name": "merch_drafts",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "group_id": {
+          "name": "group_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "payload": {
+          "name": "payload",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "merch_drafts_group_id_groups_groups_id_fk": {
+          "name": "merch_drafts_group_id_groups_groups_id_fk",
+          "tableFrom": "merch_drafts",
+          "tableTo": "groups_groups",
+          "columnsFrom": [
+            "group_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "merch_drafts_created_by_groups_users_id_fk": {
+          "name": "merch_drafts_created_by_groups_users_id_fk",
+          "tableFrom": "merch_drafts",
+          "tableTo": "groups_users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "merch_drafts_source": {
+          "name": "merch_drafts_source",
+          "value": "\"merch_drafts\".\"source\" IN ('manual', 'autofill')"
+        }
+      }
+    },
+    "merch_image_confirmations": {
+      "name": "merch_image_confirmations",
+      "columns": {
+        "object_key": {
+          "name": "object_key",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "group_id": {
+          "name": "group_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "joined_at": {
+          "name": "joined_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "started_at": {
+          "name": "started_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "merch_image_confirmations_started_at": {
+          "name": "merch_image_confirmations_started_at",
+          "columns": [
+            "started_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "merch_items": {
+      "name": "merch_items",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "group_id": {
+          "name": "group_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tour_id": {
+          "name": "tour_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "concert_id": {
+          "name": "concert_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "price": {
+          "name": "price",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "image_key": {
+          "name": "image_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "merch_items_tour_id": {
+          "name": "merch_items_tour_id",
+          "columns": [
+            "tour_id"
+          ],
+          "isUnique": false
+        },
+        "merch_items_concert_id": {
+          "name": "merch_items_concert_id",
+          "columns": [
+            "concert_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "merch_items_group_id_groups_groups_id_fk": {
+          "name": "merch_items_group_id_groups_groups_id_fk",
+          "tableFrom": "merch_items",
+          "tableTo": "groups_groups",
+          "columnsFrom": [
+            "group_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "merch_items_tour_id_catalog_tours_id_fk": {
+          "name": "merch_items_tour_id_catalog_tours_id_fk",
+          "tableFrom": "merch_items",
+          "tableTo": "catalog_tours",
+          "columnsFrom": [
+            "tour_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "merch_items_concert_id_catalog_concerts_id_fk": {
+          "name": "merch_items_concert_id_catalog_concerts_id_fk",
+          "tableFrom": "merch_items",
+          "tableTo": "catalog_concerts",
+          "columnsFrom": [
+            "concert_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "merch_items_exactly_one_owner": {
+          "name": "merch_items_exactly_one_owner",
+          "value": "(\"merch_items\".\"tour_id\" IS NOT NULL AND \"merch_items\".\"concert_id\" IS NULL) OR (\"merch_items\".\"tour_id\" IS NULL AND \"merch_items\".\"concert_id\" IS NOT NULL)"
+        },
+        "merch_items_name": {
+          "name": "merch_items_name",
+          "value": "length(\"merch_items\".\"name\") BETWEEN 1 AND 200"
+        },
+        "merch_items_price": {
+          "name": "merch_items_price",
+          "value": "\"merch_items\".\"price\" IS NULL OR \"merch_items\".\"price\" BETWEEN 0 AND 999999"
+        },
+        "merch_items_position": {
+          "name": "merch_items_position",
+          "value": "\"merch_items\".\"position\" > 0"
+        }
+      }
+    },
+    "merch_lists": {
+      "name": "merch_lists",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "group_id": {
+          "name": "group_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "concert_id": {
+          "name": "concert_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "merch_lists_concert_id": {
+          "name": "merch_lists_concert_id",
+          "columns": [
+            "concert_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "merch_lists_group_id_groups_groups_id_fk": {
+          "name": "merch_lists_group_id_groups_groups_id_fk",
+          "tableFrom": "merch_lists",
+          "tableTo": "groups_groups",
+          "columnsFrom": [
+            "group_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "merch_lists_concert_id_catalog_concerts_id_fk": {
+          "name": "merch_lists_concert_id_catalog_concerts_id_fk",
+          "tableFrom": "merch_lists",
+          "tableTo": "catalog_concerts",
+          "columnsFrom": [
+            "concert_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "merch_object_deletions": {
+      "name": "merch_object_deletions",
+      "columns": {
+        "object_key": {
+          "name": "object_key",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "requested_at": {
+          "name": "requested_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "attempts": {
+          "name": "attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "claim_token": {
+          "name": "claim_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "claim_expires_at": {
+          "name": "claim_expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "merch_object_deletions_attempts": {
+          "name": "merch_object_deletions_attempts",
+          "value": "\"merch_object_deletions\".\"attempts\" >= 0"
+        }
+      }
+    },
+    "merch_prefix_sweeps": {
+      "name": "merch_prefix_sweeps",
+      "columns": {
+        "prefix": {
+          "name": "prefix",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sweep_at": {
+          "name": "sweep_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "merch_r2_usage": {
+      "name": "merch_r2_usage",
+      "columns": {
+        "month": {
+          "name": "month",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "class_a": {
+          "name": "class_a",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "class_b": {
+          "name": "class_b",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "merch_r2_usage_month": {
+          "name": "merch_r2_usage_month",
+          "value": "\"merch_r2_usage\".\"month\" GLOB '????-??'"
+        },
+        "merch_r2_usage_class_a": {
+          "name": "merch_r2_usage_class_a",
+          "value": "\"merch_r2_usage\".\"class_a\" >= 0"
+        },
+        "merch_r2_usage_class_b": {
+          "name": "merch_r2_usage_class_b",
+          "value": "\"merch_r2_usage\".\"class_b\" >= 0"
+        }
+      }
+    },
+    "merch_requests": {
+      "name": "merch_requests",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "merch_list_id": {
+          "name": "merch_list_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "merch_item_id": {
+          "name": "merch_item_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "requested_by": {
+          "name": "requested_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "quantity": {
+          "name": "quantity",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "merch_requests_list_item_requester": {
+          "name": "merch_requests_list_item_requester",
+          "columns": [
+            "merch_list_id",
+            "merch_item_id",
+            "requested_by"
+          ],
+          "isUnique": true
+        },
+        "merch_requests_requested_by": {
+          "name": "merch_requests_requested_by",
+          "columns": [
+            "requested_by"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "merch_requests_merch_list_id_merch_lists_id_fk": {
+          "name": "merch_requests_merch_list_id_merch_lists_id_fk",
+          "tableFrom": "merch_requests",
+          "tableTo": "merch_lists",
+          "columnsFrom": [
+            "merch_list_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "merch_requests_merch_item_id_merch_items_id_fk": {
+          "name": "merch_requests_merch_item_id_merch_items_id_fk",
+          "tableFrom": "merch_requests",
+          "tableTo": "merch_items",
+          "columnsFrom": [
+            "merch_item_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "merch_requests_requested_by_groups_users_id_fk": {
+          "name": "merch_requests_requested_by_groups_users_id_fk",
+          "tableFrom": "merch_requests",
+          "tableTo": "groups_users",
+          "columnsFrom": [
+            "requested_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "merch_requests_quantity": {
+          "name": "merch_requests_quantity",
+          "value": "\"merch_requests\".\"quantity\" BETWEEN 1 AND 99"
+        }
+      }
+    },
+    "merch_upload_grants": {
+      "name": "merch_upload_grants",
+      "columns": {
+        "object_key": {
+          "name": "object_key",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "merch_upload_grants_expires_at": {
+          "name": "merch_upload_grants_expires_at",
+          "columns": [
+            "expires_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "notification_push_subscriptions": {
+      "name": "notification_push_subscriptions",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "endpoint": {
+          "name": "endpoint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "p256dh": {
+          "name": "p256dh",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "auth": {
+          "name": "auth",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "label": {
+          "name": "label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "last_failed_at": {
+          "name": "last_failed_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "notification_push_subscriptions_endpoint_unique": {
+          "name": "notification_push_subscriptions_endpoint_unique",
+          "columns": [
+            "endpoint"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "notification_push_subscriptions_user_id_groups_users_id_fk": {
+          "name": "notification_push_subscriptions_user_id_groups_users_id_fk",
+          "tableFrom": "notification_push_subscriptions",
+          "tableTo": "groups_users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "notification_reminder_deliveries": {
+      "name": "notification_reminder_deliveries",
+      "columns": {
+        "reminder_id": {
+          "name": "reminder_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "push_subscription_id": {
+          "name": "push_subscription_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "attempt_no": {
+          "name": "attempt_no",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "attempted_at": {
+          "name": "attempted_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "notification_reminder_deliveries_reminder_id_notification_reminders_id_fk": {
+          "name": "notification_reminder_deliveries_reminder_id_notification_reminders_id_fk",
+          "tableFrom": "notification_reminder_deliveries",
+          "tableTo": "notification_reminders",
+          "columnsFrom": [
+            "reminder_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "notification_reminder_deliveries_push_subscription_id_notification_push_subscriptions_id_fk": {
+          "name": "notification_reminder_deliveries_push_subscription_id_notification_push_subscriptions_id_fk",
+          "tableFrom": "notification_reminder_deliveries",
+          "tableTo": "notification_push_subscriptions",
+          "columnsFrom": [
+            "push_subscription_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "notification_reminder_deliveries_reminder_id_push_subscription_id_pk": {
+          "columns": [
+            "reminder_id",
+            "push_subscription_id"
+          ],
+          "name": "notification_reminder_deliveries_reminder_id_push_subscription_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "notification_reminder_deliveries_attempt_no": {
+          "name": "notification_reminder_deliveries_attempt_no",
+          "value": "\"notification_reminder_deliveries\".\"attempt_no\" BETWEEN 1 AND 4"
+        },
+        "notification_reminder_deliveries_status": {
+          "name": "notification_reminder_deliveries_status",
+          "value": "\"notification_reminder_deliveries\".\"status\" IN ('sent', 'failed', 'gone')"
+        }
+      }
+    },
+    "notification_reminders": {
+      "name": "notification_reminders",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "dedupe_key": {
+          "name": "dedupe_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "send_at": {
+          "name": "send_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "attempts": {
+          "name": "attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "retry_at": {
+          "name": "retry_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "recover_until": {
+          "name": "recover_until",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "body": {
+          "name": "body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "url": {
+          "name": "url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "claimed_at": {
+          "name": "claimed_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "sent_at": {
+          "name": "sent_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "notification_reminders_dedupe_key_unique": {
+          "name": "notification_reminders_dedupe_key_unique",
+          "columns": [
+            "dedupe_key"
+          ],
+          "isUnique": true
+        },
+        "notification_reminders_status_send_at": {
+          "name": "notification_reminders_status_send_at",
+          "columns": [
+            "status",
+            "send_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "notification_reminders_user_id_groups_users_id_fk": {
+          "name": "notification_reminders_user_id_groups_users_id_fk",
+          "tableFrom": "notification_reminders",
+          "tableTo": "groups_users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "notification_reminders_attempts": {
+          "name": "notification_reminders_attempts",
+          "value": "\"notification_reminders\".\"attempts\" BETWEEN 0 AND 4"
+        },
+        "notification_reminders_retry_status": {
+          "name": "notification_reminders_retry_status",
+          "value": "\"notification_reminders\".\"retry_at\" IS NULL OR \"notification_reminders\".\"status\" = 'sending'"
+        },
+        "notification_reminders_status": {
+          "name": "notification_reminders_status",
+          "value": "\"notification_reminders\".\"status\" IN ('scheduled', 'sending', 'sent', 'canceled', 'held')"
+        }
+      }
+    },
+    "ticket_ticket_applications": {
+      "name": "ticket_ticket_applications",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "group_id": {
+          "name": "group_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "concert_id": {
+          "name": "concert_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "applicant_user_id": {
+          "name": "applicant_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sale_name": {
+          "name": "sale_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "quantity": {
+          "name": "quantity",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "pickup_method": {
+          "name": "pickup_method",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "result_announced_at": {
+          "name": "result_announced_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "payment_deadline": {
+          "name": "payment_deadline",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "pickup_starts_at": {
+          "name": "pickup_starts_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "seat_or_entry_number": {
+          "name": "seat_or_entry_number",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "ticket_ticket_applications_group_id_groups_groups_id_fk": {
+          "name": "ticket_ticket_applications_group_id_groups_groups_id_fk",
+          "tableFrom": "ticket_ticket_applications",
+          "tableTo": "groups_groups",
+          "columnsFrom": [
+            "group_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "ticket_ticket_applications_concert_id_catalog_concerts_id_fk": {
+          "name": "ticket_ticket_applications_concert_id_catalog_concerts_id_fk",
+          "tableFrom": "ticket_ticket_applications",
+          "tableTo": "catalog_concerts",
+          "columnsFrom": [
+            "concert_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "ticket_ticket_applications_applicant_user_id_groups_users_id_fk": {
+          "name": "ticket_ticket_applications_applicant_user_id_groups_users_id_fk",
+          "tableFrom": "ticket_ticket_applications",
+          "tableTo": "groups_users",
+          "columnsFrom": [
+            "applicant_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "ticket_applications_quantity": {
+          "name": "ticket_applications_quantity",
+          "value": "\"ticket_ticket_applications\".\"quantity\" BETWEEN 1 AND 99"
+        },
+        "ticket_applications_pickup_method": {
+          "name": "ticket_applications_pickup_method",
+          "value": "\"ticket_ticket_applications\".\"pickup_method\" IN ('convenience', 'smart')"
+        },
+        "ticket_applications_status": {
+          "name": "ticket_applications_status",
+          "value": "\"ticket_ticket_applications\".\"status\" IN ('applied', 'won', 'lost', 'paid', 'picked_up')"
+        }
+      }
+    },
+    "ticket_distributions": {
+      "name": "ticket_distributions",
+      "columns": {
+        "ticket_application_id": {
+          "name": "ticket_application_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "seq": {
+          "name": "seq",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "guest_name": {
+          "name": "guest_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "distributed_at": {
+          "name": "distributed_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "ticket_distributions_ticket_application_id_ticket_ticket_applications_id_fk": {
+          "name": "ticket_distributions_ticket_application_id_ticket_ticket_applications_id_fk",
+          "tableFrom": "ticket_distributions",
+          "tableTo": "ticket_ticket_applications",
+          "columnsFrom": [
+            "ticket_application_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "ticket_distributions_user_id_groups_users_id_fk": {
+          "name": "ticket_distributions_user_id_groups_users_id_fk",
+          "tableFrom": "ticket_distributions",
+          "tableTo": "groups_users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "ticket_distributions_ticket_application_id_seq_pk": {
+          "columns": [
+            "ticket_application_id",
+            "seq"
+          ],
+          "name": "ticket_distributions_ticket_application_id_seq_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "ticket_distributions_seq": {
+          "name": "ticket_distributions_seq",
+          "value": "\"ticket_distributions\".\"seq\" BETWEEN 1 AND 99"
+        },
+        "ticket_distributions_recipient": {
+          "name": "ticket_distributions_recipient",
+          "value": "NOT (\"ticket_distributions\".\"user_id\" IS NOT NULL AND \"ticket_distributions\".\"guest_name\" IS NOT NULL)"
+        },
+        "ticket_distributions_guest_name": {
+          "name": "ticket_distributions_guest_name",
+          "value": "\"ticket_distributions\".\"guest_name\" IS NULL OR length(trim(\"ticket_distributions\".\"guest_name\")) BETWEEN 1 AND 50"
+        },
+        "ticket_distributions_not_empty": {
+          "name": "ticket_distributions_not_empty",
+          "value": "\"ticket_distributions\".\"user_id\" IS NOT NULL OR \"ticket_distributions\".\"guest_name\" IS NOT NULL OR \"ticket_distributions\".\"distributed_at\" IS NOT NULL"
+        }
+      }
+    },
+    "write_guards": {
+      "name": "write_guards",
+      "columns": {
+        "ok": {
+          "name": "ok",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "write_guard": {
+          "name": "write_guard",
+          "value": "\"write_guards\".\"ok\" = 1"
+        }
+      }
+    },
+    "auth_account": {
+      "name": "auth_account",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "accountId": {
+          "name": "accountId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "providerId": {
+          "name": "providerId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "userId": {
+          "name": "userId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "accessToken": {
+          "name": "accessToken",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "refreshToken": {
+          "name": "refreshToken",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "idToken": {
+          "name": "idToken",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "accessTokenExpiresAt": {
+          "name": "accessTokenExpiresAt",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "refreshTokenExpiresAt": {
+          "name": "refreshTokenExpiresAt",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "scope": {
+          "name": "scope",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "password": {
+          "name": "password",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "createdAt": {
+          "name": "createdAt",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updatedAt": {
+          "name": "updatedAt",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "auth_account_userId_idx": {
+          "name": "auth_account_userId_idx",
+          "columns": [
+            "userId"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "auth_account_userId_auth_user_id_fk": {
+          "name": "auth_account_userId_auth_user_id_fk",
+          "tableFrom": "auth_account",
+          "tableTo": "auth_user",
+          "columnsFrom": [
+            "userId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "auth_passkey": {
+      "name": "auth_passkey",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "publicKey": {
+          "name": "publicKey",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "userId": {
+          "name": "userId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "credentialID": {
+          "name": "credentialID",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "counter": {
+          "name": "counter",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "deviceType": {
+          "name": "deviceType",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "backedUp": {
+          "name": "backedUp",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "transports": {
+          "name": "transports",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "createdAt": {
+          "name": "createdAt",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "aaguid": {
+          "name": "aaguid",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "auth_passkey_userId_idx": {
+          "name": "auth_passkey_userId_idx",
+          "columns": [
+            "userId"
+          ],
+          "isUnique": false
+        },
+        "auth_passkey_credentialID_idx": {
+          "name": "auth_passkey_credentialID_idx",
+          "columns": [
+            "credentialID"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "auth_passkey_userId_auth_user_id_fk": {
+          "name": "auth_passkey_userId_auth_user_id_fk",
+          "tableFrom": "auth_passkey",
+          "tableTo": "auth_user",
+          "columnsFrom": [
+            "userId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "auth_session": {
+      "name": "auth_session",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expiresAt": {
+          "name": "expiresAt",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "token": {
+          "name": "token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "createdAt": {
+          "name": "createdAt",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updatedAt": {
+          "name": "updatedAt",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "ipAddress": {
+          "name": "ipAddress",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "userAgent": {
+          "name": "userAgent",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "userId": {
+          "name": "userId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "registrationTicketId": {
+          "name": "registrationTicketId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "recoveryId": {
+          "name": "recoveryId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "auth_session_token_unique": {
+          "name": "auth_session_token_unique",
+          "columns": [
+            "token"
+          ],
+          "isUnique": true
+        },
+        "auth_session_userId_idx": {
+          "name": "auth_session_userId_idx",
+          "columns": [
+            "userId"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "auth_session_userId_auth_user_id_fk": {
+          "name": "auth_session_userId_auth_user_id_fk",
+          "tableFrom": "auth_session",
+          "tableTo": "auth_user",
+          "columnsFrom": [
+            "userId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "auth_user": {
+      "name": "auth_user",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "emailVerified": {
+          "name": "emailVerified",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "image": {
+          "name": "image",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "createdAt": {
+          "name": "createdAt",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updatedAt": {
+          "name": "updatedAt",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "ticketId": {
+          "name": "ticketId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "auth_user_email_unique": {
+          "name": "auth_user_email_unique",
+          "columns": [
+            "email"
+          ],
+          "isUnique": true
+        },
+        "auth_user_ticketId_unique": {
+          "name": "auth_user_ticketId_unique",
+          "columns": [
+            "ticketId"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "auth_verification": {
+      "name": "auth_verification",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "identifier": {
+          "name": "identifier",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "value": {
+          "name": "value",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expiresAt": {
+          "name": "expiresAt",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "createdAt": {
+          "name": "createdAt",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updatedAt": {
+          "name": "updatedAt",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "auth_verification_identifier_idx": {
+          "name": "auth_verification_identifier_idx",
+          "columns": [
+            "identifier"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    }
+  },
+  "views": {},
+  "enums": {},
+  "_meta": {
+    "schemas": {},
+    "tables": {},
+    "columns": {}
+  },
+  "internal": {
+    "indexes": {}
+  }
+}
