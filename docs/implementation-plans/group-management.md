@@ -11,7 +11,7 @@
 - 要件定義書と設計書は、PR #521とPR #523のマージで承認済み。この計画は設計の判断を変えない。
 - 画面の見本は`docs/design-assets/screens/group-management/`と`docs/design-assets/screens/studio/s04-group-switch.jpg`、`s20-group-settings.jpg`、`s21-members.jpg`、`s22-account.jpg`、`s18-my-attendances.jpg`を使う。`text-*.jpg`は選ばなかった案なので使わない。
 - 1つのタスクの新しいコードは400行を目安にする。試験と文書は数えない。SQLの文字列は長いが、文脈ごとに分けることで超えない見込みとする。
-- 画面を変える実装PRでは、変えた画面で`capturePrScreen`を呼ぶ。E2EはGM25にまとめる。
+- 画面を足す・変える実装PRごとに、そのPRで変えた画面の記録を出す。E2Eから開ける画面は`capturePrScreen`で撮り、routeが未配線でE2Eから開けない画面は、手で撮った画像か動画をPRの説明の「画面の記録」に貼る。
 - `docs/api.md`と`docs/data-model.md`はこの計画の実装では変えない。食い違いは下の「設計書との食い違い（未決事項）」に書き、実装では承認済みの設計書を優先する。
 - ジョブのIDとキューの本文に、グループ名、表示名、公演名、画像キー、例外の`message`を入れない。ログも同じである。
 
@@ -100,10 +100,10 @@
 | GM18 | group-switch-create-screen      | `apps/web/src/app/group-switch.tsx`、`apps/web/src/app/setup.tsx`、`apps/web/tests/app/group-switch.test.tsx`                                                                                                                                                                         | GM17           | L      |
 | GM19 | group-settings-rename-screen    | `apps/web/src/app/group-settings.tsx`、`apps/web/tests/app/group-settings.test.tsx`                                                                                                                                                                                                   | GM17           | M      |
 | GM20 | leave-disband-screen            | `apps/web/src/app/group-settings.tsx`、`apps/web/tests/app/group-settings-leave-disband.test.tsx`                                                                                                                                                                                     | GM19           | L      |
-| GM21 | member-manage-screen            | `apps/web/src/app/members-and-invites.tsx`、`apps/web/src/app/member-manage-sheet.tsx`、`apps/web/src/app/recovery.tsx`、`apps/web/tests/app/member-manage.test.tsx`                                                                                                                  | GM17           | L      |
-| GM22 | withdrawal-screen               | `apps/web/src/app/login.tsx`、`apps/web/src/app/withdrawal.tsx`、`apps/web/tests/app/withdrawal.test.tsx`                                                                                                                                                                             | GM17           | L      |
-| GM23 | snapshot-delete-screen          | `apps/web/src/app/attendance-list.tsx`、`apps/web/tests/app/snapshot-delete.test.tsx`                                                                                                                                                                                                 | GM17           | M      |
-| GM24 | group-navigation-wiring         | `apps/web/src/app/routes.tsx`、`apps/web/src/app/group-unavailable.tsx`、`apps/web/src/app/home.tsx`、`apps/web/src/app/members-and-invites.tsx`、`apps/web/tests/app/group-navigation.test.tsx`                                                                                      | GM18〜GM23     | M      |
+| GM21 | member-manage-screen            | `apps/web/src/app/members-and-invites.tsx`、`apps/web/src/app/member-manage-sheet.tsx`、`apps/web/src/app/recovery.tsx`、`apps/web/tests/app/member-manage.test.tsx`、`tests/e2e/first-slice/group-member-manage.spec.ts`                                                             | GM17           | L      |
+| GM22 | withdrawal-screen               | `apps/web/src/app/login.tsx`、`apps/web/src/app/withdrawal.tsx`、`apps/web/tests/app/withdrawal.test.tsx`、`tests/e2e/first-slice/withdrawal.spec.ts`                                                                                                                                 | GM17           | L      |
+| GM23 | snapshot-delete-screen          | `apps/web/src/app/attendance-list.tsx`、`apps/web/tests/app/snapshot-delete.test.tsx`、`tests/e2e/first-slice/snapshot-delete.spec.ts`                                                                                                                                                | GM17           | M      |
+| GM24 | group-navigation-wiring         | `apps/web/src/app/routes.tsx`、`apps/web/src/app/group-unavailable.tsx`、`apps/web/src/app/home.tsx`、`apps/web/src/app/members-and-invites.tsx`、`apps/web/tests/app/group-navigation.test.tsx`、`tests/e2e/first-slice/group-management-routes.spec.ts`                             | GM18〜GM23     | M      |
 | GM25 | group-management-e2e            | `tests/e2e/first-slice/group-management.spec.ts`、`tests/support/first-slice/`                                                                                                                                                                                                        | GM24           | L      |
 
 ## ファイルごとの変更内容
@@ -147,7 +147,7 @@
 ### `src/erasure.ts`と`src/contexts/group/group-management.ts`の最後の段
 
 - 変更内容:
-  - `running`で`attempts < 5`の行だけを条件付きで引き受け、最初に`attempts`を1足す。足した結果が5なら、その回は段を実行せず`failed`にする。引き受けられず、既に5なら同じく`failed`にする。
+  - `running`の行を条件付きで引き受ける。引き受けた時点で`attempts`がすでに5なら、段を実行せず`failed`にする。それ以外は、最初に`attempts`を1足して段を実行する。
   - 最初の段を始める前に、`erasure_log`へ`INSERT OR IGNORE`でジョブ名、対象ID、`joined_at`、受け付けた時刻を書く。書けなければ本体を消す段へ進まない。`accepted_at`はジョブの`created_at`を使い、`joined_at`は`leave`だけ所属から取る。
   - 段の`batch()`の先頭で、ジョブの`step`と`status`が読んだままかを確かめる。最後の文で次の段へ進め、`attempts`と`last_error`を空にし、`updated_at`を進める。
   - D1QueryBudgetで40回に近づいたら、その段の続きか次の段をあとの呼び出しに回し、同じジョブ名を送り直す対象にする。
@@ -248,9 +248,9 @@ WHERE status = 'failed';
 6. GM09とGM10 … Cronと復元の突き合わせ / GE-13〜GE-16、GE-19〜GE-24、GP-07が通る。並行できる。GM11はGM08が済んだ時点で始め、GM09・GM10と並行してよい。
 7. GM11〜GM16 … 名前、受け付け、確かめ、写しを消すAPI / GAPIとGP-04〜GP-06が通る。`_group.ts`の衝突を避けるため順に行う。
 8. GM17 … WebのAPIクライアントと最後に選んだグループ / GW-01〜GW-08が通る。GX-01はGM12で`pnpm test:integration`により確かめる。
-9. GM18〜GM23 … 画面 / GW-09以降が通る。独立したファイルの画面は並行できる。
-10. GM24 … 画面への経路と開けない案内 / GWの案内の観点が通る。
-11. GM25 … 2人のE2Eと画面の記録 / GX-02〜GX-07が通り、`capturePrScreen`の成果物がPRに出る。
+9. GM18〜GM23 … 画面 / GW-09以降が通る。独立したファイルの画面は並行できる。GM18〜GM20はE2Eから開けないため手で撮った画像をPRに貼り、GM21〜GM23は撮影用のE2Eで`captureMobilePrScreen`を呼ぶ。
+10. GM24 … 画面への経路と開けない案内 / GWの案内の観点とGX-11が通り、開けるようになった画面の記録がPRに出る。
+11. GM25 … 2人のE2E / GX-02〜GX-07が通る。画面ごとの記録はGM21〜GM24で出ている。
 
 ## 依存関係
 
@@ -265,32 +265,36 @@ WHERE status = 'failed';
 
 詳しい観点は[docs/tests/group-management.md](../tests/group-management.md)に書く。配置は次のとおり。ルートの`vitest.config.ts`は`**/tests/**/*.{test,spec}.{js,ts,jsx,tsx,mjs,mts,cjs,cts}`を拾い、`tests/e2e`はVitestから除外される。`apps/web`の画面試験は既存どおり`apps/web/tests/app/*.test.tsx`に置く。
 
-| 試験ファイル                                                                                | 観点                                                                |
-| ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `tests/contexts/group/erasure-migration.test.ts`、`tests/contexts/ticket/migration.test.ts` | GMig-01〜GMig-06                                                    |
-| `tests/contexts/attendance/erasure.test.ts`                                                 | GA-01〜GA-17                                                        |
-| `tests/contexts/ticket/erasure.test.ts`                                                     | GT-01〜GT-12                                                        |
-| `tests/contexts/merch/erasure.test.ts`                                                      | GME-01〜GME-10                                                      |
-| `tests/contexts/catalog/erasure.test.ts`                                                    | GC-01〜GC-07                                                        |
-| `tests/contexts/notification/erasure.test.ts`                                               | GN-01〜GN-06                                                        |
-| `tests/erasure.test.ts`                                                                     | GE-01〜GE-12、GE-18、GE-26〜GE-27                                   |
-| `tests/erasure-performance.test.ts`                                                         | GE-25（計測してPRへ記録する。本番CPU時間の証明にはしない）          |
-| `tests/erasure-cron.test.ts`                                                                | GE-13〜GE-16、GE-23                                                 |
-| `tests/erasure-restore.test.ts`、`tests/d1-reconciliation.test.ts`                          | GE-19〜GE-22、GE-24                                                 |
-| `tests/contexts/group/group-management-api.test.ts`                                         | GAPI-01〜GAPI-33                                                    |
-| `tests/erasure-property.test.ts`                                                            | GP-01〜GP-03                                                        |
-| `tests/group-management-property.test.ts`                                                   | GP-04〜GP-06                                                        |
-| `tests/erasure-restore-property.test.ts`                                                    | GP-07                                                               |
-| `tests/integration/erasure-queue.test.ts`                                                   | GX-01（`pnpm test:integration`で動かす。`pnpm test`の対象ではない） |
-| `apps/web/tests/app/group-foundation.test.tsx`                                              | GW-01〜GW-08                                                        |
-| `apps/web/tests/app/group-switch.test.tsx`                                                  | GW-09〜GW-15                                                        |
-| `apps/web/tests/app/group-settings.test.tsx`                                                | GW-16〜GW-20                                                        |
-| `apps/web/tests/app/group-settings-leave-disband.test.tsx`                                  | GW-21〜GW-28                                                        |
-| `apps/web/tests/app/member-manage.test.tsx`                                                 | GW-29〜GW-34                                                        |
-| `apps/web/tests/app/withdrawal.test.tsx`                                                    | GW-35〜GW-39                                                        |
-| `apps/web/tests/app/snapshot-delete.test.tsx`                                               | GW-40〜GW-42                                                        |
-| `apps/web/tests/app/group-navigation.test.tsx`                                              | GW-43〜GW-46                                                        |
-| `tests/e2e/first-slice/group-management.spec.ts`                                            | GX-02〜GX-07                                                        |
+| 試験ファイル                                                                                | 観点                                                                               |
+| ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `tests/contexts/group/erasure-migration.test.ts`、`tests/contexts/ticket/migration.test.ts` | GMig-01〜GMig-06                                                                   |
+| `tests/contexts/attendance/erasure.test.ts`                                                 | GA-01〜GA-17                                                                       |
+| `tests/contexts/ticket/erasure.test.ts`                                                     | GT-01〜GT-12                                                                       |
+| `tests/contexts/merch/erasure.test.ts`                                                      | GME-01〜GME-10                                                                     |
+| `tests/contexts/catalog/erasure.test.ts`                                                    | GC-01〜GC-07                                                                       |
+| `tests/contexts/notification/erasure.test.ts`                                               | GN-01〜GN-06                                                                       |
+| `tests/erasure.test.ts`                                                                     | GE-01〜GE-12、GE-18、GE-26〜GE-27                                                  |
+| `tests/erasure-performance.test.ts`                                                         | GE-25（計測してPRへ記録する。本番CPU時間の証明にはしない）                         |
+| `tests/erasure-cron.test.ts`                                                                | GE-13〜GE-16、GE-23                                                                |
+| `tests/erasure-restore.test.ts`、`tests/d1-reconciliation.test.ts`                          | GE-19〜GE-22、GE-24                                                                |
+| `tests/contexts/group/group-management-api.test.ts`                                         | GAPI-01〜GAPI-33                                                                   |
+| `tests/erasure-property.test.ts`                                                            | GP-01〜GP-03                                                                       |
+| `tests/group-management-property.test.ts`                                                   | GP-04〜GP-06                                                                       |
+| `tests/erasure-restore-property.test.ts`                                                    | GP-07                                                                              |
+| `tests/integration/erasure-queue.test.ts`                                                   | GE-17、GX-01（どちらも`pnpm test:integration`で動かす。`pnpm test`の対象ではない） |
+| `apps/web/tests/app/group-foundation.test.tsx`                                              | GW-01〜GW-08                                                                       |
+| `apps/web/tests/app/group-switch.test.tsx`                                                  | GW-09〜GW-15                                                                       |
+| `apps/web/tests/app/group-settings.test.tsx`                                                | GW-16〜GW-20                                                                       |
+| `apps/web/tests/app/group-settings-leave-disband.test.tsx`                                  | GW-21〜GW-28                                                                       |
+| `apps/web/tests/app/member-manage.test.tsx`                                                 | GW-29〜GW-34                                                                       |
+| `apps/web/tests/app/withdrawal.test.tsx`                                                    | GW-35〜GW-39                                                                       |
+| `apps/web/tests/app/snapshot-delete.test.tsx`                                               | GW-40〜GW-42                                                                       |
+| `apps/web/tests/app/group-navigation.test.tsx`                                              | GW-43〜GW-46                                                                       |
+| `tests/e2e/first-slice/group-member-manage.spec.ts`                                         | GX-08                                                                              |
+| `tests/e2e/first-slice/withdrawal.spec.ts`                                                  | GX-09                                                                              |
+| `tests/e2e/first-slice/snapshot-delete.spec.ts`                                             | GX-10                                                                              |
+| `tests/e2e/first-slice/group-management-routes.spec.ts`                                     | GX-11                                                                              |
+| `tests/e2e/first-slice/group-management.spec.ts`                                            | GX-02〜GX-07                                                                       |
 
 データの形を変える作業なので、空のDBと既存のmigrationを適用したDBの両方で新しいmigrationを試す。fast-checkの性質はGP-01〜GP-07に分ける。
 
@@ -538,7 +542,7 @@ WHERE status = 'failed';
 - 対象ファイル: `src/erasure.ts`、`src/contexts/group/group-management.ts`、`tests/erasure.test.ts`、`tests/erasure-property.test.ts`
 - 変更内容:
   - `src/erasure.ts`に`erasureRunner`を作る。GM02〜GM06の`statements`を呼び、ジョブの確かめの文と段を進める文を足して`batch()`で流す。
-  - 引き受けは条件付きの更新で`attempts`を足す。足した結果が5なら、その回は段を実行せず`failed`にする。最初の段の前に`erasure_log`へ`INSERT OR IGNORE`で書き、書けなければ本体を消さない。
+  - 引き受けは条件付きの更新で行う。引き受けた時点で`attempts`がすでに5なら、段を実行せず`failed`にし、それ以外は`attempts`を1足して段を実行する。最初の段の前に`erasure_log`へ`INSERT OR IGNORE`で書き、書けなければ本体を消さない。
   - `objects`の段はR2を100件まで一覧して消し、1件でも消せたら`attempts`を0に戻す。空になるまで同じ段を送り直す。
   - `group`の段を`group-management.ts`に作る。解散は戻すリンク・招待リンク・所属・グループ、外す・抜けるは対象者あての戻すリンクと所属、退会は本人あてと本人が出した戻すリンク、所属、`auth_user`を消す。戻すリンクと`groups_setup_state`の未確定の回と、退会が待つオーナーのグループを判定する。
   - 最後の`batch()`に12時間後の`merch_prefix_sweeps`とジョブの削除を入れる。予定のprefixは`objects`と同じ範囲にする。
@@ -889,7 +893,7 @@ WHERE status = 'failed';
   - `docs/design-assets/screens/group-management/screen-group-create.jpg`
   - `docs/ui-guidelines.md`
   - `apps/web/tests/app/`の既存の画面試験
-- 完了条件: GW-09〜GW-15が通る。見た目は見本に合う。routeが未配線でもコンポーネント単体で確かめる。
+- 完了条件: GW-09〜GW-15が通る。見た目は見本に合う。routeが未配線でもコンポーネント単体で確かめる。routeが未配線でE2Eから開けないので、切り替えと作るシートを手で撮った画像をPRの説明の「画面の記録」に貼る。
 
 <!-- /delegation-task -->
 
@@ -920,7 +924,7 @@ WHERE status = 'failed';
   - `docs/design-assets/screens/studio/s20-group-settings.jpg`
   - `docs/design-assets/screens/group-management/screen-group-rename.jpg`
   - `docs/ui-guidelines.md`
-- 完了条件: GW-16〜GW-20が通る。自分用グループでは入口を出さない。
+- 完了条件: GW-16〜GW-20が通る。自分用グループでは入口を出さない。routeが未配線でE2Eから開けないので、グループの設定と名前を変えるシートを手で撮った画像をPRの説明の「画面の記録」に貼る。
 
 <!-- /delegation-task -->
 
@@ -953,7 +957,7 @@ WHERE status = 'failed';
   - `docs/design-assets/screens/group-management/screen-leave-confirm-2.jpg`
   - `docs/design-assets/screens/group-management/screen-disband-confirm-1.jpg`
   - `docs/design-assets/screens/group-management/screen-disband-confirm-2.jpg`
-- 完了条件: GW-21〜GW-28が通る。見た目は見本に合う。
+- 完了条件: GW-21〜GW-28が通る。見た目は見本に合う。親のグループの設定が未配線でE2Eから開けないので、抜ける確かめと解散の確かめを手で撮った画像をPRの説明の「画面の記録」に貼る。
 
 <!-- /delegation-task -->
 
@@ -974,19 +978,20 @@ WHERE status = 'failed';
 ### GM21: メンバーの管理と外す確かめ
 
 - 目的: S-21を見本どおりに直し、外す流れと再ログイン用リンクを「管理」へまとめる。
-- 対象ファイル: `apps/web/src/app/members-and-invites.tsx`、`apps/web/src/app/member-manage-sheet.tsx`、`apps/web/src/app/recovery.tsx`、`apps/web/tests/app/member-manage.test.tsx`
+- 対象ファイル: `apps/web/src/app/members-and-invites.tsx`、`apps/web/src/app/member-manage-sheet.tsx`、`apps/web/src/app/recovery.tsx`、`apps/web/tests/app/member-manage.test.tsx`、`tests/e2e/first-slice/group-member-manage.spec.ts`
 - 変更内容:
   - `members-and-invites.tsx`で、オーナーかつ自分以外のメンバーに「管理」を出す。自分用グループでは出さない。
   - `member-manage-sheet.tsx`を新しく作り、「再ログイン用のリンクを発行」と「グループから外す」を置く。リンク発行の動きは変えない。
   - 外す確かめにremoval-previewの件数と`activeTickets`を出し、招待リンクが使えなくなることを伝える。0件の行は出さない。
   - 外せたらメンバー一覧を読み直す。`forbidden`と`not_found`では一覧を読み直し、例外の`message`は出さない。
   - `recovery.tsx`の題を「もう一度ログインする」に替える。リンクの動きは変えない。
+  - `tests/e2e/first-slice/group-member-manage.spec.ts`を足し、メンバーと招待の画面からメンバーの管理と外す確かめを開き、`captureMobilePrScreen`で撮る。支援関数は既存のものを使い、足りない分はspecファイルの中に閉じる。
 - 読む資料:
   - `docs/design-assets/screens/group-management/screen-member-manage.jpg`
   - `docs/design-assets/screens/group-management/screen-remove-confirm.jpg`
   - `docs/design-assets/screens/studio/s21-members.jpg`
   - `apps/web/src/app/recovery.tsx`
-- 完了条件: GW-29〜GW-34が通る。文言は設計書どおり。
+- 完了条件: GW-29〜GW-34とGX-08が通る。文言は設計書どおり。メンバーと招待は既存の画面でE2Eから開けるので、`tests/e2e/first-slice/group-member-manage.spec.ts`でメンバーの管理と外す確かめを`captureMobilePrScreen`で撮り、画面の記録がPRに出る。
 
 <!-- /delegation-task -->
 
@@ -1007,19 +1012,20 @@ WHERE status = 'failed';
 ### GM22: 退会の確かめと受け付けた画面
 
 - 目的: S-22に退会の流れを足す。
-- 対象ファイル: `apps/web/src/app/login.tsx`、`apps/web/src/app/withdrawal.tsx`、`apps/web/tests/app/withdrawal.test.tsx`
+- 対象ファイル: `apps/web/src/app/login.tsx`、`apps/web/src/app/withdrawal.tsx`、`apps/web/tests/app/withdrawal.test.tsx`、`tests/e2e/first-slice/withdrawal.spec.ts`
 - 変更内容:
   - `withdrawal.tsx`を新しく作り、withdrawal-previewの件数と`ownerGroups`を出す。0件の行は出さない。
   - 「退会する」と完全一致したときだけ確かめられる。送信中は2重送信できない。
   - 受け付けたら、画面が持つデータ、最後に選んだグループ、この端末の通知の購読を消し、「退会を受け付けました」を出す。
   - 応答が届かず、送り直しが401なら「退会できたか確かめられません」と出してログインへ進める。
   - `login.tsx`の`AccountSettings`に入口を足す。表示名は変えられないままにする。
+  - `tests/e2e/first-slice/withdrawal.spec.ts`を足し、アカウントから退会の確かめと受け付けた画面を開き、`captureMobilePrScreen`で撮る。支援関数は既存のものを使い、足りない分はspecファイルの中に閉じる。
 - 読む資料:
   - `docs/design-assets/screens/group-management/screen-withdraw-confirm-1.jpg`
   - `docs/design-assets/screens/group-management/screen-withdraw-confirm-2.jpg`
   - `docs/design-assets/screens/studio/s22-account.jpg`
   - `apps/web/src/app/push-client.ts`
-- 完了条件: GW-35〜GW-39が通る。この端末の購読の取り消しに失敗しても、退会の受け付け結果を優先する。
+- 完了条件: GW-35〜GW-39とGX-09が通る。この端末の購読の取り消しに失敗しても、退会の受け付け結果を優先する。アカウントは既存の画面でE2Eから開けるので、`tests/e2e/first-slice/withdrawal.spec.ts`で退会の確かめと受け付けた画面を`captureMobilePrScreen`で撮り、画面の記録がPRに出る。
 
 <!-- /delegation-task -->
 
@@ -1040,16 +1046,17 @@ WHERE status = 'failed';
 ### GM23: 写しの参戦を消す画面
 
 - 目的: S-18の写しの詳細に、消す操作と確かめを足す。
-- 対象ファイル: `apps/web/src/app/attendance-list.tsx`、`apps/web/tests/app/snapshot-delete.test.tsx`
+- 対象ファイル: `apps/web/src/app/attendance-list.tsx`、`apps/web/tests/app/snapshot-delete.test.tsx`、`tests/e2e/first-slice/snapshot-delete.spec.ts`
 - 変更内容:
   - `attendance-list.tsx`の`SnapshotAttendanceDetail`に「この公演の記録を消す」を足す。確かめは「この公演の記録を消しますか」にする。
   - 成功したら自分の参戦一覧とアーティストごとの回数を読み直す。404なら既に無いものとして読み直し、ほかの失敗では汎用の文言を出す。
   - 写しでない参戦には操作を出さない。写しの編集はできないままにする。
+  - `tests/e2e/first-slice/snapshot-delete.spec.ts`を足し、自分の参戦から写しを消す確かめを開き、`captureMobilePrScreen`で撮る。支援関数は既存のものを使い、足りない分はspecファイルの中に閉じる。
 - 読む資料:
   - `docs/design-assets/screens/group-management/screen-snapshot-delete.jpg`
   - `docs/design-assets/screens/studio/s18-my-attendances.jpg`
   - `apps/web/src/app/attendance-list.tsx`
-- 完了条件: GW-40〜GW-42が通る。文言は設計書どおり。
+- 完了条件: GW-40〜GW-42とGX-10が通る。文言は設計書どおり。自分の参戦は既存の画面でE2Eから開けるので、`tests/e2e/first-slice/snapshot-delete.spec.ts`で写しを消す確かめを`captureMobilePrScreen`で撮り、画面の記録がPRに出る。
 
 <!-- /delegation-task -->
 
@@ -1070,17 +1077,18 @@ WHERE status = 'failed';
 ### GM24: 画面への経路と開けない案内
 
 - 目的: GM18〜GM20の画面をrouteへつなぎ、グループが開けないときの案内を作る。
-- 対象ファイル: `apps/web/src/app/routes.tsx`、`apps/web/src/app/group-unavailable.tsx`、`apps/web/src/app/home.tsx`、`apps/web/src/app/members-and-invites.tsx`、`apps/web/tests/app/group-navigation.test.tsx`
+- 対象ファイル: `apps/web/src/app/routes.tsx`、`apps/web/src/app/group-unavailable.tsx`、`apps/web/src/app/home.tsx`、`apps/web/src/app/members-and-invites.tsx`、`apps/web/tests/app/group-navigation.test.tsx`、`tests/e2e/first-slice/group-management-routes.spec.ts`
 - 変更内容:
   - `routes.tsx`に`/groups/:groupId/switch`と`/groups/:groupId/settings`を足し、GM18〜GM20の画面へつなぐ。
   - `home.tsx`のグループ名を切り替えへの入口にし、`members-and-invites.tsx`にグループの設定への入口を出す。自分用グループでは設定とメンバー管理の入口を出さない。
   - `group-unavailable.tsx`を作り、「このグループは表示できません。解散したか、メンバーから外れています」と、自分用グループを開くボタンと切り替えへ進むボタンを置く。グループ名と、解散か外されたかの区別は出さない。
   - グループ配下で`not_found`を受けたら一覧を読み直し、一覧に無いときだけ案内を出す。一覧にあるときは今の表示を保つ。共通の判定は小さなhookかrouteのラッパーに閉じ、各画面へ同じ実装を写さない。
+  - `tests/e2e/first-slice/group-management-routes.spec.ts`を足し、このタスクで利用者が開けるようになった画面（切り替え、作るシート、グループの設定、名前を変えるシート、抜ける・解散の確かめ、開けない案内）を簡単な状態で直接開き、`captureMobilePrScreen`で撮る。2人の操作のE2EはGM25に任せる。
 - 読む資料:
   - `docs/design-assets/screens/group-management/screen-group-unavailable.jpg`
   - `apps/web/src/app/routes.tsx`
   - `docs/designs/group-management.md`の「フロントエンド設計」
-- 完了条件: GW-43〜GW-46が通る。F-34のとおり、解散か外されたかは出さない。
+- 完了条件: GW-43〜GW-46とGX-11が通る。F-34のとおり、解散か外されたかは出さない。開けるようになった画面の記録がPRに出る。
 
 <!-- /delegation-task -->
 
@@ -1106,11 +1114,11 @@ WHERE status = 'failed';
   - `tests/e2e/first-slice/group-management.spec.ts`を作る。必要な支援関数だけを`tests/support/first-slice/`に足す。
   - しろとゆうの2人で、外す、抜ける、解散、退会を通す。退会は入力と受け付け画面まで行う。
   - 行った公演が写しで残り、消せること、開けない案内が出ること、最後に選んだグループが開くことを確かめる。
-  - `capturePrScreen`で、切り替え、作るシート、設定、外す・抜ける・解散・退会の確かめ、開けない案内、写しを消す確かめを撮る。
+  - 画面ごとの記録はGM21〜GM24で出ている。このタスクは2人の流れを通すことに集中し、流れの中で通る確かめの画面と開けない案内を`capturePrScreen`で撮る。
 - 読む資料:
   - `tests/e2e/first-slice/`の既存の2人の流れ
   - `tests/support/pr-media.ts`
   - `docs/tests/group-management.md`のGX-02〜GX-07
-- 完了条件: GX-02〜GX-07が通る。AC-07の範囲を満たし、画面の記録がPRに出る。
+- 完了条件: GX-02〜GX-07が通る。AC-07の範囲を満たし、流れの中で撮った画面の記録がPRに出る。
 
 <!-- /delegation-task -->
