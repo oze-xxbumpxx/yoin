@@ -12,41 +12,29 @@ type AttendanceScope = {
 type CountRow = { count: number };
 
 const artistNamesSql = `COALESCE((
-  SELECT json_group_array(ordered_artist.name)
-  FROM (
-    SELECT ar.name
-    FROM catalog_concert_artists ca
-    JOIN catalog_artists ar ON ar.id = ca.artist_id
-    WHERE ca.concert_id = c.id
-    ORDER BY ca.position, ar.id
-  ) AS ordered_artist
+  SELECT json_group_array(ar.name ORDER BY ca.position, ar.id)
+  FROM catalog_concert_artists ca
+  JOIN catalog_artists ar ON ar.id = ca.artist_id
+  WHERE ca.concert_id = c.id
 ), '[]')`;
 
 const artistNameKeysSql = `COALESCE((
-  SELECT json_group_array(ordered_artist.name_key)
-  FROM (
-    SELECT ar.name_key
-    FROM catalog_concert_artists ca
-    JOIN catalog_artists ar ON ar.id = ca.artist_id
-    WHERE ca.concert_id = c.id
-    ORDER BY ca.position, ar.id
-  ) AS ordered_artist
+  SELECT json_group_array(ar.name_key ORDER BY ca.position, ar.id)
+  FROM catalog_concert_artists ca
+  JOIN catalog_artists ar ON ar.id = ca.artist_id
+  WHERE ca.concert_id = c.id
 ), '[]')`;
 
 const setlistSql = `COALESCE((
   SELECT json_group_array(json_object(
-    'title', ordered_item.title,
-    'position', ordered_item.position,
-    'artistName', ordered_item.artist_name,
-    'note', ordered_item.note
-  ))
-  FROM (
-    SELECT si.title, si.position, ar.name AS artist_name, si.note
-    FROM catalog_setlist_items si
-    LEFT JOIN catalog_artists ar ON ar.id = si.artist_id
-    WHERE si.concert_id = c.id
-    ORDER BY si.position, si.id
-  ) AS ordered_item
+    'title', si.title,
+    'position', si.position,
+    'artistName', ar.name,
+    'note', si.note
+  ) ORDER BY si.position, si.id)
+  FROM catalog_setlist_items si
+  LEFT JOIN catalog_artists ar ON ar.id = si.artist_id
+  WHERE si.concert_id = c.id
 ), '[]')`;
 
 function emptyPreview(): ErasurePreview {
