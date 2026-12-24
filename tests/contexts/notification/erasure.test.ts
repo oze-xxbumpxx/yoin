@@ -227,6 +227,36 @@ describe("cancelTicketReminderStatements", () => {
     expect(erasure.cancelTicketReminderStatements({ applicationIds: [], mode: "cancel" })).toEqual([]);
     expect(erasure.cancelTicketReminderStatements({ applicationIds: [], mode: "delete" })).toEqual([]);
   });
+
+  it("申込が26件以上でも1文に結ぶ値が100個以下で全部片づく", async () => {
+    const erasure = notificationErasure({ db });
+    const applicationIds = Array.from({ length: 26 }, (_, index) => `application-${index}`);
+    for (const applicationId of applicationIds) {
+      insertReminder({ dedupeKey: `ticket:${applicationId}:result` });
+    }
+
+    const cancelStatements = erasure.cancelTicketReminderStatements({ applicationIds, mode: "cancel" });
+    for (const statement of cancelStatements) {
+      const bound = (statement as unknown as { values: (string | number | null)[] }).values;
+      expect(bound.length).toBeLessThanOrEqual(100);
+    }
+    await db.batch(cancelStatements);
+    const canceled = sqlite.prepare("SELECT COUNT(*) AS count FROM notification_reminders WHERE status = 'canceled'").get() as { count: number };
+    expect(canceled.count).toBe(26);
+
+    for (const applicationId of applicationIds) {
+      insertReminder({ dedupeKey: `ticket:${applicationId}:payment:eve` });
+    }
+    const deleteStatements = erasure.cancelTicketReminderStatements({ applicationIds, mode: "delete" });
+    for (const statement of deleteStatements) {
+      const bound = (statement as unknown as { values: (string | number | null)[] }).values;
+      expect(bound.length).toBeLessThanOrEqual(100);
+    }
+    await db.batch(deleteStatements);
+    const remaining = sqlite.prepare(`SELECT COUNT(*) AS count FROM notification_reminders
+      WHERE dedupe_key LIKE 'ticket:application-%'`).get() as { count: number };
+    expect(remaining.count).toBe(0);
+  });
 });
 
 describe("statements", () => {
@@ -299,13 +329,29 @@ describe("preview", () => {
 });
 
 describe("senderとの組み立て", () => {
-  it("GN-05: 送信中に取消しが入ると、残りの端末へ送らず再送も起きない", async () => {
-    const erasure = notificationErasure({ db });
+  async function twoDeviceReminder() {
     await insertSubscription("user-b", "https://push.example/d1");
     await insertSubscription("user-b", "https://push.example/d2");
-    const reminder = insertReminder({
+    return insertReminder({
       dedupeKey: "ticket:application-a:result", sendAt: now - 1, recoverUntil: now + 60 * minute,
     });
+  }
+
+  function vapidCredentials() {
+    return { privateKey: vapidPrivateKey, publicKey: vapidPublicKey, subject: "mailto:push-test@example.invalid" };
+  }
+
+  async function expectNoFurtherSend(sender: ReturnType<typeof notificationSender>, pushes: string[], reminderId: string) {
+    now += 10 * minute;
+    const second = await sender.sendDueReminders({ cleanup: false });
+    expect(pushes).toHaveLength(1);
+    expect(second.claimed).toBe(0);
+    expect(reminderRow(reminderId)?.status).toBe("canceled");
+  }
+
+  it("GN-05: 送信の最中に取消しが入ると、残りの端末へ送らず再送も起きない（記録の守りで止まる場合）", async () => {
+    const erasure = notificationErasure({ db });
+    const reminder = await twoDeviceReminder();
 
     const pushes: string[] = [];
     let canceled = false;
@@ -320,9 +366,7 @@ describe("senderとの組み立て", () => {
     }) as typeof fetch;
 
     const sender = notificationSender({
-      db, sendLogDb: sendDb,
-      vapid: { privateKey: vapidPrivateKey, publicKey: vapidPublicKey, subject: "mailto:push-test@example.invalid" },
-      now: () => now, fetchImplementation,
+      db, sendLogDb: sendDb, vapid: vapidCredentials(), now: () => now, fetchImplementation,
     });
 
     const first = await sender.sendDueReminders({ cleanup: false });
@@ -332,10 +376,46 @@ describe("senderとの組み立て", () => {
     expect(row?.status).toBe("canceled");
     expect(row?.claimedAt).toBeNull();
 
-    now += 10 * minute;
-    const second = await sender.sendDueReminders({ cleanup: false });
+    await expectNoFurtherSend(sender, pushes, reminder.id);
+  });
+
+  it("GN-05: 1台目の記録のあとに取消しが入ると、stillOwnedで止まり残りの端末へ送らない", async () => {
+    const erasure = notificationErasure({ db });
+    const reminder = await twoDeviceReminder();
+
+    const pushes: string[] = [];
+    const fetchImplementation = (async (input: RequestInfo | URL) => {
+      pushes.push(String(input));
+      return new Response(null, { status: 201 });
+    }) as typeof fetch;
+
+    let cancelPending = true;
+    const wrappedDb: GroupDatabase = {
+      prepare: (sql) => db.prepare(sql),
+      async batch<T>(statements: GroupStatement[]) {
+        const result = await db.batch<T>(statements);
+        if (cancelPending) {
+          cancelPending = false;
+          await db.batch(erasure.cancelTicketReminderStatements({ applicationIds: ["application-a"], mode: "cancel" }));
+        }
+        return result;
+      },
+    };
+
+    const sender = notificationSender({
+      db: wrappedDb, sendLogDb: sendDb, vapid: vapidCredentials(), now: () => now, fetchImplementation,
+    });
+
+    const first = await sender.sendDueReminders({ cleanup: false });
     expect(pushes).toHaveLength(1);
-    expect(second.claimed).toBe(0);
-    expect(reminderRow(reminder.id)?.status).toBe("canceled");
+    expect(first.lostClaims).toBeGreaterThanOrEqual(1);
+    const row = reminderRow(reminder.id);
+    expect(row?.status).toBe("canceled");
+    expect(row?.claimedAt).toBeNull();
+    const delivered = sqlite.prepare(`SELECT COUNT(*) AS count FROM notification_reminder_deliveries
+      WHERE reminder_id = ? AND status = 'sent'`).get(reminder.id) as { count: number };
+    expect(delivered.count).toBe(1);
+
+    await expectNoFurtherSend(sender, pushes, reminder.id);
   });
 });

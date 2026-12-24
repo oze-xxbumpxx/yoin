@@ -16,21 +16,22 @@ export function notificationErasure({ db }: { db: GroupDatabase }) {
    * mode が "delete" のとき（退会）は行ごと消す。送信結果も先に消すので外部キーの連鎖に依存しない。
    */
   function cancelTicketReminderStatements(scope: TicketReminderErasureScope): GroupStatement[] {
-    const keys = scope.applicationIds.flatMap((applicationId) =>
-      reminderKinds.map((kind) => reminderDedupeKey(applicationId, kind)));
-    if (keys.length === 0) return [];
-    const placeholders = keys.map(() => "?").join(", ");
+    if (scope.applicationIds.length === 0) return [];
+    // D1は1文に結べる値が100個まで。申込の数に寄らず1個に収めるため、キーの列をJSON1個にしてjson_eachで開く
+    const keys = JSON.stringify(scope.applicationIds.flatMap((applicationId) =>
+      reminderKinds.map((kind) => reminderDedupeKey(applicationId, kind))));
+    const keySet = "SELECT value FROM json_each(?)";
     if (scope.mode === "delete") {
       return [
         db.prepare(`DELETE FROM notification_reminder_deliveries WHERE reminder_id IN (
-          SELECT id FROM notification_reminders WHERE dedupe_key IN (${placeholders}))`).bind(...keys),
-        db.prepare(`DELETE FROM notification_reminders WHERE dedupe_key IN (${placeholders})`).bind(...keys),
+          SELECT id FROM notification_reminders WHERE dedupe_key IN (${keySet}))`).bind(keys),
+        db.prepare(`DELETE FROM notification_reminders WHERE dedupe_key IN (${keySet})`).bind(keys),
       ];
     }
     return [
       db.prepare(`UPDATE notification_reminders
         SET status = 'canceled', claimed_at = NULL, retry_at = NULL, dedupe_key = 'history:' || id
-        WHERE dedupe_key IN (${placeholders}) AND status IN ('scheduled', 'held', 'sending')`).bind(...keys),
+        WHERE dedupe_key IN (${keySet}) AND status IN ('scheduled', 'held', 'sending')`).bind(keys),
     ];
   }
 
