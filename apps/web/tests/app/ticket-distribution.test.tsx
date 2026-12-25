@@ -593,3 +593,19 @@ describe("TW ticket distribution sheet", () => {
     expect(control.getAttribute("aria-pressed")).toBe("true");
   });
 });
+
+describe("申込の削除", () => {
+  it("確かめの前には消さず、「やめる」で戻り、「消す」で1回だけ消す", async () => {
+    const deleteTicketApplication = vi.fn(async () => null);
+    renderTicketDetail(ticketApplication(), { deleteTicketApplication });
+
+    fireEvent.click(await screen.findByRole("button", { name: "申込を消す" }));
+    expect(deleteTicketApplication).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "やめる" }));
+    fireEvent.click(screen.getByRole("button", { name: "申込を消す" }));
+    fireEvent.click(screen.getByRole("button", { name: "消す" }));
+
+    await waitFor(() => expect(deleteTicketApplication).toHaveBeenCalledTimes(1));
+    expect(deleteTicketApplication).toHaveBeenCalledWith("band", "application-1");
+  });
+});
