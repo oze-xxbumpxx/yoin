@@ -33,6 +33,7 @@ export default defineScheduled(async (_controller, env) => {
         auth: env.BETTER_AUTH_SECRET as string,
         recovery: env.RECOVERY_TOKEN_SECRET as string,
       },
+      queue: env.QUEUE_ERASURE as Parameters<typeof d1Reconciliation>[0]["queue"],
     }).advance(typeof env.MAINTENANCE === "string" ? env.MAINTENANCE : undefined);
     open = result.state === "inactive";
   });

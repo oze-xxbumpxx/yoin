@@ -1,5 +1,7 @@
 import type { ErasureTarget } from "../../erasure-types.ts";
-import { groupQueries } from "./infrastructure/queries.ts";
+import { GroupError, groupAccess } from "./group-access.ts";
+import { normalizedGroupName } from "./group-name.ts";
+import { groupQueries, isGuardFailure } from "./infrastructure/queries.ts";
 import type { GroupDatabase, GroupStatement } from "./infrastructure/queries.ts";
 
 export type GroupErasureReadiness =
@@ -17,7 +19,8 @@ function linkScope(target: ErasureTarget): { sql: string; values: (string | numb
 
 /** groupの段に入ってよいかを返す。recovery_attemptsは確定または片づけで項目が外れるまで待つ。 */
 export function groupManagement({ db }: { db: GroupDatabase }) {
-  const { query } = groupQueries(db);
+  const { query, guard, membership } = groupQueries(db);
+  const access = groupAccess(db);
 
   async function groupErasureReadiness(target: ErasureTarget): Promise<GroupErasureReadiness> {
     const scope = linkScope(target);
@@ -45,6 +48,38 @@ export function groupManagement({ db }: { db: GroupDatabase }) {
     ).first<CountRow>();
     if (Number(setupPending?.count ?? 0) > 0) return { state: "waiting", reason: "setup_recovery_attempts" };
     return { state: "ready" };
+  }
+
+  function renameInputName(input: unknown): string {
+    if (input === null || typeof input !== "object" || Array.isArray(input) ||
+      Object.keys(input).some((key) => key !== "name")) throw new GroupError("invalid_input");
+    return normalizedGroupName((input as { name?: unknown }).name);
+  }
+
+  function ensureRenameAllowed(group: { kind: "shared" | "personal"; status: "active" | "disbanding"; isOwner: boolean }) {
+    if (!group.isOwner || group.kind !== "shared") throw new GroupError("forbidden");
+    if (group.status !== "active") throw new GroupError("group_closing");
+  }
+
+  /** 同じ名前なら書かず、変えるときだけbatchの先頭で権限と状態を確かめる。 */
+  async function renameGroup(authUserId: string | null, groupId: string, input: unknown) {
+    const { actor, group } = await access.requireGroup(authUserId, groupId);
+    ensureRenameAllowed(group);
+    const name = renameInputName(input);
+    if (name === group.name) return group;
+    try {
+      await db.batch([
+        guard(`${membership} AND g.id = ? AND g.status = 'active' AND g.kind = 'shared' AND g.owner_user_id = ?`,
+          actor.id, groupId, actor.id),
+        query("UPDATE groups_groups SET name = ? WHERE id = ?", name, groupId),
+      ]);
+    } catch (error) {
+      if (!isGuardFailure(error)) throw error;
+      const latest = await access.requireGroup(authUserId, groupId);
+      ensureRenameAllowed(latest.group);
+      throw error;
+    }
+    return { ...group, name };
   }
 
   /** 本体を消す文と12時間後のR2確認を返す。ジョブ行の削除は呼び出し側が同じbatchへ足す。 */
@@ -76,5 +111,5 @@ export function groupManagement({ db }: { db: GroupDatabase }) {
     return statements;
   }
 
-  return { groupErasureReadiness, groupErasureFinalStatements };
+  return { groupErasureReadiness, groupErasureFinalStatements, renameGroup };
 }
