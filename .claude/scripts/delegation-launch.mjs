@@ -182,17 +182,21 @@ async function spawnDevin({ args, clone, logFd }) {
   });
 }
 
-export const CMUX_BIN = '/Applications/cmux.app/Contents/Resources/bin/cmux';
-export const CLOSE_ON_MERGE = join(dirname(fileURLToPath(import.meta.url)), 'cmux-close-on-merge.mjs');
+/** Rexのアプリに入っているCLI。Rexの端末の外ではPATHに無いので、置き場を決め打ちする（1.0.1で確認）。 */
+export const REX_BIN = '/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex';
+export const CLOSE_ON_MERGE = join(dirname(fileURLToPath(import.meta.url)), 'rex-close-on-merge.mjs');
+/** 委譲が作るRexのセッションの名前。同じ名前を何個でも作れるので、消すときは必ずIDで指す。 */
+const DEVIN_LABEL = /^devin-[1-9]\d*$/;
 
 /**
- * cmuxの端末で動かす命令。先にマージの見張り（cmux-close-on-merge.mjs）を裏で動かし、続けて対話のDevinを動かす。
+ * Rexの端末の`sh -c`で動かす命令。先にマージの見張り（rex-close-on-merge.mjs）を裏で動かし、続けて対話のDevinを動かす。
+ * `exec`でshをDevinに置き換えるので、Rexが返すpidがそのままDevinのpidになる。
  * 見張りはPRがマージされたら、この端末を閉じてDevinを止める（2026-12-13 大関さんの依頼）。
  * 見張りは端末の中で動くので、端末を手で閉じれば一緒に終わる。
  */
-export function cmuxCommand({ args, issue, node = process.execPath, closeOnMerge = CLOSE_ON_MERGE }) {
+export function rexCommand({ args, issue, node = process.execPath, closeOnMerge = CLOSE_ON_MERGE }) {
   const watcher = [node, closeOnMerge, String(issue)].map(shellQuote).join(' ');
-  return `${watcher} </dev/null >/dev/null 2>&1 & ${['devin', ...args].map(shellQuote).join(' ')}`;
+  return `${watcher} </dev/null >/dev/null 2>&1 & exec ${['devin', ...args].map(shellQuote).join(' ')}`;
 }
 
 /** シェルの1語として渡せるように、単引用符で囲む。 */
@@ -218,20 +222,49 @@ async function findDevinPid(exportFile, { sleep, tries = 10, run = runFile }) {
   return null;
 }
 
+function parseJson(text) {
+  try { return JSON.parse(text); } catch { return null; }
+}
+
 /**
- * cmuxに新しいワークスペースを作り、その端末で対話の形のDevinを起動する（2026-12-08 大関さんの判断）。
- * 大関さんが画面で見て、途中で話しかけられるようにするため。cmuxのソケットはパスワードの設定で、
- * パスワードはcmuxのCLIが自分で読む。断られたらnullを返し、呼び出し側は裏の起動に切り替える。
+ * ブロックが1つも無い委譲のセッションを消す。Devinが自分で終わるか、端末を手で閉じると、
+ * 空のセッションが残り、Rexのサーバーの上限（64個）を使うため。読めないものは消さない。
+ */
+async function removeEmptySessions({ run, bin, options }) {
+  const list = await run(bin, ['ls', '--json'], options);
+  const sessions = list.ok ? parseJson(list.stdout)?.sessions : null;
+  if (!Array.isArray(sessions)) return;
+  for (const session of sessions.filter((item) => DEVIN_LABEL.test(item?.label ?? '') && typeof item.session_id === 'string')) {
+    const blocks = await run(bin, ['block', 'ls', '-s', session.session_id, '--json'], options);
+    const found = blocks.ok ? parseJson(blocks.stdout)?.blocks : null;
+    if (Array.isArray(found) && found.length === 0) await run(bin, ['kill', session.session_id], options);
+  }
+}
+
+/**
+ * Rexに「devin-<Issue番号>」のセッションを作り、その端末で対話の形のDevinを起動する（2026-12-25 大関さんの依頼でcmuxから移した）。
+ * 大関さんが画面で見て、途中で話しかけられるようにするため。サーバーが止まっていれば`rex new`が起動する。
+ * 断られたらnullを返し、呼び出し側は裏の起動に切り替える。
  * 断られたように見えても、Devinが起動していれば、二重に起動しないよう起動したものとして返す。
  */
-export async function spawnDevinInCmux({ args, clone, issue, exportFile, sleep, bin = CMUX_BIN, run = runFile, node, closeOnMerge }) {
+export async function spawnDevinInRex({ args, clone, issue, exportFile, sleep, bin = REX_BIN, run = runFile, node, closeOnMerge }) {
   if (!existsSync(bin)) return null;
-  const command = cmuxCommand({ args, issue, node, closeOnMerge });
-  const { ok, stdout } = await run(bin, ['new-workspace', '--name', `Devin #${issue}`, '--cwd', clone, '--focus', 'false', '--command', command], { timeout: 10_000, env: { ...process.env, CMUX_QUIET: '1' } });
-  const workspace = /\bworkspace:\d+\b/.exec(stdout)?.[0] ?? null;
-  const pid = await findDevinPid(exportFile, { sleep, tries: ok ? 10 : 3, run });
+  const options = { timeout: 10_000 };
+  await removeEmptySessions({ run, bin, options });
+  const command = rexCommand({ args, issue, node, closeOnMerge });
+  const { ok, stdout } = await run(bin, ['new', `devin-${issue}`, '-c', clone, '--json', '--', '/bin/sh', '-c', command], options);
+  const created = ok ? parseJson(stdout) : null;
+  const session = created?.session_id ?? null;
+  const block = created?.initial_windows?.[0]?.block_ids?.[0] ?? null;
+  let pid = null;
+  if (session !== null && block !== null) {
+    const info = await run(bin, ['block', 'call', '-s', session, '-b', block, 'process'], options);
+    const child = info.ok ? parseJson(info.stdout)?.child?.pid : null;
+    if (Number.isSafeInteger(child) && child > 0) pid = child;
+  }
+  pid ??= await findDevinPid(exportFile, { sleep, tries: ok ? 10 : 3, run });
   if (!ok && pid === null) return null;
-  return { session_id: null, session_url: null, observed_model: 'unknown', pid, surface: 'cmux', workspace };
+  return { session_id: null, session_url: null, observed_model: 'unknown', pid, surface: 'rex', rex_session: session };
 }
 
 export async function launchDelegation(options, dependencies = {}) {
@@ -272,14 +305,14 @@ export async function launchDelegation(options, dependencies = {}) {
       log = privateLog(stateDir, options.issue);
       spawned = true;
       const sleep = dependencies.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
-      // cmuxの画面で起動する。断られたときだけ、委譲を止めないよう裏の起動に切り替える（2026-12-08 大関さんの判断）。
-      let inCmux = null;
+      // Rexの画面で起動する。断られたときだけ、委譲を止めないよう裏の起動に切り替える（2026-12-08 大関さんの判断）。
+      let inRex = null;
       try {
-        inCmux = await (dependencies.spawnInCmux ?? spawnDevinInCmux)({ args: buildDevinArgs({ runner: 'local', model: options.model, promptFile, exportFile, interactive: true }), clone, issue: options.issue, exportFile, sleep });
+        inRex = await (dependencies.spawnInRex ?? spawnDevinInRex)({ args: buildDevinArgs({ runner: 'local', model: options.model, promptFile, exportFile, interactive: true }), clone, issue: options.issue, exportFile, sleep });
       } catch {
-        inCmux = null;
+        inRex = null;
       }
-      observed = inCmux ?? { ...(await (dependencies.spawnOnce ?? spawnDevin)({ args: buildDevinArgs({ runner: 'local', model: options.model, promptFile, exportFile }), clone, logFd: log.fd })), surface: 'background', surface_reason: 'cmuxで起動できなかったため、裏で起動した' };
+      observed = inRex ?? { ...(await (dependencies.spawnOnce ?? spawnDevin)({ args: buildDevinArgs({ runner: 'local', model: options.model, promptFile, exportFile }), clone, logFd: log.fd })), surface: 'background', surface_reason: 'Rexで起動できなかったため、裏で起動した' };
     } catch {
       observed = null;
     } finally {
@@ -289,7 +322,7 @@ export async function launchDelegation(options, dependencies = {}) {
     }
     // 手元のセッションにURLは無い。IDは起動の前後の一覧の差で決める。
     const sessionId = observed === null ? null : await observeLocalSession({ before, clone, exportFile, listSessions, sleep: dependencies.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms))), now: dependencies.now, observeMs: dependencies.observeMs, intervalMs: dependencies.intervalMs });
-    const surface = observed === null ? {} : { surface: observed.surface, ...(observed.workspace ? { workspace: observed.workspace } : {}), ...(observed.surface_reason ? { surface_reason: observed.surface_reason } : {}) };
+    const surface = observed === null ? {} : { surface: observed.surface, ...(observed.rex_session ? { rex_session: observed.rex_session } : {}), ...(observed.surface_reason ? { surface_reason: observed.surface_reason } : {}) };
     if (sessionId !== null) return { exitCode: 0, state: 'running', issue: options.issue, runner: 'local', requested_model: options.model, session_id: sessionId, pid: observed.pid ?? null, ...surface };
     return { exitCode: 4, state: 'launch_unknown', issue: options.issue, reason: '起動結果を確かめてください（devin listとログ）。自動で起動し直しません', ...surface };
   } finally {
