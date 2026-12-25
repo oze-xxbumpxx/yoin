@@ -300,7 +300,14 @@ export function groupManagement({ db, now: clock }: { db: GroupDatabase; now?: (
   async function disbandGroup(authUserId: string | null, groupId: string, input: unknown): Promise<DisbandGroupResult> {
     const jobId = disbandErasureJobId(groupId);
     if (await acceptedDisbandReplay(authUserId, groupId)) return { jobId };
-    const context = await readDisband(authUserId, groupId, input);
+    let context: Awaited<ReturnType<typeof readDisband>>;
+    try {
+      context = await readDisband(authUserId, groupId, input);
+    } catch (error) {
+      if (error instanceof GroupError && error.code === "group_closing" &&
+        await acceptedDisbandReplay(authUserId, groupId)) return { jobId };
+      throw error;
+    }
     const timestamp = now();
     try {
       await db.batch([

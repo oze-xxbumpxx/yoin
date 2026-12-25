@@ -908,6 +908,11 @@ describe("GAPI disband acceptance", () => {
     expect(response.body).toMatchObject({ code: "stale_version" });
     expect(storedGroupRow(groupId)).toMatchObject({ status: "active", name: "Renamed" });
     expect(jobCount()).toBe(0);
+
+    const again = await disband("a", groupId, { name: "Renamed" }, { queue: recordingQueue().queue });
+    expect(again.status).toBe(202);
+    expect(storedGroupRow(groupId)?.status).toBe("disbanding");
+    expect(jobCount()).toBe(1);
   });
 
   it("GAPI-21 rejects non-owners, outsiders and personal groups, then accepts only the owner's retry", async () => {
@@ -946,6 +951,41 @@ describe("GAPI disband acceptance", () => {
     const ownerWithoutActiveMembership = await disband("a", groupId, input, { queue: producer.queue });
     expect(ownerWithoutActiveMembership.status).toBe(202);
     expect(jobCount()).toBe(1);
+  });
+
+  it("GAPI-21 rechecks the disband job when the first acceptance commits before the retry read", async () => {
+    const groupId = fixture.catalog.groupId;
+    const jobId = disbandErasureJobId(groupId);
+    const db = fixture.catalog.db;
+    let lookedForJob = false;
+    let committed = false;
+    const racingDb: GroupDatabase = {
+      prepare: (sql) => {
+        if (sql === "SELECT id FROM groups_erasure_jobs WHERE id = ?") lookedForJob = true;
+        if (lookedForJob && !committed && sql.includes("FROM groups_users WHERE auth_user_id = ?")) {
+          committed = true;
+          fixture.catalog.sqlite.prepare("UPDATE groups_groups SET status = 'disbanding' WHERE id = ?").run(groupId);
+          fixture.catalog.sqlite.prepare(`INSERT INTO groups_erasure_jobs
+            (id, kind, group_id, user_id, drafts_prefixes, step, status, attempts, last_error, created_at, updated_at, queued_at)
+            VALUES (?, 'disband', ?, NULL, NULL, 'attendance', 'running', 0, NULL, ?, ?, ?)`)
+            .run(jobId, groupId, start, start, start);
+        }
+        return db.prepare(sql);
+      },
+      async batch<T>(statements: GroupStatement[]) {
+        return db.batch<T>(statements);
+      },
+    };
+    const producer = recordingQueue();
+
+    const response = await disband("a", groupId, { name: "G" }, { database: racingDb, queue: producer.queue });
+
+    expect(committed).toBe(true);
+    expect(response.status).toBe(202);
+    expect(response.body).toEqual({ accepted: true });
+    expect(producer.sent).toEqual([{ jobId }]);
+    expect(jobCount()).toBe(1);
+    expect(storedJob(jobId)).toMatchObject({ status: "running" });
   });
 
   it.each([
