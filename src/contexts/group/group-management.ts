@@ -1,5 +1,5 @@
-import { disbandErasureJobId, leaveErasureJobId } from "../../erasure-types.ts";
-import type { DisbandErasureJobId, ErasureTarget, LeaveErasureJobId } from "../../erasure-types.ts";
+import { disbandErasureJobId, leaveErasureJobId, withdrawErasureJobId } from "../../erasure-types.ts";
+import type { DisbandErasureJobId, ErasureTarget, LeaveErasureJobId, WithdrawErasureJobId } from "../../erasure-types.ts";
 import { GroupError, groupAccess } from "./group-access.ts";
 import { normalizedGroupName } from "./group-name.ts";
 import { groupQueries, isGuardFailure } from "./infrastructure/queries.ts";
@@ -37,6 +37,33 @@ export type RemoveMemberResult = {
 
 export type DisbandGroupResult = {
   jobId: DisbandErasureJobId;
+};
+
+export type WithdrawResult = {
+  jobId: WithdrawErasureJobId;
+  childJobIds: DisbandErasureJobId[];
+};
+
+type WithdrawalMembership = {
+  groupId: string;
+  joinedAt: number;
+};
+
+type WithdrawalOwnerGroup = {
+  groupId: string;
+  kind: "shared" | "personal";
+  status: "active" | "disbanding";
+};
+
+type WithdrawalContext = {
+  actorId: string;
+  authUserId: string;
+  memberships: WithdrawalMembership[];
+  ownedGroups: WithdrawalOwnerGroup[];
+  activeSharedGroupIds: string[];
+  activeCandidates: { groupId: string; userId: string }[];
+  transfers: { groupId: string; nextOwnerUserId: string }[];
+  closingGroupIds: string[];
 };
 
 function linkScope(target: ErasureTarget): { sql: string; values: (string | number | null)[] } {
@@ -263,6 +290,226 @@ export function groupManagement({ db, now: clock }: { db: GroupDatabase; now?: (
     return { jobId };
   }
 
+  async function readWithdrawal(authUserId: string): Promise<WithdrawalContext> {
+    const actor = await access.requireUser(authUserId);
+    const memberships = (await query(
+      `SELECT group_id AS groupId, joined_at AS joinedAt FROM groups_members WHERE user_id = ? ORDER BY group_id`,
+      actor.id,
+    ).all<WithdrawalMembership>()).results;
+    const ownedGroups = (await query(
+      `SELECT id AS groupId, kind, status FROM groups_groups WHERE owner_user_id = ? ORDER BY id`,
+      actor.id,
+    ).all<WithdrawalOwnerGroup>()).results;
+
+    const activeSharedIds = ownedGroups
+      .filter((group) => group.status === "active" && group.kind === "shared")
+      .map((group) => group.groupId);
+    const successorRows = activeSharedIds.length === 0 ? [] : (await query(
+      `SELECT m.group_id AS groupId, m.user_id AS userId, m.joined_at AS joinedAt
+      FROM groups_members m JOIN groups_users u ON u.id = m.user_id
+      WHERE m.group_id IN (${activeSharedIds.map(() => "?").join(", ")})
+        AND m.user_id <> ? AND m.status = 'active' AND u.status = 'active'
+      ORDER BY m.group_id, m.joined_at, m.user_id`,
+      ...activeSharedIds,
+      actor.id,
+    ).all<{ groupId: string; userId: string; joinedAt: number }>()).results;
+    const successors = new Map<string, string>();
+    for (const row of successorRows) {
+      if (!successors.has(row.groupId)) successors.set(row.groupId, row.userId);
+    }
+
+    const transfers: { groupId: string; nextOwnerUserId: string }[] = [];
+    const closingGroupIds: string[] = [];
+    for (const group of ownedGroups) {
+      if (group.status !== "active") continue;
+      const nextOwnerUserId = group.kind === "shared" ? successors.get(group.groupId) : undefined;
+      if (nextOwnerUserId !== undefined) transfers.push({ groupId: group.groupId, nextOwnerUserId });
+      else closingGroupIds.push(group.groupId);
+    }
+    return {
+      actorId: actor.id,
+      authUserId,
+      memberships,
+      ownedGroups,
+      activeSharedGroupIds: activeSharedIds,
+      activeCandidates: successorRows.map((row) => ({ groupId: row.groupId, userId: row.userId })),
+      transfers,
+      closingGroupIds,
+    };
+  }
+
+  async function acceptedWithdrawal(authUserId: string | null): Promise<WithdrawResult | null> {
+    if (authUserId === null) return null;
+    const row = await query(
+      `SELECT u.id, u.status, j.id AS jobId FROM groups_users u
+      LEFT JOIN groups_erasure_jobs j ON j.id = 'withdraw:' || u.id
+      WHERE u.auth_user_id = ?`,
+      authUserId,
+    ).first<{ id: string; status: "active" | "withdrawing"; jobId: string | null }>();
+    if (row === null || row.status !== "withdrawing" || row.jobId === null) return null;
+    const children = await query(
+      `SELECT j.id FROM groups_erasure_jobs j JOIN groups_groups g ON g.id = j.group_id
+      WHERE j.kind = 'disband' AND g.owner_user_id = ? ORDER BY j.id`,
+      row.id,
+    ).all<{ id: string }>();
+    return {
+      jobId: withdrawErasureJobId(row.id),
+      childJobIds: children.results.map((child) => child.id as DisbandErasureJobId),
+    };
+  }
+
+  function tupleIn(rowCount: number, columnCount: number): string {
+    const tuple = `(${Array.from({ length: columnCount }, () => "?").join(", ")})`;
+    return `IN (${Array.from({ length: rowCount }, () => tuple).join(", ")})`;
+  }
+
+  function withdrawalGuards(context: WithdrawalContext, jobId: WithdrawErasureJobId, childJobIds: DisbandErasureJobId[]) {
+    const statements = [
+      guard("SELECT 1 FROM groups_users WHERE id = ? AND status = 'active'", context.actorId),
+      guard("SELECT 1 WHERE (SELECT count(*) FROM groups_members WHERE user_id = ?) = ?", context.actorId, context.memberships.length),
+      guard("SELECT 1 WHERE (SELECT count(*) FROM groups_groups WHERE owner_user_id = ?) = ?", context.actorId, context.ownedGroups.length),
+    ];
+    if (context.memberships.length > 0) {
+      statements.push(guard(
+        `SELECT 1 WHERE (SELECT count(*) FROM groups_members
+          WHERE user_id = ? AND (group_id, joined_at) ${tupleIn(context.memberships.length, 2)}) = ?`,
+        context.actorId,
+        ...context.memberships.flatMap((member) => [member.groupId, member.joinedAt]),
+        context.memberships.length,
+      ));
+    }
+    if (context.ownedGroups.length > 0) {
+      statements.push(guard(
+        `SELECT 1 WHERE (SELECT count(*) FROM groups_groups
+          WHERE owner_user_id = ? AND (id, kind, status) ${tupleIn(context.ownedGroups.length, 3)}) = ?`,
+        context.actorId,
+        ...context.ownedGroups.flatMap((group) => [group.groupId, group.kind, group.status]),
+        context.ownedGroups.length,
+      ));
+    }
+    if (context.activeSharedGroupIds.length > 0) {
+      const groupIds = context.activeSharedGroupIds.map(() => "?").join(", ");
+      statements.push(guard(
+        `SELECT 1 WHERE (SELECT count(*) FROM groups_members m JOIN groups_users u ON u.id = m.user_id
+          WHERE m.group_id IN (${groupIds}) AND m.user_id <> ? AND m.status = 'active' AND u.status = 'active') = ?`,
+        ...context.activeSharedGroupIds,
+        context.actorId,
+        context.activeCandidates.length,
+      ));
+      if (context.activeCandidates.length > 0) {
+        statements.push(guard(
+          `SELECT 1 WHERE (SELECT count(*) FROM groups_members m JOIN groups_users u ON u.id = m.user_id
+            WHERE (m.group_id, m.user_id) ${tupleIn(context.activeCandidates.length, 2)}
+              AND m.user_id <> ? AND m.status = 'active' AND u.status = 'active') = ?`,
+          ...context.activeCandidates.flatMap((member) => [member.groupId, member.userId]),
+          context.actorId,
+          context.activeCandidates.length,
+        ));
+      }
+    }
+    const jobIds = [jobId, ...childJobIds];
+    statements.push(guard(
+      `SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM groups_erasure_jobs WHERE id IN (${jobIds.map(() => "?").join(", ")}))`,
+      ...jobIds,
+    ));
+    return statements;
+  }
+
+  function withdrawalWriteStatements(
+    context: WithdrawalContext,
+    jobId: WithdrawErasureJobId,
+    childJobIds: DisbandErasureJobId[],
+    draftsPrefix: (groupId: string, userId: string, joinedAt: number) => string,
+    timestamp: number,
+  ) {
+    const statements: GroupStatement[] = [];
+    if (context.transfers.length > 0) {
+      const cases = context.transfers.map(() => "WHEN id = ? THEN ?").join(" ");
+      const ids = context.transfers.map(() => "?").join(", ");
+      statements.push(query(
+        `UPDATE groups_groups SET owner_user_id = CASE ${cases} ELSE owner_user_id END WHERE id IN (${ids})`,
+        ...context.transfers.flatMap((transfer) => [transfer.groupId, transfer.nextOwnerUserId]),
+        ...context.transfers.map((transfer) => transfer.groupId),
+      ));
+    }
+    if (context.closingGroupIds.length > 0) {
+      const ids = context.closingGroupIds.map(() => "?").join(", ");
+      statements.push(
+        query(`UPDATE groups_groups SET status = 'disbanding' WHERE id IN (${ids})`, ...context.closingGroupIds),
+        query(
+          `UPDATE groups_invite_links SET revoked_at = ? WHERE revoked_at IS NULL AND group_id IN (${ids})`,
+          timestamp,
+          ...context.closingGroupIds,
+        ),
+        query(
+          `UPDATE groups_recovery_links SET revoked_at = ?
+          WHERE group_id IN (${ids}) AND used_at IS NULL AND revoked_at IS NULL`,
+          timestamp,
+          ...context.closingGroupIds,
+        ),
+        query(
+          `INSERT INTO groups_erasure_jobs
+          (id, kind, group_id, user_id, drafts_prefixes, step, status, attempts, last_error, created_at, updated_at, queued_at)
+          VALUES ${context.closingGroupIds.map(() => "(?, 'disband', ?, NULL, NULL, 'attendance', 'running', 0, NULL, ?, ?, ?)").join(", ")}`,
+          ...context.closingGroupIds.flatMap((groupId, index) => [childJobIds[index], groupId, timestamp, timestamp, timestamp]),
+        ),
+      );
+    }
+    statements.push(
+      query(`UPDATE groups_recovery_links SET revoked_at = ?
+        WHERE user_id = ? AND used_at IS NULL AND revoked_at IS NULL`, timestamp, context.actorId),
+      query("UPDATE groups_users SET status = 'withdrawing' WHERE id = ?", context.actorId),
+      query("DELETE FROM auth_session WHERE userId = ?", context.authUserId),
+      query(`INSERT INTO groups_erasure_jobs
+        (id, kind, group_id, user_id, drafts_prefixes, step, status, attempts, last_error, created_at, updated_at, queued_at)
+        VALUES (?, 'withdraw', NULL, ?, ?, 'attendance', 'running', 0, NULL, ?, ?, ?)`,
+        jobId,
+        context.actorId,
+        JSON.stringify(context.memberships.map((member) => draftsPrefix(member.groupId, context.actorId, member.joinedAt))),
+        timestamp,
+        timestamp,
+        timestamp),
+    );
+    return statements;
+  }
+
+  async function withdraw(
+    authUserId: string | null,
+    draftsPrefix: (groupId: string, userId: string, joinedAt: number) => string,
+  ): Promise<WithdrawResult> {
+    if (authUserId === null) throw new GroupError("unauthenticated");
+    const accepted = await acceptedWithdrawal(authUserId);
+    if (accepted !== null) return accepted;
+    let context: WithdrawalContext;
+    try {
+      context = await readWithdrawal(authUserId);
+    } catch (error) {
+      if (error instanceof GroupError && (error.code === "account_closing" || error.code === "not_registered")) {
+        const replay = await acceptedWithdrawal(authUserId);
+        if (replay !== null) return replay;
+      }
+      throw error;
+    }
+
+    const jobId = withdrawErasureJobId(context.actorId);
+    const childJobIds = context.closingGroupIds.map((groupId) => disbandErasureJobId(groupId));
+    const timestamp = now();
+    const statements = [
+      ...withdrawalGuards(context, jobId, childJobIds),
+      ...withdrawalWriteStatements(context, jobId, childJobIds, draftsPrefix, timestamp),
+    ];
+    try {
+      await db.batch(statements);
+    } catch (error) {
+      const replay = await acceptedWithdrawal(authUserId);
+      if (replay !== null) return replay;
+      if (!isGuardFailure(error)) throw error;
+      await readWithdrawal(authUserId);
+      throw new GroupError("invalid_transition");
+    }
+    return { jobId, childJobIds };
+  }
+
   function disbandInputName(input: unknown): string {
     if (input === null || typeof input !== "object" || Array.isArray(input) ||
       Object.keys(input).some((key) => key !== "name")) throw new GroupError("invalid_input");
@@ -372,5 +619,5 @@ export function groupManagement({ db, now: clock }: { db: GroupDatabase; now?: (
     return statements;
   }
 
-  return { groupErasureReadiness, groupErasureFinalStatements, renameGroup, removeMember, disbandGroup };
+  return { groupErasureReadiness, groupErasureFinalStatements, renameGroup, removeMember, disbandGroup, withdraw };
 }

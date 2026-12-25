@@ -4,8 +4,10 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { groupRequest } from "../../../routes/api/_group.ts";
 import { erasureRunner } from "../../../src/erasure.ts";
-import { disbandErasureJobId, leaveErasureJobId } from "../../../src/erasure-types.ts";
-import { groupRegistration, newUuid7 } from "../../../src/contexts/group/index.ts";
+import { requeueStuckErasureJobs } from "../../../src/erasure-cron.ts";
+import { disbandErasureJobId, leaveErasureJobId, withdrawErasureJobId } from "../../../src/erasure-types.ts";
+import type { ErasureJobId } from "../../../src/erasure-types.ts";
+import { groupRegistration, newUuid7, registrationAuth } from "../../../src/contexts/group/index.ts";
 import type { GroupDatabase, GroupStatement, RegistrationSession } from "../../../src/contexts/group/index.ts";
 import { merchDraftObjectsPrefix } from "../../../src/contexts/merch/index.ts";
 import type { MerchStorage } from "../../../src/contexts/merch/index.ts";
@@ -132,7 +134,7 @@ async function api(operation: Operation, options: {
   queue?: TestQueue;
 } = {}) {
   const ungrouped = operation === "myGroups" || operation === "createGroup" || operation === "completeSetup" ||
-    operation === "myAttendance";
+    operation === "myAttendance" || operation === "withdraw";
   const method = options.method ?? (options.input === undefined ? "GET" : "POST");
   const headers = new Headers({ Origin: origin });
   if (options.input !== undefined || options.rawBody !== undefined) headers.set("Content-Type", "application/json");
@@ -177,6 +179,16 @@ function removeMember(
   });
 }
 
+function withdraw(
+  as: UserKey | null,
+  options: { database?: GroupDatabase; queue?: TestQueue; input?: unknown; rawBody?: string } = {},
+) {
+  return api("withdraw", {
+    as, method: "DELETE", input: options.input, rawBody: options.rawBody,
+    database: options.database, queue: options.queue,
+  });
+}
+
 function disband(
   as: UserKey | null,
   groupId: string,
@@ -206,21 +218,21 @@ const emptyStorage: MerchStorage = {
   async list() { return { objects: [], truncated: false }; },
 };
 
-async function finishErasureJob(jobId: ReturnType<typeof leaveErasureJobId>) {
+async function finishErasureJob(jobId: ErasureJobId) {
   const runner = erasureRunner({
     db: fixture.catalog.db,
     sendLogDb: sendDb,
     storage: emptyStorage,
     now: () => start + 20_000,
   });
-  for (let attempt = 0; attempt < 8; attempt += 1) {
+  for (let attempt = 0; attempt < 30; attempt += 1) {
     const result = await runner.advance(jobId);
     if (result.outcome === "completed") return;
     if (result.outcome === "failed" || result.outcome === "retry" || result.outcome === "missing") {
       throw new Error(`erasure job did not complete: ${result.outcome}`);
     }
   }
-  throw new Error("erasure job did not finish within 8 advances");
+  throw new Error("erasure job did not finish within 30 advances");
 }
 
 function storedMember(groupId: string, userId: string) {
@@ -1078,5 +1090,399 @@ describe("GAPI disband acceptance", () => {
     } finally {
       log.mockRestore();
     }
+  });
+});
+
+
+describe("GAPI withdrawal", () => {
+  function insertOwnedGroup(groupId: string, name: string, owner: UserKey) {
+    fixture.catalog.sqlite.prepare("INSERT INTO groups_groups (id, name, owner_user_id, kind, status, created_at) VALUES (?, ?, ?, 'shared', 'active', ?)")
+      .run(groupId, name, fixture.catalog.users[owner].user, start);
+  }
+
+  function insertMembership(groupId: string, user: UserKey, joinedAt: number) {
+    fixture.catalog.sqlite.prepare("INSERT INTO groups_members (group_id, user_id, joined_at, status) VALUES (?, ?, ?, 'active')")
+      .run(groupId, fixture.catalog.users[user].user, joinedAt);
+  }
+
+  function withdrawalOwnedGroups(options: { sameSuccessorJoinedAt?: boolean } = {}) {
+    const transferGroup = fixture.catalog.id();
+    const soleGroup = fixture.catalog.id();
+    insertOwnedGroup(transferGroup, "Transfer", "b");
+    insertOwnedGroup(soleGroup, "Sole", "b");
+    insertMembership(transferGroup, "b", start + 1_000);
+    insertMembership(transferGroup, "c", start + (options.sameSuccessorJoinedAt === true ? 2_000 : 1_500));
+    insertMembership(transferGroup, "d", start + 2_000);
+    insertMembership(soleGroup, "b", start + 1_000);
+    return { transferGroup, soleGroup };
+  }
+
+  function withdrawalMembershipRows(userId: string) {
+    return fixture.catalog.sqlite.prepare(
+      "SELECT group_id AS groupId, joined_at AS joinedAt FROM groups_members WHERE user_id = ? ORDER BY group_id",
+    ).all(userId) as { groupId: string; joinedAt: number }[];
+  }
+
+  function insertPasskey(user: UserKey, credentialId = `credential-${user}`) {
+    fixture.catalog.sqlite.prepare(`INSERT INTO auth_passkey (id, userId, publicKey, credentialID, counter, deviceType, backedUp)
+      VALUES (?, ?, 'public', ?, 0, 'singleDevice', 0)`).run(`passkey-${user}`, fixture.catalog.users[user].auth, credentialId);
+  }
+
+  function insertSession(user: UserKey) {
+    fixture.catalog.sqlite.prepare(`INSERT INTO auth_session (id, userId, token, expiresAt, createdAt, updatedAt)
+      VALUES (?, ?, ?, ?, ?, ?)`).run(`session-${user}`, fixture.catalog.users[user].auth, `token-${user}`, start + 60_000, start, start);
+  }
+
+  function registrationCookie(headers: Headers) {
+    const header = headers.get("set-cookie") ?? "";
+    const match = /(?:^|,\s*)__Host-yoin\.registration=([^;,]+)/u.exec(header);
+    if (match?.[1] === undefined) throw new Error("registration cookie missing");
+    return `__Host-yoin.registration=${match[1]}`;
+  }
+
+  async function persistedRegistration(ticketCookie: string, authUserId: string) {
+    const ticket = ticketCookie.slice("__Host-yoin.registration=".length);
+    const register = groupRegistration({
+      db: fixture.catalog.db,
+      secrets,
+      discardRegistration: async () => {},
+    });
+    const proof = await register.verifyTicket(ticket);
+    if (proof === null) throw new Error("registration proof missing");
+    fixture.catalog.sqlite.prepare(`INSERT INTO auth_user (id, name, email, emailVerified, createdAt, updatedAt, ticketId)
+      VALUES (?, 'Fixture', ?, 0, ?, ?, ?)`).run(authUserId, `${authUserId}@example.invalid`, start, start, proof.ticketId);
+    fixture.catalog.sqlite.prepare(`INSERT INTO auth_passkey (id, userId, publicKey, credentialID, counter, deviceType, backedUp)
+      VALUES (?, ?, 'public', ?, 0, 'singleDevice', 0)`).run(`passkey-${authUserId}`, authUserId, `credential-${authUserId}`);
+    fixture.catalog.sqlite.prepare(`INSERT INTO auth_session (id, userId, token, expiresAt, createdAt, updatedAt, registrationTicketId)
+      VALUES (?, ?, ?, ?, ?, ?, ?)`).run(`session-${authUserId}`, authUserId, `token-${authUserId}`, start + 60_000, start, start, proof.ticketId);
+    const registrationSession: RegistrationSession = {
+      authSessionId: `session-${authUserId}`,
+      authUserId,
+      registrationTicketId: proof.ticketId,
+      recoveryId: null,
+    };
+    return registrationSession;
+  }
+
+  it("GAPI-23 accepts withdrawal, transfers owned groups, closes the rest, and stores all state in one acceptance", async () => {
+    const user = fixture.catalog.users.b;
+    const { transferGroup, soleGroup } = withdrawalOwnedGroups();
+    const recoveryId = insertRecoveryLink(user.user);
+    const producer = recordingQueue();
+
+    const response = await withdraw("b", { queue: producer.queue });
+
+    const jobId = withdrawErasureJobId(user.user);
+    const childJobIds = [fixture.ids.personalB, soleGroup].sort().map((groupId) => disbandErasureJobId(groupId));
+    expect(response.status).toBe(202);
+    expect(response.body).toEqual({ accepted: true });
+    expect(producer.sent).toEqual([...childJobIds, jobId].map((id) => ({ jobId: id })));
+    expect(storedGroupRow(transferGroup)).toMatchObject({ status: "active", ownerUserId: fixture.catalog.users.c.user });
+    expect(storedGroupRow(soleGroup)?.status).toBe("disbanding");
+    expect(storedGroupRow(fixture.ids.personalB)?.status).toBe("disbanding");
+    for (const childJobId of childJobIds) {
+      expect(storedJob(childJobId)).toMatchObject({ kind: "disband", step: "attendance", status: "running" });
+    }
+    const membershipRows = withdrawalMembershipRows(user.user);
+    expect(storedJob(jobId)).toMatchObject({
+      kind: "withdraw",
+      userId: user.user,
+      draftsPrefixes: JSON.stringify(membershipRows.map((member) => merchDraftObjectsPrefix(member.groupId, user.user, member.joinedAt))),
+      step: "attendance",
+      status: "running",
+      attempts: 0,
+      lastError: null,
+    });
+    expect(fixture.catalog.sqlite.prepare("SELECT status FROM groups_users WHERE id = ?").get(user.user)?.status).toBe("withdrawing");
+    expect(fixture.catalog.sqlite.prepare("SELECT count(*) AS count FROM auth_session WHERE userId = ?").get(user.auth)?.count).toBe(0);
+    expect(recoveryRevokedAt(recoveryId)).not.toBeNull();
+  });
+
+  it("GAPI-24 makes a repeated withdrawal unauthenticated and does not create another job", async () => {
+    const user = fixture.catalog.users.b;
+    const first = await withdraw("b", { queue: recordingQueue().queue });
+    expect(first.status).toBe(202);
+    const count = jobCount();
+
+    const second = await withdraw("b", { queue: recordingQueue().queue });
+
+    expect(second.status).toBe(401);
+    expect(jobCount()).toBe(count);
+    expect(storedJob(withdrawErasureJobId(user.user))).toMatchObject({ status: "running" });
+  });
+
+  it("GAPI-25 chooses the earliest active member and breaks joined_at ties by user id", async () => {
+    const user = fixture.catalog.users.b;
+    const { transferGroup } = withdrawalOwnedGroups({ sameSuccessorJoinedAt: true });
+    const expectedOwner = [fixture.catalog.users.c.user, fixture.catalog.users.d.user].sort()[0];
+
+    const response = await withdraw("b", { queue: recordingQueue().queue });
+
+    expect(response.status).toBe(202);
+    expect(storedGroupRow(transferGroup)).toMatchObject({ status: "active", ownerUserId: expectedOwner });
+    expect(storedGroupRow(fixture.ids.personalB)?.status).toBe("disbanding");
+  });
+
+  it("GAPI-26 keeps a withdrawing user from creating groups or entering through invitation links", async () => {
+    const invite = await issueInvite();
+    const response = await withdraw("b", { queue: recordingQueue().queue });
+    expect(response.status).toBe(202);
+    insertSession("b");
+    const groupCount = fixture.catalog.count("groups_groups");
+    const memberCount = fixture.catalog.count("groups_members");
+
+    const created = await api("createGroup", {
+      as: "b", input: { groupId: fixture.catalog.id(), name: "New" }, method: "POST",
+    });
+    const read = await api("readInvite", { as: "b", id: invite.token });
+    const accepted = await api("acceptInvite", { as: "b", id: invite.token, input: {}, method: "POST" });
+
+    expect(created.status).toBe(403);
+    expect(created.body).toMatchObject({ code: "account_closing" });
+    expect(read.status).toBe(403);
+    expect(read.body).toMatchObject({ code: "account_closing" });
+    expect(accepted.status).toBe(403);
+    expect(accepted.body).toMatchObject({ code: "account_closing" });
+    expect(fixture.catalog.count("groups_groups")).toBe(groupCount);
+    expect(fixture.catalog.count("groups_members")).toBe(memberCount);
+  });
+
+  it("GAPI-27 blocks passkey sign-in and API reads and writes immediately after acceptance", async () => {
+    const user = fixture.catalog.users.b;
+    const invite = await issueInvite();
+    insertPasskey("b");
+    const response = await withdraw("b", { queue: recordingQueue().queue });
+    expect(response.status).toBe(202);
+
+    const auth = registrationAuth(fixture.catalog.db, sendDb);
+    expect(await auth.signInBlock(`credential-b`)).toBe("forbidden");
+    expect(fixture.catalog.sqlite.prepare("SELECT count(*) AS count FROM auth_session WHERE userId = ?").get(user.auth)?.count).toBe(0);
+    for (const result of [
+      await api("me", { as: "b" }),
+      await api("createGroup", { as: "b", input: { groupId: fixture.catalog.id(), name: "New" }, method: "POST" }),
+      await api("restartInvite", { as: "b", id: invite.token, method: "POST" }),
+    ]) {
+      expect(result.status).toBe(401);
+    }
+    insertSession("b");
+    const restarted = await api("restartInvite", { as: "b", id: invite.token, method: "POST" });
+    expect(restarted.status).toBe(403);
+    expect(restarted.body).toMatchObject({ code: "account_closing" });
+    expect(fixture.catalog.sqlite.prepare("SELECT count(*) AS count FROM auth_passkey WHERE userId = ?").get(user.auth)?.count).toBe(1);
+  });
+
+  it("GAPI-29 returns 202 and leaves withdrawal jobs when one queue send fails, logging only the event kind", async () => {
+    const user = fixture.catalog.users.b;
+    withdrawalOwnedGroups();
+    const withdrawJobId = withdrawErasureJobId(user.user);
+    const sent: { jobId: string }[] = [];
+    const queue: TestQueue = {
+      async send(message) {
+        if (message.jobId === withdrawJobId) throw new Error("sensitive queue failure fixture");
+        sent.push(message);
+      },
+    };
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const response = await withdraw("b", { queue });
+
+      expect(response.status).toBe(202);
+      expect(sent.length).toBeGreaterThan(0);
+      expect(sent.some((message) => message.jobId === withdrawJobId)).toBe(false);
+      expect(storedJob(withdrawJobId)).toMatchObject({ status: "running" });
+      expect(log).toHaveBeenCalledTimes(1);
+      expect(log).toHaveBeenCalledWith("erasure_queue_send_failed");
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it("GE-14 connects a failed withdrawal queue send to Cron requeueing the stored jobs", async () => {
+    const user = fixture.catalog.users.b;
+    withdrawalOwnedGroups();
+    const failingQueue: TestQueue = {
+      async send() {
+        throw new Error("sensitive queue failure fixture");
+      },
+    };
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    let response;
+    try {
+      response = await withdraw("b", { queue: failingQueue });
+    } finally {
+      log.mockRestore();
+    }
+    expect(response.status).toBe(202);
+    const storedIds = (fixture.catalog.sqlite.prepare("SELECT id FROM groups_erasure_jobs ORDER BY id").all() as { id: string }[])
+      .map((row) => row.id);
+    expect(storedIds).toContain(withdrawErasureJobId(user.user));
+
+    const producer = recordingQueue();
+    const requeued = await requeueStuckErasureJobs({
+      db: fixture.catalog.db,
+      sendLogDb: sendDb,
+      storage: emptyStorage,
+      queue: producer.queue,
+      now: () => Date.now() + 16 * 60_000,
+    });
+
+    expect(requeued).toEqual({ candidates: storedIds.length, requeued: storedIds.length });
+    expect(producer.sent.map((message) => message.jobId).sort()).toEqual(storedIds.sort());
+  });
+
+  it("GAPI-30 rejects malformed withdrawal input and accepts an empty object as the empty body", async () => {
+    for (const input of [{ unknown: true }, [], null]) {
+      const response = await withdraw("b", { input, queue: recordingQueue().queue });
+      expect(response.status).toBe(422);
+      expect(response.body).toMatchObject({ code: "invalid_input" });
+    }
+    const broken = await withdraw("b", { rawBody: "not-json", queue: recordingQueue().queue });
+    expect(broken.status).toBe(422);
+    expect(broken.body).toMatchObject({ code: "invalid_input" });
+    expect(jobCount()).toBe(0);
+
+    const emptyObject = await withdraw("b", { input: {}, queue: recordingQueue().queue });
+    expect(emptyObject.status).toBe(202);
+  });
+
+  it.each([
+    ["group status", (groupId: string) => {
+      fixture.catalog.sqlite.prepare("UPDATE groups_groups SET status = 'disbanding' WHERE id = ?").run(groupId);
+    }],
+    ["owner", (groupId: string) => {
+      fixture.catalog.sqlite.prepare("UPDATE groups_groups SET owner_user_id = ? WHERE id = ?")
+        .run(fixture.catalog.users.c.user, groupId);
+    }],
+    ["successor status", (groupId: string) => {
+      void groupId;
+      fixture.catalog.sqlite.prepare("UPDATE groups_users SET status = 'withdrawing' WHERE id = ?").run(fixture.catalog.users.c.user);
+    }],
+    ["membership set", (groupId: string) => {
+      void groupId;
+      fixture.catalog.sqlite.prepare("INSERT INTO groups_members (group_id, user_id, joined_at, status) VALUES (?, ?, ?, 'active')")
+        .run(fixture.catalog.otherGroupId, fixture.catalog.users.b.user, start + 6_000);
+    }],
+  ] as const)("GAPI withdrawal rejects a %s change between the read and batch without partial writes", async (_label, change) => {
+    const user = fixture.catalog.users.b;
+    const { transferGroup } = withdrawalOwnedGroups();
+    const db = fixture.catalog.db;
+    const racingDb: GroupDatabase = {
+      prepare: (sql) => db.prepare(sql),
+      async batch<T>(statements: GroupStatement[]) {
+        change(transferGroup);
+        return db.batch<T>(statements);
+      },
+    };
+
+    const response = await withdraw("b", { database: racingDb, queue: recordingQueue().queue });
+
+    expect(response.status).toBe(409);
+    expect(response.body).toMatchObject({ code: "invalid_transition" });
+    expect(jobCount()).toBe(0);
+    expect(fixture.catalog.sqlite.prepare("SELECT status FROM groups_users WHERE id = ?").get(user.user)?.status).toBe("active");
+    expect(fixture.catalog.sqlite.prepare("SELECT count(*) AS count FROM auth_session WHERE userId = ?").get(user.auth)?.count).toBe(1);
+  });
+
+  it("keeps the withdrawal batch size constant when the user owns many groups", async () => {
+    withdrawalOwnedGroups();
+    for (let index = 0; index < 8; index += 1) {
+      const groupId = fixture.catalog.id();
+      insertOwnedGroup(groupId, `Sole ${index}`, "b");
+      insertMembership(groupId, "b", start + 1_000 + index);
+    }
+    const db = fixture.catalog.db;
+    let statementCount = 0;
+    const countingDb: GroupDatabase = {
+      prepare: (sql) => db.prepare(sql),
+      async batch<T>(statements: GroupStatement[]) {
+        statementCount = statements.length;
+        return db.batch<T>(statements);
+      },
+    };
+
+    const response = await withdraw("b", { database: countingDb, queue: recordingQueue().queue });
+
+    expect(response.status).toBe(202);
+    expect(statementCount).toBeGreaterThan(0);
+    expect(statementCount).toBeLessThanOrEqual(20);
+  });
+
+  it("treats a withdrawal committed during a retry read as the already accepted response", async () => {
+    const user = fixture.catalog.users.b;
+    const db = fixture.catalog.db;
+    let sawReplayLookup = false;
+    let committed = false;
+    const racingDb: GroupDatabase = {
+      prepare(sql) {
+        if (!committed && sql.includes("LEFT JOIN groups_erasure_jobs")) {
+          sawReplayLookup = true;
+        } else if (sawReplayLookup && !committed && sql.includes("SELECT id, status, display_name AS displayName FROM groups_users")) {
+          committed = true;
+          fixture.catalog.sqlite.prepare("UPDATE groups_users SET status = 'withdrawing' WHERE id = ?").run(user.user);
+          fixture.catalog.sqlite.prepare("DELETE FROM auth_session WHERE userId = ?").run(user.auth);
+          fixture.catalog.sqlite.prepare(`INSERT INTO groups_erasure_jobs
+            (id, kind, group_id, user_id, drafts_prefixes, step, status, attempts, last_error, created_at, updated_at, queued_at)
+            VALUES (?, 'withdraw', NULL, ?, '[]', 'attendance', 'running', 0, NULL, ?, ?, ?)`)
+            .run(withdrawErasureJobId(user.user), user.user, start, start, start);
+        }
+        return db.prepare(sql);
+      },
+      batch: (statements) => db.batch(statements),
+    };
+    const producer = recordingQueue();
+
+    const response = await withdraw("b", { database: racingDb, queue: producer.queue });
+
+    expect(committed).toBe(true);
+    expect(response.status).toBe(202);
+    expect(producer.sent).toEqual([{ jobId: withdrawErasureJobId(user.user) }]);
+    expect(jobCount()).toBe(1);
+  });
+
+  it("GAPI-33 erases the old credentials and allows the same person to register again without linking to them", async () => {
+    const user = fixture.catalog.users.b;
+    const { transferGroup } = withdrawalOwnedGroups();
+    insertPasskey("b");
+    const producer = recordingQueue();
+    const response = await withdraw("b", { queue: producer.queue });
+    expect(response.status).toBe(202);
+    const withdrawJobId = withdrawErasureJobId(user.user);
+    const childJobIds = producer.sent.map((message) => message.jobId).filter((jobId) => jobId !== withdrawJobId);
+    expect(childJobIds.length).toBeGreaterThan(0);
+
+    for (const childJobId of childJobIds) {
+      await finishErasureJob(childJobId as ErasureJobId);
+    }
+    await finishErasureJob(withdrawJobId);
+
+    expect(storedJob(withdrawJobId)).toBeUndefined();
+    expect(fixture.catalog.sqlite.prepare("SELECT count(*) AS count FROM groups_users WHERE id = ?").get(user.user)?.count).toBe(0);
+    expect(fixture.catalog.sqlite.prepare("SELECT count(*) AS count FROM auth_user WHERE id = ?").get(user.auth)?.count).toBe(0);
+    expect(fixture.catalog.sqlite.prepare("SELECT count(*) AS count FROM auth_session WHERE userId = ?").get(user.auth)?.count).toBe(0);
+    expect(fixture.catalog.sqlite.prepare("SELECT count(*) AS count FROM auth_passkey WHERE userId = ?").get(user.auth)?.count).toBe(0);
+    expect(await registrationAuth(fixture.catalog.db, sendDb).signInBlock("credential-b")).toBe("forbidden");
+    const oldSessionRead = await api("me", { as: "b" });
+    expect(oldSessionRead.status).toBe(401);
+
+    const invite = await issueInvite(transferGroup, "c");
+    const read = await api("readInvite", { as: null, id: invite.token });
+    expect(read.status).toBe(200);
+    const ticketCookie = registrationCookie(read.headers);
+    const registrationSession = await persistedRegistration(ticketCookie, "auth-rejoined");
+    const accepted = await api("acceptInvite", {
+      session: registrationSession,
+      cookie: ticketCookie,
+      id: invite.token,
+      input: { displayName: "Rejoined" },
+      method: "POST",
+    });
+
+    expect(accepted.status).toBe(200);
+    expect(accepted.body).toEqual({ groupId: transferGroup });
+    const newUser = fixture.catalog.sqlite.prepare("SELECT id FROM groups_users WHERE auth_user_id = ?").get("auth-rejoined") as { id: string } | undefined;
+    expect(newUser).toBeDefined();
+    expect(newUser?.id).not.toBe(user.user);
+    expect(storedMember(transferGroup, newUser?.id ?? "")).toMatchObject({ status: "active" });
+    expect(fixture.catalog.sqlite.prepare("SELECT count(*) AS count FROM groups_members WHERE user_id = ?").get(user.user)?.count).toBe(0);
   });
 });

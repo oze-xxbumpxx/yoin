@@ -59,7 +59,7 @@ export const problems = {
 } as const;
 
 type Operation = "verifySetup" | "completeSetup" | "readInvite" | "restartInvite" | "acceptInvite" | "issueInvite" |
-  "me" | "myGroups" | "group" | "members" | "createGroup" | "renameGroup" | "removeMember" | "disbandGroup" | "issueRecoveryLink" | "readRecovery" | "completeRecovery" |
+  "me" | "myGroups" | "group" | "members" | "createGroup" | "renameGroup" | "removeMember" | "disbandGroup" | "withdraw" | "issueRecoveryLink" | "readRecovery" | "completeRecovery" |
   "readOwnerRecovery" | "artists" | "createArtist" | "updateArtist" | "deleteArtist" | "venues" | "createVenue" | "updateVenue" |
   "deleteVenue" | "tours" | "updateTour" | "listConcertDrafts" | "createConcertDraft" | "updateConcertDraft" |
   "deleteConcertDraft" | "confirmConcertDraft" | "concerts" | "concert" | "updateConcert" | "deleteConcert" | "clearChangeNotice" |
@@ -402,6 +402,21 @@ export async function groupRequest(
         } catch {
           console.error("erasure_queue_send_failed");
         }
+        return json({ accepted: true }, 202);
+      }
+      case "withdraw": {
+        await emptyBody(request);
+        const result = await groupManagement({ db }).withdraw(actor, merchDraftObjectsPrefix);
+        let sendFailed = false;
+        for (const jobId of [...result.childJobIds, result.jobId]) {
+          try {
+            if (env.QUEUE_ERASURE === undefined) throw new Error("queue binding missing");
+            await env.QUEUE_ERASURE.send({ jobId });
+          } catch {
+            sendFailed = true;
+          }
+        }
+        if (sendFailed) console.error("erasure_queue_send_failed");
         return json({ accepted: true }, 202);
       }
       case "members":
