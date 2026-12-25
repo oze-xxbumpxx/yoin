@@ -6,7 +6,7 @@
 
 番号は出典へのリンクで、論点の記録は`<機能名>/<論点のid>`、ADRは`ADR-0008/3`の形。ADRの選んだ案と推奨と同じかは、ADRの本文と論点の記録にある。
 
-## 大関さんの決定（235件）
+## 大関さんの決定（239件）
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
@@ -167,6 +167,10 @@
 | [group-management/gd-recovery-issuer](../discussions/group-management.md) | アプリの決まり | 最初のオーナーが退会したあと、再ログイン用のリンクを誰が出せるようにするか | A）誰にも渡さない | 同じ | 2026-12-24 |
 | [group-management/gp-restore-owner](../discussions/group-management.md) | 設計判断 | データベースを過去に戻したとき、オーナーが抜けた分の次のオーナーをどう決め直すか | A）退会のときと同じ順で、自動で決め直す | 同じ | 2026-12-24 |
 | [group-management/gp-restore-invites](../discussions/group-management.md) | 設計判断 | データベースを過去に戻したとき、抜けたグループの招待リンクをどうするか | A）どちらでも、招待リンクを全部無効にする | 同じ | 2026-12-24 |
+| [group-management/gi-reminder-scope](../discussions/group-management.md) | 設計判断 | 申込のリマインドを片づけるとき、何を渡して止めるか | A）申込のIDの並びと、取り消すか消すかの指定を渡す | 同じ | 2026-12-25 |
+| [group-management/gi-snapshot-time](../discussions/group-management.md) | 設計判断 | 写しに入れる時刻を、受け付けた時刻と実行した時刻のどちらにするか | A）片づけを受け付けた時刻 | 同じ | 2026-12-25 |
+| [group-management/gi-leave-overtaken](../discussions/group-management.md) | 設計判断 | 抜ける・外す片づけの途中で、解散か退会が先に終わったらどうするか | A）失敗にせず、画像の12時間後の予定だけを書いて終える | 同じ | 2026-12-25 |
+| [group-management/gi-empty-prefix-progress](../discussions/group-management.md) | 設計判断 | 画像の置き場が多い退会で、どこまで調べたかをどう残すか | A）空と確かめた置き場を、12時間後の予定へ先に移して片づけの記録から外す | 同じ | 2026-12-25 |
 | [human-decisions/hd-scope](../discussions/human-decisions.md) | 設計判断 | 人が決める範囲をどう書くか | A）発表の5つの領域をyoinの言葉で書き、領域ごとに「AIが出すもの」「大関さんが決めるもの」と例を付ける | 同じ | 2026-11-30 |
 | [human-decisions/hd-register](../discussions/human-decisions.md) | 設計判断 | 決めたことをどこに固めるか | A）決定の台帳（`docs/decisions/register.md`）を1本作り、ADRと論点の記録の決定からスクリプトで作る。大関さんの決定とAIの仮決定を別の段に分け、決定ごとに番号を振る | 同じ | 2026-11-30 |
 | [human-decisions/hd-during](../discussions/human-decisions.md) | 設計判断 | 実装の途中で、設計書に無い判断が出たらどうするか | C）決める範囲のうち戻しにくい判断（DB、認可、データを消す処理、リマインド、費用、秘密の値）は、Aのとおり止まって聞く。ほかはBのとおり仮に決めてPRに書く | 同じ | 2026-11-30 |

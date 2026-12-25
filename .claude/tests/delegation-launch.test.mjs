@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { CLOSE_ON_MERGE, buildDevinArgs, cmuxCommand, launchDelegation, lockNameFor, observeLocalSession, parseLaunchArgs, readExportSessionId, runLaunchCli, sessionIdsIn, shellQuote, spawnDevinInCmux } from '../scripts/delegation-launch.mjs';
+import { CLOSE_ON_MERGE, buildDevinArgs, launchDelegation, lockNameFor, observeLocalSession, parseLaunchArgs, readExportSessionId, rexCommand, runLaunchCli, sessionIdsIn, shellQuote, spawnDevinInRex } from '../scripts/delegation-launch.mjs';
 
 const id = (n) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`;
 const config = JSON.parse(readFileSync(new URL('../config/delegation-review.json', import.meta.url), 'utf8'));
@@ -30,8 +30,8 @@ async function fixture(fn, overrides = {}) {
       sleep: async (ms) => { clock += ms; },
       observeMs: 4,
       intervalMs: 2,
-      // 既定ではcmuxに断られたことにし、これまでの試験は裏の起動を確かめる。
-      spawnInCmux: async () => null,
+      // 既定ではRexに断られたことにし、これまでの試験は裏の起動を確かめる。
+      spawnInRex: async () => null,
       spawnOnce: async (input) => {
         spawnCount += 1;
         sessions = [{ id: 'session-1', working_directory: clone, title: 'PRIVATE TITLE' }];
@@ -65,7 +65,7 @@ test('Issue番号・runner・model・prompt fileを明示し、それ以外の�
 test('手元のDevinを1回だけ起動し、セッションのIDを確定して返す。秘密を出さない', async () => {
   await fixture(async ({ dir, dependencies, options, count }) => {
     const result = await launchDelegation(options, dependencies);
-    assert.deepEqual(result, { exitCode: 0, state: 'running', issue: 81, runner: 'local', requested_model: 'swe-2-high', session_id: 'session-1', pid: null, surface: 'background', surface_reason: 'cmuxで起動できなかったため、裏で起動した' });
+    assert.deepEqual(result, { exitCode: 0, state: 'running', issue: 81, runner: 'local', requested_model: 'swe-2-high', session_id: 'session-1', pid: null, surface: 'background', surface_reason: 'Rexで起動できなかったため、裏で起動した' });
     assert.equal(count(), 1);
     assert.doesNotMatch(JSON.stringify(result), /PRIVATE/);
     assert.equal(statSync(join(dir, 'devin-logs', 'issue-81.log')).mode & 0o777, 0o600);
@@ -286,30 +286,30 @@ test('LS-09: クラウドは起動しない（内部の再送とURLの形を確�
   });
 });
 
-test('CM-01: cmuxで起動できたら裏では起動せず、対話の形（-pなし）で渡し、画面の場所を返す', async () => {
+test('RX-01: Rexで起動できたら裏では起動せず、対話の形（-pなし）で渡し、セッションを返す', async () => {
   await fixture(async ({ clone, dependencies, options, count, setSessions }) => {
-    let cmuxInput = null;
-    dependencies.spawnInCmux = async (input) => {
-      cmuxInput = input;
+    let rexInput = null;
+    dependencies.spawnInRex = async (input) => {
+      rexInput = input;
       setSessions([{ id: 'session-1', working_directory: clone, title: 'PRIVATE TITLE' }]);
-      return { pid: 5151, surface: 'cmux', workspace: 'workspace:7' };
+      return { pid: 5151, surface: 'rex', rex_session: 'session:abc' };
     };
     const result = await launchDelegation(options, dependencies);
     assert.equal(count(), 0);
     assert.equal(result.state, 'running');
-    assert.deepEqual([result.surface, result.workspace, result.pid], ['cmux', 'workspace:7', 5151]);
+    assert.deepEqual([result.surface, result.rex_session, result.pid], ['rex', 'session:abc', 5151]);
     assert.equal(result.surface_reason, undefined);
-    assert.equal(cmuxInput.args.includes('-p'), false);
-    assert.equal(cmuxInput.issue, 81);
-    assert.equal(cmuxInput.clone, clone);
-    assert.deepEqual(cmuxInput.args.slice(-2), ['--prompt-file', realpathSync(options.promptFile)]);
+    assert.equal(rexInput.args.includes('-p'), false);
+    assert.equal(rexInput.issue, 81);
+    assert.equal(rexInput.clone, clone);
+    assert.deepEqual(rexInput.args.slice(-2), ['--prompt-file', realpathSync(options.promptFile)]);
   });
 });
 
-test('CM-02: cmuxに断られたら、委譲を止めず裏の起動（-pあり）に切り替え、理由を残す', async () => {
-  for (const refuse of [async () => null, async () => { throw new Error('socket'); }]) {
+test('RX-02: Rexに断られたら、委譲を止めず裏の起動（-pあり）に切り替え、理由を残す', async () => {
+  for (const refuse of [async () => null, async () => { throw new Error('server'); }]) {
     await fixture(async ({ dependencies, options, count }) => {
-      dependencies.spawnInCmux = refuse;
+      dependencies.spawnInRex = refuse;
       const spawnOnce = dependencies.spawnOnce;
       let backgroundArgs = null;
       dependencies.spawnOnce = async (input) => { backgroundArgs = input.args; return spawnOnce(input); };
@@ -317,42 +317,81 @@ test('CM-02: cmuxに断られたら、委譲を止めず裏の起動（-pあり�
       assert.equal(count(), 1);
       assert.equal(result.state, 'running');
       assert.equal(result.surface, 'background');
-      assert.match(result.surface_reason, /cmux/);
+      assert.match(result.surface_reason, /Rex/);
       assert.equal(backgroundArgs.includes('-p'), true);
     });
   }
 });
 
-test('CM-03: cmuxが無ければ何も実行しない。断られても、Devinが動いていれば二重に起動しない', async () => {
+/** rexとpgrepの偽物。rexの呼び出しだけを記録する。 */
+function fakeRex(bin, { newOk = true, sessions = [], blocks = {}, child = 7171, pgrep = '' } = {}) {
   const calls = [];
-  const none = await spawnDevinInCmux({ args: ['--prompt-file', '/p'], clone: '/c', issue: 1, exportFile: '/e', sleep: async () => {}, bin: '/nonexistent/cmux', run: async (...a) => { calls.push(a); return { ok: true, stdout: '' }; } });
-  assert.equal(none, null);
-  assert.equal(calls.length, 0);
+  const run = async (file, args) => {
+    if (file !== bin) return { ok: pgrep !== '', stdout: pgrep };
+    calls.push(args);
+    if (args[0] === 'ls') return { ok: true, stdout: JSON.stringify({ sessions }) };
+    if (args[0] === 'block' && args[1] === 'ls') return { ok: true, stdout: JSON.stringify({ blocks: blocks[args[3]] }) };
+    if (args[0] === 'block') return { ok: true, stdout: JSON.stringify(child === null ? { last_exit: { exit_code: 1 } } : { child: { pid: child } }) };
+    if (args[0] === 'new') return { ok: newOk, stdout: newOk ? JSON.stringify({ session_id: 'session:new', initial_windows: [{ block_ids: ['block:new'] }] }) : '' };
+    return { ok: true, stdout: '' };
+  };
+  return { run, calls };
+}
 
-  const dir = mkdtempSync(join(tmpdir(), 'cmux-bin-'));
+async function withRexBin(fn) {
+  const dir = mkdtempSync(join(tmpdir(), 'rex-bin-'));
   try {
-    const bin = join(dir, 'cmux');
+    const bin = join(dir, 'rex');
     writeFileSync(bin, '');
-    const refusedNoDevin = await spawnDevinInCmux({ args: [], clone: '/c', issue: 1, exportFile: '/e', sleep: async () => {}, bin, run: async () => ({ ok: false, stdout: '' }) });
-    assert.equal(refusedNoDevin, null);
-    const refusedButRunning = await spawnDevinInCmux({ args: [], clone: '/c', issue: 1, exportFile: '/e', sleep: async () => {}, bin, run: async (file) => (file === bin ? { ok: false, stdout: '' } : { ok: true, stdout: '6161\n' }) });
-    assert.deepEqual([refusedButRunning.surface, refusedButRunning.pid], ['cmux', 6161]);
-    let command = null;
-    const started = await spawnDevinInCmux({ args: ['--prompt-file', "/tmp/a b'c"], clone: '/c', issue: 270, exportFile: '/e', sleep: async () => {}, bin, node: '/n/node', closeOnMerge: '/s/close.mjs', run: async (file, args) => {
-      if (file === bin) { command = args; return { ok: true, stdout: 'OK workspace:12\n' }; }
-      return { ok: true, stdout: '7171\n' };
-    } });
-    assert.deepEqual([started.workspace, started.pid], ['workspace:12', 7171]);
-    assert.equal(command[command.indexOf('--name') + 1], 'Devin #270');
-    // マージの見張りを裏で動かしてから、対話のDevinを動かす（2026-12-13 大関さんの依頼）。
-    assert.equal(command[command.indexOf('--command') + 1], `'/n/node' '/s/close.mjs' '270' </dev/null >/dev/null 2>&1 & 'devin' '--prompt-file' ${shellQuote("/tmp/a b'c")}`);
-    assert.equal(shellQuote("a'b"), `'a'\\''b'`);
+    await fn(bin);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+const spawnInput = { args: ['--prompt-file', "/tmp/a b'c"], clone: '/c', issue: 270, exportFile: '/e', sleep: async () => {} };
+
+test('RX-03: rexが無ければ何も実行しない。断られても、Devinが動いていれば二重に起動しない', async () => {
+  const calls = [];
+  const none = await spawnDevinInRex({ ...spawnInput, bin: '/nonexistent/rex', run: async (...a) => { calls.push(a); return { ok: true, stdout: '' }; } });
+  assert.equal(none, null);
+  assert.equal(calls.length, 0);
+
+  await withRexBin(async (bin) => {
+    assert.equal(await spawnDevinInRex({ ...spawnInput, bin, run: fakeRex(bin, { newOk: false }).run }), null);
+    const running = await spawnDevinInRex({ ...spawnInput, bin, run: fakeRex(bin, { newOk: false, pgrep: '6161\n' }).run });
+    assert.deepEqual([running.surface, running.pid], ['rex', 6161]);
+  });
 });
 
-test('CM-04: 見張りの既定は、このリポジトリのcmux-close-on-merge.mjsを今のnodeで動かす', () => {
+test('RX-04: クローンを作業フォルダにしてshで起動し、pidはRexに聞く', async () => {
+  await withRexBin(async (bin) => {
+    const { run, calls } = fakeRex(bin);
+    const started = await spawnDevinInRex({ ...spawnInput, bin, run, node: '/n/node', closeOnMerge: '/s/close.mjs' });
+    assert.deepEqual([started.rex_session, started.pid], ['session:new', 7171]);
+    // マージの見張りを裏で動かしてから、対話のDevinにexecする（2026-12-13 大関さんの依頼）。
+    const command = `'/n/node' '/s/close.mjs' '270' </dev/null >/dev/null 2>&1 & exec 'devin' '--prompt-file' ${shellQuote("/tmp/a b'c")}`;
+    assert.deepEqual(calls.find(([sub]) => sub === 'new'), ['new', 'devin-270', '-c', '/c', '--json', '--', '/bin/sh', '-c', command]);
+    assert.deepEqual(calls.at(-1), ['block', 'call', '-s', 'session:new', '-b', 'block:new', 'process']);
+    assert.equal(shellQuote("a'b"), `'a'\\''b'`);
+  });
+});
+
+test('RX-05: 起動の前に、ブロックの無い委譲のセッションだけをIDで消す', async () => {
+  await withRexBin(async (bin) => {
+    const sessions = [
+      { session_id: 'session:empty', label: 'devin-1' },
+      { session_id: 'session:busy', label: 'devin-1' },
+      { session_id: 'session:unknown', label: 'devin-2' },
+      { session_id: 'session:mine', label: 'Onboarding' },
+    ];
+    const { run, calls } = fakeRex(bin, { sessions, blocks: { 'session:empty': [], 'session:busy': [{ block_id: 'block:x' }], 'session:mine': [] } });
+    await spawnDevinInRex({ ...spawnInput, bin, run });
+    assert.deepEqual(calls.filter(([sub]) => sub === 'kill'), [['kill', 'session:empty']]);
+  });
+});
+
+test('RX-06: 見張りの既定は、このリポジトリのrex-close-on-merge.mjsを今のnodeで動かす', () => {
   assert.equal(existsSync(CLOSE_ON_MERGE), true);
-  assert.equal(cmuxCommand({ args: ['-x'], issue: 5 }), `${shellQuote(process.execPath)} ${shellQuote(CLOSE_ON_MERGE)} '5' </dev/null >/dev/null 2>&1 & 'devin' '-x'`);
+  assert.equal(rexCommand({ args: ['-x'], issue: 5 }), `${shellQuote(process.execPath)} ${shellQuote(CLOSE_ON_MERGE)} '5' </dev/null >/dev/null 2>&1 & exec 'devin' '-x'`);
 });
