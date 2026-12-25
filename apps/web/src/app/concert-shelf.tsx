@@ -57,7 +57,7 @@ export function ConcertShelf({ attendances, groupId, loading = false, loadError 
     <div className="-mt-1 flex min-h-11 items-center justify-between gap-2">
       <h2 id="home-past-concerts" className="text-lg font-bold">行った公演</h2>
       {linkedAttendances.length > 0 && <Link to="/me/attendances?tab=past" state={myGroupNavigationState(groupId)} className={`flex min-h-11 items-center gap-1 ${detailClass}`}>
-        すべての半券（{linkedAttendances.length}）<span aria-hidden="true">›</span>
+        すべて見る（{linkedAttendances.length}）<span aria-hidden="true">›</span>
       </Link>}
     </div>
     {loading
@@ -66,6 +66,6 @@ export function ConcertShelf({ attendances, groupId, loading = false, loadError 
         ? <Notice message="行った公演を読み込めませんでした。時間をおいてやり直してください。" />
         : linkedAttendances.length > 0
           ? <AttendanceTickets attendances={linkedAttendances} groupId={groupId} />
-          : <p className={detailClass}>行った公演があると、ここに半券が並びます。</p>}
+          : <p className={detailClass}>行った公演がここに並びます。</p>}
   </section>;
 }

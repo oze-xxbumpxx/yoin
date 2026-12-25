@@ -7,7 +7,7 @@ import { ChangeBadge } from "./change-badge";
 import { concertColor } from "./concert-utils";
 import { concertErrorText, useCatalogApi } from "./concert-screen-utils";
 import type { ConcertDraft, ConcertListItem } from "./registration";
-import { detailClass, Notice, RegistrationScreen } from "./registration-screen";
+import { detailClass, LoadError, RegistrationScreen } from "./registration-screen";
 
 type ConcertData = {
   upcoming: ConcertListItem[]; past: ConcertListItem[]; drafts: ConcertDraft[];
@@ -33,7 +33,7 @@ export function ConcertList() {
   const concerts = data === null ? [] : tab === "upcoming" ? data.upcoming : data.past;
   return (
     <RegistrationScreen title="公演" group header={<ConcertListHeader />}>
-      <Notice message={loadError} />
+      <LoadError message={loadError} />
       <SegmentedControl
         label="公演の期間"
         value={tab}
@@ -71,7 +71,8 @@ function draftTitle(draft: ConcertDraft) {
   const firstTitle = draft.concerts.map((concert) => concert.title).find((title) => title !== null && title.trim() !== "");
   if (firstTitle !== undefined) return firstTitle;
   if (draft.tour !== null && !("tourId" in draft.tour) && draft.tour.name.trim() !== "") return draft.tour.name;
-  return "公演名は未入力";
+  const date = draft.concerts.map((concert) => concert.date).find((value) => value !== null && value !== "");
+  return date === undefined || date === null ? "公演名は未入力" : `公演名は未入力（${date.slice(5).replace("-", "/")}）`;
 }
 
 function draftSummary(draft: ConcertDraft) {

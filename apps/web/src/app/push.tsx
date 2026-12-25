@@ -12,7 +12,7 @@ function pushMessage(error: unknown) {
   if (error instanceof RegistrationError) {
     if (error.code === "push_unsupported") return "この端末やブラウザでは通知を使えません。";
     if (error.code === "push_unconfigured") return "通知の準備ができていません。";
-    if (error.code === "already_exists") return "この端末の購読を取り直せませんでした。もう一度お試しください。";
+    if (error.code === "already_exists") return "この端末の通知を登録し直せませんでした。もう一度お試しください。";
   }
   return registrationMessage(error);
 }
@@ -126,7 +126,7 @@ export function PushDevices() {
                       {subscription.endpoint === currentEndpoint
                         ? <span className={`mt-1 block ${detailClass}`}>この端末</span>
                         : <span className={`mt-1 block ${detailClass}`}>登録 <time dateTime={subscription.createdAt}>{formatJapanShortDateTime(subscription.createdAt)}</time></span>}
-                      {failed && <span className="mt-1 block text-[13px] text-destructive">最後に送れなかった時刻 <time dateTime={subscription.lastFailedAt ?? ""}>{formatJapanShortDateTime(subscription.lastFailedAt ?? "")}</time>。{subscription.endpoint === currentEndpoint ? "この端末" : "その端末"}で登録し直してください。</span>}
+                      {failed && <span className="mt-1 block text-[13px] text-destructive">通知を送れませんでした（<time dateTime={subscription.lastFailedAt ?? ""}>{formatJapanShortDateTime(subscription.lastFailedAt ?? "")}</time>）。{subscription.endpoint === currentEndpoint ? "この端末" : "その端末"}で登録し直してください。</span>}
                     </span>
                     <button
                       type="button"

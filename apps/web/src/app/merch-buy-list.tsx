@@ -48,7 +48,7 @@ function PurchaseStatusSelect({
     <div className="relative shrink-0">
       <select
         aria-label={`${item.name}の印`}
-        className={`h-11 appearance-none rounded-xl border border-input bg-transparent py-2 pl-3 pr-8 text-[13px] font-bold outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30 disabled:opacity-60 ${colorClass}`}
+        className={`h-11 appearance-none rounded-xl border border-input bg-transparent py-2 pl-3 pr-8 text-base font-bold outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30 disabled:opacity-60 ${colorClass}`}
         disabled={pending}
         value={item.purchaseStatus ?? ""}
         onChange={(event) => onSelect(item, event.currentTarget.value)}
@@ -182,7 +182,7 @@ export function MerchBuyListScreen() {
 
   const loadError = listQuery.error ?? purchasesQuery.error;
   const loadErrorMessage = loadError instanceof RegistrationError && loadError.code === "not_found"
-    ? "公演が見つかりません。すでに消されている可能性があります。"
+    ? "公演が見つかりません。すでに削除されている可能性があります。"
     : registrationMessage(loadError);
   const loadFailure = loadError === null ? null : (
     <div className="grid justify-items-start gap-3">

@@ -220,7 +220,7 @@ describe("CC13 setlist screen", () => {
 
     expect(await screen.findByRole("heading", { name: "ほかの変更と重なっています" })).toBeTruthy();
     expect(within(screen.getByLabelText("自分が入れていた曲目")).getByText(/My song/u)).toBeTruthy();
-    expect(within(screen.getByLabelText("今の版の曲目（版3）")).getByText(/Server song/u)).toBeTruthy();
+    expect(within(screen.getByLabelText("保存されている曲目")).getByText(/Server song/u)).toBeTruthy();
     expect((screen.getByLabelText("1曲目の曲名") as HTMLInputElement).value).toBe("My song");
 
     const disabledSave = screen.getByRole("button", { name: "保存" }) as HTMLButtonElement;
@@ -254,7 +254,7 @@ describe("CC13 setlist screen", () => {
 
     fireEvent.change(await screen.findByLabelText("1曲目の曲名"), { target: { value: "My song" } });
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
-    fireEvent.click(await screen.findByRole("button", { name: "今の版の曲目を使う" }));
+    fireEvent.click(await screen.findByRole("button", { name: "保存されている曲目を使う" }));
 
     expect((screen.getByLabelText("1曲目の曲名") as HTMLInputElement).value).toBe("Server song");
     expect(screen.queryByRole("heading", { name: "ほかの変更と重なっています" })).toBeNull();

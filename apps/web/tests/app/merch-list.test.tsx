@@ -448,9 +448,9 @@ describe("MW-18 S-15 item deletion", () => {
 
     const dialog = await openFirstItem();
     fireEvent.click(within(dialog).getByRole("button", { name: "品目を削除" }));
-    expect(await screen.findByText("ゆき 2点、けん 1点の欲しい数と、購入担当のしろが消えます")).toBeTruthy();
+    expect(await screen.findByText("ゆきさん（2点）、けんさん（1点）の欲しい数と、購入担当（しろさん）の記録が消えます。")).toBeTruthy();
     expect(deleteMerchItem).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "品目を削除" }));
+    fireEvent.click(screen.getByRole("button", { name: "削除する" }));
     await waitFor(() => expect(deleteMerchItem).toHaveBeenCalledWith("band", merchItem().id));
     expect(merchItemDeletionImpact).toHaveBeenCalledTimes(1);
   });

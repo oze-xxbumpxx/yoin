@@ -108,7 +108,7 @@ async function fillConcertRow(row: Locator, input: ConcertRowInput, complete: bo
   if (!complete) return;
   await row.getByLabel("公演の公式サイトのURL").fill("https://example.invalid/concert");
   if ((await row.getByLabel("会場名").count()) === 0) {
-    await row.getByLabel("会場の選択").selectOption("new");
+    await row.getByLabel("会場").selectOption("new");
   }
   await row.getByLabel("会場名").fill(input.venueName);
   await row.getByLabel("最寄り駅").fill(input.nearestStation);
@@ -186,7 +186,7 @@ export async function createTourWithConcerts(page: Page, groupId: string, input:
   await page.getByLabel("グッズ販売時間").fill(input.merchSalesInfo);
   await page.getByLabel("ツアーの公式サイトのURL").fill("https://example.invalid/tour");
   await fillConcertRow(page.getByRole("region", { name: "公演1", exact: true }), input.firstConcert, true);
-  await page.getByRole("button", { name: "公演を追加" }).click();
+  await page.getByRole("button", { name: "公演をもう1件追加" }).click();
   await fillConcertRow(page.getByRole("region", { name: "公演2", exact: true }), input.secondConcert, true);
   await captureConcertDraftScreens(page, "concert-tour-draft");
   await page.getByRole("button", { name: "公演を確定する" }).click();

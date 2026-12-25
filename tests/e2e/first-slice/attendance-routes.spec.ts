@@ -65,7 +65,7 @@ async function createPastConcert(page: Page, groupId: string, title: string): Pr
   await row.getByLabel("開場").fill("17:30");
   await row.getByLabel("開演").fill("18:00");
   await row.getByLabel("公演の公式サイトのURL").fill("https://example.invalid/concert");
-  await row.getByLabel("会場の選択").selectOption("new");
+  await row.getByLabel("会場").selectOption("new");
   await row.getByLabel("会場名").fill("E2E参戦ホール");
   await row.getByLabel("最寄り駅").fill("E2E駅");
   await row.getByRole("button", { name: "アーティストを追加" }).click();
@@ -133,7 +133,7 @@ test("AT16: S-11、S-18、S-19をルートと画面のつながりで開く", as
   await expect(page.getByRole("heading", { name: seededGroupName })).toBeVisible();
   const shelf = page.getByRole("region", { name: "行った公演" });
   await expect(shelf.getByText(concertTitle)).toBeVisible();
-  await shelf.getByRole("link", { name: "すべての半券（1）" }).click();
+  await shelf.getByRole("link", { name: "すべて見る（1）" }).click();
   await expect(page).toHaveURL(new RegExp(`/me/attendances\\?tab=past$`, "u"));
   await expect(page.getByRole("heading", { name: "自分の参戦" })).toBeVisible();
   await expect(page.getByRole("link", { name: new RegExp(concertTitle, "u") })).toBeVisible();

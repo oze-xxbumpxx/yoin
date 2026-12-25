@@ -8,7 +8,7 @@ import { artistBarColor, defaultConcertColor } from "./concert-utils";
 import type { ArtistSummary as ArtistSummaryEntry } from "./registration";
 import {
   detailClass,
-  Notice,
+  LoadError,
   RegistrationScreen,
   registrationMessage,
 } from "./registration-screen";
@@ -78,7 +78,7 @@ export function ArtistSummary() {
       header={<ArtistSummaryHeader navigationState={groupDestination.navigationState} />}
       {...myGroupNavigationProps(groupDestination)}
     >
-      <Notice message={loadError} />
+      <LoadError message={loadError} />
       <h2 className="text-[15px] font-bold">参戦回数の多い順</h2>
       {items === null && loadError === null ? (
         <p className={detailClass}>読み込んでいます。</p>

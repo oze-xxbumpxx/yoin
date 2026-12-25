@@ -30,7 +30,7 @@ import {
 } from "./merch-utils";
 import {
   ActionProgress,
-  Notice,
+  LoadError, Notice,
   RegistrationScreen,
   detailClass,
   fieldClass,
@@ -84,7 +84,7 @@ function draftMatchesConcert(draft: MerchDraft, concert: ConcertDetail) {
 
 function screenErrorMessage(error: unknown) {
   if (error instanceof RegistrationError && error.code === "not_found") {
-    return "品目か公演が見つかりません。すでに消されている可能性があります。";
+    return "品目か公演が見つかりません。すでに削除されている可能性があります。";
   }
   return registrationMessage(error);
 }
@@ -155,13 +155,13 @@ function deletionImpactText(impact: MerchDeletionImpact) {
     }
   }
   const requestText = [...requests.values()]
-    .map((request) => `${request.displayName} ${formatMerchQuantity(request.quantity)}`)
+    .map((request) => `${request.displayName}さん（${formatMerchQuantity(request.quantity)}）`)
     .join("、");
   const parts: string[] = [];
   if (requestText !== "") parts.push(`${requestText}の欲しい数`);
-  if (buyerNames.length > 0) parts.push(`購入担当の${buyerNames.join("、")}`);
+  if (buyerNames.length > 0) parts.push(`購入担当（${buyerNames.map((name) => `${name}さん`).join("、")}）の記録`);
   if (parts.length === 0) return null;
-  return `${parts.join("と、")}が消えます`;
+  return `${parts.join("と、")}が消えます。`;
 }
 
 function createPreviewUrl(blob: Blob) {
@@ -251,7 +251,7 @@ function MerchItemRow({ item, imagesPaused, onOpen }: {
         <span className="min-w-0 flex-1">
           <span className="line-clamp-2 text-[15px] font-bold wrap-anywhere">{item.name}</span>
           <span className="mt-1 block text-[13px] text-muted-foreground">
-            {formatMerchAmount(item.price)}・{formatMerchTotalQuantity(item.totalQuantity)}
+            {formatMerchAmount(item.price)}{item.totalQuantity > 0 && `・${formatMerchTotalQuantity(item.totalQuantity)}`}
           </span>
           <span className="mt-1.5 flex min-w-0 flex-wrap items-center gap-2">
             {item.buyer === null
@@ -367,8 +367,8 @@ function DeleteConfirmation({ text, pending, onCancel, onConfirm }: {
         <p id="merch-delete-description" className="mt-2 text-[14px] leading-6 text-muted-foreground">{text}</p>
       </div>
       <div className="grid grid-cols-2 gap-3">
-        <Button type="button" variant="outline" disabled={pending} onClick={onCancel}>戻る</Button>
-        <Button type="button" disabled={pending} onClick={onConfirm}>{pending ? <ActionProgress>削除しています</ActionProgress> : "品目を削除"}</Button>
+        <Button type="button" variant="outline" disabled={pending} onClick={onCancel}>やめる</Button>
+        <Button type="button" className="bg-destructive text-background hover:brightness-105" disabled={pending} onClick={onConfirm}>{pending ? <ActionProgress>削除しています</ActionProgress> : "削除する"}</Button>
       </div>
     </div>
   );
@@ -839,7 +839,7 @@ export function MerchList() {
   if (missing) {
     return (
       <RegistrationScreen title="グッズ" group back>
-        <Notice message="公演が見つかりません。すでに消されている可能性があります。" />
+        <Notice message="公演が見つかりません。すでに削除されている可能性があります。" />
         <Button asChild className="w-full"><Link to={`/groups/${encodeURIComponent(groupId)}/concerts`}>公演一覧へ戻る</Link></Button>
       </RegistrationScreen>
     );
@@ -848,7 +848,7 @@ export function MerchList() {
   return (
     <RegistrationScreen title="グッズ" group header={<MerchListHeader groupId={groupId} concertId={concertId} />}>
       {loading && <p className={detailClass}>読み込んでいます。</p>}
-      <Notice message={loadError} />
+      <LoadError message={loadError} />
       {selectedItemId === null && <Notice message={actionMessage} />}
       {data !== null && (
         <>

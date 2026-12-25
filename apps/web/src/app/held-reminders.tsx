@@ -6,7 +6,7 @@ import type { HeldReminder } from "./registration";
 import {
   ActionProgress,
   detailClass,
-  Notice,
+  LoadError, Notice,
   RegistrationScreen,
   registrationMessage,
   useAction,
@@ -72,7 +72,7 @@ export function HeldReminders() {
             データの復元で通知を停止しました。1件ずつ送るかどうかを選んでください。
           </p>
         </div>}
-      <Notice message={loadError} />
+      <LoadError message={loadError} />
       {reminders === null ? (
         <p className={detailClass}>読み込んでいます。</p>
       ) : reminders.length === 0 ? (

@@ -5,7 +5,7 @@ import { Button } from "../components/ui/button";
 import { concertErrorText, useCatalogApi } from "./concert-screen-utils";
 import { RegistrationError } from "./registration";
 import type { Artist, ArtistPatch, ConcertDetail, ConcertPatch, TourPatch, Venue, VenuePatch } from "./registration";
-import { ActionProgress, detailClass, fieldClass, labelClass, newRequestId, Notice, RegistrationScreen, registrationMessage, useAction } from "./registration-screen";
+import { ActionProgress, detailClass, fieldClass, labelClass, newRequestId, LoadError, Notice, RegistrationScreen, registrationMessage, useAction } from "./registration-screen";
 
 const artistColors = [
   "#C2185B", "#1565C0", "#2E7D32", "#6A1B9A", "#E65100", "#00838F",
@@ -63,7 +63,7 @@ function blockerText(blockers: ConcertDetail["blockers"]) {
     blockers.setlistItems > 0 ? `セトリの曲目が${blockers.setlistItems}件` : null,
     blockers.attendances > 0 ? `参戦が${blockers.attendances}人` : null,
   ].filter((part) => part !== null);
-  return `${parts.join("、")}あるので消せません。`;
+  return `この公演は削除できません。${parts.join("、")}あります。`;
 }
 
 function hasCatalogBlockers(blockers: ConcertDetail["blockers"]) {
@@ -75,7 +75,7 @@ function hasMerchBlockers(blockers: ConcertDetail["blockers"]) {
 }
 
 function merchBlockerText(blockers: ConcertDetail["blockers"]) {
-  return `グッズが残っているので消せません。公演限定グッズが${blockers.merchItems}件、中身のあるグッズリストが${blockers.merchLists}件あります。`;
+  return `この公演は削除できません。公演限定グッズが${blockers.merchItems}件、品目や下書きのあるグッズリストが${blockers.merchLists}件残っています。`;
 }
 
 function editErrorText(error: unknown) {
@@ -107,7 +107,7 @@ export function ConcertEdit() {
   }, [api, groupId, concertId]);
 
   if (missing) return <MissingConcert groupId={groupId} />;
-  if (loadError !== null) return <RegistrationScreen title="公演の編集" group back><Notice message={loadError} /></RegistrationScreen>;
+  if (loadError !== null) return <RegistrationScreen title="公演の編集" group back><LoadError message={loadError} /></RegistrationScreen>;
   if (api === null || data === null) return <RegistrationScreen title="公演の編集" group back><p className={detailClass}>読み込んでいます。</p></RegistrationScreen>;
   return <ConcertEditForm key={data.concert.id} groupId={groupId} api={api} data={data} />;
 }
@@ -120,7 +120,7 @@ function MissingConcert({ groupId }: { groupId: string }) {
   }, [navigate, groupId]);
   return (
     <RegistrationScreen title="公演の編集" group back>
-      <Notice message="公演が見つかりません。すでに消されている可能性があります。公演一覧へ戻ります。" />
+      <Notice message="公演が見つかりません。すでに削除されている可能性があります。公演一覧へ戻ります。" />
       <Button asChild className="w-full"><Link to={`/groups/${groupId}/concerts`}>公演一覧へ戻る</Link></Button>
     </RegistrationScreen>
   );
@@ -322,10 +322,12 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
             {artistEntries.length === 0 && <p className={detailClass}>アーティストは選んでいません。</p>}
             {artistEntries.map((entry, index) => <section key={entry.key} aria-label={`${index + 1}番目のアーティスト`} className="space-y-2 border-t border-border/20 pt-3">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-[13px] font-bold">{index + 1} 番目</p>
+                <p className="text-[13px] font-bold">{index + 1}番目</p>
                 <div className="flex gap-1">
+                  {artistEntries.length > 1 && <>
                   <button type="button" aria-label={`${index + 1}番目を上へ`} className="min-h-11 min-w-11 rounded-full px-2 text-base text-muted-foreground disabled:opacity-40" disabled={index === 0} onClick={() => moveArtistEntry(entry.key, -1)}>↑</button>
                   <button type="button" aria-label={`${index + 1}番目を下へ`} className="min-h-11 min-w-11 rounded-full px-2 text-base text-muted-foreground disabled:opacity-40" disabled={index === artistEntries.length - 1} onClick={() => moveArtistEntry(entry.key, 1)}>↓</button>
+                  </>}
                   <button type="button" className="min-h-11 rounded-full px-3 text-[13px] text-muted-foreground" onClick={() => setArtistEntries((entries) => entries.filter((item) => item.key !== entry.key))}>外す</button>
                 </div>
               </div>
@@ -353,13 +355,13 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
 
       <TourEditor concert={concert} api={api} groupId={groupId} action={tourAction} onSaved={(tour) => setConcert((current) => ({ ...current, tour }))} />
 
-      <FoldedSection id="edit-venues" title="会場の登録">
+      <FoldedSection id="edit-venues" title="会場の一覧を編集">
         {venues.length === 0 ? <p className={detailClass}>会場はありません。</p> : <ul className="space-y-3">
           {venues.map((venue) => <VenueCard key={venue.id} venue={venue} onSave={(patch) => saveVenue(venue, patch)} onDelete={() => removeVenue(venue)} />)}
         </ul>}
       </FoldedSection>
 
-      <FoldedSection id="edit-artists" title="アーティストの登録">
+      <FoldedSection id="edit-artists" title="アーティストの一覧を編集">
         {artists.length === 0 ? <p className={detailClass}>アーティストはいません。</p> : <ul className="space-y-3">
           {artists.map((artist) => <ArtistCard key={artist.id} artist={artist} onSave={(patch) => saveArtist(artist, patch)} onDelete={() => removeArtist(artist)} />)}
         </ul>}
@@ -418,7 +420,7 @@ function TourEditor({ concert, api, groupId, action, onSaved }: {
     name: tour.name, merchSalesInfo: tour.merchSalesInfo, officialUrl: tour.officialUrl,
   });
   if (tour === null) {
-    return <section className="rounded-2xl bg-card p-4"><h2 className="text-xl font-bold">ツアー</h2><p className={`${detailClass} mt-2`}>この公演にツアーはありません。ツアーは消せません。</p></section>;
+    return <section className="rounded-2xl bg-card p-4"><h2 className="text-xl font-bold">ツアー</h2><p className={`${detailClass} mt-2`}>この公演にツアーはありません。ツアーは削除できません。</p></section>;
   }
 
   async function save() {

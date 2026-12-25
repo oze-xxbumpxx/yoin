@@ -12,14 +12,14 @@ import { HistoryBackButton } from "./my-navigation";
 import { RegistrationError } from "./registration";
 import type { AttendanceCompanionInput, AttendanceRecord, ConcertDetail, Member, MyAttendance } from "./registration";
 import {
-  ActionProgress, detailClass, Notice, RegistrationScreen, registrationMessage, useAction,
+  ActionProgress, detailClass, LoadError, Notice, RegistrationScreen, registrationMessage, useAction,
 } from "./registration-screen";
 
 const companionLimit = 20;
 const seatMaxLength = 100;
 const commentMaxLength = 1000;
 const companionNameMaxLength = 50;
-const inputClass = "mt-3 block min-h-12 w-full min-w-0 rounded-[12px] border border-input bg-card px-4 text-[15px] font-normal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-invalid:border-destructive";
+const inputClass = "mt-3 block min-h-12 w-full min-w-0 rounded-[12px] border border-input bg-card px-4 text-base font-normal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-invalid:border-destructive";
 const recordLabelClass = "block min-w-0 text-[15px] font-bold";
 const japaneseWeekdays = ["日", "月", "火", "水", "木", "金", "土"] as const;
 
@@ -147,7 +147,7 @@ function MissingAttendance() {
   }, [navigate]);
   return (
     <RegistrationScreen title="参戦記録" group groupNavActive="concerts" header={<AttendanceRecordHeader title="参戦記録" fallback="/me/attendances" />}>
-      <Notice message="参戦または公演が見つかりません。すでに消されている可能性があります。自分の参戦へ戻ります。" />
+      <Notice message="参戦または公演が見つかりません。すでに削除されている可能性があります。自分の参戦へ戻ります。" />
       <Button asChild className="w-full"><Link to="/me/attendances">自分の参戦へ戻る</Link></Button>
     </RegistrationScreen>
   );
@@ -205,7 +205,7 @@ export function AttendanceRecordScreen() {
   if (loadError !== null) {
     return (
       <RegistrationScreen title="参戦記録" group groupNavActive="concerts" header={<AttendanceRecordHeader title="参戦記録" fallback="/me/attendances" />}>
-        <Notice message={loadError} />
+        <LoadError message={loadError} />
       </RegistrationScreen>
     );
   }
@@ -380,10 +380,10 @@ function AttendanceRecordForm({ groupId, attendance, concert, members, companion
               );
             })}
           </ul>}
-          {selectableMembers.length > 0 && <div className="space-y-2">
+          {selectableMembers.some((member) => !companionKeys.has(`member:${member.userId}`)) && <div className="space-y-2">
             <p className="text-[13px] font-bold text-muted-foreground">メンバーから選ぶ</p>
             <div className="flex flex-wrap gap-2">
-              {selectableMembers.map((member) => {
+              {selectableMembers.filter((member) => !companionKeys.has(`member:${member.userId}`)).map((member) => {
                 const key = `member:${member.userId}`;
                 const selected = companionKeys.has(key);
                 return (

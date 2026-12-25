@@ -14,7 +14,7 @@ import type {
 } from "./registration";
 import {
   detailClass,
-  Notice,
+  LoadError, Notice,
   RegistrationScreen,
   registrationMessage,
 } from "./registration-screen";
@@ -49,7 +49,7 @@ function AttendanceListHeader({ destination }: { destination: MyGroupDestination
 
 function attendanceErrorText(error: unknown) {
   if (error instanceof RegistrationError && error.code === "not_found") {
-    return "参戦が見つかりません。すでに消されている可能性があります。";
+    return "参戦が見つかりません。すでに削除されている可能性があります。";
   }
   return registrationMessage(error);
 }
@@ -191,7 +191,7 @@ export function AttendanceList() {
       {queryMessages.map((message) => (
         <Notice key={message} message={message} />
       ))}
-      <Notice message={loadError} />
+      <LoadError message={loadError} />
       <div className="grid gap-3">
         <div
           role="group"
@@ -432,7 +432,7 @@ function AttendanceRow({
         <span className={`${detailClass} mt-1 block wrap-anywhere`}>{attendance.venueName}</span>
         {attendance.groupName !== null && <span className={`${detailClass} block truncate`}>{attendance.groupName}</span>}
         <span className="mt-1 flex flex-wrap gap-1.5">
-          {attendance.snapshot && <StatusBadge tone="neutral">写し</StatusBadge>}
+          {attendance.snapshot && <StatusBadge tone="neutral">以前のグループ</StatusBadge>}
           <StatusBadge tone="neutral">{attendance.hasRecord ? "記録あり" : "記録なし"}</StatusBadge>
         </span>
       </span>
@@ -536,7 +536,7 @@ function SnapshotAttendanceDetail({ attendanceId, destination }: { attendanceId:
   backParams.delete("attendance");
   const backSearch = backParams.toString();
   return (
-    <RegistrationScreen title={detail?.title ?? "写しの参戦"} {...myGroupNavigationProps(destination)}>
+    <RegistrationScreen title={detail?.title ?? "以前のグループの参戦"} {...myGroupNavigationProps(destination)}>
       <Link
         to={backSearch === "" ? "." : `?${backSearch}`}
         state={destination.navigationState}
@@ -544,7 +544,7 @@ function SnapshotAttendanceDetail({ attendanceId, destination }: { attendanceId:
       >
         参戦の一覧へ戻る
       </Link>
-      <Notice message={loadError} />
+      <LoadError message={loadError} />
       {detail === null && loadError === null ? (
         <p className={detailClass}>読み込んでいます。</p>
       ) : null}
@@ -561,7 +561,7 @@ function SnapshotAttendanceDetail({ attendanceId, destination }: { attendanceId:
 function NormalAttendanceNotice({ detail }: { detail: MyAttendance }) {
   return (
     <div className="rounded-md bg-card p-4">
-      <p>この参戦は写しではありません。公演の画面で開けます。</p>
+      <p>この参戦は公演の画面で開けます。</p>
       {detail.groupId !== null && detail.concertId !== null && (
         <Link
           to={`/groups/${encodeURIComponent(detail.groupId)}/concerts/${encodeURIComponent(detail.concertId)}`}
@@ -579,11 +579,11 @@ function SnapshotAttendanceContent({ detail }: { detail: SnapshotAttendance }) {
   return (
     <>
       <section
-        aria-label="写しの公演"
+        aria-label="以前のグループの公演"
         className="space-y-3 rounded-md bg-card p-4"
       >
         <span className="inline-flex rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-bold text-accent-ink">
-          写し
+          以前のグループ
         </span>
         <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-y-3 text-[15px]">
           <dt className={detailClass}>日付</dt>

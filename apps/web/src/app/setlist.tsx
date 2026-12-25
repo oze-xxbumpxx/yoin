@@ -7,7 +7,7 @@ import { NavigationBlocker } from "./navigation-blocker";
 import type { LeaveBlocker } from "./navigation-blocker";
 import { RegistrationError } from "./registration";
 import type { ConcertDetail, Setlist, SetlistCurrent, SetlistItem, SetlistItemInput } from "./registration";
-import { ActionProgress, detailClass, fieldClass, labelClass, newRequestId, Notice, RegistrationScreen, useAction } from "./registration-screen";
+import { ActionProgress, detailClass, fieldClass, labelClass, newRequestId, LoadError, Notice, RegistrationScreen, useAction } from "./registration-screen";
 import { parseSetlistPaste } from "./setlist-paste";
 import { formatJapanShortDateTime } from "./ticket-utils";
 
@@ -63,7 +63,7 @@ export function SetlistScreen() {
   }, [api, groupId, concertId]);
 
   if (missing) return <MissingConcert groupId={groupId} />;
-  if (loadError !== null) return <RegistrationScreen title="セトリ" group back><Notice message={loadError} /></RegistrationScreen>;
+  if (loadError !== null) return <RegistrationScreen title="セトリ" group back><LoadError message={loadError} /></RegistrationScreen>;
   if (api === null || data === null) return <RegistrationScreen title="セトリ" group back><p className={detailClass}>読み込んでいます。</p></RegistrationScreen>;
   return <SetlistForm key={concertId} groupId={groupId} concertId={concertId} data={data} api={api} />;
 }
@@ -76,7 +76,7 @@ function MissingConcert({ groupId }: { groupId: string }) {
   }, [navigate, groupId]);
   return (
     <RegistrationScreen title="セトリ" group back>
-      <Notice message="公演が見つかりません。すでに消されている可能性があります。公演一覧へ戻ります。" />
+      <Notice message="公演が見つかりません。すでに削除されている可能性があります。公演一覧へ戻ります。" />
       <Button asChild className="w-full"><Link to={`/groups/${groupId}/concerts`}>公演一覧へ戻る</Link></Button>
     </RegistrationScreen>
   );
@@ -162,7 +162,7 @@ function SetlistForm({ groupId, concertId, data, api }: {
       setVersion(current.version);
       setSavedItems(current.items.map(inputItem));
       setConflict(current);
-      return "ほかの画面で内容が変わっています。今の版と比べて、残す曲目を選んでください。";
+      return "ほかの画面で内容が変わっています。保存されている曲目と比べて、残す曲目を選んでください。";
     }
     return concertErrorText(error);
   }
@@ -205,15 +205,15 @@ function SetlistForm({ groupId, concertId, data, api }: {
         {conflict !== null && <section aria-labelledby="setlist-conflict" className="space-y-4 rounded-2xl bg-accent-soft p-4">
           <div>
             <h2 id="setlist-conflict" className="font-bold text-accent-ink">ほかの変更と重なっています</h2>
-            <p className="mt-1 text-[13px] text-accent-ink">自分が入れていた曲目は残っています。サーバーに保存された今の版と比べて、残す曲目を選んでください。</p>
+            <p className="mt-1 text-[13px] text-accent-ink">自分が入れていた曲目は残っています。ほかの人が保存した曲目と比べて、残す曲目を選んでください。</p>
           </div>
           <div className="grid gap-3">
             <ConflictItems title="自分が入れていた曲目" items={normalizedItems(rows)} artists={data.concert.artists} />
-            <ConflictItems title={`今の版の曲目（版${conflict.version}）`} items={conflict.items.map(inputItem)} artists={data.concert.artists} />
+            <ConflictItems title="保存されている曲目" items={conflict.items.map(inputItem)} artists={data.concert.artists} />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <Button variant="outline" onClick={useOwnItems}>自分の曲目を使う</Button>
-            <Button variant="outline" onClick={useCurrentItems}>今の版の曲目を使う</Button>
+            <Button variant="outline" onClick={useCurrentItems}>保存されている曲目を使う</Button>
           </div>
         </section>}
         <section aria-labelledby="setlist-items" className="space-y-4">
@@ -265,8 +265,9 @@ function SetlistForm({ groupId, concertId, data, api }: {
         <details className="rounded-2xl">
           <summary className="flex min-h-11 cursor-pointer items-center justify-center font-bold focus-visible:outline-2 focus-visible:outline-ring">まとめて貼り付ける</summary>
           <div className="space-y-3 pt-2">
+            <p className={detailClass}>1行に1曲ずつ貼ります。</p>
             <label className={labelClass}>貼り付け文
-              <textarea className={`${fieldClass} min-h-32 py-3`} value={pasteText} disabled={action.pending} onChange={(event) => setPasteText(event.currentTarget.value)} />
+              <textarea placeholder={"1. 曲名\n2. 曲名"} className={`${fieldClass} min-h-32 py-3`} value={pasteText} disabled={action.pending} onChange={(event) => setPasteText(event.currentTarget.value)} />
             </label>
             <Button variant="outline" disabled={action.pending || pasteText.trim() === ""} onClick={addPastedItems}>分けて曲目に追加</Button>
             {pasteMessage !== null && <p className="rounded-xl bg-secondary px-3 py-2 text-[13px]">{pasteMessage}</p>}
@@ -285,12 +286,12 @@ function SetlistHeader({ headingRef, pending, disabled }: {
   disabled: boolean;
 }) {
   return (
-    <div className="grid grid-cols-[44px_1fr_44px] items-center gap-2">
+    <div className="grid grid-cols-[44px_1fr_auto] items-center gap-2">
       <Link to=".." aria-label="戻る" className="grid size-11 place-items-center rounded-full bg-secondary text-secondary-foreground focus-visible:outline-2 focus-visible:outline-ring">
         <svg aria-hidden="true" viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m15 6-6 6 6 6" /></svg>
       </Link>
       <h1 ref={headingRef} tabIndex={-1} className="text-[22px] font-bold focus-visible:outline-none">セトリ</h1>
-      <Button form="setlist-form" type="submit" className="size-11 rounded-full px-0 text-[13px]" aria-busy={pending} disabled={disabled}>
+      <Button form="setlist-form" type="submit" className="min-w-16 rounded-xl px-3 text-[13px]" aria-busy={pending} disabled={disabled}>
         {pending ? <ActionProgress><span className="sr-only">保存しています</span></ActionProgress> : "保存"}
       </Button>
     </div>

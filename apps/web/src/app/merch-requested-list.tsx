@@ -23,7 +23,7 @@ type RequestedListContentProps = {
 function purchaseStatusLabel(status: MerchPurchaseStatus | null) {
   if (status === "bought") return "買えた";
   if (status === "sold_out") return "売り切れ";
-  return "未購入";
+  return "まだ";
 }
 
 function purchaseStatusTone(status: MerchPurchaseStatus | null): StatusBadgeTone {
@@ -34,7 +34,7 @@ function purchaseStatusTone(status: MerchPurchaseStatus | null): StatusBadgeTone
 
 function requestedListErrorMessage(error: unknown) {
   if (error instanceof RegistrationError && error.code === "not_found") {
-    return "公演が見つかりません。すでに消されている可能性があります。";
+    return "公演が見つかりません。すでに削除されている可能性があります。";
   }
   return registrationMessage(error);
 }

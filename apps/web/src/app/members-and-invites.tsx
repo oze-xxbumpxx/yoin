@@ -6,7 +6,7 @@ import { StatusBadge } from "../components/ui/status-badge";
 import { useAccount } from "./account-provider";
 import { memberColor } from "./member-color";
 import { createRegistrationApi, RegistrationError } from "./registration";
-import { ActionProgress, detailClass, fieldClass, labelClass, newRequestId, Notice, RegistrationScreen, registrationMessage, useAction } from "./registration-screen";
+import { ActionProgress, detailClass, fieldClass, labelClass, newRequestId, LoadError, Notice, RegistrationScreen, registrationMessage, useAction } from "./registration-screen";
 import { useSession } from "./session-provider";
 
 export function MembersAndInvites() {
@@ -40,7 +40,7 @@ export function MembersAndInvites() {
   const currentUser = account?.account?.kind === "registered" ? account.account.user : null;
   return (
     <RegistrationScreen title="メンバーと招待" group back>
-      <Notice message={loadError} />
+      <LoadError message={loadError} />
       {current && <>
         {current.group.isOwner && current.heldCount > 0 && (
           <Link to={`/groups/${groupId}/held-reminders`} aria-label="止めたリマインドを決める" className="flex min-h-11 items-center gap-3 rounded-lg px-1 focus-visible:outline-2 focus-visible:outline-ring">

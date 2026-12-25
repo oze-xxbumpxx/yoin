@@ -178,7 +178,7 @@ describe("W06 push device screen", () => {
       pushSubscriptions: vi.fn(async () => rows),
     });
     renderPushDevices(api);
-    expect(await screen.findByText(/最後に送れなかった時刻/u)).toBeTruthy();
+    expect(await screen.findByText(/通知を送れませんでした/u)).toBeTruthy();
     expect(screen.getByRole("button", { name: "iPhone Safariを外す" })).toBeTruthy();
   });
 
@@ -298,7 +298,7 @@ describe("W06 push device screen", () => {
     fireEvent.click(await screen.findByRole("button", { name: "外す" }));
 
     expect(
-      await screen.findByText("時間をおいてやり直してください。"),
+      await screen.findByText("通信を確かめて、時間をおいてもう一度お試しください。"),
     ).toBeTruthy();
     expect(screen.getByRole("alertdialog")).toBeTruthy();
     expect(screen.getByText("iPhone")).toBeTruthy();
@@ -368,6 +368,6 @@ describe("W06 push device screen", () => {
     await screen.findByText("通知先がありません");
     expect(removePushSubscription).toHaveBeenCalledTimes(1);
     expect(unsubscribeCurrentPushDeviceMock).toHaveBeenCalledTimes(1);
-    expect(screen.queryByText("時間をおいてやり直してください。")).toBeNull();
+    expect(screen.queryByText("通信を確かめて、時間をおいてもう一度お試しください。")).toBeNull();
   });
 });

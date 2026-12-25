@@ -252,7 +252,7 @@ describe("MW-10 S-14 confirm order and retry", () => {
 
     await fillRequiredFields();
     fireEvent.click(screen.getByRole("button", { name: "追加する" }));
-    expect(await screen.findByText("時間をおいてやり直してください。")).toBeTruthy();
+    expect(await screen.findByText("通信を確かめて、時間をおいてもう一度お試しください。")).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText("価格（円）"), { target: { value: "2800" } });
     fireEvent.click(screen.getByRole("button", { name: "追加する" }));
@@ -279,7 +279,7 @@ describe("MW-10 S-14 confirm order and retry", () => {
 
     await fillRequiredFields();
     fireEvent.click(screen.getByRole("button", { name: "追加する" }));
-    expect(await screen.findByText("時間をおいてやり直してください。")).toBeTruthy();
+    expect(await screen.findByText("通信を確かめて、時間をおいてもう一度お試しください。")).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText("品名"), { target: { value: "直したTシャツ" } });
     fireEvent.click(screen.getByRole("button", { name: "追加する" }));
@@ -315,7 +315,7 @@ describe("MW-10 S-14 confirm order and retry", () => {
 
     await fillRequiredFields();
     fireEvent.click(screen.getByRole("button", { name: "追加する" }));
-    expect(await screen.findByText("時間をおいてやり直してください。")).toBeTruthy();
+    expect(await screen.findByText("通信を確かめて、時間をおいてもう一度お試しください。")).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText("価格（円）"), { target: { value: "2800" } });
     fireEvent.click(screen.getByRole("button", { name: "追加する" }));
@@ -335,7 +335,7 @@ describe("MW-10 S-14 confirm order and retry", () => {
     fireEvent.click(await screen.findByRole("button", { name: "切り抜き結果を使う" }));
     await fillRequiredFields();
     fireEvent.click(screen.getByRole("button", { name: "追加する" }));
-    expect(await screen.findByText("処理できませんでした。しばらくしてからやり直してください。")).toBeTruthy();
+    expect(await screen.findByText("処理できませんでした。時間をおいて、もう一度お試しください。")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "追加する" }));
     await waitFor(() => expect(confirmMerchDraft).toHaveBeenCalledTimes(2));
@@ -418,7 +418,7 @@ describe("MW-11 S-14 image failures", () => {
     await fillRequiredFields();
     fireEvent.click(screen.getByRole("button", { name: "追加する" }));
 
-    expect(await screen.findByText("写真を読み書きできませんでした。しばらくしてからやり直してください。")).toBeTruthy();
+    expect(await screen.findByText("写真を読み書きできませんでした。時間をおいて、もう一度お試しください。")).toBeTruthy();
   });
 
   it("shows the retry-later message when the image API asks to retry", async () => {
@@ -432,7 +432,7 @@ describe("MW-11 S-14 image failures", () => {
     await fillRequiredFields();
     fireEvent.click(screen.getByRole("button", { name: "追加する" }));
 
-    expect(await screen.findByText("しばらくしてから試してください。")).toBeTruthy();
+    expect(await screen.findByText("時間をおいて、もう一度お試しください。")).toBeTruthy();
     expect(createMerchDraft).not.toHaveBeenCalled();
   });
 });

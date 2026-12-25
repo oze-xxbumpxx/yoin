@@ -154,7 +154,7 @@ describe("W04 ticket application screen privacy and seat selection", () => {
       { status: "applied", displayStatus: "applied", label: "申込済み", progress: true, current: 0 },
       { status: "won", displayStatus: "won", label: "当選", progress: true, current: 1 },
       { status: "paid", displayStatus: "paid", label: "入金済み", progress: true, current: 2 },
-      { status: "picked_up", displayStatus: "picked_up", label: "受取済み", progress: true, current: 3 },
+      { status: "picked_up", displayStatus: "picked_up", label: "受取済み", progress: true, current: 4 },
       { status: "lost", displayStatus: "lost", label: "落選", progress: false, current: -1 },
       { status: "won", displayStatus: "expired", label: "期限切れ", progress: false, current: -1, paymentDeadline: isoInDays(1) },
     ] as const;
@@ -247,7 +247,7 @@ describe("W04 ticket application screen privacy and seat selection", () => {
     expect(document.activeElement).toBe(screen.getByRole("heading", { name: "確認" }));
     expect(await screen.findByText(/1\/10（日） 21:00/u)).toBeTruthy();
     fireEvent.change(screen.getByLabelText("座席・整理番号"), { target: { value: "Aブロック 12番" } });
-    expect(within(screen.getByRole("region", { name: "確認" })).getByText("Aブロック 12番")).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "確認" })).getByDisplayValue("Aブロック 12番")).toBeTruthy();
   });
 
   it("shows full review values and the expired state before saving", async () => {
@@ -274,8 +274,8 @@ describe("W04 ticket application screen privacy and seat selection", () => {
     expect(within(review).getByText("枚数").parentElement?.textContent).toBe("枚数1");
     expect(review.textContent).toContain("スマートチケット");
     expect(review.textContent).toContain("期限切れ");
-    expect(review.textContent).toContain(longSeat);
     const seatInput = within(review).getByLabelText("座席・整理番号");
+    expect((seatInput as HTMLInputElement | HTMLTextAreaElement).value).toBe(longSeat);
     const reviewList = review.querySelector("dl");
     expect(reviewList).not.toBeNull();
     expect((seatInput.compareDocumentPosition(reviewList as HTMLElement) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0).toBe(true);
@@ -488,11 +488,13 @@ describe("W05 home next concerts, next actions and empty states", () => {
     const actionLinks = within(actionRegion).getAllByRole("link");
     expect(actionLinks).toHaveLength(2);
     expect(within(actionLinks[0]).getByText("入金期限")).toBeTruthy();
-    expect(within(actionLinks[0]).getByText(/NIGHTFALL TOUR 2027 東京公演・FC先行・当選/u)).toBeTruthy();
+    expect(within(actionLinks[0]).getByText("NIGHTFALL TOUR 2027 東京公演")).toBeTruthy();
+    expect(within(actionLinks[0]).getByText("FC先行・当選")).toBeTruthy();
     expect(within(actionLinks[0]).getByText("あと9日")).toBeTruthy();
     expect(actionLinks[0].querySelector("time")?.className).toContain("text-accent-ink");
     expect(within(actionLinks[1]).getByText("結果発表")).toBeTruthy();
-    expect(within(actionLinks[1]).getByText(/OSAKA LIVE・一般・申込済み/u)).toBeTruthy();
+    expect(within(actionLinks[1]).getByText("OSAKA LIVE")).toBeTruthy();
+    expect(within(actionLinks[1]).getByText("一般・申込済み")).toBeTruthy();
     expect(within(actionLinks[1]).queryByText(/あと\d+日/u)).toBeNull();
     expect(actionLinks[1].querySelector("time")?.className).not.toContain("text-accent-ink");
     expect(screen.queryByText("1/1 21:00")).toBeNull();
@@ -695,13 +697,13 @@ describe("行った公演の半券", () => {
     const noRecord = within(shelf).getByText("記録なしの公演");
     expect(within(shelf).getByText("記録を書く")).toBeTruthy();
     expect(noRecord.closest("a")?.getAttribute("href")).toBe(`/groups/g/concerts/${pastConcert.id}`);
-    expect(within(shelf).getByRole("link", { name: /すべての半券/u }).getAttribute("href")).toBe("/me/attendances?tab=past");
+    expect(within(shelf).getByRole("link", { name: /すべて見る/u }).getAttribute("href")).toBe("/me/attendances?tab=past");
   });
 
   it("AW-14 shows a short guide instead of the shelf when there are no attendances", async () => {
     renderHomeWithAttendances([]);
-    expect(await screen.findByText("行った公演があると、ここに半券が並びます。")).toBeTruthy();
-    expect(screen.queryByRole("link", { name: /すべての半券/u })).toBeNull();
+    expect(await screen.findByText("行った公演がここに並びます。")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /すべて見る/u })).toBeNull();
     expect(screen.queryByText("行っていない公演")).toBeNull();
   });
 
@@ -735,7 +737,7 @@ describe("行った公演の半券", () => {
     renderWithAccount("/groups/g", "/groups/:groupId", <GroupHome />, api);
     expect((await screen.findByRole("alert")).textContent).toContain("行った公演を読み込めませんでした");
     expect(screen.getByRole("heading", { name: "いつもの5人" })).toBeTruthy();
-    expect(screen.queryByText("行った公演があると、ここに半券が並びます。")).toBeNull();
+    expect(screen.queryByText("行った公演がここに並びます。")).toBeNull();
   });
 
 });

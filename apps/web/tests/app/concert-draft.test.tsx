@@ -51,7 +51,7 @@ describe("W03 concert draft", () => {
     fireEvent.change(screen.getByLabelText("開演"), { target: { value: "18:00" } });
     fireEvent.change(screen.getByLabelText("公演の公式サイトのURL"), { target: { value: "https://example.test/live" } });
     expect(screen.getByText(/公演を確定するには会場が必要です/u)).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("会場の選択"), { target: { value: "new" } });
+    fireEvent.change(screen.getByLabelText("会場"), { target: { value: "new" } });
     fireEvent.change(screen.getByLabelText("会場名"), { target: { value: "New Hall" } });
     fireEvent.change(screen.getByLabelText("メモ"), { target: { value: "1階" } });
     fireEvent.click(screen.getByRole("button", { name: "アーティストを追加" }));
@@ -102,14 +102,14 @@ describe("W03 concert draft", () => {
     const firstInputRow = await screen.findByRole("region", { name: "公演1" });
     fireEvent.change(within(firstInputRow).getByLabelText("公演名"), { target: { value: "Second Day" } });
     fireEvent.change(within(firstInputRow).getByLabelText("公演日"), { target: { value: "2027-01-12" } });
-    fireEvent.change(within(firstInputRow).getByLabelText("会場の選択"), { target: { value: "new" } });
+    fireEvent.change(within(firstInputRow).getByLabelText("会場"), { target: { value: "new" } });
     fireEvent.change(within(firstInputRow).getByLabelText("会場名"), { target: { value: "Tour Hall" } });
     fireEvent.change(within(firstInputRow).getByLabelText("最寄り駅"), { target: { value: "Shibuya" } });
     fireEvent.click(within(firstInputRow).getByRole("button", { name: "アーティストを追加" }));
-    fireEvent.click(screen.getByRole("button", { name: "公演を追加" }));
+    fireEvent.click(screen.getByRole("button", { name: "公演をもう1件追加" }));
 
     const copiedRowElement = await screen.findByRole("region", { name: "公演2" });
-    expect(inputValue(within(copiedRowElement).getByLabelText("会場の選択"))).toBe("new");
+    expect(inputValue(within(copiedRowElement).getByLabelText("会場"))).toBe("new");
     expect(inputValue(within(copiedRowElement).getByLabelText("会場名"))).toBe("Tour Hall");
     expect(inputValue(within(copiedRowElement).getByLabelText("最寄り駅"))).toBe("Shibuya");
     expect(inputValue(within(copiedRowElement).getByLabelText("入力方法"))).toBe("existing");
@@ -212,7 +212,7 @@ describe("W03 concert draft", () => {
     fireEvent.change(screen.getByLabelText("ツアー", { selector: "select" }), { target: { value: "tour-2" } });
     fireEvent.change(screen.getByLabelText("公演名"), { target: { value: "Past Live" } });
     fireEvent.change(screen.getByLabelText("公演日"), { target: { value: "2024-01-10" } });
-    fireEvent.change(screen.getByLabelText("会場の選択"), { target: { value: "existing" } });
+    fireEvent.change(screen.getByLabelText("会場"), { target: { value: "existing" } });
     fireEvent.click(screen.getByRole("button", { name: "公演を確定する" }));
 
     await waitFor(() => expect(confirmConcertDraft).toHaveBeenCalledTimes(1));
@@ -227,11 +227,11 @@ describe("W03 concert draft", () => {
     });
 
     const firstInputRow = await screen.findByRole("region", { name: "公演1" });
-    fireEvent.change(within(firstInputRow).getByLabelText("会場の選択"), { target: { value: "existing" } });
+    fireEvent.change(within(firstInputRow).getByLabelText("会場"), { target: { value: "existing" } });
     fireEvent.click(within(firstInputRow).getByRole("button", { name: "アーティストを追加" }));
-    fireEvent.click(screen.getByRole("button", { name: "公演を追加" }));
+    fireEvent.click(screen.getByRole("button", { name: "公演をもう1件追加" }));
     const copiedRowElement = await screen.findByRole("region", { name: "公演2" });
-    expect(inputValue(within(copiedRowElement).getByLabelText("会場の選択"))).toBe("existing");
+    expect(inputValue(within(copiedRowElement).getByLabelText("会場"))).toBe("existing");
     expect(inputValue(within(copiedRowElement).getByLabelText("登録済みの会場"))).toBe("venue-1");
     expect(inputValue(within(copiedRowElement).getByLabelText("入力方法"))).toBe("existing");
 
@@ -253,7 +253,7 @@ describe("W03 concert draft", () => {
 
     await screen.findByRole("region", { name: "公演1" });
     expect(screen.getAllByRole("region", { name: /^公演\d+$/u })).toHaveLength(50);
-    expect((screen.getByRole("button", { name: "公演を追加" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "公演をもう1件追加" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText("公演は50件までです。これ以上は追加できません。")).toBeTruthy();
   });
 
@@ -319,7 +319,7 @@ describe("W03 concert draft", () => {
     }).router;
     fireEvent.change(await screen.findByLabelText("公演名"), { target: { value: "New Live" } });
     fireEvent.change(screen.getByLabelText("公演日"), { target: { value: "2027-01-10" } });
-    fireEvent.change(screen.getByLabelText("会場の選択"), { target: { value: "new" } });
+    fireEvent.change(screen.getByLabelText("会場"), { target: { value: "new" } });
     fireEvent.change(screen.getByLabelText("会場名"), { target: { value: "New Hall" } });
     fireEvent.click(screen.getByRole("button", { name: "公演を確定する" }));
     await waitFor(() => expect(confirmConcertDraft).toHaveBeenCalledTimes(1));
@@ -352,9 +352,9 @@ describe("W03 concert draft", () => {
     const firstRow = await screen.findByRole("region", { name: "公演1" });
     fireEvent.change(within(firstRow).getByLabelText("公演名"), { target: { value: "First Live" } });
     fireEvent.change(within(firstRow).getByLabelText("公演日"), { target: { value: "2027-01-10" } });
-    fireEvent.change(within(firstRow).getByLabelText("会場の選択"), { target: { value: "new" } });
+    fireEvent.change(within(firstRow).getByLabelText("会場"), { target: { value: "new" } });
     fireEvent.change(within(firstRow).getByLabelText("会場名"), { target: { value: "First Hall" } });
-    fireEvent.click(screen.getByRole("button", { name: "公演を追加" }));
+    fireEvent.click(screen.getByRole("button", { name: "公演をもう1件追加" }));
     const secondRow = await screen.findByRole("region", { name: "公演2" });
     fireEvent.change(within(secondRow).getByLabelText("公演名"), { target: { value: "Second Live" } });
     fireEvent.change(within(secondRow).getByLabelText("公演日"), { target: { value: "2027-01-11" } });
@@ -409,13 +409,13 @@ describe("W03 concert draft", () => {
       createConcertDraft: async () => concertDraft(), confirmConcertDraft,
     });
 
-    fireEvent.click(await screen.findByRole("button", { name: "公演を追加" }));
+    fireEvent.click(await screen.findByRole("button", { name: "公演をもう1件追加" }));
     const secondRow = await screen.findByRole("region", { name: "公演2" });
     fireEvent.change(within(secondRow).getByLabelText("公演名"), { target: { value: "Keep Me" } });
     fireEvent.click(screen.getByRole("button", { name: "公演を確定する" }));
 
     expect((await screen.findByRole("alert")).textContent).toContain("公演2の会場");
-    expect(within(await screen.findByRole("region", { name: "公演2" })).getByText("公演2の会場を確かめてください。")).toBeTruthy();
+    expect(within(await screen.findByRole("region", { name: "公演2" })).getByText("公演2の会場を入れてください。")).toBeTruthy();
     expect(inputValue(within(screen.getByRole("region", { name: "公演2" })).getByLabelText("公演名"))).toBe("Keep Me");
   });
 
@@ -429,8 +429,8 @@ describe("W03 concert draft", () => {
     });
     fireEvent.click(await screen.findByRole("button", { name: "公演を確定する" }));
     expect((await screen.findByRole("alert")).textContent).toContain("公演名、会場");
-    expect(screen.getByText("公演1の公演名を確かめてください。")).toBeTruthy();
-    expect(screen.getByText("公演1の会場を確かめてください。")).toBeTruthy();
+    expect(screen.getByText("公演1の公演名を入れてください。")).toBeTruthy();
+    expect(screen.getByText("公演1の会場を入れてください。")).toBeTruthy();
   });
 
   it("warns before leaving a dirty concert draft and can stay", async () => {
@@ -482,6 +482,6 @@ describe("W03 concert draft", () => {
 
     expect(await screen.findByLabelText("公演名")).toBeTruthy();
     expect(screen.queryByLabelText("ツアー", { selector: "select" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "公演を追加" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "公演をもう1件追加" })).toBeNull();
   });
 });

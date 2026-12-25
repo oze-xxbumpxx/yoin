@@ -198,7 +198,7 @@ describe("MW-23 S-16 purchase status", () => {
     fireEvent.change(screen.getByLabelText("Tシャツの印"), { target: { value: "bought" } });
 
     expect(await screen.findByRole("alert")).toBeTruthy();
-    expect(screen.getByText("処理できませんでした。しばらくしてからやり直してください。")).toBeTruthy();
+    expect(screen.getByText("処理できませんでした。時間をおいて、もう一度お試しください。")).toBeTruthy();
     expect(invalidateQueries).not.toHaveBeenCalled();
   });
 
@@ -244,7 +244,7 @@ describe("S-16 load failure", () => {
     void queryClient!.invalidateQueries({ queryKey: merchQueryKeys.list("band", concertId) });
     await vi.advanceTimersByTimeAsync(10_000);
 
-    await vi.waitFor(() => expect(screen.getByRole("alert").textContent).toContain("時間をおいてやり直してください。"));
+    await vi.waitFor(() => expect(screen.getByRole("alert").textContent).toContain("通信を確かめて、時間をおいてもう一度お試しください。"));
     expect(screen.getByRole("heading", { name: /Tシャツ/ })).toBeTruthy();
     expect(screen.getByText("売り切れを除いた合計")).toBeTruthy();
     expect(purchasesMock).toHaveBeenCalledTimes(1);
@@ -268,7 +268,7 @@ describe("S-16 load failure", () => {
     renderBuyList({ merchList: merchListMock, myMerchPurchases: purchasesMock });
     await vi.advanceTimersByTimeAsync(10_000);
 
-    await vi.waitFor(() => expect(screen.getByRole("alert").textContent).toContain("時間をおいてやり直してください。"));
+    await vi.waitFor(() => expect(screen.getByRole("alert").textContent).toContain("通信を確かめて、時間をおいてもう一度お試しください。"));
     expect(screen.getByRole("alert").textContent).not.toContain("secret-token-in-message");
     const listCallsBeforeRetry = listCalls;
 

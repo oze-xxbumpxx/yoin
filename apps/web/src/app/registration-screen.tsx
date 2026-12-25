@@ -1,12 +1,13 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useLocation, useParams } from "react-router";
+import { Button } from "../components/ui/button";
 import { BackButton } from "../components/ui/back-button";
 import { RegistrationError } from "./registration";
 
 const messages: Record<string, string> = {
   account_closing: "退会の手続き中です。",
-  invite_unusable: "この招待は使えません。新しい招待リンクを受け取ってください。",
+  invite_unusable: "この招待は使えません。招待してくれた人に、新しいリンクを送ってもらってください。",
   setup_closed: "オーナーはすでに登録されています。",
   recovery_unusable: "このリンクではアカウントを戻せません。新しいリンクを受け取ってください。",
   recovery_pending: "アカウントを戻す手続き中です。完了までお待ちください。",
@@ -19,16 +20,16 @@ const messages: Record<string, string> = {
   not_found: "グループが見つかりません。",
   group_closing: "このグループでは書き込めません。",
   forbidden: "この操作はできません。",
-  id_conflict: "同じ操作を、別の内容では送れません。",
+  id_conflict: "保存できたか分かりません。画面を開き直して確かめてください。",
   invalid_transition: "その状態には進めません。",
   reminder_conflict: "リマインドの送信と重なったため保存できませんでした。もう一度やり直してください。",
   stale_version: "ほかの画面で内容が変わっています。最新の内容を読み直して、もう一度やり直してください。",
-  in_use: "ほかのデータが使っているため、いまは消せません。",
+  in_use: "ほかで使われているため、いまは削除できません。",
   limit_reached: "今は写真を追加できません。",
-  retry_later: "しばらくしてから試してください。",
-  unavailable: "写真を読み書きできませんでした。しばらくしてからやり直してください。",
+  retry_later: "時間をおいて、もう一度お試しください。",
+  unavailable: "写真を読み書きできませんでした。時間をおいて、もう一度お試しください。",
   maintenance: "ただいまメンテナンス中です。",
-  internal: "処理できませんでした。しばらくしてからやり直してください。",
+  internal: "処理できませんでした。時間をおいて、もう一度お試しください。",
   AUTH_CANCELLED: "パスキーの操作を取り消しました。もう一度お試しください。",
   REGISTRATION_CANCELLED: "パスキーの操作を取り消しました。もう一度お試しください。",
   ERROR_CEREMONY_ABORTED: "パスキーの操作を取り消しました。もう一度お試しください。",
@@ -37,7 +38,7 @@ const messages: Record<string, string> = {
 
 export function registrationMessage(error: unknown) {
   if (error instanceof RegistrationError && Object.hasOwn(messages, error.code)) return messages[error.code];
-  return "時間をおいてやり直してください。";
+  return "通信を確かめて、時間をおいてもう一度お試しください。";
 }
 
 export function requirePasskeySupport() {
@@ -124,6 +125,14 @@ export function Notice({ message }: { message: string | null }) {
       <span className="wrap-anywhere">{message}</span>
     </p>
   );
+}
+
+/** 読み込みに失敗したときの表示。開き直さなくても、その場で読み直せる。 */
+export function LoadError({ message }: { message: string | null }) {
+  return message === null ? null : <div className="space-y-3">
+    <Notice message={message} />
+    <Button variant="outline" className="w-full" onClick={() => window.location.reload()}>もう一度読み込む</Button>
+  </div>;
 }
 
 export function PasskeyIcon() {

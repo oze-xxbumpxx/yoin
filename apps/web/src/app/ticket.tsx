@@ -14,7 +14,7 @@ import type { LeaveBlocker } from "./navigation-blocker";
 import type { Concert, Member, PushSubscription, TicketApplication, TicketApplicationInput } from "./registration";
 import { RegistrationError } from "./registration";
 import {
-  ActionProgress, detailClass, newRequestId, Notice, notifyTicketApplicationsChanged, RegistrationScreen, registrationMessage, useAction,
+  ActionProgress, detailClass, newRequestId, LoadError, Notice, notifyTicketApplicationsChanged, RegistrationScreen, registrationMessage, useAction,
 } from "./registration-screen";
 import {
   formTicketDisplayStatus, formatJapanDateTime, formatJapanShortDateTime, japanInputToIso, japanInputValue, nextTicketActions,
@@ -75,7 +75,7 @@ export function TicketApplicationScreen() {
     setVersion((value) => value + 1);
   }
 
-  if (loadError !== null) return <RegistrationScreen title="申込" group back><Notice message={loadError} /></RegistrationScreen>;
+  if (loadError !== null) return <RegistrationScreen title="申込" group back><LoadError message={loadError} /></RegistrationScreen>;
   if (api === null || data === null) return <RegistrationScreen title="申込" group back><p className={detailClass}>読み込んでいます。</p></RegistrationScreen>;
   if (search.get("edit") === "1") {
     const applicant = account?.account?.kind === "registered" && account.account.user.userId === data.application.applicantUserId;
@@ -100,8 +100,8 @@ export function NewTicketApplicationScreen() {
     }).catch((error: unknown) => { if (active) setLoadError(ticketError(error)); });
     return () => { active = false; };
   }, [api, groupId, concertId]);
-  if (concertId === "") return <RegistrationScreen title="申込を追加" group back><Notice message="公演が見つかりません。" /></RegistrationScreen>;
-  if (loadError !== null) return <RegistrationScreen title="申込を追加" group back><Notice message={loadError} /></RegistrationScreen>;
+  if (concertId === "") return <RegistrationScreen title="申込を追加" group back><Notice message="公演が見つかりません。" /><Button asChild variant="outline" className="w-full"><Link to={`/groups/${groupId}/concerts`}>公演一覧へ</Link></Button></RegistrationScreen>;
+  if (loadError !== null) return <RegistrationScreen title="申込を追加" group back><LoadError message={loadError} /></RegistrationScreen>;
   if (api === null || concert === null) return <RegistrationScreen title="申込を追加" group back><p className={detailClass}>読み込んでいます。</p></RegistrationScreen>;
   return <TicketApplicationForm groupId={groupId} concert={concert} initial={null} />;
 }
@@ -277,7 +277,7 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
             </fieldset>}
           </section>}
           {step === 1 && <section aria-labelledby="ticket-form-dates" className="space-y-3 rounded-2xl bg-card p-4">
-            <div><h2 ref={stepHeadingRef} tabIndex={-1} id="ticket-form-dates" className="text-[15px] font-bold focus-visible:outline-2 focus-visible:outline-ring">日付</h2></div>
+            <div><h2 ref={stepHeadingRef} tabIndex={-1} id="ticket-form-dates" className="text-[15px] font-bold focus-visible:outline-2 focus-visible:outline-ring">日付</h2><p className="mt-1 text-[13px] text-muted-foreground">分かるものだけ入れます。入れた日時は通知します。</p></div>
             <label className={ticketLabelClass}>結果発表日時<input className={ticketFieldClass} type="datetime-local" value={resultAnnouncedAt} onChange={(event) => setResultAnnouncedAt(event.currentTarget.value)} /></label>
             <label className={ticketLabelClass}>入金期限<input className={ticketFieldClass} type="datetime-local" value={paymentDeadline} onChange={(event) => setPaymentDeadline(event.currentTarget.value)} /></label>
             <label className={ticketLabelClass}>受取開始日時<input className={ticketFieldClass} type="datetime-local" value={pickupStartsAt} onChange={(event) => setPickupStartsAt(event.currentTarget.value)} /></label>
@@ -291,7 +291,6 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
                 ["枚数", quantity.trim() !== "" && Number.isFinite(Number(quantity)) ? String(Number(quantity)) : "未入力"],
                 ["受取方法", pickupMethod === "convenience" ? "コンビニ発券" : "スマートチケット"],
                 ["状態", ticketStatusLabels[previewStatus]],
-                ["座席・整理番号", seatOrEntryNumber.trim() === "" ? "未入力" : seatOrEntryNumber.trim()],
               ] as const).map(([label, value]) => <div key={label} className="flex justify-between gap-3">
                 <dt className="shrink-0 text-muted-foreground">{label}</dt><dd className="min-w-0 text-right font-bold wrap-anywhere">{value}</dd>
               </div>)}
@@ -963,7 +962,7 @@ function TicketDistributionSheet({ open, application, editable, currentUserId, n
         </ul>
         {editable && <div className="rounded-2xl border border-dashed border-muted-foreground/50 px-4 py-3">
           <p className="font-bold">行を押して渡し先を選ぶ</p>
-          <p className="mt-1 text-[13px] text-muted-foreground">メンバー{members.length > 0 ? `（${members.map((member) => member.userId === currentUserId ? "自分" : member.displayName).join("・")}）` : ""}か、yoinを使っていない人の名前（50字まで）を入れられます。</p>
+          <p className="mt-1 text-[13px] text-muted-foreground">メンバーか、yoinを使っていない人の名前（50字まで）を入れられます。</p>
         </div>}
         {editable && <Button type="button" className="w-full" disabled={savePending || !inputsEnabled} onClick={() => void save()}>
           {savePending ? <ActionProgress>保存しています</ActionProgress> : "保存する"}
@@ -1060,8 +1059,9 @@ function Progress({ status }: { status: TicketApplication["status"] }) {
   const current = steps.findIndex(([key]) => key === status);
   return <ol aria-label="申込の段階" className="flex px-1 py-2">
     {steps.map(([key, label], index) => {
-      const completed = index < current;
-      const active = index === current;
+      // 最後の段まで来たら、終わったことが分かるように全部に印を付ける。
+      const completed = index < current || status === "picked_up";
+      const active = !completed && index === current;
       return <li key={key} className="relative grid flex-1 justify-items-center gap-1.5 text-center text-[12px] leading-tight">
         {index > 0 && <span aria-hidden="true" className={`absolute right-1/2 top-3.5 h-0.5 w-full ${index <= current ? "bg-accent" : "bg-secondary"}`} />}
         <span aria-hidden="true" className={`relative z-10 grid size-7 place-items-center rounded-full font-latin text-[12px] font-bold ${completed ? "bg-accent text-accent-foreground" : active ? "border-2 border-accent bg-background text-accent" : "bg-secondary text-muted-foreground"}`}>
