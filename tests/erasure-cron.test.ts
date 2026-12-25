@@ -284,6 +284,41 @@ describe("erasure cron", () => {
     expect(jobRow(fx, "disband:cron-stuck")).toMatchObject({ queuedAt: start });
   });
 
+  it("Cronの起動が0分なら、片づけの実行が1分になってもfailed集計を出す", async () => {
+    const fx = fixture();
+    insertJob(fx, { id: "disband:delayed-stuck" });
+    insertJob(fx, { id: "disband:delayed-failed", status: "failed" });
+    let clock = start;
+    fx.queue.send = async (message) => {
+      clock = start + minute;
+      fx.messages.push(message);
+      return null;
+    };
+    const env = {
+      DB: fx.db,
+      SEND_LOG_DB: fx.sendDb,
+      BETTER_AUTH_SECRET: "fixture-auth",
+      RECOVERY_TOKEN_SECRET: "fixture-recovery",
+      STORAGE: fx.storage.storage,
+      QUEUE_ERASURE: fx.queue,
+    };
+    const dateNow = vi.spyOn(Date, "now").mockImplementation(() => clock);
+    const calls: unknown[][] = [];
+    const errorLog = vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => { calls.push(args); });
+    try {
+      await runFirstSlice(
+        {} as Parameters<typeof runFirstSlice>[0],
+        env as unknown as Parameters<typeof runFirstSlice>[1],
+        {} as Parameters<typeof runFirstSlice>[2],
+      );
+    } finally {
+      dateNow.mockRestore();
+      errorLog.mockRestore();
+    }
+    expect(fx.messages).toEqual([{ jobId: "disband:delayed-stuck" }]);
+    expect(calls).toContainEqual(["erasure_failed_jobs", { kind: "disband", step: "attendance", count: 1 }]);
+  });
+
   it("GE-15: 期限の来たprefixを1回に100件まで消し、空になったら予定の行を消す", async () => {
     const fx = fixture();
     const prefix = "groups/g/objects/";
@@ -402,7 +437,13 @@ describe("erasure cron", () => {
     fx.storage.seed(prefix, 1);
     fx.sqlite.prepare("INSERT INTO merch_prefix_sweeps (prefix, sweep_at) VALUES (?, ?)").run(prefix, start - 1);
 
-    await expect(runErasureCron(fx.dependencies)).rejects.toThrow("erasure_cron_failed");
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await expect(runErasureCron(fx.dependencies)).rejects.toThrow("erasure_cron_failed");
+      expect(errorLog).toHaveBeenCalledWith("erasure_requeue_failed");
+    } finally {
+      errorLog.mockRestore();
+    }
 
     expect(fx.storage.deletes).toHaveLength(1);
     expect(fx.storage.objects.size).toBe(0);

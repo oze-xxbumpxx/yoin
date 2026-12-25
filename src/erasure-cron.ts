@@ -22,6 +22,7 @@ export type ErasureCronDependencies = {
   storage: MerchStorage;
   queue: ErasureQueueProducer;
   now?: () => number;
+  logFailedJobs?: boolean;
 };
 
 export type RequeueStuckErasureJobsResult = {
@@ -138,13 +139,14 @@ export async function cleanupErasureLogs(
   return rows.results.length;
 }
 
-/** 毎時0分に、止まった片づけの種類・段・件数だけを出す。IDと例外のmessageは出さない。 */
+/** 毎時の処理をするCronの1回だけ、止まった片づけの種類・段・件数を出す。IDと例外のmessageは出さない。 */
 export async function logFailedErasureJobs(
-  dependencies: Pick<ErasureCronDependencies, "db" | "now">,
+  dependencies: Pick<ErasureCronDependencies, "db" | "now" | "logFailedJobs">,
 ): Promise<FailedErasureJobLogResult> {
   const now = clockOf(dependencies);
   const timestamp = now();
-  if (new Date(timestamp).getUTCMinutes() !== 0) return { groups: 0, count: 0 };
+  const shouldLog = dependencies.logFailedJobs ?? new Date(timestamp).getUTCMinutes() === 0;
+  if (!shouldLog) return { groups: 0, count: 0 };
   const rows = await dependencies.db.prepare(`SELECT kind, step, count(*) AS count FROM groups_erasure_jobs
     WHERE status = 'failed'
     GROUP BY kind, step
@@ -166,6 +168,7 @@ export async function runErasureCron(dependencies: ErasureCronDependencies): Pro
       await run();
     } catch {
       failures.push(label);
+      console.error(label);
     }
   }
   await part("erasure_requeue_failed", () => requeueStuckErasureJobs(dependencies));

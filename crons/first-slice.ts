@@ -66,6 +66,7 @@ export default defineScheduled(async (_controller, env) => {
       sendLogDb,
       storage: env.STORAGE as MerchImageCleanupDependencies["storage"],
       queue: env.QUEUE_ERASURE as ErasureQueueProducer,
+      logFailedJobs: cleanup,
     }));
   }
   if (failures.length > 0) throw new Error("first_slice_cron_failed");
