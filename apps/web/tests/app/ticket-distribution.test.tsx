@@ -73,6 +73,12 @@ async function openSheet() {
   return await screen.findByRole("dialog", { name: "スマチケの分配" });
 }
 
+async function clickSave(dialog: HTMLElement) {
+  const saveButton = within(dialog).getByRole("button", { name: "保存する" }) as HTMLButtonElement;
+  await waitFor(() => expect(saveButton.disabled).toBe(false));
+  fireEvent.click(saveButton);
+}
+
 async function openRecipientPicker(dialog: HTMLElement, seq: number) {
   const rowButton = within(dialog).getByRole("button", { name: `${seq}枚目の渡し先を選ぶ` }) as HTMLButtonElement;
   await waitFor(() => expect(rowButton.disabled).toBe(false));
@@ -253,7 +259,7 @@ describe("TW ticket distribution sheet", () => {
     renderTicketDetail(initial, { ticketApplication: read });
     const dialog = await openSheet();
     read.mockResolvedValue(updated);
-    fireEvent.click(within(dialog).getByRole("button", { name: "保存する" }));
+    await clickSave(dialog);
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "スマチケの分配" })).toBeNull());
     expect(await screen.findByText("2枚・Ben、母")).toBeTruthy();
     expect(read).toHaveBeenCalledTimes(2);
@@ -271,7 +277,7 @@ describe("TW ticket distribution sheet", () => {
     await openRecipientPicker(dialog, 1);
     fireEvent.click(await within(dialog).findByRole("radio", { name: "Ben" }));
     read.mockResolvedValue(updated);
-    fireEvent.click(within(dialog).getByRole("button", { name: "保存する" }));
+    await clickSave(dialog);
     await waitFor(() => {
       const reopened = screen.getByRole("dialog", { name: "スマチケの分配" });
       expect(within(reopened).getByText("申込が変わっていました。最新の内容を読み直しました。")).toBeTruthy();
@@ -293,7 +299,7 @@ describe("TW ticket distribution sheet", () => {
     });
     renderTicketDetail(ticketApplication(), { saveTicketDistributions });
     const dialog = await openSheet();
-    fireEvent.click(within(dialog).getByRole("button", { name: "保存する" }));
+    await clickSave(dialog);
     expect(await within(dialog).findByText("入力内容を確かめてください。直してからもう一度保存できます。")).toBeTruthy();
     expect(screen.getByRole("dialog", { name: "スマチケの分配" })).toBeTruthy();
     await waitFor(() => expect((within(dialog).getByRole("button", { name: "保存する" }) as HTMLButtonElement).disabled).toBe(false));
@@ -306,7 +312,7 @@ describe("TW ticket distribution sheet", () => {
     });
     renderTicketDetail(ticketApplication(), { members: membersApi, saveTicketDistributions });
     const dialog = await openSheet();
-    fireEvent.click(within(dialog).getByRole("button", { name: "保存する" }));
+    await clickSave(dialog);
     expect(await within(dialog).findByText("選んだメンバーが見つかりません。")).toBeTruthy();
     await waitFor(() => expect(membersApi).toHaveBeenCalledTimes(2));
     await waitFor(() => expect((within(dialog).getByRole("button", { name: "保存する" }) as HTMLButtonElement).disabled).toBe(false));
@@ -390,7 +396,7 @@ describe("TW ticket distribution sheet", () => {
     await waitFor(() => expect((control as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(control);
     read.mockResolvedValue(updated);
-    fireEvent.click(within(dialog).getByRole("button", { name: "保存する" }));
+    await clickSave(dialog);
     await waitFor(() => expect(screen.queryByRole("button", { name: /分配先を記録/u })).toBeNull());
     expect(screen.getByText("申込の状態か受取方法が変わっています。最新の内容を読み直しました。")).toBeTruthy();
     expect(screen.queryByRole("dialog", { name: "スマチケの分配" })).toBeNull();
@@ -410,7 +416,7 @@ describe("TW ticket distribution sheet", () => {
     expect(control.getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(control);
     expect(control.getAttribute("aria-pressed")).toBe("false");
-    fireEvent.click(within(dialog).getByRole("button", { name: "保存する" }));
+    await clickSave(dialog);
     await waitFor(() => expect(saveTicketDistributions).toHaveBeenCalledTimes(1));
     expect(saveTicketDistributions.mock.calls[0]?.[2]).toMatchObject({
       items: [{ seq: 1, userId: memberBId, guestName: null, distributed: false }],
@@ -492,7 +498,7 @@ describe("TW ticket distribution sheet", () => {
     await waitFor(() => expect(control.disabled).toBe(false));
     fireEvent.click(control);
 
-    fireEvent.click(within(dialog).getByRole("button", { name: "保存する" }));
+    await clickSave(dialog);
     const closeButton = within(dialog).getByRole("button", { name: "閉じる" }) as HTMLButtonElement;
     expect(closeButton.disabled).toBe(true);
     fireEvent.click(closeButton);
@@ -560,7 +566,7 @@ describe("TW ticket distribution sheet", () => {
     const control = distributedControl(dialog, 1) as HTMLButtonElement;
     await waitFor(() => expect(control.disabled).toBe(false));
     fireEvent.click(control);
-    fireEvent.click(within(dialog).getByRole("button", { name: "保存する" }));
+    await clickSave(dialog);
 
     act(() => { dialog.dispatchEvent(new Event("cancel", { bubbles: true, cancelable: false })); });
     forceCloseDialog(dialog);
