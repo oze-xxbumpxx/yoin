@@ -1,4 +1,5 @@
-import type { ErasureTarget } from "../../erasure-types.ts";
+import { leaveErasureJobId } from "../../erasure-types.ts";
+import type { ErasureTarget, LeaveErasureJobId } from "../../erasure-types.ts";
 import { GroupError, groupAccess } from "./group-access.ts";
 import { normalizedGroupName } from "./group-name.ts";
 import { groupQueries, isGuardFailure } from "./infrastructure/queries.ts";
@@ -11,6 +12,30 @@ export type GroupErasureReadiness =
 
 type CountRow = { count: number };
 
+type MemberState = {
+  userId: string;
+  joinedAt: number;
+  memberStatus: "active" | "leaving";
+  userStatus: "active" | "withdrawing";
+};
+
+type RemovalInput = { nextOwnerUserId: string | null };
+
+type RemovalContext = {
+  actorId: string;
+  groupId: string;
+  targetUserId: string;
+  targetJoinedAt: number;
+  operation: "remove" | "leave";
+  ownerLeaving: boolean;
+  nextOwnerUserId: string | null;
+};
+
+export type RemoveMemberResult = {
+  jobId: LeaveErasureJobId;
+  replay: boolean;
+};
+
 function linkScope(target: ErasureTarget): { sql: string; values: (string | number | null)[] } {
   if (target.kind === "disband") return { sql: "rl.group_id = ?", values: [target.groupId] };
   if (target.kind === "leave") return { sql: "rl.group_id = ? AND rl.user_id = ?", values: [target.groupId, target.userId] };
@@ -18,7 +43,8 @@ function linkScope(target: ErasureTarget): { sql: string; values: (string | numb
 }
 
 /** groupの段に入ってよいかを返す。recovery_attemptsは確定または片づけで項目が外れるまで待つ。 */
-export function groupManagement({ db }: { db: GroupDatabase }) {
+export function groupManagement({ db, now: clock }: { db: GroupDatabase; now?: () => number }) {
+  const now = clock ?? Date.now;
   const { query, guard, membership } = groupQueries(db);
   const access = groupAccess(db);
 
@@ -82,6 +108,158 @@ export function groupManagement({ db }: { db: GroupDatabase }) {
     return { ...group, name };
   }
 
+  function removeMemberInput(input: unknown): RemovalInput {
+    if (input === null || typeof input !== "object" || Array.isArray(input) ||
+      Object.keys(input).some((key) => key !== "nextOwnerUserId")) throw new GroupError("invalid_input");
+    const value = (input as { nextOwnerUserId?: unknown }).nextOwnerUserId;
+    if (value !== undefined && typeof value !== "string") throw new GroupError("invalid_input");
+    return { nextOwnerUserId: typeof value === "string" ? value : null };
+  }
+
+  async function readMemberState(groupId: string, userId: string) {
+    return query(`SELECT m.user_id AS userId, m.joined_at AS joinedAt, m.status AS memberStatus, u.status AS userStatus
+      FROM groups_members m JOIN groups_users u ON u.id = m.user_id
+      WHERE m.group_id = ? AND m.user_id = ?`, groupId, userId).first<MemberState>();
+  }
+
+  function activeMemberState(row: MemberState | null): row is MemberState {
+    return row !== null && row.memberStatus === "active" && row.userStatus === "active";
+  }
+
+  async function readRemoval(authUserId: string | null, groupId: string, targetUserId: string, input: unknown): Promise<RemovalContext> {
+    const { actor, group } = await access.requireGroup(authUserId, groupId);
+    if (group.kind !== "shared") throw new GroupError("forbidden");
+    if (group.status !== "active") throw new GroupError("group_closing");
+    const data = removeMemberInput(input);
+
+    const operation = actor.id === targetUserId ? "leave" : "remove";
+    if (operation === "remove" && !group.isOwner) throw new GroupError("forbidden");
+    if (operation === "remove" && data.nextOwnerUserId !== null) throw new GroupError("invalid_input");
+
+    const target = await readMemberState(groupId, targetUserId);
+    if (!activeMemberState(target)) throw new GroupError("not_found");
+    if (operation === "remove") {
+      return {
+        actorId: actor.id, groupId, targetUserId, targetJoinedAt: target.joinedAt,
+        operation, ownerLeaving: false, nextOwnerUserId: null,
+      };
+    }
+
+    if (!group.isOwner) {
+      if (data.nextOwnerUserId !== null) throw new GroupError("invalid_input");
+      return {
+        actorId: actor.id, groupId, targetUserId, targetJoinedAt: target.joinedAt,
+        operation, ownerLeaving: false, nextOwnerUserId: null,
+      };
+    }
+
+    if (data.nextOwnerUserId === null || data.nextOwnerUserId === actor.id) {
+      const others = await query(
+        `SELECT count(*) AS count FROM groups_members m JOIN groups_users u ON u.id = m.user_id
+        WHERE m.group_id = ? AND m.status = 'active' AND u.status = 'active' AND m.user_id <> ?`,
+        groupId,
+        actor.id,
+      ).first<CountRow>();
+      if (Number(others?.count ?? 0) === 0) throw new GroupError("last_member");
+      throw new GroupError("invalid_input");
+    }
+    const nextOwner = await readMemberState(groupId, data.nextOwnerUserId);
+    if (!activeMemberState(nextOwner)) throw new GroupError("not_found");
+    return {
+      actorId: actor.id, groupId, targetUserId, targetJoinedAt: target.joinedAt,
+      operation, ownerLeaving: true, nextOwnerUserId: data.nextOwnerUserId,
+    };
+  }
+
+  async function acceptedRemovalReplay(authUserId: string | null, groupId: string, targetUserId: string) {
+    if (authUserId === null) return false;
+    const jobId = leaveErasureJobId(groupId, targetUserId);
+    const job = await query("SELECT id FROM groups_erasure_jobs WHERE id = ?", jobId).first<{ id: string }>();
+    if (job === null) return false;
+    const actor = await query("SELECT id FROM groups_users WHERE auth_user_id = ?", authUserId).first<{ id: string }>();
+    if (actor === null) return false;
+    if (actor.id === targetUserId) return true;
+    const owner = await query(
+      "SELECT owner_user_id AS ownerUserId FROM groups_groups WHERE id = ? AND kind = 'shared'",
+      groupId,
+    ).first<{ ownerUserId: string }>();
+    return owner?.ownerUserId === actor.id;
+  }
+
+  function removalGuards(context: RemovalContext) {
+    const ownerRequired = context.operation === "remove" || context.ownerLeaving;
+    const statements = [
+      guard(`SELECT 1 FROM groups_groups g
+        WHERE g.id = ? AND g.kind = 'shared' AND g.status = 'active'
+        AND EXISTS (
+          SELECT 1 FROM groups_members am JOIN groups_users au ON au.id = am.user_id
+          WHERE am.group_id = g.id AND am.user_id = ? AND am.status = 'active' AND au.status = 'active'
+        )${ownerRequired ? " AND g.owner_user_id = ?" : ""}`,
+        context.groupId,
+        context.actorId,
+        ...(ownerRequired ? [context.actorId] : [])),
+      guard(`SELECT 1 FROM groups_members tm JOIN groups_users tu ON tu.id = tm.user_id
+        WHERE tm.group_id = ? AND tm.user_id = ? AND tm.status = 'active' AND tu.status = 'active'`,
+        context.groupId,
+        context.targetUserId),
+    ];
+    if (context.ownerLeaving && context.nextOwnerUserId !== null) {
+      statements.push(guard(`SELECT 1 FROM groups_members nm JOIN groups_users nu ON nu.id = nm.user_id
+        WHERE nm.group_id = ? AND nm.user_id = ? AND nm.user_id <> ? AND nm.status = 'active' AND nu.status = 'active'`,
+        context.groupId,
+        context.nextOwnerUserId,
+        context.actorId));
+    }
+    return statements;
+  }
+
+  /** 受け付けだけを行う。Queuesへの送信は呼び出し側が行い、送れなくてもジョブは残る。 */
+  async function removeMember(
+    authUserId: string | null,
+    groupId: string,
+    targetUserId: string,
+    input: unknown,
+    draftsPrefix: (joinedAt: number) => string,
+  ): Promise<RemoveMemberResult> {
+    const jobId = leaveErasureJobId(groupId, targetUserId);
+    if (await acceptedRemovalReplay(authUserId, groupId, targetUserId)) return { jobId, replay: true };
+    const context = await readRemoval(authUserId, groupId, targetUserId, input);
+    const timestamp = now();
+    const statements = removalGuards(context);
+    if (context.ownerLeaving && context.nextOwnerUserId !== null) {
+      statements.push(query("UPDATE groups_groups SET owner_user_id = ? WHERE id = ?", context.nextOwnerUserId, groupId));
+    }
+    statements.push(
+      query("UPDATE groups_members SET status = 'leaving' WHERE group_id = ? AND user_id = ?", groupId, targetUserId),
+    );
+    if (context.operation === "remove") {
+      statements.push(query("UPDATE groups_invite_links SET revoked_at = ? WHERE group_id = ? AND revoked_at IS NULL", timestamp, groupId));
+    }
+    statements.push(
+      query(`UPDATE groups_recovery_links SET revoked_at = ?
+        WHERE group_id = ? AND user_id = ? AND used_at IS NULL AND revoked_at IS NULL`, timestamp, groupId, targetUserId),
+      query(`INSERT INTO groups_erasure_jobs
+        (id, kind, group_id, user_id, drafts_prefixes, step, status, attempts, last_error, created_at, updated_at, queued_at)
+        VALUES (?, 'leave', ?, ?, ?, 'attendance', 'running', 0, NULL, ?, ?, ?)`,
+        jobId,
+        groupId,
+        targetUserId,
+        JSON.stringify([draftsPrefix(context.targetJoinedAt)]),
+        timestamp,
+        timestamp,
+        timestamp),
+    );
+    try {
+      await db.batch(statements);
+    } catch (error) {
+      if (await acceptedRemovalReplay(authUserId, groupId, targetUserId)) return { jobId, replay: true };
+      if (!isGuardFailure(error)) throw error;
+      await readRemoval(authUserId, groupId, targetUserId, input);
+      throw new GroupError("invalid_transition");
+    }
+    return { jobId, replay: false };
+  }
+
   /** 本体を消す文と12時間後のR2確認を返す。ジョブ行の削除は呼び出し側が同じbatchへ足す。 */
   function groupErasureFinalStatements(target: ErasureTarget, prefixes: readonly string[], sweepAt: number): GroupStatement[] {
     const statements: GroupStatement[] = [];
@@ -111,5 +289,5 @@ export function groupManagement({ db }: { db: GroupDatabase }) {
     return statements;
   }
 
-  return { groupErasureReadiness, groupErasureFinalStatements, renameGroup };
+  return { groupErasureReadiness, groupErasureFinalStatements, renameGroup, removeMember };
 }

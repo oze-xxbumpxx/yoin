@@ -19,6 +19,7 @@ const messages: Record<string, string> = {
   notification_denied: "通知が拒否されています。端末の設定で許可してから登録してください。",
   not_found: "グループが見つかりません。",
   group_closing: "このグループでは書き込めません。",
+  last_member: "グループにほかのメンバーがいないため、抜けられません。",
   forbidden: "この操作はできません。",
   id_conflict: "保存できたか分かりません。画面を開き直して確かめてください。",
   invalid_transition: "その状態には進めません。",

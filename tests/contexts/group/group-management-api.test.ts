@@ -1,10 +1,14 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { groupRequest } from "../../../routes/api/_group.ts";
+import { erasureRunner } from "../../../src/erasure.ts";
+import { leaveErasureJobId } from "../../../src/erasure-types.ts";
 import { groupRegistration, newUuid7 } from "../../../src/contexts/group/index.ts";
 import type { GroupDatabase, GroupStatement, RegistrationSession } from "../../../src/contexts/group/index.ts";
+import { merchDraftObjectsPrefix } from "../../../src/contexts/merch/index.ts";
+import type { MerchStorage } from "../../../src/contexts/merch/index.ts";
 import { createCatalogFixture, sqliteDatabase, start } from "../catalog/write-test-utils.ts";
 
 const origin = "https://yoin.test";
@@ -14,6 +18,7 @@ const secrets = { auth: "fixture-auth", invite: "fixture-invite", setup: "fixtur
 
 type UserKey = "a" | "b" | "c" | "d";
 type Operation = Parameters<typeof groupRequest>[0];
+type TestQueue = NonNullable<Parameters<typeof groupRequest>[2]["QUEUE_ERASURE"]>;
 type Method = "GET" | "POST" | "PATCH" | "DELETE";
 type ApiBody = Record<string, unknown> | unknown[] | null;
 
@@ -101,7 +106,7 @@ function session(user: UserKey): RegistrationSession {
   };
 }
 
-function env(database: GroupDatabase = fixture.catalog.db): Parameters<typeof groupRequest>[2] {
+function env(database: GroupDatabase = fixture.catalog.db, queue?: TestQueue): Parameters<typeof groupRequest>[2] {
   return {
     DB: database,
     SEND_LOG_DB: sendDb,
@@ -110,6 +115,7 @@ function env(database: GroupDatabase = fixture.catalog.db): Parameters<typeof gr
     RECOVERY_TOKEN_SECRET: "fixture-recovery",
     SETUP_PASSPHRASE: secrets.setup,
     MAINTENANCE: "0",
+    QUEUE_ERASURE: queue,
   };
 }
 
@@ -122,6 +128,7 @@ async function api(operation: Operation, options: {
   cookie?: string;
   database?: GroupDatabase;
   session?: RegistrationSession;
+  queue?: TestQueue;
 } = {}) {
   const ungrouped = operation === "myGroups" || operation === "createGroup" || operation === "completeSetup" ||
     operation === "myAttendance";
@@ -136,7 +143,7 @@ async function api(operation: Operation, options: {
       headers,
       ...(options.input === undefined ? {} : { body: JSON.stringify(options.input) }),
     }),
-    env(options.database),
+    env(options.database, options.queue),
     options.session ?? (options.as === null ? null : session(options.as ?? "a")),
     options.id ?? (ungrouped ? "" : fixture.catalog.groupId),
     options.resourceId ?? "",
@@ -154,6 +161,96 @@ async function api(operation: Operation, options: {
 
 function rename(as: UserKey, groupId: string, input: unknown, database?: GroupDatabase) {
   return api("renameGroup", { as, id: groupId, input, method: "PATCH", database });
+}
+
+function removeMember(
+  as: UserKey | null,
+  groupId: string,
+  targetUserId: string,
+  input?: unknown,
+  options: { database?: GroupDatabase; queue?: TestQueue } = {},
+) {
+  return api("removeMember", {
+    as, id: groupId, resourceId: targetUserId, input, method: "DELETE",
+    database: options.database, queue: options.queue,
+  });
+}
+
+function recordingQueue() {
+  const sent: { jobId: string }[] = [];
+  const queue: TestQueue = {
+    async send(message) {
+      sent.push(message);
+    },
+  };
+  return { queue, sent };
+}
+
+const emptyStorage: MerchStorage = {
+  async put() { return null; },
+  async get() { return null; },
+  async delete() {},
+  async list() { return { objects: [], truncated: false }; },
+};
+
+async function finishErasureJob(jobId: ReturnType<typeof leaveErasureJobId>) {
+  const runner = erasureRunner({
+    db: fixture.catalog.db,
+    sendLogDb: sendDb,
+    storage: emptyStorage,
+    now: () => start + 20_000,
+  });
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const result = await runner.advance(jobId);
+    if (result.outcome === "completed") return;
+    if (result.outcome === "failed" || result.outcome === "retry" || result.outcome === "missing") {
+      throw new Error(`erasure job did not complete: ${result.outcome}`);
+    }
+  }
+  throw new Error("erasure job did not finish within 8 advances");
+}
+
+function storedMember(groupId: string, userId: string) {
+  return fixture.catalog.sqlite.prepare("SELECT status, joined_at AS joinedAt FROM groups_members WHERE group_id = ? AND user_id = ?")
+    .get(groupId, userId) as { status: string; joinedAt: number } | undefined;
+}
+
+function storedJob(jobId: string) {
+  return fixture.catalog.sqlite.prepare(`SELECT kind, group_id AS groupId, user_id AS userId, drafts_prefixes AS draftsPrefixes,
+    step, status, attempts, last_error AS lastError FROM groups_erasure_jobs WHERE id = ?`).get(jobId) as
+    { kind: string; groupId: string; userId: string; draftsPrefixes: string; step: string; status: string; attempts: number; lastError: string | null } | undefined;
+}
+
+function jobCount() {
+  return Number(fixture.catalog.sqlite.prepare("SELECT count(*) AS count FROM groups_erasure_jobs").get()?.count);
+}
+
+async function issueInvite(groupId = fixture.catalog.groupId, as: UserKey = "a") {
+  const input = { id: fixture.catalog.id(), expiresInDays: 7, maxUses: 2 };
+  const response = await api("issueInvite", { as, id: groupId, input, method: "POST" });
+  expect(response.status).toBe(201);
+  if (response.body === null || Array.isArray(response.body) || typeof response.body !== "object" ||
+    !("url" in response.body) || typeof response.body.url !== "string") throw new Error("invite url missing");
+  const token = new URL(response.body.url).searchParams.get("token");
+  if (token === null) throw new Error("invite token missing");
+  return { ...input, token };
+}
+
+function insertRecoveryLink(userId: string, groupId = fixture.catalog.groupId) {
+  const id = fixture.catalog.id();
+  const createdBy = userId === fixture.catalog.users.a.user ? fixture.catalog.users.b.user : fixture.catalog.users.a.user;
+  fixture.catalog.sqlite.prepare(`INSERT INTO groups_recovery_links
+    (id, user_id, group_id, created_by, token_hash, expires_at, recovery_attempts, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, '{}', ?)`).run(id, userId, groupId, createdBy, `hash-${id}`, start + 60_000, start);
+  return id;
+}
+
+function inviteRevokedAt(inviteId: string) {
+  return fixture.catalog.sqlite.prepare("SELECT revoked_at AS revokedAt FROM groups_invite_links WHERE id = ?").get(inviteId)?.revokedAt ?? null;
+}
+
+function recoveryRevokedAt(recoveryId: string) {
+  return fixture.catalog.sqlite.prepare("SELECT revoked_at AS revokedAt FROM groups_recovery_links WHERE id = ?").get(recoveryId)?.revokedAt ?? null;
 }
 
 function storedGroupName(groupId: string) {
@@ -391,5 +488,294 @@ describe("GAPI group rename and group list", () => {
     expect(concert.status).toBe(404);
     const attendance = await api("myAttendance", { as: "b", resourceId: fixture.ids.personalAttendance });
     expect(attendance.status).toBe(404);
+  });
+});
+
+describe("GAPI member removal", () => {
+  it("GAPI-09 lets the owner remove a member, revokes invitations, and allows rejoining after erasure", async () => {
+    const groupId = fixture.catalog.groupId;
+    const target = fixture.catalog.users.b.user;
+    const joinedAt = storedMember(groupId, target)?.joinedAt;
+    const oldInvite = await issueInvite();
+    const recoveryId = insertRecoveryLink(target);
+    const producer = recordingQueue();
+
+    const response = await removeMember("a", groupId, target, undefined, { queue: producer.queue });
+
+    const jobId = leaveErasureJobId(groupId, target);
+    expect(response.status).toBe(202);
+    expect(response.body).toEqual({ accepted: true });
+    expect(producer.sent).toEqual([{ jobId }]);
+    expect(storedMember(groupId, target)).toMatchObject({ status: "leaving", joinedAt });
+    expect(storedJob(jobId)).toMatchObject({
+      kind: "leave",
+      groupId,
+      userId: target,
+      draftsPrefixes: JSON.stringify([merchDraftObjectsPrefix(groupId, target, joinedAt ?? 0)]),
+      step: "attendance",
+      status: "running",
+      attempts: 0,
+      lastError: null,
+    });
+    expect(inviteRevokedAt(oldInvite.id)).not.toBeNull();
+    expect(recoveryRevokedAt(recoveryId)).not.toBeNull();
+    const oldInviteRead = await api("readInvite", { as: null, id: oldInvite.token });
+    expect(oldInviteRead.status).toBe(409);
+    expect(oldInviteRead.body).toMatchObject({ code: "invite_unusable" });
+
+    await finishErasureJob(jobId);
+    expect(storedMember(groupId, target)).toBeUndefined();
+    expect(storedJob(jobId)).toBeUndefined();
+
+    const newInvite = await issueInvite();
+    const accepted = await api("acceptInvite", { as: "b", id: newInvite.token, input: {}, method: "POST" });
+    expect(accepted.status).toBe(200);
+    expect(accepted.body).toEqual({ groupId });
+    expect(storedMember(groupId, target)).toMatchObject({ status: "active" });
+  });
+
+  it("GAPI-10 lets a member leave without revoking invitation links", async () => {
+    const groupId = fixture.catalog.groupId;
+    const target = fixture.catalog.users.b.user;
+    const joinedAt = storedMember(groupId, target)?.joinedAt;
+    const invite = await issueInvite();
+    const recoveryId = insertRecoveryLink(target);
+    const producer = recordingQueue();
+
+    const response = await removeMember("b", groupId, target, undefined, { queue: producer.queue });
+
+    const jobId = leaveErasureJobId(groupId, target);
+    expect(response.status).toBe(202);
+    expect(producer.sent).toEqual([{ jobId }]);
+    expect(storedMember(groupId, target)).toMatchObject({ status: "leaving", joinedAt });
+    expect(storedJob(jobId)).toMatchObject({
+      kind: "leave",
+      draftsPrefixes: JSON.stringify([merchDraftObjectsPrefix(groupId, target, joinedAt ?? 0)]),
+    });
+    expect(inviteRevokedAt(invite.id)).toBeNull();
+    expect(recoveryRevokedAt(recoveryId)).not.toBeNull();
+  });
+
+  it("GAPI-11 treats the owner deleting themselves as leaving and keeps invitations usable", async () => {
+    const groupId = fixture.catalog.groupId;
+    const owner = fixture.catalog.users.a.user;
+    const nextOwner = fixture.catalog.users.b.user;
+    const invite = await issueInvite();
+
+    const response = await removeMember("a", groupId, owner, { nextOwnerUserId: nextOwner }, { queue: recordingQueue().queue });
+
+    expect(response.status).toBe(202);
+    expect(storedMember(groupId, owner)?.status).toBe("leaving");
+    expect(fixture.catalog.sqlite.prepare("SELECT owner_user_id AS owner FROM groups_groups WHERE id = ?").get(groupId))
+      .toMatchObject({ owner: nextOwner });
+    expect(inviteRevokedAt(invite.id)).toBeNull();
+  });
+
+  it("GAPI-12 transfers ownership to an active member who can issue invitations", async () => {
+    const groupId = fixture.catalog.groupId;
+    const owner = fixture.catalog.users.a.user;
+    const nextOwner = fixture.catalog.users.b.user;
+    fixture.catalog.addMember("c");
+
+    const response = await removeMember("a", groupId, owner, { nextOwnerUserId: nextOwner }, { queue: recordingQueue().queue });
+
+    expect(response.status).toBe(202);
+    expect(fixture.catalog.sqlite.prepare("SELECT owner_user_id AS owner FROM groups_groups WHERE id = ?").get(groupId))
+      .toMatchObject({ owner: nextOwner });
+    const invite = await issueInvite(groupId, "b");
+    expect(invite.token).not.toBe("");
+  });
+
+  it("GAPI-13 rejects invalid next owners without changing ownership or creating a job", async () => {
+    const groupId = fixture.catalog.groupId;
+    const owner = fixture.catalog.users.a.user;
+    const nextOwner = fixture.catalog.users.b.user;
+    const cases: { input?: unknown; status: number; code: string }[] = [
+      { input: undefined, status: 422, code: "invalid_input" },
+      { input: null, status: 422, code: "invalid_input" },
+      { input: { nextOwnerUserId: owner }, status: 422, code: "invalid_input" },
+      { input: { nextOwnerUserId: fixture.catalog.users.c.user }, status: 404, code: "not_found" },
+      { input: { nextOwnerUserId: fixture.catalog.users.d.user }, status: 404, code: "not_found" },
+    ];
+    for (const item of cases) {
+      const response = await removeMember("a", groupId, owner, item.input, { queue: recordingQueue().queue });
+      expect(response.status).toBe(item.status);
+      expect(response.body).toMatchObject({ code: item.code });
+    }
+
+    fixture.catalog.sqlite.prepare("UPDATE groups_users SET status = 'withdrawing' WHERE id = ?").run(nextOwner);
+    const withdrawing = await removeMember("a", groupId, owner, { nextOwnerUserId: nextOwner }, { queue: recordingQueue().queue });
+    expect(withdrawing.status).toBe(404);
+    expect(withdrawing.body).toMatchObject({ code: "not_found" });
+
+    expect(fixture.catalog.sqlite.prepare("SELECT owner_user_id AS owner FROM groups_groups WHERE id = ?").get(groupId))
+      .toMatchObject({ owner });
+    expect(storedMember(groupId, owner)?.status).toBe("active");
+    expect(jobCount()).toBe(0);
+  });
+
+  it("GAPI-14 returns last_member to the only owner and does not create a job", async () => {
+    const groupId = fixture.catalog.id();
+    const created = await api("createGroup", { as: "a", input: { id: groupId, name: "Only owner" }, method: "POST" });
+    expect(created.status).toBe(201);
+
+    const response = await removeMember("a", groupId, fixture.catalog.users.a.user, undefined, { queue: recordingQueue().queue });
+
+    expect(response.status).toBe(409);
+    expect(response.body).toMatchObject({ code: "last_member" });
+    expect(storedMember(groupId, fixture.catalog.users.a.user)?.status).toBe("active");
+    expect(jobCount()).toBe(0);
+  });
+
+  it("GAPI-15 returns 202 to the owner retrying a removal and does not expose it to others", async () => {
+    const groupId = fixture.catalog.groupId;
+    const target = fixture.catalog.users.b.user;
+    const producer = recordingQueue();
+    const first = await removeMember("a", groupId, target, undefined, { queue: producer.queue });
+    expect(first.status).toBe(202);
+
+    const retry = await removeMember("a", groupId, target, undefined, { queue: producer.queue });
+
+    expect(retry.status).toBe(202);
+    expect(retry.body).toEqual({ accepted: true });
+    expect(jobCount()).toBe(1);
+    expect(producer.sent).toEqual([{ jobId: leaveErasureJobId(groupId, target) }]);
+
+    const outsider = await removeMember("c", groupId, target, undefined, { queue: recordingQueue().queue });
+    expect(outsider.status).toBe(404);
+    fixture.catalog.addMember("c");
+    const nonOwner = await removeMember("c", groupId, target, undefined, { queue: recordingQueue().queue });
+    expect(nonOwner.status).toBe(403);
+    expect(jobCount()).toBe(1);
+  });
+
+  it("GAPI-15 returns 202 to the same member retrying their own leave", async () => {
+    const groupId = fixture.catalog.groupId;
+    const target = fixture.catalog.users.b.user;
+    const producer = recordingQueue();
+    const first = await removeMember("b", groupId, target, undefined, { queue: producer.queue });
+    expect(first.status).toBe(202);
+
+    const retry = await removeMember("b", groupId, target, undefined, { queue: producer.queue });
+
+    expect(retry.status).toBe(202);
+    expect(jobCount()).toBe(1);
+    expect(producer.sent).toEqual([{ jobId: leaveErasureJobId(groupId, target) }]);
+    const outsider = await removeMember("c", groupId, target, undefined, { queue: recordingQueue().queue });
+    expect(outsider.status).toBe(404);
+  });
+
+  it("GAPI-16 rejects non-owners, outsiders and personal groups", async () => {
+    const groupId = fixture.catalog.groupId;
+    const target = fixture.catalog.users.b.user;
+
+    const nonOwner = await removeMember("b", groupId, fixture.catalog.users.a.user, undefined, { queue: recordingQueue().queue });
+    expect(nonOwner.status).toBe(403);
+    expect(nonOwner.body).toMatchObject({ code: "forbidden" });
+
+    const outsider = await removeMember("c", groupId, target, undefined, { queue: recordingQueue().queue });
+    expect(outsider.status).toBe(404);
+    expect(outsider.body).toMatchObject({ code: "not_found" });
+
+    const personal = await removeMember("a", fixture.ids.personalA, fixture.catalog.users.a.user, undefined, { queue: recordingQueue().queue });
+    expect(personal.status).toBe(403);
+    expect(personal.body).toMatchObject({ code: "forbidden" });
+    expect(jobCount()).toBe(0);
+  });
+
+  it.each([
+    { race: "status", expectedStatus: 409, expectedCode: "group_closing" },
+    { race: "owner", expectedStatus: 403, expectedCode: "forbidden" },
+    { race: "membership", expectedStatus: 404, expectedCode: "not_found" },
+  ] as const)("GAPI-16 checks the $race again in the remove batch", async ({ race, expectedStatus, expectedCode }) => {
+    const groupId = fixture.catalog.groupId;
+    const target = fixture.catalog.users.b.user;
+    const db = fixture.catalog.db;
+    const racingDb: GroupDatabase = {
+      prepare: (sql) => db.prepare(sql),
+      async batch<T>(statements: GroupStatement[]) {
+        if (race === "status") {
+          fixture.catalog.sqlite.prepare("UPDATE groups_groups SET status = 'disbanding' WHERE id = ?").run(groupId);
+        } else if (race === "owner") {
+          fixture.catalog.sqlite.prepare("UPDATE groups_groups SET owner_user_id = ? WHERE id = ?").run(target, groupId);
+        } else {
+          fixture.catalog.sqlite.prepare("UPDATE groups_members SET status = 'leaving' WHERE group_id = ? AND user_id = ?").run(groupId, target);
+        }
+        return db.batch<T>(statements);
+      },
+    };
+
+    const response = await removeMember("a", groupId, target, undefined, { database: racingDb, queue: recordingQueue().queue });
+
+    expect(response.status).toBe(expectedStatus);
+    expect(response.body).toMatchObject({ code: expectedCode });
+    expect(jobCount()).toBe(0);
+    if (race !== "membership") expect(storedMember(groupId, target)?.status).toBe("active");
+  });
+
+  it("returns 202 and leaves the job when queue sending fails, logging only the event kind", async () => {
+    const groupId = fixture.catalog.groupId;
+    const target = fixture.catalog.users.b.user;
+    const queue: TestQueue = {
+      async send() {
+        throw new Error("sensitive queue failure fixture");
+      },
+    };
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const response = await removeMember("a", groupId, target, undefined, { queue });
+
+      expect(response.status).toBe(202);
+      expect(storedJob(leaveErasureJobId(groupId, target))).toMatchObject({ status: "running" });
+      expect(log).toHaveBeenCalledTimes(1);
+      expect(log).toHaveBeenCalledWith("erasure_queue_send_failed");
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it("GAPI-32 makes a leaving member unable to read or write that group while another active group remains usable", async () => {
+    const groupId = fixture.catalog.groupId;
+    const target = fixture.catalog.users.b.user;
+    const otherGroup = fixture.catalog.id();
+    fixture.catalog.sqlite.prepare("INSERT INTO groups_groups (id, name, owner_user_id, kind, status, created_at) VALUES (?, 'Other active', ?, 'shared', 'active', ?)")
+      .run(otherGroup, fixture.catalog.users.c.user, start);
+    for (const user of [fixture.catalog.users.c.user, target] as const) {
+      fixture.catalog.sqlite.prepare("INSERT INTO groups_members (group_id, user_id, joined_at, status) VALUES (?, ?, ?, 'active')")
+        .run(otherGroup, user, start);
+    }
+    const removed = await removeMember("a", groupId, target, undefined, { queue: recordingQueue().queue });
+    expect(removed.status).toBe(202);
+
+    const read = await api("group", { as: "b", id: groupId });
+    expect(read.status).toBe(404);
+    const write = await api("updateArtist", {
+      as: "b", id: groupId, resourceId: fixture.catalog.artistId, method: "PATCH", input: { name: "Blocked" },
+    });
+    expect(write.status).toBe(404);
+
+    const otherRead = await api("group", { as: "b", id: otherGroup });
+    expect(otherRead.status).toBe(200);
+    const otherWrite = await api("createArtist", {
+      as: "b", id: otherGroup, input: { id: fixture.catalog.id(), name: "Other Act" }, method: "POST",
+    });
+    expect(otherWrite.status).toBe(201);
+  });
+
+  it("rejects malformed removal input without changing members or jobs", async () => {
+    const groupId = fixture.catalog.groupId;
+    const target = fixture.catalog.users.b.user;
+    for (const input of [
+      { nextOwnerUserId: fixture.catalog.users.c.user },
+      { unknown: true },
+      [],
+      { nextOwnerUserId: 42 },
+    ]) {
+      const response = await removeMember("a", groupId, target, input, { queue: recordingQueue().queue });
+      expect(response.status).toBe(422);
+      expect(response.body).toMatchObject({ code: "invalid_input" });
+    }
+    expect(storedMember(groupId, target)?.status).toBe("active");
+    expect(jobCount()).toBe(0);
   });
 });

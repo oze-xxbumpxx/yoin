@@ -81,9 +81,17 @@ INSERT INTO catalog_tours (id, group_id, name)
   return { groupId, tourId, joinedAt: now };
 }
 
+function insertGroupMember(groupId: string, userId: string, joinedAt: number) {
+  executeD1(
+    "DB",
+    `INSERT INTO groups_members (group_id, user_id, joined_at, status)
+    VALUES (${sqlText(groupId)}, ${sqlText(userId)}, ${joinedAt}, 'active');`,
+  );
+}
+
 async function api(
   path: string,
-  options: { method?: "GET" | "POST"; cookie: string; input?: unknown },
+  options: { method?: "GET" | "POST" | "DELETE"; cookie: string; input?: unknown },
 ) {
   const response = await fetch(`${origin}${path}`, {
     method: options.method ?? "GET",
@@ -163,6 +171,36 @@ function readJob(jobId: string) {
     executeD1(
       "DB",
       `SELECT step, status, attempts, updated_at, queued_at FROM groups_erasure_jobs WHERE id = ${sqlText(jobId)}`,
+    ),
+  )[0] ?? null;
+}
+
+function readMember(groupId: string, userId: string) {
+  return rows<{ status: string }>(
+    executeD1(
+      "DB",
+      `SELECT status FROM groups_members WHERE group_id = ${sqlText(groupId)} AND user_id = ${sqlText(userId)}`,
+    ),
+  )[0] ?? null;
+}
+
+function readUserStatus(userId: string) {
+  return rows<{ status: string }>(
+    executeD1("DB", `SELECT status FROM groups_users WHERE id = ${sqlText(userId)}`),
+  )[0]?.status ?? null;
+}
+
+function readGroup(groupId: string) {
+  return rows<{ status: string; owner_user_id: string }>(
+    executeD1("DB", `SELECT status, owner_user_id FROM groups_groups WHERE id = ${sqlText(groupId)}`),
+  )[0] ?? null;
+}
+
+function readErasureLog(jobId: string) {
+  return rows<{ job_id: string; group_id: string | null; user_id: string | null; joined_at: number | null }>(
+    executeD1(
+      "SEND_LOG_DB",
+      `SELECT job_id, group_id, user_id, joined_at FROM erasure_log WHERE job_id = ${sqlText(jobId)}`,
     ),
   )[0] ?? null;
 }
@@ -271,5 +309,34 @@ describe("erasure queue integration", () => {
       status: controlAfter?.status,
       attempts: controlAfter?.attempts,
     });
+  });
+
+  it("GX-01: DELETE /groups/{g}/members/{userId} の受け付けからleaveジョブの完了まで進む", async () => {
+    const owner = seedUuid7User("gx-owner");
+    const member = seedUuid7User("gx-member");
+    const { groupId } = seedMerchTourGroup(owner);
+    insertGroupMember(groupId, member.userId, Date.now());
+
+    const accepted = await api(`/api/groups/${groupId}/members/${member.userId}`, {
+      method: "DELETE",
+      cookie: owner.cookie,
+    });
+
+    expect(accepted.status).toBe(202);
+    expect(accepted.body).toEqual({ accepted: true });
+    const jobId = `leave:${groupId}:${member.userId}`;
+    await expect.poll(() => {
+      const job = readJob(jobId);
+      const memberRow = readMember(groupId, member.userId);
+      if (job === null && memberRow === null) return "done";
+      if (job === null) return "job-missing-before-member-removal";
+      return `${job.step}:${memberRow?.status ?? "missing"}`;
+    }, { interval: 100, timeout: 10_000 }).toBe("done");
+
+    expect(readMember(groupId, member.userId)).toBeNull();
+    expect(readErasureLog(jobId)).toMatchObject({ job_id: jobId, group_id: groupId, user_id: member.userId });
+    expect(readUserStatus(member.userId)).toBe("active");
+    expect(readGroup(groupId)).toMatchObject({ status: "active", owner_user_id: owner.userId });
+    expect(readMember(groupId, owner.userId)).toMatchObject({ status: "active" });
   });
 });
