@@ -267,21 +267,35 @@ describe("GAPI group rename and group list", () => {
     expect(storedGroupName(fixture.ids.personalA)).toBe("Aya personal");
   });
 
-  it("checks the owner, shared kind and active status again in the rename batch", async () => {
+  it.each([
+    { race: "status", expectedStatus: 409, expectedCode: "group_closing" },
+    { race: "owner", expectedStatus: 403, expectedCode: "forbidden" },
+    { race: "kind", expectedStatus: 403, expectedCode: "forbidden" },
+  ] as const)("checks the $race again in the rename batch", async ({ race, expectedStatus, expectedCode }) => {
     const db = fixture.catalog.db;
+    const as = race === "kind" ? "c" : "a";
+    const groupId = race === "kind" ? fixture.ids.leavingGroup : fixture.catalog.groupId;
+    const originalName = race === "kind" ? "Leaving" : "G";
     const racingDb: GroupDatabase = {
       prepare: (sql) => db.prepare(sql),
       async batch<T>(statements: GroupStatement[]) {
-        fixture.catalog.sqlite.prepare("UPDATE groups_groups SET status = 'disbanding' WHERE id = ?").run(fixture.catalog.groupId);
+        if (race === "status") {
+          fixture.catalog.sqlite.prepare("UPDATE groups_groups SET status = 'disbanding' WHERE id = ?").run(groupId);
+        } else if (race === "owner") {
+          fixture.catalog.sqlite.prepare("UPDATE groups_groups SET owner_user_id = ? WHERE id = ?")
+            .run(fixture.catalog.users.b.user, groupId);
+        } else {
+          fixture.catalog.sqlite.prepare("UPDATE groups_groups SET kind = 'personal' WHERE id = ?").run(groupId);
+        }
         return db.batch<T>(statements);
       },
     };
 
-    const response = await rename("a", fixture.catalog.groupId, { name: "Changed" }, racingDb);
+    const response = await rename(as, groupId, { name: "Changed" }, racingDb);
 
-    expect(response.status).toBe(409);
-    expect(response.body).toMatchObject({ code: "group_closing" });
-    expect(storedGroupName(fixture.catalog.groupId)).toBe("G");
+    expect(response.status).toBe(expectedStatus);
+    expect(response.body).toMatchObject({ code: expectedCode });
+    expect(storedGroupName(groupId)).toBe(originalName);
   });
 
   it("GAPI-04 returns 200 for the same name without writing or creating a job", async () => {
@@ -297,23 +311,39 @@ describe("GAPI group rename and group list", () => {
   });
 
   it("GAPI-05 applies the same name rules to creation and initial setup while long existing names remain readable", async () => {
-    const invalidCreate = await api("createGroup", {
-      as: "a", input: { id: newUuid7(start + 8_100), name: "x".repeat(51) }, method: "POST",
-    });
-    expect(invalidCreate.status).toBe(422);
-    const createdId = newUuid7(start + 8_101);
-    const validCreate = await api("createGroup", {
-      as: "a", input: { id: createdId, name: ` ${"🎸".repeat(50)} ` }, method: "POST",
-    });
-    expect(validCreate.status).toBe(201);
-    expect(storedGroupName(createdId)).toBe("🎸".repeat(50));
+    for (const [offset, invalidName] of ["   ", "x".repeat(51)].entries()) {
+      const invalidCreate = await api("createGroup", {
+        as: "a", input: { id: newUuid7(start + 8_100 + offset), name: invalidName }, method: "POST",
+      });
+      expect(invalidCreate.status).toBe(422);
+      expect(invalidCreate.body).toMatchObject({ errors: [{ path: "name" }] });
+    }
+    for (const [offset, input, stored] of [
+      [2, "あ", "あ"],
+      [3, ` ${"🎸".repeat(50)} `, "🎸".repeat(50)],
+    ] as const) {
+      const createdId = newUuid7(start + 8_100 + offset);
+      const validCreate = await api("createGroup", {
+        as: "a", input: { id: createdId, name: input }, method: "POST",
+      });
+      expect(validCreate.status).toBe(201);
+      expect(storedGroupName(createdId)).toBe(stored);
+    }
 
-    const invalidSetup = await completeSetupWithName("x".repeat(51));
-    expect(invalidSetup.status).toBe(422);
-    expect(invalidSetup.userCount).toBe(0);
-    const validSetup = await completeSetupWithName(` ${"🎤".repeat(50)} `);
-    expect(validSetup.status).toBe(200);
-    expect(validSetup.groupName).toBe("🎤".repeat(50));
+    for (const invalidName of ["   ", "x".repeat(51)]) {
+      const invalidSetup = await completeSetupWithName(invalidName);
+      expect(invalidSetup.status).toBe(422);
+      expect(invalidSetup.body).toMatchObject({ errors: [{ path: "groupName" }] });
+      expect(invalidSetup.userCount).toBe(0);
+    }
+    for (const [input, stored] of [
+      ["あ", "あ"],
+      [` ${"🎤".repeat(50)} `, "🎤".repeat(50)],
+    ] as const) {
+      const validSetup = await completeSetupWithName(input);
+      expect(validSetup.status).toBe(200);
+      expect(validSetup.groupName).toBe(stored);
+    }
 
     const existing = await api("group", { as: "a", id: fixture.ids.longNameGroup });
     expect(existing.status).toBe(200);

@@ -118,7 +118,7 @@ export function groupRegistration({ db, secrets, now = Date.now, discardRegistra
     if (session === null) throw new GroupError("unauthenticated");
     const { groupId, groupName, displayName } = fields(input, ["groupId", "groupName", "displayName"]);
     if (!isUuid7(groupId)) throw new GroupError("invalid_input");
-    const groupLabel = normalizedGroupName(groupName);
+    const groupLabel = normalizedGroupName(groupName, "groupName");
     const displayLabel = displayNameField(displayName);
     const proof = await requireRegistration(session, registrationTicket, null);
     const failClosed = async () => {
