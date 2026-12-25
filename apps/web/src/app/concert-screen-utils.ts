@@ -40,7 +40,7 @@ export function concertErrorText(error: unknown) {
       const parsed = concertRowFieldPath(entry.path);
       if (parsed !== null) {
         const label = concertRowFieldLabel(parsed.field);
-        return parsed.index === null ? label : `${parsed.index + 1}行目の${label}`;
+        return parsed.index === null ? label : `公演${parsed.index + 1}の${label}`;
       }
       return entry.path;
     }).filter((path) => path !== "");

@@ -100,7 +100,7 @@ test("S-14: 切り抜きと入力の画面を撮り、写真なしで確定で�
   await expect(page.getByRole("heading", { name: "品目を追加" })).toBeVisible();
   await expect(page.getByText("ツアー", { exact: true })).toBeVisible();
   await expect(page.getByText("この公演", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "確定する" }).click();
+  await page.getByRole("button", { name: "追加する" }).click();
   await expect(page.getByText("品名を入力してください。")).toBeVisible();
   await captureMobilePrScreen(page, "merch-draft-error");
 
@@ -117,7 +117,7 @@ test("S-14: 切り抜きと入力の画面を撮り、写真なしで確定で�
   await expect(page.getByRole("heading", { name: "品目を追加" })).toBeVisible();
   await page.getByLabel("品名").fill("E2E写真なしペンライト");
   await page.getByLabel("価格（円）").fill("3000");
-  await page.getByRole("button", { name: "確定する" }).click();
+  await page.getByRole("button", { name: "追加する" }).click();
   await expect(page).toHaveURL(new RegExp(`/groups/${groupId}/concerts/${concert}/merch$`, "u"));
 
   const rows = executeD1(
@@ -153,7 +153,7 @@ test("S-14: 写真を切り抜いて確定できる", async () => {
     const pathname = new URL(response.url()).pathname;
     return response.request().method() === "POST" && pathname.startsWith(`${draftsPath}/`) && pathname.endsWith("/confirm");
   });
-  await page.getByRole("button", { name: "確定する" }).click();
+  await page.getByRole("button", { name: "追加する" }).click();
   const [createResponse, confirmResponse] = await Promise.all([createResponsePromise, confirmResponsePromise]);
 
   expect(createResponse.status()).toBe(201);

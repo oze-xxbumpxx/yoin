@@ -136,7 +136,7 @@ describe("MW-14 S-15 scope sections and entries", () => {
     expect(await screen.findByRole("heading", { name: "ツアーグッズ" })).toBeTruthy();
     expect(screen.getByRole("radio", { name: "ツアー" }).getAttribute("aria-checked")).toBe("true");
     expect(screen.getByText("Tシャツ")).toBeTruthy();
-    expect(screen.getByText("¥5,000・希望数 3")).toBeTruthy();
+    expect(screen.getByText("¥5,000・欲しい数 3")).toBeTruthy();
     expect(screen.getByText("担当未定")).toBeTruthy();
     expect(screen.queryByText("大阪限定タオル")).toBeNull();
     expect(screen.getByRole("link", { name: "品目を追加" }).getAttribute("href")).toBe(`/groups/band/concerts/${concertId}/merch-drafts/new`);
@@ -203,7 +203,7 @@ describe("MW-16 S-15 own requested quantity", () => {
     fireEvent.change(input, { target: { value: "99" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "数を保存" }));
     await waitFor(() => expect(putMerchRequest).toHaveBeenLastCalledWith("band", concertId, merchItem().id, { quantity: 99 }));
-    fireEvent.click(within(dialog).getByRole("button", { name: "欲しい数を消す" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "欲しい数を削除" }));
     await waitFor(() => expect(deleteMerchRequest).toHaveBeenCalledWith("band", concertId, merchItem().id));
     expect(within(dialog).getAllByLabelText("自分の欲しい数")).toHaveLength(1);
   });
@@ -447,10 +447,10 @@ describe("MW-18 S-15 item deletion", () => {
     });
 
     const dialog = await openFirstItem();
-    fireEvent.click(within(dialog).getByRole("button", { name: "品目を消す" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "品目を削除" }));
     expect(await screen.findByText("ゆき 2点、けん 1点の欲しい数と、購入担当のしろが消えます")).toBeTruthy();
     expect(deleteMerchItem).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "品目を消す" }));
+    fireEvent.click(screen.getByRole("button", { name: "品目を削除" }));
     await waitFor(() => expect(deleteMerchItem).toHaveBeenCalledWith("band", merchItem().id));
     expect(merchItemDeletionImpact).toHaveBeenCalledTimes(1);
   });
@@ -461,9 +461,9 @@ describe("MW-18 S-15 item deletion", () => {
     renderMerchList({ overrides: { merchItemDeletionImpact, deleteMerchItem } });
 
     const dialog = await openFirstItem();
-    fireEvent.click(within(dialog).getByRole("button", { name: "品目を消す" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "品目を削除" }));
     await waitFor(() => expect(deleteMerchItem).toHaveBeenCalledWith("band", merchItem().id));
-    expect(screen.queryByText("この品目を消しますか。")).toBeNull();
+    expect(screen.queryByText("この品目を削除しますか。")).toBeNull();
   });
 
   it("does not show a late deletion impact response on another item", async () => {
@@ -481,7 +481,7 @@ describe("MW-18 S-15 item deletion", () => {
     });
 
     const firstDialog = await openFirstItem("品目A");
-    fireEvent.click(within(firstDialog).getByRole("button", { name: "品目を消す" }));
+    fireEvent.click(within(firstDialog).getByRole("button", { name: "品目を削除" }));
     await waitFor(() => expect(merchItemDeletionImpact).toHaveBeenCalledWith("band", firstItem.id));
     fireEvent.click(within(firstDialog).getByRole("button", { name: "閉じる" }));
     await openFirstItem("品目B");
@@ -497,7 +497,7 @@ describe("MW-18 S-15 item deletion", () => {
       await impactPromise;
     });
 
-    expect(screen.queryByText("この品目を消しますか。")).toBeNull();
+    expect(screen.queryByText("この品目を削除しますか。")).toBeNull();
     expect(deleteMerchItem).not.toHaveBeenCalled();
   });
 });
@@ -645,9 +645,9 @@ describe("MW-20 S-15 drafts", () => {
     expect(screen.queryByText("ほかの公演タオル")).toBeNull();
     expect(screen.getByRole("link", { name: "ツアータオルを開く" }).getAttribute("href")).toBe(`/groups/band/concerts/${concertId}/merch-drafts/${tourDraftId}`);
 
-    fireEvent.click(screen.getByRole("button", { name: "ツアータオルの下書きを消す" }));
+    fireEvent.click(screen.getByRole("button", { name: "ツアータオルの下書きを削除" }));
     expect(deleteMerchDraft).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "下書きを消す" }));
+    fireEvent.click(screen.getByRole("button", { name: "下書きを削除" }));
     await waitFor(() => expect(deleteMerchDraft).toHaveBeenCalledWith("band", tourDraftId));
     await waitFor(() => expect(screen.queryByText("ツアータオル")).toBeNull());
     expect(merchDrafts).toHaveBeenCalledTimes(2);

@@ -257,14 +257,15 @@ describe("AW-09 companion name candidates", () => {
     const companionNames = ["母", "父", ...Array.from({ length: 19 }, (_, index) => `名前${index + 1}`)];
     renderRecordScreen({ companionNames: async () => companionNames });
 
-    const select = await screen.findByLabelText("名前の候補");
-    const options = within(select).getAllByRole("option").map((option) => option.textContent);
-    expect(options).toHaveLength(21);
-    expect(options.slice(0, 3)).toEqual(["選ぶ", "母", "父"]);
-    expect(options).not.toContain("名前19");
+    const group = await screen.findByRole("group", { name: "名前の候補" });
+    const options = within(group).getAllByRole("button").map((button) => button.textContent);
+    expect(options).toHaveLength(20);
+    expect(options.slice(0, 2)).toEqual(["+ 母", "+ 父"]);
+    expect(options).not.toContain("+ 名前19");
 
-    fireEvent.change(select, { target: { value: "母" } });
-    expect((screen.getByLabelText("同行者の名前") as HTMLInputElement).value).toBe("母");
+    fireEvent.click(within(group).getByRole("button", { name: "母" }));
+    expect(screen.getByRole("button", { name: "母を外す" })).toBeTruthy();
+    expect(within(group).queryByRole("button", { name: "母" })).toBeNull();
   });
 });
 

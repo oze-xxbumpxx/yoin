@@ -48,18 +48,18 @@ async function createPastConcert(page: Page, groupId: string, title: string): Pr
   await page.getByRole("navigation", { name: "グループのナビゲーション" }).getByRole("link", { name: "公演" }).click();
   await expect(page.getByRole("heading", { name: "公演", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "公演を追加" }).click();
-  await expect(page.getByRole("heading", { name: "公演の下書き" })).toBeVisible();
-  // 保存した下書きを消す確かめを撮り、そのまま消して空の下書きから始め直す。
+  await expect(page.getByRole("heading", { name: "公演を追加", level: 1 })).toBeVisible();
+  // 保存した下書きを削除確かめを撮り、そのまま消して空の下書きから始め直す。
   await page.getByRole("button", { name: "下書きを保存" }).click();
   // 保存すると下書きのURLへ移って画面を作り直すので、移り終わるのを待つ。
-  await expect(page.getByRole("heading", { name: "公演の下書きを直す" })).toBeVisible();
-  await page.getByRole("button", { name: "下書きを消す" }).click();
+  await expect(page.getByRole("heading", { name: "公演の下書きを編集" })).toBeVisible();
+  await page.getByRole("button", { name: "下書きを削除" }).click();
   await capturePrScreen(page, "concert-draft-delete-confirm");
-  await page.getByRole("button", { name: "消す", exact: true }).click();
+  await page.getByRole("button", { name: "削除する", exact: true }).click();
   await expect(page.getByRole("heading", { name: "公演", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "公演を追加" }).click();
-  await expect(page.getByRole("heading", { name: "公演の下書き" })).toBeVisible();
-  const row = page.getByRole("region", { name: "1行目の公演" });
+  await expect(page.getByRole("heading", { name: "公演を追加", level: 1 })).toBeVisible();
+  const row = page.getByRole("region", { name: "公演1" });
   await row.getByLabel("公演名").fill(title);
   await row.getByLabel("公演日").fill(japanDateInput(-1));
   await row.getByLabel("開場").fill("17:30");
@@ -68,7 +68,7 @@ async function createPastConcert(page: Page, groupId: string, title: string): Pr
   await row.getByLabel("会場の選択").selectOption("new");
   await row.getByLabel("会場名").fill("E2E参戦ホール");
   await row.getByLabel("最寄り駅").fill("E2E駅");
-  await row.getByRole("button", { name: "アーティストを足す" }).click();
+  await row.getByRole("button", { name: "アーティストを追加" }).click();
   const inputMethod = row.getByLabel("入力方法");
   if ((await inputMethod.count()) > 0) await inputMethod.selectOption("new");
   await row.getByLabel("アーティスト名").fill("E2E参戦アーティスト");

@@ -148,7 +148,7 @@ describe("W01 routes and return paths", () => {
     await initialAccountReady;
 
     expect((await screen.findByRole("heading", { name: "Spring Live" }))).toBeTruthy();
-    expect(screen.getByRole("link", { name: "申込を足す" }).getAttribute("href"))
+    expect(screen.getByRole("link", { name: "申込を追加" }).getAttribute("href"))
       .toBe(`/groups/band/ticket-applications/new?concertId=${encodeURIComponent(concert.id)}`);
     fireEvent.click(screen.getByRole("link", { name: "編集" }));
     expect((await screen.findByRole("heading", { name: "公演の編集" }))).toBeTruthy();
@@ -290,7 +290,7 @@ describe("W01 routes and return paths", () => {
 
     expect((await screen.findByRole("heading", { name: "公演の編集" }))).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "公演を削除" }));
-    fireEvent.click(screen.getByRole("button", { name: "消す" }));
+    fireEvent.click(screen.getByRole("button", { name: "削除する" }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band/concerts"));
     expect((await screen.findByRole("heading", { name: "公演" }))).toBeTruthy();

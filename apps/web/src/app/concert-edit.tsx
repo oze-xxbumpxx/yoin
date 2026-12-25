@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Button } from "../components/ui/button";
@@ -315,16 +316,16 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
               <h3 id="edit-concert-artists" className="text-[13px] font-bold">出演順のアーティスト</h3>
               <Button variant="outline" className="min-h-11 px-3 text-[13px]" disabled={artistEntries.length >= 20} onClick={() => setArtistEntries((entries) => [...entries, {
                 key: newRequestId(), mode: artists.length > 0 ? "existing" : "new", artistId: artists[0]?.id ?? "", name: "", color: artistColors[0],
-              }])}>出演者を足す</Button>
+              }])}>アーティストを追加</Button>
             </div>
-            {artistEntries.length >= 20 && <p className={detailClass}>出演者は20人までです。</p>}
-            {artistEntries.length === 0 && <p className={detailClass}>出演者はいません。</p>}
-            {artistEntries.map((entry, index) => <section key={entry.key} aria-label={`${index + 1}番目の出演者`} className="space-y-2 border-t border-border/20 pt-3">
+            {artistEntries.length >= 20 && <p className={detailClass}>アーティストは20人までです。</p>}
+            {artistEntries.length === 0 && <p className={detailClass}>アーティストは選んでいません。</p>}
+            {artistEntries.map((entry, index) => <section key={entry.key} aria-label={`${index + 1}番目のアーティスト`} className="space-y-2 border-t border-border/20 pt-3">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-[13px] font-bold">{index + 1} 番目</p>
                 <div className="flex gap-1">
-                  <button type="button" aria-label={`${index + 1}番目を上へ`} className="min-h-11 rounded-full px-2 text-[13px] text-muted-foreground disabled:opacity-40" disabled={index === 0} onClick={() => moveArtistEntry(entry.key, -1)}>↑</button>
-                  <button type="button" aria-label={`${index + 1}番目を下へ`} className="min-h-11 rounded-full px-2 text-[13px] text-muted-foreground disabled:opacity-40" disabled={index === artistEntries.length - 1} onClick={() => moveArtistEntry(entry.key, 1)}>↓</button>
+                  <button type="button" aria-label={`${index + 1}番目を上へ`} className="min-h-11 min-w-11 rounded-full px-2 text-base text-muted-foreground disabled:opacity-40" disabled={index === 0} onClick={() => moveArtistEntry(entry.key, -1)}>↑</button>
+                  <button type="button" aria-label={`${index + 1}番目を下へ`} className="min-h-11 min-w-11 rounded-full px-2 text-base text-muted-foreground disabled:opacity-40" disabled={index === artistEntries.length - 1} onClick={() => moveArtistEntry(entry.key, 1)}>↓</button>
                   <button type="button" className="min-h-11 rounded-full px-3 text-[13px] text-muted-foreground" onClick={() => setArtistEntries((entries) => entries.filter((item) => item.key !== entry.key))}>外す</button>
                 </div>
               </div>
@@ -352,22 +353,20 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
 
       <TourEditor concert={concert} api={api} groupId={groupId} action={tourAction} onSaved={(tour) => setConcert((current) => ({ ...current, tour }))} />
 
-      <section className="space-y-3 rounded-2xl bg-card p-4" aria-labelledby="edit-venues">
-        <h2 id="edit-venues" className="text-xl font-bold">会場の登録</h2>
+      <FoldedSection id="edit-venues" title="会場の登録">
         {venues.length === 0 ? <p className={detailClass}>会場はありません。</p> : <ul className="space-y-3">
           {venues.map((venue) => <VenueCard key={venue.id} venue={venue} onSave={(patch) => saveVenue(venue, patch)} onDelete={() => removeVenue(venue)} />)}
         </ul>}
-      </section>
+      </FoldedSection>
 
-      <section className="space-y-3 rounded-2xl bg-card p-4" aria-labelledby="edit-artists">
-        <h2 id="edit-artists" className="text-xl font-bold">アーティストの登録</h2>
+      <FoldedSection id="edit-artists" title="アーティストの登録">
         {artists.length === 0 ? <p className={detailClass}>アーティストはいません。</p> : <ul className="space-y-3">
           {artists.map((artist) => <ArtistCard key={artist.id} artist={artist} onSave={(patch) => saveArtist(artist, patch)} onDelete={() => removeArtist(artist)} />)}
         </ul>}
-      </section>
+      </FoldedSection>
 
       <section className="space-y-3 border-t border-border pt-5 text-center" aria-labelledby="delete-concert">
-        <h2 id="delete-concert" className="sr-only">この公演を消す</h2>
+        <h2 id="delete-concert" className="sr-only">この公演を削除</h2>
         {hasCatalogBlockers(blockers) || hasMerchBlockers(blockers) ? (
           <div className="space-y-1 rounded-xl bg-secondary p-3 text-[13px]">
             {hasCatalogBlockers(blockers) && <p>{blockerText(blockers)}</p>}
@@ -375,11 +374,11 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
           </div>
         ) : confirmingConcertDelete ? (
           <div className="space-y-3 rounded-xl bg-secondary p-3">
-            <p className="text-[13px]">消えるのは公演1件、出演者の並び、「変更あり」の印だけです。ツアー、会場、アーティストは残ります。元に戻せません。</p>
+            <p className="text-[13px]">消えるのは公演1件、アーティストの並び、「変更あり」の印だけです。ツアー、会場、アーティストは残ります。元に戻せません。</p>
             <div className="grid grid-cols-2 gap-3">
               <Button variant="outline" disabled={deleteAction.pending} onClick={() => setConfirmingConcertDelete(false)}>やめる</Button>
               <Button className="bg-destructive text-background hover:brightness-105" aria-busy={deleteAction.pending} disabled={deleteAction.pending} onClick={() => void deleteAction.run(deleteConcert, "delete", editErrorText)}>
-                {deleteAction.pending ? <ActionProgress>消しています</ActionProgress> : "消す"}
+                {deleteAction.pending ? <ActionProgress>削除しています</ActionProgress> : "削除する"}
               </Button>
             </div>
           </div>
@@ -389,6 +388,20 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
         <Notice message={deleteAction.message} />
       </section>
     </RegistrationScreen>
+  );
+}
+
+/** 公演の保存と混ざらないように、登録の編集は閉じておく。 */
+function FoldedSection({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+  return (
+    <details className="rounded-2xl bg-card p-4">
+      <summary className="flex min-h-11 cursor-pointer items-center rounded-lg focus-visible:outline-2 focus-visible:outline-ring">
+        <h2 id={id} className="text-xl font-bold">{title}</h2>
+      </summary>
+      <div className="space-y-3 pt-3">
+        {children}
+      </div>
+    </details>
   );
 }
 
@@ -484,8 +497,8 @@ function VenueCard({ venue, onSave, onDelete }: {
         <p className={detailClass}>{venue.nearestStation ?? "最寄り駅は未入力"}</p>
       </div>
       <div className="flex shrink-0 gap-2">
-        <button type="button" aria-label={`${venue.name}を直す`} className="min-h-11 rounded-full px-3 text-[13px]" onClick={() => setEditing((value) => !value)}>直す</button>
-        {!venue.inUse && <button type="button" aria-label={`${venue.name}を消す`} className="min-h-11 rounded-full px-3 text-[13px] text-destructive" onClick={() => setConfirming(true)}>消す</button>}
+        <button type="button" aria-label={`${venue.name}を編集`} className="min-h-11 rounded-full px-3 text-[13px]" onClick={() => setEditing((value) => !value)}>編集</button>
+        {!venue.inUse && <button type="button" aria-label={`${venue.name}を削除`} className="min-h-11 rounded-full px-3 text-[13px] text-destructive" onClick={() => setConfirming(true)}>削除</button>}
       </div>
     </div>
     {editing && <form method="post" className="mt-3 space-y-3 border-t border-border/20 pt-3" onSubmit={(event) => {
@@ -501,7 +514,7 @@ function VenueCard({ venue, onSave, onDelete }: {
       <p className="text-[13px]">この会場だけが消えます。公演は消えません。元に戻せません。</p>
       <div className="grid grid-cols-2 gap-3">
         <Button variant="outline" disabled={action.pending} onClick={() => setConfirming(false)}>やめる</Button>
-        <Button className="bg-destructive text-background hover:brightness-105" aria-busy={action.pending && action.pendingAction === "delete"} disabled={action.pending} onClick={() => void action.run(onDelete, "delete", registrationMessage)}>会場を消す</Button>
+        <Button className="bg-destructive text-background hover:brightness-105" aria-busy={action.pending && action.pendingAction === "delete"} disabled={action.pending} onClick={() => void action.run(onDelete, "delete", registrationMessage)}>会場を削除</Button>
       </div>
     </div>}
     <Notice message={action.message} />
@@ -540,8 +553,8 @@ function ArtistCard({ artist, onSave, onDelete }: {
         <p className="font-bold wrap-anywhere">{artist.name}</p>
       </div>
       <div className="flex shrink-0 gap-2">
-        <button type="button" aria-label={`${artist.name}を直す`} className="min-h-11 rounded-full px-3 text-[13px]" onClick={() => setEditing((value) => !value)}>直す</button>
-        {!artist.inUse && <button type="button" aria-label={`${artist.name}を消す`} className="min-h-11 rounded-full px-3 text-[13px] text-destructive" onClick={() => setConfirming(true)}>消す</button>}
+        <button type="button" aria-label={`${artist.name}を編集`} className="min-h-11 rounded-full px-3 text-[13px]" onClick={() => setEditing((value) => !value)}>編集</button>
+        {!artist.inUse && <button type="button" aria-label={`${artist.name}を削除`} className="min-h-11 rounded-full px-3 text-[13px] text-destructive" onClick={() => setConfirming(true)}>削除</button>}
       </div>
     </div>
     {editing && <form method="post" className="mt-3 space-y-3 border-t border-border/20 pt-3" onSubmit={(event) => {
@@ -556,7 +569,7 @@ function ArtistCard({ artist, onSave, onDelete }: {
       <p className="text-[13px]">このアーティストだけが消えます。公演は消えません。元に戻せません。</p>
       <div className="grid grid-cols-2 gap-3">
         <Button variant="outline" disabled={action.pending} onClick={() => setConfirming(false)}>やめる</Button>
-        <Button className="bg-destructive text-background hover:brightness-105" aria-busy={action.pending && action.pendingAction === "delete"} disabled={action.pending} onClick={() => void action.run(onDelete, "delete", registrationMessage)}>アーティストを消す</Button>
+        <Button className="bg-destructive text-background hover:brightness-105" aria-busy={action.pending && action.pendingAction === "delete"} disabled={action.pending} onClick={() => void action.run(onDelete, "delete", registrationMessage)}>アーティストを削除</Button>
       </div>
     </div>}
     <Notice message={action.message} />

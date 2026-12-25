@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { Button } from "../components/ui/button";
 import { ConcertArtEntryHeader } from "../components/ui/concert-art";
 import { useAccount } from "./account-provider";
@@ -32,7 +32,10 @@ export function Recovery() {
   return (
     <RegistrationScreen title="アカウントを戻す" header={<ConcertArtEntryHeader artwork="jade" title="アカウントを戻す" description={description} />}>
       {state.status === "loading" && <p className="text-[13px] text-muted-foreground">リンクを確かめています。</p>}
-      {state.status === "error" && <Notice message={state.message} />}
+      {state.status === "error" && <>
+        <Notice message={state.message} />
+        <Button asChild className="w-full"><Link to="/login">ログインへ</Link></Button>
+      </>}
       {state.status === "ready" && (
         <div className="space-y-4">
           <p className="flex items-center gap-3 rounded-xl bg-secondary px-4 py-3 text-[13px] text-muted-foreground"><svg aria-hidden="true" viewBox="0 0 24 24" className="size-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><path d="M12 16v-5" /><path d="M12 8h.01" /></svg>このリンクは発行から24時間有効です。</p>

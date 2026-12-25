@@ -13,7 +13,7 @@ export function formatMerchItemQuantity(quantity: number) {
 }
 
 export function formatMerchTotalQuantity(quantity: number) {
-  return `希望数 ${merchNumberFormatter.format(quantity)}`;
+  return `欲しい数 ${merchNumberFormatter.format(quantity)}`;
 }
 
 export function merchItemInitial(name: string) {

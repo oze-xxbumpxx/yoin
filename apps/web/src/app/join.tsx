@@ -58,6 +58,7 @@ function InviteJoin({ token, search }: { token: string; search: string }) {
   return (
     <RegistrationScreen title={title} header={<ConcertArtEntryHeader title={title} eyebrow={invite ? "INVITATION" : undefined} description={invite ? "参加するグループを確認してください。" : undefined} />}>
       <Notice message={action.message ?? read?.error ?? (account?.loadError != null ? registrationMessage(account.loadError) : null)} />
+      {read?.error !== undefined && <Button asChild className="w-full"><Link to="/login">ログインへ</Link></Button>}
       {invite && (
         <div className="flex min-h-16 items-center gap-3 rounded-2xl bg-card px-4 py-3">
           <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-secondary text-muted-foreground">

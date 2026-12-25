@@ -55,23 +55,23 @@ export function HeldReminders() {
 
   return (
     <RegistrationScreen title="止めたリマインド" group back>
-      <div className="flex items-start gap-2 rounded-2xl bg-card p-4 text-[13px] text-muted-foreground">
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 24 24"
-          className="mt-0.5 size-5 shrink-0"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.75"
-          strokeLinecap="round"
-        >
-          <circle cx="12" cy="12" r="9" />
-          <path d="M12 8v5m0 2v1" />
-        </svg>
-        <p>
-          データの復元で通知を停止しました。1件ずつ送るかどうかを選んでください。
-        </p>
-      </div>
+      {reminders !== null && reminders.length > 0 && <div className="flex items-start gap-2 rounded-2xl bg-card p-4 text-[13px] text-muted-foreground">
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            className="mt-0.5 size-5 shrink-0"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+          >
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 8v5m0 2v1" />
+          </svg>
+          <p>
+            データの復元で通知を停止しました。1件ずつ送るかどうかを選んでください。
+          </p>
+        </div>}
       <Notice message={loadError} />
       {reminders === null ? (
         <p className={detailClass}>読み込んでいます。</p>

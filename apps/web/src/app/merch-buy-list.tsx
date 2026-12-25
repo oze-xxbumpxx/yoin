@@ -53,10 +53,10 @@ function PurchaseStatusSelect({
         value={item.purchaseStatus ?? ""}
         onChange={(event) => onSelect(item, event.currentTarget.value)}
       >
-        <option disabled value="">印を付ける</option>
+        <option disabled value="">買えた？</option>
         <option value="bought">買えた</option>
         <option value="sold_out">売り切れ</option>
-        {item.purchaseStatus === null ? null : <option value="clear">印を外す</option>}
+        {item.purchaseStatus === null ? null : <option value="clear">まだ</option>}
       </select>
       <svg
         aria-hidden="true"
@@ -232,7 +232,10 @@ export function MerchBuyListScreen() {
               <article key={item.id} className="flex items-center gap-3 border-b border-border px-4 py-4 last:border-b-0">
                 <ItemImage imagePaused={imagesPaused} item={item} />
                 <div className="min-w-0 flex-1">
-                  <h3 className="truncate text-[15px] font-bold leading-6">{item.name} <span className="font-latin">{formatMerchItemQuantity(item.totalQuantity)}</span></h3>
+                  <h3 className="flex items-start gap-1.5 text-[15px] font-bold leading-6">
+                    <span className="line-clamp-2 min-w-0 wrap-anywhere">{item.name}</span>{" "}
+                    <span className="shrink-0 whitespace-nowrap font-latin">{formatMerchItemQuantity(item.totalQuantity)}</span>
+                  </h3>
                   <p className="mt-1 truncate text-[12px] leading-5 text-muted-foreground">{requesterLabel(item, currentUserId)}</p>
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-2">

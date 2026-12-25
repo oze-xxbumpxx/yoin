@@ -30,6 +30,12 @@ function setlist(items: SetlistItemInput[] = [], overrides: Partial<Setlist> = {
   };
 }
 
+function openRowDetails() {
+  for (const toggle of screen.getAllByRole("button", { name: /曲目の詳細と並べ替え$/u })) {
+    if (toggle.getAttribute("aria-expanded") === "false") fireEvent.click(toggle);
+  }
+}
+
 function renderSetlistScreen(overrides: Partial<ReturnType<typeof createRegistrationApi>>, initialEntry = "/groups/band/concerts/concert/setlist") {
   const router = createMemoryRouter([
     { path: "/groups/:groupId/concerts/:concertId/setlist", element: <SetlistScreen /> },
@@ -72,6 +78,7 @@ describe("CC13 setlist screen", () => {
     expect((screen.getByLabelText("2曲目のメモ") as HTMLInputElement).value).toBe("MC");
 
     fireEvent.change(screen.getByLabelText("1曲目の曲名"), { target: { value: "First changed" } });
+    openRowDetails();
     fireEvent.click(screen.getByRole("button", { name: "2曲目を上へ" }));
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
 
@@ -112,7 +119,7 @@ describe("CC13 setlist screen", () => {
     const pasted = [...Array.from({ length: 19 }, (_, index) => `${index + 1}. Song ${index + 1}`), "EN1 Encore song"].join("\n");
 
     fireEvent.change(await screen.findByLabelText("貼り付け文"), { target: { value: `${pasted}\n\n3.` } });
-    fireEvent.click(screen.getByRole("button", { name: "分けて曲目に足す" }));
+    fireEvent.click(screen.getByRole("button", { name: "分けて曲目に追加" }));
 
     expect(screen.getAllByLabelText(/曲目の曲名$/u)).toHaveLength(21);
     expect((screen.getByLabelText("1曲目の曲名") as HTMLInputElement).value).toBe("Existing song");
@@ -140,7 +147,9 @@ describe("CC13 setlist screen", () => {
       ]),
     });
 
-    fireEvent.click(await screen.findByRole("button", { name: "1曲目を下へ" }));
+    await screen.findByLabelText("2曲目の曲名");
+    openRowDetails();
+    fireEvent.click(screen.getByRole("button", { name: "1曲目を下へ" }));
     expect((screen.getByLabelText("1曲目の曲名") as HTMLInputElement).value).toBe("Second song");
     expect((screen.getByLabelText("2曲目の曲名") as HTMLInputElement).value).toBe("First song");
 
@@ -159,8 +168,9 @@ describe("CC13 setlist screen", () => {
     fireEvent.click(await screen.findByRole("button", { name: "曲を追加" }));
     fireEvent.change(screen.getByLabelText("2曲目の曲名"), { target: { value: "Added song" } });
     expect((screen.getByLabelText("2曲目の曲名") as HTMLInputElement).value).toBe("Added song");
-    fireEvent.click(screen.getAllByRole("button", { name: "消す" })[0] as HTMLButtonElement);
-    fireEvent.click(screen.getAllByRole("button", { name: "消す" })[0] as HTMLButtonElement);
+    openRowDetails();
+    fireEvent.click(screen.getAllByRole("button", { name: "削除" })[0] as HTMLButtonElement);
+    fireEvent.click(screen.getAllByRole("button", { name: "削除" })[0] as HTMLButtonElement);
     expect(screen.queryByLabelText("1曲目の曲名")).toBeNull();
     expect(screen.getByText("曲目はまだありません。")).toBeTruthy();
 
@@ -173,7 +183,7 @@ describe("CC13 setlist screen", () => {
     renderSetlistScreen({ setlist: async () => setlist(initialItems) });
 
     fireEvent.change(await screen.findByLabelText("貼り付け文"), { target: { value: "100曲目\n101曲目" } });
-    fireEvent.click(screen.getByRole("button", { name: "分けて曲目に足す" }));
+    fireEvent.click(screen.getByRole("button", { name: "分けて曲目に追加" }));
 
     await waitFor(() => expect(screen.getAllByLabelText(/曲目の曲名$/u)).toHaveLength(100));
     expect((screen.getByLabelText("100曲目の曲名") as HTMLInputElement).value).toBe("100曲目");
@@ -186,7 +196,7 @@ describe("CC13 setlist screen", () => {
   it("does not add empty lines or number-only lines", async () => {
     renderSetlistScreen({});
     fireEvent.change(await screen.findByLabelText("貼り付け文"), { target: { value: "\n  \n3.\n01．" } });
-    fireEvent.click(screen.getByRole("button", { name: "分けて曲目に足す" }));
+    fireEvent.click(screen.getByRole("button", { name: "分けて曲目に追加" }));
 
     expect(await screen.findByText("貼り付けた文から曲目が見つかりませんでした。")).toBeTruthy();
     expect(screen.queryByLabelText("1曲目の曲名")).toBeNull();

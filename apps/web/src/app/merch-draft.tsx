@@ -624,7 +624,7 @@ function MerchDraftForm({ concert, draft, name, priceInput, ownerKind, crop, pre
         </div>
         <Notice message={actionMessage} />
         <Button type="submit" className="w-full" aria-busy={pending} disabled={pending}>
-          {pending ? <ActionProgress>確定しています</ActionProgress> : "確定する"}
+          {pending ? <ActionProgress>追加しています</ActionProgress> : "追加する"}
         </Button>
       </fieldset>
     </form>
