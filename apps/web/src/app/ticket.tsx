@@ -79,7 +79,7 @@ export function TicketApplicationScreen() {
   if (api === null || data === null) return <RegistrationScreen title="申込" group back><p className={detailClass}>読み込んでいます。</p></RegistrationScreen>;
   if (search.get("edit") === "1") {
     const applicant = account?.account?.kind === "registered" && account.account.user.userId === data.application.applicantUserId;
-    if (!applicant) return <RegistrationScreen title="申込を直す" group back><Notice message="この操作はできません。" /></RegistrationScreen>;
+    if (!applicant) return <RegistrationScreen title="申込を編集" group back><Notice message="この操作はできません。" /></RegistrationScreen>;
     return <TicketApplicationForm groupId={groupId} concert={data.concert} initial={data.application} onSaved={reload} />;
   }
   return <TicketApplicationDetail data={data} reload={reload} />;
@@ -100,9 +100,9 @@ export function NewTicketApplicationScreen() {
     }).catch((error: unknown) => { if (active) setLoadError(ticketError(error)); });
     return () => { active = false; };
   }, [api, groupId, concertId]);
-  if (concertId === "") return <RegistrationScreen title="申込を足す" group back><Notice message="公演が見つかりません。" /></RegistrationScreen>;
-  if (loadError !== null) return <RegistrationScreen title="申込を足す" group back><Notice message={loadError} /></RegistrationScreen>;
-  if (api === null || concert === null) return <RegistrationScreen title="申込を足す" group back><p className={detailClass}>読み込んでいます。</p></RegistrationScreen>;
+  if (concertId === "") return <RegistrationScreen title="申込を追加" group back><Notice message="公演が見つかりません。" /></RegistrationScreen>;
+  if (loadError !== null) return <RegistrationScreen title="申込を追加" group back><Notice message={loadError} /></RegistrationScreen>;
+  if (api === null || concert === null) return <RegistrationScreen title="申込を追加" group back><p className={detailClass}>読み込んでいます。</p></RegistrationScreen>;
   return <TicketApplicationForm groupId={groupId} concert={concert} initial={null} />;
 }
 
@@ -234,7 +234,7 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
 
   return (
     <NavigationBlocker when={dirty && !action.pending}>{(blocker) => (
-    <RegistrationScreen title={initial === null ? "申込を足す" : "申込を直す"} headingRef={setHeading} group back>
+    <RegistrationScreen title={initial === null ? "申込を追加" : "申込を編集"} headingRef={setHeading} group back>
       <div className="space-y-4">
         <div className="space-y-3">
           <ConcertLine concert={concert} />
@@ -292,8 +292,8 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
                 ["受取方法", pickupMethod === "convenience" ? "コンビニ発券" : "スマートチケット"],
                 ["状態", ticketStatusLabels[previewStatus]],
                 ["座席・整理番号", seatOrEntryNumber.trim() === "" ? "未入力" : seatOrEntryNumber.trim()],
-              ] as const).map(([label, value]) => <div key={label} className="grid gap-0.5">
-                <dt className="text-muted-foreground">{label}</dt><dd className="min-w-0 font-bold wrap-anywhere">{value}</dd>
+              ] as const).map(([label, value]) => <div key={label} className="flex justify-between gap-3">
+                <dt className="shrink-0 text-muted-foreground">{label}</dt><dd className="min-w-0 text-right font-bold wrap-anywhere">{value}</dd>
               </div>)}
               {([["結果発表", resultAnnouncedAt], ["入金期限", paymentDeadline], ["受取開始", pickupStartsAt]] as const).map(([label, value]) => <div key={label} className="flex justify-between gap-3">
                 <dt className="text-muted-foreground">{label}</dt><dd className="font-bold">{reviewDate(value)}</dd>
@@ -382,7 +382,7 @@ function TicketApplicationLeaveDialog({ blocker, fallbackFocus }: { blocker: Lea
 function TicketDetailHeader({ applicant }: { applicant: boolean }) {
   return (
     <div className="flex items-center gap-4">
-      <Link to=".." aria-label="戻る" className="grid size-11 shrink-0 place-items-center rounded-full bg-secondary focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"><span aria-hidden="true">❮</span></Link>
+      <Link to=".." aria-label="戻る" className="grid size-11 shrink-0 place-items-center rounded-full bg-secondary text-secondary-foreground focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"><span aria-hidden="true">❮</span></Link>
       <div className="min-w-0 flex-1">
         <h1 tabIndex={-1} className="font-bold text-balance wrap-anywhere text-lg [line-break:strict] focus-visible:outline-none">チケット申込</h1>
       </div>
@@ -457,11 +457,6 @@ function TicketApplicationDetail({ data, reload }: { data: DetailData; reload: (
     <RegistrationScreen title="チケット申込" group header={<TicketDetailHeader applicant={applicant} />}>
       <ConcertLine concert={concert} />
       <ApplicationTicket application={application} />
-      {canRecordDistributions(application) && <TicketDistributionEntry application={application} currentUserId={currentUserId} onOpen={() => {
-        setDistributionNotice(null);
-        setDistributionSheetOpen(true);
-      }} />}
-      {!distributionSheetVisible && <Notice message={distributionNotice} />}
       {application.displayStatus !== "lost" && application.displayStatus !== "expired" && <Progress status={application.status} />}
       {next !== null && next.kind !== "pickup" && application.displayStatus !== "expired" && <NextActionPanel
         next={next}
@@ -478,6 +473,11 @@ function TicketApplicationDetail({ data, reload }: { data: DetailData; reload: (
       {applicant && application.status === "paid" && <Button className="w-full" disabled={action.pending} onClick={() => void action.run(() => changeStatus("picked_up"), "status", ticketError)}>受取済みにする</Button>}
       {applicant && application.status === "won" && !paidActionInPanel && <Button className="w-full" disabled={action.pending} onClick={() => void action.run(() => changeStatus("paid"), "status", ticketError)}>入金済みにする</Button>}
       <DeadlineAndReminders application={application} pushSubscriptions={data.pushSubscriptions} />
+      {canRecordDistributions(application) && <TicketDistributionEntry application={application} currentUserId={currentUserId} onOpen={() => {
+        setDistributionNotice(null);
+        setDistributionSheetOpen(true);
+      }} />}
+      {!distributionSheetVisible && <Notice message={distributionNotice} />}
       <TicketDistributionSheet
         key={`${application.id}:${distributionSheetResetKey}`}
         open={distributionSheetVisible}
@@ -504,15 +504,15 @@ function TicketApplicationDetail({ data, reload }: { data: DetailData; reload: (
           {confirmingDelete ? (
             <InlineConfirm
               message="この申込と分配の記録が消え、まだ届いていない通知は取り消します。元に戻せません。"
-              confirmLabel="消す"
+              confirmLabel="削除する"
               pending={action.pending && action.pendingAction === "delete"}
-              pendingLabel={<ActionProgress>消しています</ActionProgress>}
+              pendingLabel={<ActionProgress>削除しています</ActionProgress>}
               disabled={action.pending}
               onCancel={() => setConfirmingDelete(false)}
               onConfirm={() => void action.run(remove, "delete", ticketError)}
             />
           ) : (
-            <Button variant="danger" disabled={action.pending} onClick={() => setConfirmingDelete(true)}>申込を消す</Button>
+            <Button variant="danger" disabled={action.pending} onClick={() => setConfirmingDelete(true)}>申込を削除</Button>
           )}
         </div>
       </div>}
@@ -1093,7 +1093,7 @@ function ApplicationTicket({ application, compact = false }: { application: Appl
         <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-xl bg-secondary text-muted-foreground"><TicketIcon className="size-5" /></span>
         <div className="min-w-0 flex-1">
           <p className="font-bold wrap-anywhere [line-break:strict] [word-break:auto-phrase]">
-            {application.saleName ?? "受付名なし"} <span className="font-latin">{application.quantity}枚</span>
+            {application.saleName ?? (compact ? <span className="opacity-60">受付名は未入力</span> : "受付名なし")} <span className="font-latin">{application.quantity}枚</span>
           </p>
           <p className="mt-1 text-[13px] text-muted-foreground wrap-anywhere">{details.join("・")}</p>
         </div>
@@ -1217,19 +1217,24 @@ function DeadlineAndReminders({ application, pushSubscriptions }: {
       {rows.map((row) => {
         const reminders = application.reminders?.filter((reminder) => row.kinds.includes(reminder.kind)) ?? [];
         const stateText = (reminder: NonNullable<TicketApplication["reminders"]>[number]) =>
-          reminder.status === "scheduled" ? "予約してあります"
+          reminder.status === "scheduled" ? "通知します"
           : reminder.status === "canceled" ? "取り消しました"
           : reminder.sentToAnyDevice ? "届きました" : "送信なし";
         const scheduled = reminders.some((reminder) => reminder.status === "scheduled");
         const healthyPushDevice = pushSubscriptions !== null && pushSubscriptions.length > 0 &&
           pushSubscriptions.every((subscription) => subscription.lastFailedAt === null);
+        // 通知先が無いのに「通知します」とだけ出すと、届くと思って期限を逃す。
+        const withTargetLink = (text: ReactNode) => pushSubscriptions === null || healthyPushDevice ? text : <>
+          <span className="block">{text}</span>
+          <Link to={`/groups/${groupId}/push`} className="mt-0.5 inline-block font-bold underline">通知先を登録すると届きます</Link>
+        </>;
         let reminderText: ReactNode = null;
         if (application.reminders !== undefined) {
-          if (row.at === null) reminderText = "期限を入れると予約します。";
+          if (row.at === null) reminderText = "期限を入れると通知します。";
           else if (row.label === "入金期限" && reminders.length > 0) {
             reminderText = reminders.every((reminder) => reminder.status === "scheduled") && reminders.length === 2
               ? <>
-                <span className="block">前日 20:00 と 3時間前に予約してあります。</span>
+                <span className="block">前日 20:00 と 3時間前に通知します。</span>
                 <Link to={`/groups/${groupId}/push`} className="mt-0.5 inline-block font-bold underline">
                   {healthyPushDevice ? "通知が届きます" : "通知先を登録すると届きます"}
                 </Link>
@@ -1237,14 +1242,18 @@ function DeadlineAndReminders({ application, pushSubscriptions }: {
               : row.kinds.map((kind) => {
                 const reminder = reminders.find((entry) => entry.kind === kind);
                 const label = kind === "payment:eve" ? "前日 20:00" : "3時間前";
-                return `${label}は${reminder === undefined ? "予約がありません" : stateText(reminder)}`;
+                return `${label}は${reminder === undefined ? "通知がありません" : stateText(reminder)}`;
               }).join("、") + "。";
+            if (scheduled && !(reminders.length === 2 && reminders.every((reminder) => reminder.status === "scheduled"))) {
+              reminderText = withTargetLink(reminderText);
+            }
           } else if (reminders.length > 0) {
             const reminder = reminders[0];
             reminderText = reminder.status === "sent" && reminder.sentToAnyDevice ? "リマインドが届きました。"
               : reminder.status === "sent" ? "送信なし。"
-              : reminder.status === "canceled" ? "取り消しました。" : "予約してあります。";
-          } else reminderText = row.inactive ? "今の状態では予約しません。" : "予約はありません。";
+              : reminder.status === "canceled" ? "取り消しました。" : "通知します。";
+            if (reminder.status === "scheduled") reminderText = withTargetLink(reminderText);
+          } else reminderText = row.inactive ? "今の状態では通知しません。" : "通知の予定はありません。";
         }
         return <li key={row.label} className="flex gap-3 border-b border-border p-4 last:border-b-0">
           <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-secondary text-muted-foreground">

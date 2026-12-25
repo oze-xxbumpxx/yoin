@@ -98,10 +98,10 @@ export function PushDevices() {
   }
 
   const registrationControls = <>
-    <p className={detailClass}>ロック画面に公演名と受付名が出ます。通知はこの端末だけに届きます。</p>
+    <p className={detailClass}>ロック画面に公演名と受付名が出ます。通知は、ここに登録した自分の端末に届きます。</p>
     {permission === "denied" && <p className="rounded-lg bg-secondary p-3 text-[13px]">通知が拒否されています。iPhoneの「設定」→「通知」→「yoin」で通知を許可してから登録してください。</p>}
     {permission === "unsupported" && <p className="rounded-lg bg-secondary p-3 text-[13px]">この端末やブラウザでは通知を使えません。</p>}
-    <Notice message={action.message ?? loadError} />
+    <Notice message={permission === "denied" && action.message === pushMessage(new RegistrationError(409, "notification_denied")) ? loadError : action.message ?? loadError} />
     <Button className="w-full" disabled={action.pending || permission === "unsupported"} aria-busy={action.pendingAction === "register"} onClick={registerDevice}>{action.pendingAction === "register" ? <ActionProgress>登録しています</ActionProgress> : "この端末を登録する"}</Button>
   </>;
 
@@ -126,7 +126,7 @@ export function PushDevices() {
                       {subscription.endpoint === currentEndpoint
                         ? <span className={`mt-1 block ${detailClass}`}>この端末</span>
                         : <span className={`mt-1 block ${detailClass}`}>登録 <time dateTime={subscription.createdAt}>{formatJapanShortDateTime(subscription.createdAt)}</time></span>}
-                      {failed && <span className="mt-1 block text-[13px] text-destructive">最後に送れなかった時刻 <time dateTime={subscription.lastFailedAt ?? ""}>{formatJapanShortDateTime(subscription.lastFailedAt ?? "")}</time></span>}
+                      {failed && <span className="mt-1 block text-[13px] text-destructive">最後に送れなかった時刻 <time dateTime={subscription.lastFailedAt ?? ""}>{formatJapanShortDateTime(subscription.lastFailedAt ?? "")}</time>。{subscription.endpoint === currentEndpoint ? "この端末" : "その端末"}で登録し直してください。</span>}
                     </span>
                     <button
                       type="button"

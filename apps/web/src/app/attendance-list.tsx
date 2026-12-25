@@ -307,7 +307,7 @@ function PastAttendances({
     <>
       {filterGroups.length > 0 && (
         <nav aria-label="行った公演の年" className="space-y-3">
-          <div className="flex rounded-xl bg-card p-1">
+          {filterGroups.length > 1 && <div className="flex rounded-xl bg-card p-1">
             {filterGroups.map((group) => (
               <button
                 key={group.decade}
@@ -320,7 +320,7 @@ function PastAttendances({
                 {group.decade}年代
               </button>
             ))}
-          </div>
+          </div>}
           <div id="attendance-year-filter" className="flex gap-12 overflow-x-auto px-1 pb-1">
             <button
               type="button"
@@ -425,25 +425,23 @@ function AttendanceRow({
         </time>
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate font-bold wrap-anywhere">
+        <span className="line-clamp-2 font-bold wrap-anywhere">
           {attendance.title}
         </span>
-        <span className={`${detailClass} mt-1 flex min-w-0 items-center`}>
-          <span className="min-w-0 truncate">
-            <span>{attendance.venueName}</span>
-            {attendance.groupName !== null && (
-              <>
-                ・<span>{attendance.groupName}</span>
-              </>
-            )}
-          </span>
-          {attendance.snapshot && (
+        <span className={`${detailClass} mt-1 block wrap-anywhere`}>{attendance.venueName}</span>
+        <span className={`${detailClass} flex min-w-0 flex-wrap items-center`}>
+          {attendance.groupName !== null && (
             <>
+              <span className="min-w-0 wrap-anywhere">{attendance.groupName}</span>
               <span aria-hidden="true" className="shrink-0 px-0.5">・</span>
-              <span className="shrink-0 whitespace-nowrap">写し</span>
             </>
           )}
-          <span aria-hidden="true" className="shrink-0 px-0.5">・</span>
+          {attendance.snapshot && (
+            <>
+              <span className="shrink-0 whitespace-nowrap">写し</span>
+              <span aria-hidden="true" className="shrink-0 px-0.5">・</span>
+            </>
+          )}
           <span className="shrink-0 whitespace-nowrap">
             {attendance.hasRecord ? "記録あり" : "記録なし"}
           </span>

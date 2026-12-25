@@ -144,7 +144,7 @@ describe("W04 ticket application screen privacy and seat selection", () => {
     expect(await screen.findByRole("link", { name: "編集" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "チケット申込" }).getAttribute("tabindex")).toBe("-1");
     expect(screen.getByRole("button", { name: "入金済みにする" })).toBeTruthy();
-    expect(screen.getByText("前日 20:00 と 3時間前に予約してあります。")).toBeTruthy();
+    expect(screen.getByText("前日 20:00 と 3時間前に通知します。")).toBeTruthy();
     expect(screen.getByRole("link", { name: "通知先を登録すると届きます" }).getAttribute("href")).toBe("/groups/g/push");
     expect(screen.getByLabelText("申込の段階").textContent?.match(/✓/gu)).toHaveLength(1);
   });
@@ -368,6 +368,21 @@ describe("W04 ticket application screen privacy and seat selection", () => {
     });
     renderWithAccount(`/groups/g/ticket-applications/${own.id}`, "/groups/:groupId/ticket-applications/:applicationId", <TicketApplicationScreen />, failedApi);
     expect(await screen.findByRole("link", { name: "通知先を登録すると届きます" })).toBeTruthy();
+  });
+
+  it("offers the device registration next to a scheduled result reminder when there is no device", async () => {
+    const own = application({
+      status: "applied",
+      reminders: [{ kind: "result", sendAt: "2027-01-09T20:00:00.000+09:00", status: "scheduled", sentToAnyDevice: false }],
+    });
+    const api = apiFor("user-b", {
+      ticketApplication: vi.fn(async () => own),
+      concert: vi.fn(async () => concertDetail),
+      pushSubscriptions: vi.fn(async () => []),
+    });
+    renderWithAccount(`/groups/g/ticket-applications/${own.id}`, "/groups/:groupId/ticket-applications/:applicationId", <TicketApplicationScreen />, api);
+    const link = await screen.findByRole("link", { name: "通知先を登録すると届きます" });
+    expect(link.getAttribute("href")).toBe("/groups/g/push");
   });
 
   it("H10 lets another member read the application without edit controls or reminder results", async () => {

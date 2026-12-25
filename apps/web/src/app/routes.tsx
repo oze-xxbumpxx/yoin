@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, Outlet, useLocation, useParams, useRoutes, useSearchParams } from "react-router";
 import type { RouteObject } from "react-router";
 import { Button } from "../components/ui/button";
+import { ConcertArtEntryHeader } from "../components/ui/concert-art";
+import { RegistrationScreen } from "./registration-screen";
 import { useAccount } from "./account-provider";
 import { ArtistSummary } from "./artist-summary";
 import { AttendanceList } from "./attendance-list";
@@ -76,11 +78,9 @@ function Welcome() {
   if (typeof destination === "string") return <Navigate replace to={destination} />;
   if (destination === undefined && account?.account?.kind === "registered") return null;
   return (
-    <>
-      <h1 tabIndex={-1} className="mb-2 text-2xl font-bold">ライブの予定を、仲間と。</h1>
-      <p className="mb-6 text-[13px] text-muted-foreground">公演やチケットの予定を共有できます。</p>
+    <RegistrationScreen title="ライブの予定を、仲間と。" header={<ConcertArtEntryHeader title="ライブの予定を、仲間と。" description="公演やチケットの予定を共有できます。" homeLink={false} />}>
       <Button asChild className="w-full"><Link to="/login">ログインへ</Link></Button>
-    </>
+    </RegistrationScreen>
   );
 }
 
@@ -115,10 +115,9 @@ function RequireSession() {
 
 function NotFound() {
   return (
-    <>
-      <h1 tabIndex={-1} className="mb-2 text-2xl font-bold">ページが見つかりません</h1>
-      <Button asChild variant="outline" className="mt-4"><Link to="/">トップへ戻る</Link></Button>
-    </>
+    <RegistrationScreen title="ページが見つかりません" header={<ConcertArtEntryHeader title="ページが見つかりません" />}>
+      <Button asChild variant="outline"><Link to="/">トップへ戻る</Link></Button>
+    </RegistrationScreen>
   );
 }
 

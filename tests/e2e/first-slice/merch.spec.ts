@@ -115,7 +115,7 @@ async function issueMerchInvite(page: Page): Promise<string> {
 
 async function joinMerchInvite(page: Page, inviteUrl: string): Promise<void> {
   await page.goto(inviteUrl);
-  await expect(page.getByRole("heading", { name: "ログイン" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "招待に参加する" })).toBeVisible();
   await page.getByRole("button", { name: "パスキーを登録" }).click();
   await expect(page.getByRole("heading", { name: `「${groupName}」に招待されました。` })).toBeVisible({ timeout: 15_000 });
   await page.getByLabel("表示名").fill(memberName);
@@ -270,7 +270,7 @@ async function confirmMerchDraft(page: Page, groupId: string, imageAttached: boo
     const pathname = new URL(response.url()).pathname;
     return response.request().method() === "POST" && pathname.startsWith(`${draftsPath}/`) && pathname.endsWith("/confirm");
   });
-  await page.getByRole("button", { name: "確定する" }).click();
+  await page.getByRole("button", { name: "追加する" }).click();
   const [createResponse, confirmResponse] = await Promise.all([createResponsePromise, confirmResponsePromise]);
   expect(createResponse.status()).toBe(201);
   expect(confirmResponse.status()).toBe(201);
@@ -587,18 +587,18 @@ test("MX-01: 重複品目の削除影響を確かめ、公演編集に消せな�
 
   await page.goto(merchUrl);
   await expect(page.getByRole("heading", { name: "グッズ", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: `${leftoverDraftName}の下書きを消す` }).click();
+  await page.getByRole("button", { name: `${leftoverDraftName}の下書きを削除` }).click();
   await captureMobilePrScreen(page, "mx01-s15-draft-delete-confirm");
   await page.getByRole("button", { name: "やめる" }).click();
   const sheet = await openItemSheet(page, shirtName, 1);
-  await sheet.getByRole("button", { name: "品目を消す" }).click();
-  const confirmation = page.getByRole("alertdialog", { name: "この品目を消しますか。" });
+  await sheet.getByRole("button", { name: "品目を削除" }).click();
+  const confirmation = page.getByRole("alertdialog", { name: "この品目を削除しますか。" });
   await expect(confirmation).toBeVisible();
   await expect(confirmation).toContainText(`${memberName} 1点の欲しい数`);
   await expect(confirmation).toContainText(`購入担当の${ownerName}`);
   await captureMobilePrScreen(page, "mx01-s14-deletion-impact");
   await actAndExpectResponse(page, "DELETE", `/api/groups/${flow.groupId}/merch-items/${duplicateShirt.id}`, 204, async () => {
-    await confirmation.getByRole("button", { name: "品目を消す" }).click();
+    await confirmation.getByRole("button", { name: "品目を削除" }).click();
   });
   await expect(page.getByRole("dialog", { name: shirtName })).toBeHidden();
   await expect(merchItemRow(page, shirtName, 1)).toHaveCount(0);

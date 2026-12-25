@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
+import { AutoGrowTextarea } from "../components/ui/auto-grow-textarea";
 import { Button } from "../components/ui/button";
 import { InlineConfirm } from "../components/ui/inline-confirm";
 import { ConcertArt } from "../components/ui/concert-art";
@@ -259,11 +260,10 @@ function AttendanceRecordForm({ groupId, attendance, concert, members, companion
   const [comment, setComment] = useState(attendance.record?.comment ?? "");
   const [companions, setCompanions] = useState<EditableCompanion[]>(() => initialCompanions(attendance.record));
   const [companionName, setCompanionName] = useState("");
-  const [candidate, setCandidate] = useState("");
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
-  const candidates = companionNames.slice(0, companionLimit);
-  const selectableMembers = members.filter((member) => member.userId !== currentUserId);
   const companionKeys = new Set(companions.map(companionKey));
+  const candidates = companionNames.slice(0, companionLimit).filter((name) => !companionKeys.has(`name:${name}`));
+  const selectableMembers = members.filter((member) => member.userId !== currentUserId);
   const limitReached = companions.length >= companionLimit;
 
   function saveError(error: unknown) {
@@ -313,15 +313,14 @@ function AttendanceRecordForm({ groupId, attendance, concert, members, companion
     setCompanions((current) => current.filter((companion) => companionKey(companion) !== key));
   }
 
-  function addNamedCompanion() {
-    const name = companionName.trim();
+  function addNamedCompanion(value = companionName) {
+    const name = value.trim();
     if (name === "") return;
     setCompanions((current) => {
       if (current.length >= companionLimit || current.some((companion) => companionKey(companion) === `name:${name}`)) return current;
       return [...current, { kind: "name", name, label: name }];
     });
-    setCompanionName("");
-    setCandidate("");
+    if (name === companionName.trim()) setCompanionName("");
   }
 
   return (
@@ -405,41 +404,31 @@ function AttendanceRecordForm({ groupId, attendance, concert, members, companion
             </div>
           </div>}
           <div className="grid gap-3 pt-1">
-            <label className={recordLabelClass}>同行者の名前
-              <input
-                className={inputClass}
-                value={companionName}
-                disabled={action.pending || limitReached}
-                aria-invalid={fieldErrors.companions !== undefined}
-                aria-describedby={fieldErrors.companions === undefined ? "companions-help" : "companions-help companions-error"}
-                onChange={(event) => setCompanionName(event.currentTarget.value)}
-                onKeyDown={(event) => {
-                  if (event.key !== "Enter" || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
-                  event.preventDefault();
-                  addNamedCompanion();
-                }}
-              />
-            </label>
-            {candidates.length > 0 && <label className={recordLabelClass}>名前の候補
-              <select
-                className={inputClass}
-                value={candidate}
-                disabled={action.pending || limitReached}
-                onChange={(event) => {
-                  const value = event.currentTarget.value;
-                  setCandidate(value);
-                  if (value !== "") setCompanionName(value);
-                }}
-              >
-                <option value="">選ぶ</option>
-                {candidates.map((name) => <option key={name} value={name}>{name}</option>)}
-              </select>
-            </label>}
-            <div>
-              <button type="button" className="flex min-h-11 items-center gap-1 rounded-lg px-2 font-bold text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50" disabled={action.pending || limitReached || companionName.trim() === ""} onClick={addNamedCompanion}>
-                <span aria-hidden="true" className="text-lg leading-none">+</span>名前を追加
-              </button>
+            <div className="flex items-end gap-2">
+              <label className={`${recordLabelClass} min-w-0 flex-1`}>同行者の名前
+                <input
+                  className={inputClass}
+                  value={companionName}
+                  disabled={action.pending || limitReached}
+                  aria-invalid={fieldErrors.companions !== undefined}
+                  aria-describedby={fieldErrors.companions === undefined ? "companions-help" : "companions-help companions-error"}
+                  onChange={(event) => setCompanionName(event.currentTarget.value)}
+                  onKeyDown={(event) => {
+                    if (event.key !== "Enter" || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+                    event.preventDefault();
+                    addNamedCompanion();
+                  }}
+                />
+              </label>
+              <Button variant="outline" aria-label="名前を追加" className="min-h-12 shrink-0 px-4" disabled={action.pending || limitReached || companionName.trim() === ""} onClick={() => addNamedCompanion()}>追加</Button>
             </div>
+            {candidates.length > 0 && <div role="group" aria-label="名前の候補" className="flex flex-wrap gap-2">
+              {candidates.map((name) => (
+                <button key={name} type="button" disabled={action.pending || limitReached} className="min-h-11 max-w-full rounded-full border border-input px-3 text-[13px] font-bold wrap-anywhere focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50" onClick={() => addNamedCompanion(name)}>
+                  <span aria-hidden="true">+ </span>{name}
+                </button>
+              ))}
+            </div>}
           </div>
           <p id="companions-help" className="sr-only">名前は{companionNameMaxLength}字までです。</p>
           {limitReached && <p className="rounded-xl bg-secondary px-3 py-2 text-[13px]">同行者は{companionLimit}人までです。</p>}
@@ -448,9 +437,9 @@ function AttendanceRecordForm({ groupId, attendance, concert, members, companion
 
         <div>
           <label className={recordLabelClass}>ひとこと
-            <textarea
+            <AutoGrowTextarea
               className={`${inputClass} py-3`}
-              rows={1}
+              rows={4}
               value={comment}
               disabled={action.pending}
               aria-invalid={fieldErrors.comment !== undefined}

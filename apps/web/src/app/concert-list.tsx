@@ -87,7 +87,7 @@ function DraftRow({ draft }: { draft: ConcertDraft }) {
           <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 20h4l11-11a2.4 2.4 0 0 0-4-4L4 16v4" /><path d="m13 7 4 4" /></svg>
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-bold">{draftTitle(draft)}</span>
+          <span className="line-clamp-2 font-bold wrap-anywhere">{draftTitle(draft)}</span>
           <span className={`${detailClass} mt-1 block truncate`}>{draftSummary(draft)}</span>
         </span>
         <ChevronIcon />
@@ -131,10 +131,10 @@ function ConcertRow({ concert }: { concert: ConcertListItem }) {
         <span className="w-12 shrink-0 font-latin text-lg font-extrabold tabular-nums"><time dateTime={concert.date}>{listDate(concert.date)}</time></span>
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-2">
-            <span className="truncate font-bold">{concert.title}</span>
+            <span className="line-clamp-2 font-bold wrap-anywhere">{concert.title}</span>
             <ChangeBadge changed={concert.changed} className="shrink-0" />
           </span>
-          <span className={`${detailClass} mt-1 block truncate`}>{concert.venue.name}</span>
+          <span className={`${detailClass} mt-1 line-clamp-2 wrap-anywhere`}>{concert.venue.name}</span>
         </span>
         <ChevronIcon />
       </Link>

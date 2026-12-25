@@ -109,6 +109,9 @@ function HomeContent({ groupId }: { groupId: string }) {
 
   return (
     <RegistrationScreen title={data.group.name} group header={header}>
+      {data.group.kind === "shared" && data.members.length === 1 && (
+        <Button asChild variant="outline" className="w-full"><Link to="members">仲間を招待する</Link></Button>
+      )}
       <section className="space-y-3" aria-labelledby="home-next-concert">
         <div className="flex items-baseline justify-between gap-3">
           <h2 id="home-next-concert" className="text-[15px] font-bold">次の公演</h2>
@@ -172,7 +175,7 @@ function NextConcertCard({ concert, now }: { concert: ConcertListItem; now: numb
             {isToday ? "TODAY" : "NEXT LIVE"}
           </div>
           <div className="mt-auto flex items-end justify-between gap-3">
-            <p className="min-w-0 font-latin text-[28px] font-extrabold leading-none line-clamp-2 wrap-anywhere">{concert.title}</p>
+            <p className={`min-w-0 font-latin font-extrabold wrap-anywhere ${concert.title.length > 14 ? "line-clamp-3 text-[21px] leading-tight" : "line-clamp-2 text-[28px] leading-none"}`}>{concert.title}</p>
             <StatusBadge tone="accent" className="mb-0.5 shrink-0">{isToday ? "本日" : `あと${days}日`}</StatusBadge>
           </div>
         </div>
@@ -183,7 +186,7 @@ function NextConcertCard({ concert, now }: { concert: ConcertListItem; now: numb
           <span className="rounded-md bg-secondary px-1.5 py-0.5 text-[11px] font-bold text-muted-foreground">{weekday}</span>
         </div>
         <div className="min-w-0 flex-1">
-          <p className="truncate font-bold">{concert.venue.name}</p>
+          <p className="line-clamp-2 font-bold wrap-anywhere">{concert.venue.name}</p>
           {times !== "" && <p className="mt-0.5 truncate font-latin text-xs text-muted-foreground">{times}</p>}
         </div>
         <ChangeBadge changed={concert.changed} className="shrink-0" />

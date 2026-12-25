@@ -24,8 +24,8 @@ describe("Button", () => {
   });
 
   it("keeps the danger button text-only", () => {
-    render(<Button variant="danger">消す</Button>);
-    const button = screen.getByRole("button", { name: "消す" });
+    render(<Button variant="danger">削除</Button>);
+    const button = screen.getByRole("button", { name: "削除" });
     expect(button.className).toContain("bg-transparent");
     expect(button.className).toContain("text-destructive");
     expect(button.className).not.toContain("bg-primary");

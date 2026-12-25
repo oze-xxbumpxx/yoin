@@ -160,7 +160,7 @@ describe("W02 registration screens", () => {
   it("offers registration on invite login, but not on ordinary or provisional login", async () => {
     renderApp("/login?returnTo=%2Fjoin%3Ftoken%3Dsample", {});
     await screen.findByRole("button", { name: "パスキーを登録" });
-    expect(screen.getByRole("button", { name: "パスキーでログイン" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "パスキーを持っている人はログイン" })).toBeTruthy();
     cleanup();
 
     renderApp("/login", {});
@@ -372,7 +372,7 @@ describe("W02 registration screens", () => {
     vi.stubGlobal("PublicKeyCredential", class {});
     renderApp("/login?returnTo=%2Fjoin%3Ftoken%3Dsample", { signIn: () => login.promise });
     const register = await screen.findByRole<HTMLButtonElement>("button", { name: "パスキーを登録" });
-    const signIn = screen.getByRole<HTMLButtonElement>("button", { name: "パスキーでログイン" });
+    const signIn = screen.getByRole<HTMLButtonElement>("button", { name: "パスキーを持っている人はログイン" });
     fireEvent.click(signIn);
     expect(screen.getByRole("button", { name: "パスキーを確かめています", busy: true })).toBe(signIn);
     expect(signIn.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
@@ -381,7 +381,7 @@ describe("W02 registration screens", () => {
     expect(register.getAttribute("aria-busy")).toBe("false");
     await act(async () => { login.reject(new RegistrationError(400, "AUTH_CANCELLED")); });
     expect(screen.getByRole("alert").textContent).toContain("取り消しました");
-    expect(screen.getByRole("button", { name: "パスキーでログイン", busy: false })).toBe(signIn);
+    expect(screen.getByRole("button", { name: "パスキーを持っている人はログイン", busy: false })).toBe(signIn);
     expect([signIn.disabled, register.disabled]).toEqual([false, false]);
   });
 

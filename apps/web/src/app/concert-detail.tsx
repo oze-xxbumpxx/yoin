@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
+import { BackButton } from "../components/ui/back-button";
 import { Button } from "../components/ui/button";
 import { ConcertArt } from "../components/ui/concert-art";
 import { StatusBadge } from "../components/ui/status-badge";
@@ -229,18 +230,25 @@ export function ConcertDetail() {
                   return <span key={member.userId} aria-hidden="true" className="grid size-8 place-items-center rounded-full border-2 border-background text-[13px] font-bold" style={{ backgroundColor: color, color: ticketTextColor(color, false) }}>{firstCharacter(member.displayName)}</span>;
                 })}
               </div>}
-              <p className="min-w-0 font-bold">{attendingMembers.length}人が{attendanceLabel}</p>
+              <div className="min-w-0">
+                {attendingMembers.length === 0
+                  ? <p className="font-bold">{daysRemaining > 0 ? "行く予定の人はまだいません" : "行った人はまだいません"}</p>
+                  : <>
+                    <p className="font-bold">{attendingMembers.length}人が{attendanceLabel}</p>
+                    <p className="text-[12px] text-muted-foreground wrap-anywhere">{attendingMembers.map((member) => member.displayName).join("、")}</p>
+                  </>}
+              </div>
             </div>
-            <Button aria-pressed={ownAttendanceId !== null} aria-busy={attendanceAction.pending} disabled={attendanceAction.pending} className="size-14 shrink-0 rounded-full px-0 text-[13px]" onClick={pressAttendanceButton}>
+            <Button aria-pressed={ownAttendanceId !== null} aria-busy={attendanceAction.pending} disabled={attendanceAction.pending} className="size-14 shrink-0 flex-col gap-0.5 rounded-full px-0 text-[13px]" onClick={pressAttendanceButton}>
               {attendanceAction.pending
                 ? <ActionProgress><span className="sr-only">送信中</span></ActionProgress>
                 : ownAttendanceId !== null
-                  ? <><svg aria-hidden="true" viewBox="0 0 24 24" className="size-7" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg><span className="sr-only">{attendanceLabel}</span></>
+                  ? <><svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg><span className="text-[11px] leading-none">{attendanceLabel}</span></>
                   : attendanceLabel}
             </Button>
           </div>
           {daysRemaining <= 0 && ownAttendanceId !== null && !attendanceAction.pending && <Button asChild variant="outline" className="w-full">
-            <Link to={`/groups/${encodeURIComponent(groupId)}/attendances/${encodeURIComponent(ownAttendanceId)}/record`}>{ownAttendance?.record === null ? "記録を書く" : "記録を見る・直す"}</Link>
+            <Link to={`/groups/${encodeURIComponent(groupId)}/attendances/${encodeURIComponent(ownAttendanceId)}/record`}>{ownAttendance?.record === null ? "記録を書く" : "記録を見る・編集"}</Link>
           </Button>}
           {daysRemaining < 0 && attendingMembers.length > 0 && <section aria-labelledby="concert-attendance-records" className="space-y-3 pt-3">
             <h2 id="concert-attendance-records" className="text-xl font-bold">参戦記録</h2>
@@ -270,8 +278,8 @@ export function ConcertDetail() {
         <section className="space-y-3" aria-labelledby="concert-applications">
           <div className="flex items-center justify-between gap-3">
             <h2 id="concert-applications" className="text-xl font-bold">チケット申込</h2>
-            <Link aria-label="申込を足す" to={`../ticket-applications/new?concertId=${encodeURIComponent(concert.id)}`} className="flex min-h-11 shrink-0 items-center gap-1 px-1 text-[15px] font-bold text-accent-ink focus-visible:outline-2 focus-visible:outline-ring">
-              <span aria-hidden="true" className="text-xl leading-none">+</span>申込を足す
+            <Link aria-label="申込を追加" to={`../ticket-applications/new?concertId=${encodeURIComponent(concert.id)}`} className="flex min-h-11 shrink-0 items-center gap-1 px-1 text-[15px] font-bold text-accent-ink focus-visible:outline-2 focus-visible:outline-ring">
+              <span aria-hidden="true" className="text-xl leading-none">+</span>申込を追加
             </Link>
           </div>
           {applications.length === 0 ? <p className="rounded-2xl bg-card p-4 text-[13px] text-muted-foreground">申込はまだありません。</p> : (
@@ -330,9 +338,7 @@ function MerchEntryIcon() {
 function ConcertDetailHeader() {
   return (
     <div className="flex items-center gap-3">
-      <Link to=".." aria-label="戻る" className="grid size-11 shrink-0 place-items-center rounded-full bg-card text-foreground focus-visible:outline-2 focus-visible:outline-ring">
-        <ChevronLeftIcon />
-      </Link>
+      <BackButton asChild><Link to=".."><span aria-hidden="true" className="-mt-0.5 text-[26px] leading-none">‹</span></Link></BackButton>
       <p className="min-w-0 flex-1 text-xl font-bold">公演</p>
       <Link to="edit" aria-label="編集" className="flex min-h-11 shrink-0 items-center justify-end gap-1.5 px-1 text-[15px] font-bold text-foreground focus-visible:outline-2 focus-visible:outline-ring">
         <PencilIcon className="size-4" />編集
@@ -358,37 +364,40 @@ function ConcertOverview({ concert, daysRemaining, seat }: { concert: ConcertDet
   const hasTourInformation = tour !== null && (merchSalesInfo !== null || tourOfficialUrl !== null);
   const eyebrow = daysRemaining === 0 ? "TODAY" : daysRemaining !== null && daysRemaining > 0 ? "NEXT LIVE" : null;
   const remainingText = daysRemaining === 0 ? "本日" : daysRemaining !== null && daysRemaining > 0 ? `あと${daysRemaining}日` : null;
-  const hasTimeOrSeat = concert.doorsOpenAt !== null || concert.startsAt !== null || seat !== null;
+  const hasTime = concert.doorsOpenAt !== null || concert.startsAt !== null;
   return (
     <section aria-label="公演の概要" className="overflow-hidden rounded-2xl bg-card">
       <ConcertArt shape="banner" artistColor={concertColor(concert)} overlay className="h-auto rounded-b-none">
         <div className="flex min-h-[140px] flex-col justify-between gap-5 p-4">
-          <p className="flex min-h-5 items-center gap-2 font-latin text-[13px] font-extrabold tracking-[0.14em] text-white/90">
-            {eyebrow !== null && <><SmallWaveformIcon />{eyebrow}</>}
-          </p>
-          <div className="flex items-end justify-between gap-3">
-            <h1 className="min-w-0 text-[28px] leading-none font-extrabold tracking-tight text-balance text-white wrap-anywhere">{concert.title}</h1>
-            {remainingText !== null && <StatusBadge tone="accent" className="mb-0.5 shrink-0 bg-black/60 text-white">{remainingText}</StatusBadge>}
+          <div className="flex min-h-6 items-center justify-between gap-3">
+            <p className="flex items-center gap-2 font-latin text-[13px] font-extrabold tracking-[0.14em] text-white/90">
+              {eyebrow !== null && <><SmallWaveformIcon />{eyebrow}</>}
+            </p>
+            {remainingText !== null && <StatusBadge tone="accent" className="shrink-0 bg-black/60 text-white">{remainingText}</StatusBadge>}
           </div>
+          <h1 className="text-[26px] leading-tight font-extrabold tracking-tight text-balance text-white wrap-anywhere [word-break:auto-phrase]">{concert.title}</h1>
         </div>
       </ConcertArt>
       <div className="space-y-4 p-4">
-        <div className="flex items-start justify-between gap-4">
+        <div className="space-y-2">
+          <time dateTime={concert.date} className="block text-[15px] font-bold">{japaneseConcertDate(concert.date)}</time>
           <div className="flex min-w-0 items-start gap-2">
             <LocationIcon className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
             <div className="min-w-0">
-              <p className="font-bold wrap-anywhere">{concert.venue.name}</p>
+              <p className="font-bold wrap-anywhere text-pretty [word-break:auto-phrase]">{concert.venue.name}</p>
               {concert.venue.nearestStation !== null && <p className={`${detailClass} mt-0.5`}>{concert.venue.nearestStation}</p>}
             </div>
           </div>
-          <time dateTime={concert.date} className="shrink-0 pt-0.5 text-[15px] font-bold">{japaneseConcertDate(concert.date)}</time>
         </div>
-        {hasTimeOrSeat && <dl className="grid auto-cols-fr grid-flow-col divide-x divide-border border-t border-border py-2">
-          {concert.doorsOpenAt !== null && <OverviewFact label="開場" value={concert.doorsOpenAt} latin stacked={seat !== null} />}
-          {concert.startsAt !== null && <OverviewFact label="開演" value={concert.startsAt} latin stacked={seat !== null} />}
-          {seat !== null && <OverviewFact label="座席・整理番号" value={seat} stacked />}
+        {hasTime && <dl className="grid auto-cols-fr grid-flow-col divide-x divide-border border-t border-border py-2">
+          {concert.doorsOpenAt !== null && <OverviewFact label="開場" value={concert.doorsOpenAt} />}
+          {concert.startsAt !== null && <OverviewFact label="開演" value={concert.startsAt} />}
         </dl>}
-        {concert.artists.length > 0 && <ul aria-label="出演者" className="flex flex-wrap gap-2 border-t border-border pt-3">
+        {seat !== null && <dl className="border-t border-border pt-3">
+          <dt className="text-[13px] font-bold text-muted-foreground">座席・整理番号</dt>
+          <dd className="mt-0.5 text-lg font-bold wrap-anywhere">{seat}</dd>
+        </dl>}
+        {concert.artists.length > 0 && <ul aria-label="アーティスト" className="flex flex-wrap gap-2 border-t border-border pt-3">
           {concert.artists.map((artist) => <li key={artist.id} className="flex items-center gap-2 rounded-full bg-secondary px-3 py-2 text-[13px] font-bold">
             <span aria-hidden="true" className="size-3 rounded-full" style={{ backgroundColor: artist.color }} />
             {artist.name}
@@ -406,11 +415,11 @@ function ConcertOverview({ concert, daysRemaining, seat }: { concert: ConcertDet
   );
 }
 
-function OverviewFact({ label, value, latin = false, stacked = false }: { label: string; value: string; latin?: boolean; stacked?: boolean }) {
+function OverviewFact({ label, value }: { label: string; value: string }) {
   return (
-    <div className={`flex min-w-0 px-2 ${stacked ? "flex-col items-center gap-0.5 text-center" : "items-baseline justify-center gap-2"}`}>
+    <div className="flex min-w-0 items-baseline justify-center gap-2 px-2">
       <dt className="shrink-0 text-[13px] font-bold text-muted-foreground">{label}</dt>
-      <dd className={`min-w-0 text-xl font-bold wrap-anywhere ${latin ? "font-latin tabular-nums" : ""}`}>{value}</dd>
+      <dd className="min-w-0 font-latin text-xl font-bold wrap-anywhere tabular-nums">{value}</dd>
     </div>
   );
 }
@@ -438,10 +447,6 @@ function TicketApplicationRow({ application }: { application: TicketApplication 
       </Link>
     </li>
   );
-}
-
-function ChevronLeftIcon() {
-  return <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m15 6-6 6 6 6" /></svg>;
 }
 
 function ChevronRightIcon() {
@@ -508,7 +513,7 @@ function CancelAttendanceDialog({ open, pending, onClose, onConfirm }: {
         <p id="cancel-attendance-description" className="text-[13px]">参戦をやめると、書いた記録と同行者も消えます。やめますか。</p>
         <div className="grid grid-cols-2 gap-3">
           <Button ref={stayButtonRef} variant="outline" disabled={pending} onClick={onClose}>戻る</Button>
-          <Button disabled={pending} onClick={onConfirm}>{pending ? <ActionProgress>消しています</ActionProgress> : "参戦をやめる"}</Button>
+          <Button disabled={pending} onClick={onConfirm}>{pending ? <ActionProgress>削除しています</ActionProgress> : "参戦をやめる"}</Button>
         </div>
       </div>
     </dialog>

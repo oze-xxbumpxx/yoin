@@ -104,8 +104,8 @@ async function createPastConcert(page: Page, groupId: string, title: string): Pr
   await page.getByRole("navigation", { name: "グループのナビゲーション" }).getByRole("link", { name: "公演" }).click();
   await expect(page.getByRole("heading", { name: "公演", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "公演を追加" }).click();
-  await expect(page.getByRole("heading", { name: "公演の下書き" })).toBeVisible();
-  const row = page.getByRole("region", { name: "1行目の公演" });
+  await expect(page.getByRole("heading", { name: "公演を追加", level: 1 })).toBeVisible();
+  const row = page.getByRole("region", { name: "公演1" });
   await row.getByLabel("公演名").fill(title);
   await row.getByLabel("公演日").fill(japanDateInput(-1));
   await row.getByLabel("開場").fill("17:30");
@@ -114,7 +114,7 @@ async function createPastConcert(page: Page, groupId: string, title: string): Pr
   await row.getByLabel("会場の選択").selectOption("new");
   await row.getByLabel("会場名").fill("E2E参戦ホール");
   await row.getByLabel("最寄り駅").fill("E2E駅");
-  await row.getByRole("button", { name: "アーティストを足す" }).click();
+  await row.getByRole("button", { name: "アーティストを追加" }).click();
   const inputMethod = row.getByLabel("入力方法");
   if ((await inputMethod.count()) > 0) await inputMethod.selectOption("new");
   await row.getByLabel("アーティスト名").fill("E2E参戦アーティスト");
@@ -199,7 +199,7 @@ async function expectTicketApplicationMobileLayout(page: Page, width: 375 | 390)
       }))
       .filter((control) => control.height < 43.5);
     const deleteButton = Array.from(document.querySelectorAll<HTMLElement>("button"))
-      .find((element) => element.textContent?.includes("申込を消す"));
+      .find((element) => element.textContent?.includes("申込を削除"));
     const navigation = document.querySelector<HTMLElement>("nav");
     if (deleteButton === undefined || navigation === null || navigation === undefined) throw new Error("ticket application layout is missing");
     return {
@@ -293,6 +293,10 @@ test("X01: オーナーと2人目が公演と申込を受取済みまで進め�
   await expect(flow.owner.page).toHaveURL(`${flow.concertUrl}/edit`);
   await expect(flow.owner.page.getByRole("heading", { name: "公演の編集" })).toBeVisible();
   await capturePrScreen(flow.owner.page, "concert-edit");
+  await flow.owner.page.getByRole("button", { name: "公演を削除" }).click();
+  await expect(flow.owner.page.getByRole("button", { name: "やめる" })).toBeVisible();
+  await capturePrScreen(flow.owner.page, "concert-edit-delete-confirm");
+  await flow.owner.page.getByRole("button", { name: "やめる" }).click();
   await flow.owner.page.getByRole("link", { name: "戻る" }).click();
   await expect(flow.owner.page).toHaveURL(flow.concertUrl);
   await expect(flow.owner.page.getByRole("heading", { name: flow.concertTitle })).toBeVisible();
@@ -407,7 +411,7 @@ test("X01: オーナーと2人目が公演と申込を受取済みまで進め�
   await expect(flow.member.page.getByRole("heading", { name: "チケット申込" })).toBeVisible();
   await progressTicketToPickedUp(flow.member.page);
   for (const width of [390, 375] as const) await expectTicketApplicationMobileLayout(flow.member.page, width);
-  await flow.member.page.getByRole("button", { name: "申込を消す" }).click();
+  await flow.member.page.getByRole("button", { name: "申込を削除" }).click();
   await capturePrScreen(flow.member.page, "ticket-delete-confirm");
   await flow.member.page.getByRole("button", { name: "やめる" }).click();
 
@@ -450,7 +454,7 @@ test("X01: オーナーと2人目が公演と申込を受取済みまで進め�
   await expect(flow.owner.page.getByRole("button", { name: "落選にする" })).toHaveCount(0);
   await expect(flow.owner.page.getByRole("button", { name: "入金済みにする" })).toHaveCount(0);
   await expect(flow.owner.page.getByRole("button", { name: "受取済みにする" })).toHaveCount(0);
-  await expect(flow.owner.page.getByRole("button", { name: "申込を消す" })).toHaveCount(0);
+  await expect(flow.owner.page.getByRole("button", { name: "申込を削除" })).toHaveCount(0);
 
   await flow.owner.page.goto(flow.concertUrl);
   await logout(flow.owner.page);
@@ -633,7 +637,7 @@ test("CX-02: 2人目が貼ったセトリをオーナーが同じ順序とメモ
     "2. E2E中盤の曲",
     "EN1 E2E最後の曲",
   ].join("\n"));
-  await flow.member.page.getByRole("button", { name: "分けて曲目に足す" }).click();
+  await flow.member.page.getByRole("button", { name: "分けて曲目に追加" }).click();
   await expect(flow.member.page.getByLabel("1曲目の曲名")).toHaveValue("E2E開幕の曲");
   await expect(flow.member.page.getByLabel("2曲目の曲名")).toHaveValue("E2E中盤の曲");
   await expect(flow.member.page.getByLabel("3曲目の曲名")).toHaveValue("E2E最後の曲");
@@ -671,7 +675,7 @@ test("MVP1-01: 当日の公演にTODAYと本日が出て、公演画面が375px�
     { url: `${todayConcertUrl}/edit`, heading: "公演の編集" },
     { url: `${todayConcertUrl}/setlist`, heading: "セトリ" },
     { url: `${origin}/groups/${flow.groupId}/concerts`, heading: "公演" },
-    { url: `${origin}/groups/${flow.groupId}/concert-drafts/new`, heading: "公演の下書き" },
+    { url: `${origin}/groups/${flow.groupId}/concert-drafts/new`, heading: "公演を追加" },
   ] as const;
   for (const width of [390, 375] as const) {
     for (const screen of screens) {
