@@ -88,6 +88,7 @@ async function api(
   const response = await fetch(`${origin}${path}`, {
     method: options.method ?? "GET",
     headers: {
+      Connection: "close",
       Cookie: options.cookie,
       Origin: origin,
       ...(options.input === undefined ? {} : { "Content-Type": "application/json" }),
@@ -102,6 +103,7 @@ async function uploadMerchImage(account: Account, groupId: string) {
   const response = await fetch(`${origin}/api/groups/${groupId}/image-uploads`, {
     method: "POST",
     headers: {
+      Connection: "close",
       Cookie: account.cookie,
       Origin: origin,
       "Content-Type": "image/jpeg",
@@ -116,6 +118,7 @@ async function triggerQueue(id: string, jobId: string) {
   const response = await fetch(`${origin}/__void/queue`, {
     method: "POST",
     headers: {
+      Connection: "close",
       "Content-Type": "application/json",
       "x-void-dev-trigger": devTriggerToken,
     },
@@ -249,12 +252,19 @@ describe("erasure queue integration", () => {
       });
     }
 
+    await expect.poll(() => readJob(jobId), { interval: 100, timeout: 10_000 }).toMatchObject({
+      step: "group",
+      status: "running",
+      attempts: 0,
+    });
     const after = readJob(jobId);
     expect(after).not.toBeNull();
-    expect(after?.status).toBe("running");
-    expect(after?.step).toBe("group");
-    expect(after?.attempts).toBe(0);
     expect(Number(after?.queued_at)).toBeGreaterThan(Number(before?.queued_at));
+    await expect.poll(() => readJob(controlJobId), { interval: 100, timeout: 10_000 }).toMatchObject({
+      step: "group",
+      status: "running",
+      attempts: 0,
+    });
     const controlAfter = readJob(controlJobId);
     expect({ step: after?.step, status: after?.status, attempts: after?.attempts }).toEqual({
       step: controlAfter?.step,

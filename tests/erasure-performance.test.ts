@@ -11,9 +11,15 @@ import type { GroupDatabase } from "../src/contexts/group/index.ts";
 import { merchGroupObjectsPrefix } from "../src/contexts/merch/index.ts";
 import type { MerchStorage } from "../src/contexts/merch/index.ts";
 import {
+  insertArtist,
+  insertAttendance,
+  insertAttendanceRecord,
+  insertCompanion,
+  insertConcert,
   insertGroup,
   insertMember,
   insertUser,
+  insertVenue,
   sqliteDatabase,
   start,
 } from "./contexts/attendance/write-test-utils.ts";
@@ -122,11 +128,156 @@ function createPerformanceFixture() {
   }
   insertMember(sqlite, { groupId: "performance-group-second", userId: userIds[1], joinedAt: start });
   insertMember(sqlite, { groupId: "performance-group-third", userId: userIds[2], joinedAt: start });
+
+  const concertDates = [
+    "2026-12-20", "2026-12-21", "2026-12-22",
+    "2027-01-10", "2027-01-11", "2027-01-12",
+  ] as const;
+  const concertIds: string[] = [];
+  for (const [concertIndex, date] of concertDates.entries()) {
+    const venueId = `performance-venue-${concertIndex}`;
+    const artistId = `performance-artist-${concertIndex}`;
+    const concertId = `performance-concert-${concertIndex}`;
+    concertIds.push(concertId);
+    insertVenue(sqlite, { id: venueId, groupId, name: `Performance venue ${concertIndex}` });
+    insertArtist(sqlite, {
+      id: artistId,
+      groupId,
+      name: `Performance artist ${concertIndex}`,
+      nameKey: `performanceartist${concertIndex}`,
+    });
+    insertConcert(sqlite, {
+      id: concertId,
+      groupId,
+      venueId,
+      title: `Performance concert ${concertIndex}`,
+      date,
+    });
+    sqlite.prepare("INSERT INTO catalog_concert_artists (concert_id, artist_id, position) VALUES (?, ?, 1)")
+      .run(concertId, artistId);
+    sqlite.prepare("INSERT INTO catalog_setlists (concert_id, version, updated_by, updated_at) VALUES (?, 1, ?, ?)")
+      .run(concertId, userIds[0], start);
+    for (let itemIndex = 1; itemIndex <= 5; itemIndex += 1) {
+      sqlite.prepare(`INSERT INTO catalog_setlist_items (id, concert_id, position, title, artist_id, note)
+        VALUES (?, ?, ?, ?, ?, NULL)`)
+        .run(`performance-setlist-item-${concertIndex}-${itemIndex}`, concertId, itemIndex, `Song ${itemIndex}`, artistId);
+    }
+    for (const [userIndex, userId] of userIds.entries()) {
+      sqlite.prepare(`INSERT INTO catalog_concert_change_notices (concert_id, user_id, group_id, changed, changed_at)
+        VALUES (?, ?, ?, 1, ?)`)
+        .run(concertId, userId, groupId, start);
+      const attendanceId = `performance-attendance-${concertIndex}-${userIndex}`;
+      insertAttendance(sqlite, { id: attendanceId, userId, groupId, concertId, createdAt: start });
+      insertAttendanceRecord(sqlite, { attendanceId, recordedAt: start });
+      insertCompanion(sqlite, { id: `${attendanceId}-companion-0`, attendanceId, name: "Companion 0" });
+      insertCompanion(sqlite, { id: `${attendanceId}-companion-1`, attendanceId, name: "Companion 1" });
+    }
+  }
+
+  for (let index = 0; index < 20; index += 1) {
+    sqlite.prepare(`INSERT INTO catalog_drafts (id, group_id, created_by, source, payload, created_at)
+      VALUES (?, ?, ?, 'manual', '{}', ?)`)
+      .run(`performance-catalog-draft-${index}`, groupId, userIds[index % userIds.length], start);
+  }
+
+  const applicationIds: string[] = [];
+  for (let concertIndex = 0; concertIndex < 3; concertIndex += 1) {
+    for (const [userIndex, userId] of userIds.entries()) {
+      const applicationId = `performance-application-${concertIndex}-${userIndex}`;
+      applicationIds.push(applicationId);
+      sqlite.prepare(`INSERT INTO ticket_ticket_applications
+        (id, group_id, concert_id, applicant_user_id, sale_name, quantity, pickup_method, status,
+          result_announced_at, payment_deadline, pickup_starts_at, seat_or_entry_number, created_at, updated_at)
+        VALUES (?, ?, ?, ?, NULL, 2, 'smart', ?, ?, ?, ?, NULL, ?, ?)`)
+        .run(
+          applicationId,
+          groupId,
+          concertIds[concertIndex],
+          userId,
+          userIndex % 3 === 0 ? "applied" : userIndex % 3 === 1 ? "won" : "paid",
+          start + 10_000,
+          start + 20_000,
+          start + 30_000,
+          start,
+          start,
+        );
+      for (let seq = 1; seq <= 2; seq += 1) {
+        sqlite.prepare(`INSERT INTO ticket_distributions (ticket_application_id, seq, user_id, guest_name, distributed_at)
+          VALUES (?, ?, ?, NULL, ?)`)
+          .run(applicationId, seq, userIds[(userIndex + seq) % userIds.length], start);
+      }
+      for (const kind of ["result", "payment:eve"]) {
+        sqlite.prepare(`INSERT INTO notification_reminders
+          (id, user_id, dedupe_key, send_at, attempts, retry_at, recover_until, title, body, url, status, claimed_at, sent_at)
+          VALUES (?, ?, ?, ?, 0, NULL, ?, 'Reminder', 'Reminder body', NULL, 'scheduled', NULL, NULL)`)
+          .run(
+            `performance-reminder-${applicationId}-${kind}`,
+            userId,
+            `ticket:${applicationId}:${kind}`,
+            start + 40_000,
+            start + 50_000,
+          );
+      }
+    }
+  }
+
+  for (let concertIndex = 0; concertIndex < concertIds.length; concertIndex += 1) {
+    const listId = `performance-merch-list-${concertIndex}`;
+    sqlite.prepare("INSERT INTO merch_lists (id, group_id, concert_id) VALUES (?, ?, ?)")
+      .run(listId, groupId, concertIds[concertIndex]);
+    for (let itemIndex = 0; itemIndex < 5; itemIndex += 1) {
+      const itemId = `performance-merch-item-${concertIndex}-${itemIndex}`;
+      sqlite.prepare(`INSERT INTO merch_items (id, group_id, tour_id, concert_id, name, price, image_key, position)
+        VALUES (?, ?, NULL, ?, ?, 100, ?, ?)`)
+        .run(
+          itemId,
+          groupId,
+          concertIds[concertIndex],
+          `Performance item ${concertIndex}-${itemIndex}`,
+          `${merchGroupObjectsPrefix(groupId)}items/${itemIndex}`,
+          itemIndex + 1,
+        );
+      sqlite.prepare(`INSERT INTO merch_requests (id, merch_list_id, merch_item_id, requested_by, quantity)
+        VALUES (?, ?, ?, ?, 1)`)
+        .run(
+          `performance-merch-request-${concertIndex}-${itemIndex}`,
+          listId,
+          itemId,
+          userIds[(concertIndex + itemIndex) % userIds.length],
+        );
+      sqlite.prepare(`INSERT INTO merch_buyers (merch_list_id, merch_item_id, user_id, purchase_status)
+        VALUES (?, ?, ?, NULL)`)
+        .run(listId, itemId, userIds[(concertIndex + itemIndex + 1) % userIds.length]);
+    }
+  }
+  for (let index = 0; index < 20; index += 1) {
+    sqlite.prepare(`INSERT INTO merch_drafts (id, group_id, created_by, source, payload, created_at)
+      VALUES (?, ?, ?, 'manual', ?, ?)`)
+      .run(
+        `performance-merch-draft-${index}`,
+        groupId,
+        userIds[index % userIds.length],
+        JSON.stringify({ imageKey: `${merchGroupObjectsPrefix(groupId)}drafts/${index}` }),
+        start,
+      );
+  }
+  for (let index = 0; index < 10; index += 1) {
+    sqlite.prepare(`INSERT INTO merch_image_confirmations (object_key, group_id, user_id, joined_at, started_at)
+      VALUES (?, ?, ?, ?, ?)`)
+      .run(
+        `${merchGroupObjectsPrefix(groupId)}confirmations/${index}`,
+        groupId,
+        userIds[index],
+        start,
+        start,
+      );
+  }
+
   memoryStorage.seed(`${merchGroupObjectsPrefix(groupId)}items/`, 600);
   const jobId = disbandErasureJobId(groupId);
   sqlite.prepare(`INSERT INTO groups_erasure_jobs
     (id, kind, group_id, user_id, drafts_prefixes, step, status, attempts, last_error, created_at, updated_at, queued_at)
-    VALUES (?, 'disband', ?, NULL, NULL, 'objects', 'running', 0, NULL, ?, ?, ?)`)
+    VALUES (?, 'disband', ?, NULL, NULL, 'attendance', 'running', 0, NULL, ?, ?, ?)`)
     .run(jobId, groupId, start, start, start);
   const fixture = {
     sqlite,
@@ -136,6 +287,24 @@ function createPerformanceFixture() {
     groupId,
     jobId,
     users: { a: { user: userIds[0] }, b: { user: userIds[1] } },
+    counts: {
+      users: userIds.length,
+      groups: 3,
+      objects: 600,
+      attendances: 60,
+      companions: 120,
+      ticketApplications: applicationIds.length,
+      ticketDistributions: applicationIds.length * 2,
+      merchItems: 30,
+      merchRequests: 30,
+      merchDrafts: 20,
+      catalogDrafts: 20,
+      changeNotices: 60,
+      concerts: concertIds.length,
+      setlistItems: 30,
+      reminders: applicationIds.length * 2,
+      pastAttendances: 30,
+    },
     id,
     close() {
       sqlite.close();
@@ -186,6 +355,53 @@ function storedJob(fx: PerformanceFixture): StoredJob {
     .get(fx.jobId) as StoredJob;
 }
 
+function countRows(fx: PerformanceFixture, sql: string, ...values: (string | number | null)[]): number {
+  const row = fx.sqlite.prepare(sql).get(...values) as { count: number } | undefined;
+  return Number(row?.count ?? 0);
+}
+
+function expectHeavyFixtureSeeded(fx: PerformanceFixture) {
+  expect(countRows(fx, "SELECT count(*) AS count FROM groups_users")).toBe(fx.counts.users);
+  expect(countRows(fx, "SELECT count(*) AS count FROM groups_groups")).toBe(fx.counts.groups);
+  expect(countRows(fx, "SELECT count(*) AS count FROM attendance_attendances")).toBe(fx.counts.attendances);
+  expect(countRows(fx, "SELECT count(*) AS count FROM attendance_companions")).toBe(fx.counts.companions);
+  expect(countRows(fx, "SELECT count(*) AS count FROM ticket_ticket_applications")).toBe(fx.counts.ticketApplications);
+  expect(countRows(fx, "SELECT count(*) AS count FROM ticket_distributions")).toBe(fx.counts.ticketDistributions);
+  expect(countRows(fx, "SELECT count(*) AS count FROM merch_items")).toBe(fx.counts.merchItems);
+  expect(countRows(fx, "SELECT count(*) AS count FROM catalog_setlist_items")).toBe(fx.counts.setlistItems);
+  expect(countRows(fx, "SELECT count(*) AS count FROM notification_reminders")).toBe(fx.counts.reminders);
+  expect(fx.storage.objects.size).toBe(fx.counts.objects);
+}
+
+function expectHeavyFixtureAdvanced(fx: PerformanceFixture) {
+  expect(countRows(fx, "SELECT count(*) AS count FROM attendance_attendances")).toBe(fx.counts.pastAttendances);
+  expect(countRows(fx, "SELECT count(*) AS count FROM attendance_concert_snapshots")).toBe(fx.counts.pastAttendances);
+  expect(countRows(fx, "SELECT count(*) AS count FROM attendance_companions")).toBe(0);
+  expect(countRows(fx, "SELECT count(*) AS count FROM ticket_ticket_applications")).toBe(0);
+  expect(countRows(fx, "SELECT count(*) AS count FROM ticket_distributions")).toBe(0);
+  expect(countRows(fx, "SELECT count(*) AS count FROM merch_items")).toBe(0);
+  expect(countRows(fx, "SELECT count(*) AS count FROM merch_requests")).toBe(0);
+  expect(countRows(fx, "SELECT count(*) AS count FROM merch_drafts")).toBe(0);
+  expect(countRows(fx, "SELECT count(*) AS count FROM catalog_concerts")).toBe(0);
+  expect(countRows(fx, "SELECT count(*) AS count FROM catalog_setlist_items")).toBe(0);
+  expect(countRows(fx, "SELECT count(*) AS count FROM catalog_drafts")).toBe(0);
+  expect(countRows(fx, "SELECT count(*) AS count FROM catalog_concert_change_notices")).toBe(0);
+  expect(countRows(fx, "SELECT count(*) AS count FROM notification_reminders WHERE status = 'canceled'"))
+    .toBe(fx.counts.reminders);
+}
+
+function insertEmptyGroupDisbandJob(fx: PerformanceFixture): ErasureJobId {
+  const groupId = fx.id();
+  insertGroup(fx.sqlite, { id: groupId, name: "Terminal", ownerUserId: fx.users.a.user, createdAt: start });
+  insertMember(fx.sqlite, { groupId, userId: fx.users.a.user, joinedAt: start });
+  const jobId = disbandErasureJobId(groupId);
+  fx.sqlite.prepare(`INSERT INTO groups_erasure_jobs
+    (id, kind, group_id, user_id, drafts_prefixes, step, status, attempts, last_error, created_at, updated_at, queued_at)
+    VALUES (?, 'disband', ?, NULL, NULL, 'group', 'running', 0, NULL, ?, ?, ?)`)
+    .run(jobId, groupId, start, start, start);
+  return jobId;
+}
+
 async function measure<T>(run: () => Promise<T>): Promise<{ result: T; elapsedMs: number; cpuMs: number }> {
   const started = performance.now();
   const startedCpu = process.cpuUsage();
@@ -197,6 +413,7 @@ async function measure<T>(run: () => Promise<T>): Promise<{ result: T; elapsedMs
 describe("GE-25: 受け手の処理時間", () => {
   it("10人・600画像・複数グループのfixtureでrunnerと受け手1回を計測する", async () => {
     const runnerFixture = fixture();
+    expectHeavyFixtureSeeded(runnerFixture);
     const runner = erasureRunner({
       db: runnerFixture.db,
       sendLogDb: sqliteDatabase(runnerFixture.sendSqlite),
@@ -207,8 +424,10 @@ describe("GE-25: 受け手の処理時間", () => {
     expect(runnerMeasurement.result).toMatchObject({ outcome: "continue", step: "objects", requeue: true });
     expect(runnerMeasurement.result.queries).toBeLessThanOrEqual(40);
     expect(runnerFixture.storage.objects.size).toBe(500);
+    expectHeavyFixtureAdvanced(runnerFixture);
 
     const queueFixture = fixture();
+    expectHeavyFixtureSeeded(queueFixture);
     const producer = recordingQueue();
     const queueMeasurement = await measure(() => runErasureQueueMessage(
       queueFixture.jobId,
@@ -220,6 +439,7 @@ describe("GE-25: 受け手の処理時間", () => {
     expect(producer.sends[0]?.options).toBeNull();
     expect(storedJob(queueFixture)).toMatchObject({ step: "objects", status: "running", attempts: 0, queued_at: start + 1 });
     expect(queueFixture.storage.objects.size).toBe(500);
+    expectHeavyFixtureAdvanced(queueFixture);
 
     console.info(
       `GE-25 measurement runner queries=${runnerMeasurement.result.queries} elapsedMs=${runnerMeasurement.elapsedMs.toFixed(2)} ` +
@@ -268,8 +488,7 @@ describe("GE-25: 受け手の処理時間", () => {
     {
       outcome: "completed",
       prepare(fx: PerformanceFixture) {
-        fx.sqlite.prepare("UPDATE groups_erasure_jobs SET step = 'group' WHERE id = ?").run(fx.jobId);
-        return fx.jobId;
+        return insertEmptyGroupDisbandJob(fx);
       },
     },
     {
