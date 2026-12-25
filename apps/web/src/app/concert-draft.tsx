@@ -354,6 +354,12 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
               <h2 className="text-[13px] font-bold">{position}行目の公演</h2>
               {rows.length > 1 && <button type="button" className="min-h-11 rounded-full px-3 text-[13px] text-muted-foreground" onClick={() => removeRow(row.key)}>この行を消す</button>}
             </div>
+            {data.toursAvailable && rows.length === 1 && <p className={detailClass}>
+              最後の1行は消せません。{deletableDraftId === null
+                ? <Link className="inline-flex min-h-11 items-center font-bold text-accent-ink underline underline-offset-2" to={`/groups/${groupId}/concerts`}>下書きごと消す</Link>
+                : <button type="button" className="inline-flex min-h-11 items-center font-bold text-accent-ink underline underline-offset-2" disabled={inputLocked} onClick={() => setConfirmingDelete(true)}>下書きごと消す</button>}
+              で全部消せます。
+            </p>}
             <FieldError id={`${row.key}-title-error`} message={fieldError("title")} />
             <label className={labelClass}>公演名<input className={fieldClass} value={row.title} aria-invalid={errorFor("title") || undefined} aria-describedby={describedBy("title")} onChange={(event) => { const value = event.currentTarget.value; changeRow(row.key, "title", (current) => ({ ...current, title: value })); }} /></label>
             <FieldError id={`${row.key}-date-error`} message={fieldError("date")} />
