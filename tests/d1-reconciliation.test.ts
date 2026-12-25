@@ -9,6 +9,7 @@ import { groupRecovery, newUuid7, revocationReconciliationQueryCosts } from "../
 import { notificationSender } from "../src/contexts/notification/index.ts";
 import { D1QueryBudget, meteredDatabase } from "../src/d1-query-budget.ts";
 import type { GroupDatabase, GroupStatement, RegistrationSession } from "../src/contexts/group/index.ts";
+import type { ErasureJobId } from "../src/erasure-types.ts";
 
 const migrations = "db/migrations";
 const start = Date.UTC(2027, 0, 1);
@@ -518,6 +519,120 @@ describe("D01 and D02 reminder reconciliation", () => {
     expect(pendingSuccess).toMatchObject({ processed: 1, completed: 1, remaining: 0 });
     expect(queryCount.count - emptyQueries).toBe(14);
     expect(queryCount.count - emptyQueries).toBeLessThanOrEqual(revocationReconciliationQueryCosts.pending);
+  });
+
+
+  it("GE-22: shares the 40-query budget and resumes erasure restore without duplicating work", async () => {
+    const pausedAt = now - minute;
+    sendSqlite.prepare("INSERT INTO control (id, paused_at, reconciled_at) VALUES (1, ?, NULL)").run(pausedAt);
+    const jobIds: string[] = [];
+    for (let index = 0; index < 50; index += 1) {
+      const groupId = id();
+      sqlite.prepare("INSERT INTO groups_groups (id, name, owner_user_id, kind, status, created_at) VALUES (?, ?, ?, 'shared', 'active', ?)")
+        .run(groupId, `Restorable ${index}`, userId, start);
+      sqlite.prepare("INSERT INTO groups_members (group_id, user_id, joined_at, status) VALUES (?, ?, ?, 'active')")
+        .run(groupId, userId, start);
+      const jobId = `disband:${groupId}`;
+      jobIds.push(jobId);
+      sendSqlite.prepare("INSERT INTO erasure_log (job_id, accepted_at, group_id, user_id, joined_at) VALUES (?, ?, ?, NULL, NULL)")
+        .run(jobId, pausedAt - (50 - index), groupId);
+    }
+    const sent: ErasureJobId[] = [];
+    const limited = d1Reconciliation({
+      db,
+      sendLogDb: sendDb,
+      queue: { async send(message: { jobId: ErasureJobId }) { sent.push(message.jobId); } },
+      secrets: { auth: "fixture-auth", recovery: "fixture-recovery" },
+      now: () => now,
+    });
+
+    resetQueryCount();
+    let result = await limited.advance("0");
+    expect(result.state).toBe("reconciling");
+    expect(result.erasure?.scanned).toBe(50);
+    expect(result.erasure?.recreated).toBeGreaterThan(0);
+    expect(result.erasure?.recreated).toBeLessThan(50);
+    expect(result.erasure?.remaining).toBe(50 - (result.erasure?.recreated ?? 0));
+    expect(queryCount.count).toBeLessThanOrEqual(40);
+    expect(control()).toMatchObject({ pausedAt, reconciledAt: null });
+    const afterFirst = Number(sqlite.prepare("SELECT count(*) AS count FROM groups_erasure_jobs").get()?.count);
+    expect(afterFirst).toBe(result.erasure?.recreated);
+
+    let runs = 1;
+    while (result.state === "reconciling" && runs < 6) {
+      resetQueryCount();
+      result = await limited.advance("0");
+      runs += 1;
+      expect(queryCount.count).toBeLessThanOrEqual(40);
+    }
+    expect(result.state).toBe("reconciled");
+    expect(result.erasure?.remaining).toBe(0);
+    expect(Number(sqlite.prepare("SELECT count(*) AS count FROM groups_erasure_jobs").get()?.count)).toBe(50);
+    expect(new Set(sent)).toEqual(new Set(jobIds));
+    expect(control()).toMatchObject({ pausedAt, reconciledAt: now });
+
+    resetQueryCount();
+    const rerun = await limited.advance("0");
+    expect(rerun.state).toBe("inactive");
+    expect(sent).toHaveLength(50);
+    expect(Number(sqlite.prepare("SELECT count(*) AS count FROM groups_erasure_jobs").get()?.count)).toBe(50);
+  });
+
+  it("does not replay erasure jobs when no rollback is being reconciled", async () => {
+    const groupId = id();
+    sqlite.prepare("INSERT INTO groups_groups (id, name, owner_user_id, kind, status, created_at) VALUES (?, 'No rollback', ?, 'shared', 'active', ?)")
+      .run(groupId, userId, start);
+    sqlite.prepare("INSERT INTO groups_members (group_id, user_id, joined_at, status) VALUES (?, ?, ?, 'active')")
+      .run(groupId, userId, start);
+    sendSqlite.prepare("INSERT INTO erasure_log (job_id, accepted_at, group_id, user_id, joined_at) VALUES (?, ?, ?, NULL, NULL)")
+      .run(`disband:${groupId}`, start + minute, groupId);
+    const sent: ErasureJobId[] = [];
+    const result = await d1Reconciliation({
+      db,
+      sendLogDb: sendDb,
+      queue: { async send(message: { jobId: ErasureJobId }) { sent.push(message.jobId); } },
+      secrets: { auth: "fixture-auth", recovery: "fixture-recovery" },
+      now: () => now,
+    }).advance("0");
+
+    expect(result).toMatchObject({ state: "inactive", erasure: null });
+    expect(sent).toEqual([]);
+    expect(Number(sqlite.prepare("SELECT count(*) AS count FROM groups_erasure_jobs").get()?.count)).toBe(0);
+    expect(sqlite.prepare("SELECT status FROM groups_groups WHERE id = ?").get(groupId)?.status).toBe("active");
+  });
+
+  it("passes the erasure Queue producer from the first-slice cron into reconciliation", async () => {
+    const pausedAt = now - minute;
+    sendSqlite.prepare("INSERT INTO control (id, paused_at, reconciled_at) VALUES (1, ?, NULL)").run(pausedAt);
+    const groupId = id();
+    sqlite.prepare("INSERT INTO groups_groups (id, name, owner_user_id, kind, status, created_at) VALUES (?, 'Queued restore', ?, 'shared', 'active', ?)")
+      .run(groupId, userId, start);
+    sqlite.prepare("INSERT INTO groups_members (group_id, user_id, joined_at, status) VALUES (?, ?, ?, 'active')")
+      .run(groupId, userId, start);
+    sendSqlite.prepare("INSERT INTO erasure_log (job_id, accepted_at, group_id, user_id, joined_at) VALUES (?, ?, ?, NULL, NULL)")
+      .run(`disband:${groupId}`, pausedAt - 1, groupId);
+    const sent: ErasureJobId[] = [];
+    const env = {
+      DB: db,
+      SEND_LOG_DB: sendDb,
+      BETTER_AUTH_SECRET: "fixture-auth",
+      RECOVERY_TOKEN_SECRET: "fixture-recovery",
+      VAPID_PRIVATE_KEY: "broken-vapid-fixture",
+      VAPID_PUBLIC_KEY: "",
+      VAPID_SUBJECT: "mailto:fixture@example.invalid",
+      MAINTENANCE: "0",
+      STORAGE: objectlessStorage().storage,
+      QUEUE_ERASURE: { async send(message: { jobId: ErasureJobId }) { sent.push(message.jobId); } },
+    };
+
+    await runFirstSlice(
+      {} as Parameters<typeof runFirstSlice>[0],
+      env as unknown as Parameters<typeof runFirstSlice>[1],
+      {} as Parameters<typeof runFirstSlice>[2],
+    );
+
+    expect(sent).toEqual([`disband:${groupId}`]);
+    expect(Number(sqlite.prepare("SELECT count(*) AS count FROM groups_erasure_jobs WHERE id = ?").get(`disband:${groupId}`)?.count)).toBe(1);
   });
 
   it("marks checked completed revocations and keeps every rerun within the query budget", async () => {
