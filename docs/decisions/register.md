@@ -6,7 +6,7 @@
 
 番号は出典へのリンクで、論点の記録は`<機能名>/<論点のid>`、ADRは`ADR-0008/3`の形。ADRの選んだ案と推奨と同じかは、ADRの本文と論点の記録にある。
 
-## 大関さんの決定（234件）
+## 大関さんの決定（235件）
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
@@ -52,6 +52,7 @@
 | [attendance/at-shelf](../discussions/attendance.md) | 画面の体験 | ホームの「行った公演」の棚に、どの公演を並べるか | A）このグループの公演のうち、自分が行ったもの。「すべての半券」で、グループをまたぐ自分の参戦（S-18）へ | 同じ | 2026-12-14 |
 | [attendance/at-snapshot](../discussions/attendance.md) | 設計判断 | 公演の写しを読む側を、この回で作るか | A）この回で、写しの表と、写しを読む一覧・1件・アーティストごとまで作る。写しを作る処理はグループの管理の回 | 同じ | 2026-12-14 |
 | [attendance/at-record-when](../discussions/attendance.md) | アプリの決まり | 参戦記録を書けるのは、いつからか | A）公演日の当日（日本時間）から書ける。前の日までは「行く」だけ | 同じ | 2026-12-14 |
+| [attendance/at-concert-day-label](../discussions/attendance.md) | アプリの決まり | 公演の当日、公演の画面のボタンを「行く」と「行った」のどちらにするか | A）開演時刻まで「行く」、開演時刻からは「行った」。開演時刻の無い公演は当日は「行く」。自分の参戦の一覧の分け方（B-03）は変えない | 同じ | 2026-12-25 |
 | [attendance/at-companion-names](../discussions/attendance.md) | 画面の体験 | 同行者に、yoinを使っていない人の名前を前に書いていたら、候補に出すか | A）自分が前の記録に書いた名前を、新しい順に候補として出す | 同じ | 2026-12-14 |
 | [attendance/at-member-color](../discussions/attendance.md) | 画面の体験 | メンバーの色を、この回で決めるか | A）この回で、ユーザーIDから12色の1つを決める。保存しない。グループのホームの仲間の輪も同じ色を使う | 同じ | 2026-12-14 |
 | [attendance/at-cancel-confirm](../discussions/attendance.md) | 画面の体験 | 記録がある参戦を「やめる」とき、確かめるか | A）記録があるときだけ「記録も消えます」と確かめる。記録が無ければすぐやめる | 同じ | 2026-12-14 |
@@ -255,7 +256,7 @@
 | [attendance/at-s18-off-reference-row](../discussions/attendance.md) | 画面の体験 | 自分の参戦の見本にある簡単な行を、どう扱うか | A）どの状態かを推測せず再現しない。すべての行を、絵・日付・題・会場の同じ並びにする | （推奨で仮に決めた） | 2026-12-22 |
 | [attendance/at-s11-companion-controls](../discussions/attendance.md) | 画面の体験 | 参戦記録で、見本に無い同行者の操作をどう残すか | A）メンバーから選ぶ操作、名前の入力、候補を同行者の行の下に残す。入力補助の説明文はスクリーンリーダー向けだけにする | （推奨で仮に決めた） | 2026-12-22 |
 | [attendance/at-named-companion-color](../discussions/attendance.md) | 画面の体験 | 名前だけの同行者の頭文字の色を、どう決めるか | A）既存の`memberColor`に`name:<名前>`を渡し、同じ名前には同じ色を付ける | （推奨で仮に決めた） | 2026-12-22 |
-| [attendance/at-s18-row-existing-info](../discussions/attendance.md) | 画面の体験 | 自分の参戦の行で、見本に無い既存の情報をどう残すか | A）会場とグループ名は行を分け、切り詰めずに折り返す。「写し」「記録あり / 記録なし」は独立した文字として残す（2026-12-25に大関さんの依頼の画面の直しで、切り詰めから変えた）。「これから」は日付の上に年を出す | （推奨で仮に決めた） | 2026-12-22 |
+| [attendance/at-s18-row-existing-info](../discussions/attendance.md) | 画面の体験 | 自分の参戦の行で、見本に無い既存の情報をどう残すか | A）会場とグループ名は行を分け、切り詰めずに折り返す。「以前のグループ」（写しの参戦）と「記録あり / 記録なし」は独立した文字として残す（2026-12-25に大関さんの依頼の画面の直しで、切り詰めから変えた）。「これから」は日付の上に年を出す | （推奨で仮に決めた） | 2026-12-22 |
 | [attendance/at-s18-row-title-truncation](../discussions/attendance.md) | 画面の体験 | 自分の参戦の行で、長い公演名をどう見せるか | A）公演名を2行まで見せ、超えた分は切り詰める（2026-12-25に大関さんの依頼の画面の直しで、1行から変えた） | （推奨で仮に決めた） | 2026-12-22 |
 | [attendance/at-s18-decade-navigation](../discussions/attendance.md) | 画面の体験 | 自分の参戦の年代の欄を、操作できる切り替えにするか | A）年代の欄をボタンにし、押した年代の年だけを下の年の列に出す | （推奨で仮に決めた） | 2026-12-22 |
 | [codex-review/workflow-exemption-scope](../discussions/codex-review.md) | 設計判断 | Claudeレビュー用workflow変更PRの免除範囲をどう機械判定するか | A）`workflow_run`のguardでtrigger時のベースブランチSHAの判定を動かし、免除対象をClaudeレビューのworkflow・guard・`.github/AGENTS.md`・`.claude/`・`.agents/`・`docs/`・`AGENTS.md`・`CLAUDE.md`・`REVIEW.md`だけに限る。成功だけをheadとbaseの両SHAとrun idつきの`claude-review-done`にし、そのrunが対象PRのものであることと、base SHAを含む証明が完了コメントの投稿後にだけrunのログへ出ることを検証する。skippedとfailureを`claude-review-finished`に分け、ファイル一覧がAPI上限の3000件に達したらfail closedにする | （推奨で仮に決めた） | 2026-12-06 |
