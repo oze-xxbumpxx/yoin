@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Button } from "../components/ui/button";
+import { InlineConfirm } from "../components/ui/inline-confirm";
 import { ConcertArt } from "../components/ui/concert-art";
 import { InitialAvatar } from "../components/ui/initial-avatar";
 import { useAccount } from "./account-provider";
@@ -253,6 +254,7 @@ function AttendanceRecordForm({ groupId, attendance, concert, members, companion
   const api = useApi();
   const navigate = useNavigate();
   const action = useAction<"save" | "delete">();
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [seat, setSeat] = useState(attendance.record?.seat ?? "");
   const [comment, setComment] = useState(attendance.record?.comment ?? "");
   const [companions, setCompanions] = useState<EditableCompanion[]>(() => initialCompanions(attendance.record));
@@ -469,9 +471,19 @@ function AttendanceRecordForm({ groupId, attendance, concert, members, companion
       {attendance.record !== null && <section aria-labelledby="delete-record-heading" className="border-t border-border pt-5">
         <h2 id="delete-record-heading" className="sr-only">記録を削除</h2>
         <p className={`${detailClass} mb-2 text-center`}>記録だけが消えます。参戦は残ります。</p>
-        <Button variant="danger" className="w-full" disabled={action.pending || api === null} onClick={() => void action.run(removeRecord, "delete", registrationMessage)}>
-          {action.pending && action.pendingAction === "delete" ? <ActionProgress>削除しています</ActionProgress> : "記録を削除"}
-        </Button>
+        {confirmingDelete ? (
+          <InlineConfirm
+            message="座席、同行者、ひとことが消えます。元に戻せません。"
+            confirmLabel="削除する"
+            pending={action.pending && action.pendingAction === "delete"}
+            pendingLabel={<ActionProgress>削除しています</ActionProgress>}
+            disabled={action.pending || api === null}
+            onCancel={() => setConfirmingDelete(false)}
+            onConfirm={() => void action.run(removeRecord, "delete", registrationMessage)}
+          />
+        ) : (
+          <Button variant="danger" className="w-full" disabled={action.pending || api === null} onClick={() => setConfirmingDelete(true)}>記録を削除</Button>
+        )}
       </section>}
     </RegistrationScreen>
   );

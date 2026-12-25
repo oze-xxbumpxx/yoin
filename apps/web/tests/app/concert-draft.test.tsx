@@ -238,8 +238,6 @@ describe("W03 concert draft", () => {
     fireEvent.click(within(concertRow(1)).getByRole("button", { name: "この行を消す" }));
     await waitFor(() => expect(screen.queryByRole("region", { name: "2行目の公演" })).toBeNull());
     expect(screen.queryByRole("button", { name: "この行を消す" })).toBeNull();
-    expect(screen.getByText(/最後の1行は消せません/u)).toBeTruthy();
-    expect(screen.getByRole("link", { name: "下書きごと消す" })).toBeTruthy();
   });
 
   it("does not allow a fifty-first concert row", async () => {
@@ -391,9 +389,10 @@ describe("W03 concert draft", () => {
     fireEvent.click(screen.getByRole("button", { name: "公演を確定する" }));
     await screen.findByRole("alert");
     expect(createConcertDraft).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole("link", { name: "下書きごと消す" })).toBeNull();
 
-    fireEvent.click(await screen.findByRole("button", { name: "下書きごと消す" }));
+    fireEvent.click(await screen.findByRole("button", { name: "下書きを消す" }));
+    expect(deleteConcertDraft).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "消す" }));
     await waitFor(() => expect(deleteConcertDraft).toHaveBeenCalledWith("band", "draft-created"));
     await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band/concerts"));
   });

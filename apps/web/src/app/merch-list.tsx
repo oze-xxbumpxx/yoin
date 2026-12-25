@@ -6,6 +6,7 @@ import { ImageCropper } from "../components/merch/image-cropper";
 import type { ImageCropResult } from "../components/merch/image-cropper";
 import { BackButton } from "../components/ui/back-button";
 import { Button } from "../components/ui/button";
+import { InlineConfirm } from "../components/ui/inline-confirm";
 import { SegmentedControl } from "../components/ui/segmented-control";
 import { StatusBadge } from "../components/ui/status-badge";
 import { useCatalogApi } from "./concert-screen-utils";
@@ -565,7 +566,7 @@ function MerchItemSheet({ open, item, members, imagesPaused, pending, pendingAct
     <dialog
       ref={dialogRef}
       aria-labelledby="merch-item-sheet-title"
-      className="fixed inset-x-0 bottom-0 top-auto mx-auto max-h-[88dvh] w-full max-w-lg overflow-y-auto rounded-t-[28px] border-0 bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-foreground shadow-[0_-8px_32px_rgb(0_0_0/0.5)] backdrop:bg-black/60"
+      className="fixed inset-x-0 bottom-0 top-auto mx-auto max-h-[88dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-[28px] border-0 bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-foreground shadow-[0_-8px_32px_rgb(0_0_0/0.5)] backdrop:bg-black/60"
       onCancel={(event) => {
         event.preventDefault();
         onClose();
@@ -667,6 +668,7 @@ function MerchItemSheet({ open, item, members, imagesPaused, pending, pendingAct
 }
 
 export function MerchList() {
+  const [confirmingDraftId, setConfirmingDraftId] = useState<string | null>(null);
   const { groupId = "", concertId = "" } = useParams();
   const api = useCatalogApi();
   const queryClient = useQueryClient();
@@ -866,7 +868,7 @@ export function MerchList() {
               <h2 id="merch-drafts-heading" className="text-lg font-bold">下書き</h2>
               <ul className="grid gap-2">
                 {data.drafts.map((draft) => (
-                  <li key={draft.id} className="flex items-center gap-3 rounded-2xl bg-card p-3">
+                  <li key={draft.id} className="flex flex-wrap items-center gap-3 rounded-2xl bg-card p-3">
                     <MerchThumbnail name={draft.name} imageUrl={draft.imageUrl} imagesPaused={data.list.imagesPaused} />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[15px] font-bold">{draft.name}</p>
@@ -881,15 +883,26 @@ export function MerchList() {
                       type="button"
                       aria-label={`${draft.name}の下書きを消す`}
                       disabled={pendingAction !== null}
-                      onClick={() => void runAction("draft", async () => {
-                        if (api === null) return;
-                        await api.deleteMerchDraft(groupId, draft.id);
-                        await refreshMerchData();
-                      })}
+                      onClick={() => setConfirmingDraftId(draft.id)}
                       className="min-h-11 rounded-full px-2 text-[13px] font-bold text-destructive focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
                     >
                       消す
                     </button>
+                    {confirmingDraftId === draft.id && (
+                      <InlineConfirm
+                        message={`「${draft.name}」の下書きが消えます。元に戻せません。`}
+                        confirmLabel="下書きを消す"
+                        pending={pendingAction === "draft"}
+                        pendingLabel={<ActionProgress>消しています</ActionProgress>}
+                        disabled={pendingAction !== null}
+                        onCancel={() => setConfirmingDraftId(null)}
+                        onConfirm={() => void runAction("draft", async () => {
+                          if (api === null) return;
+                          await api.deleteMerchDraft(groupId, draft.id);
+                          await refreshMerchData();
+                        })}
+                      />
+                    )}
                   </li>
                 ))}
               </ul>

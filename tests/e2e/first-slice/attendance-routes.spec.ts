@@ -114,6 +114,10 @@ test("AT16: S-11、S-18、S-19をルートと画面のつながりで開く", as
   await expect(page.getByRole("button", { name: "記録を削除" })).toBeVisible();
   await page.getByRole("button", { name: "記録を削除" }).evaluate((element) => element.scrollIntoView({ block: "center" }));
   await capturePrScreen(page, "attendance-record-delete");
+  await page.getByRole("button", { name: "記録を削除" }).click();
+  await expect(page.getByRole("button", { name: "削除する" })).toBeVisible();
+  await capturePrScreen(page, "attendance-record-delete-confirm");
+  await page.getByRole("button", { name: "やめる" }).click();
 
   await page.goto(`${origin}/groups/${groupId}`);
   await expect(page.getByRole("heading", { name: seededGroupName })).toBeVisible();
