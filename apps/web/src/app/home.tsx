@@ -41,6 +41,10 @@ function actionDaysRemaining(action: NextTicketAction, now: number) {
   return concertDaysRemaining(japanDateKey(action.at), now);
 }
 
+function remainingLabel(days: number) {
+  return days === 0 ? "今日" : `あと${days}日`;
+}
+
 function HomeContent({ groupId }: { groupId: string }) {
   const account = useAccount();
   const api = account?.api ?? null;
@@ -210,7 +214,7 @@ function NextActionRow({ action, nearest, now }: { action: NextTicketAction; nea
         </span>
         <span className="shrink-0 whitespace-nowrap text-right font-latin text-sm font-bold leading-5">
           <time dateTime={action.at} className={nearest ? "text-accent-ink" : undefined}>{formatJapanShortDateTime(action.at)}</time>
-          {nearest && <span className="block text-[11px] text-accent-ink">あと{actionDaysRemaining(action, now)}日</span>}
+          {nearest && <span className="block text-[11px] text-accent-ink">{remainingLabel(actionDaysRemaining(action, now))}</span>}
         </span>
         <span aria-hidden="true" className="shrink-0 text-muted-foreground">›</span>
       </Link>

@@ -50,6 +50,7 @@ describe("W03 concert draft", () => {
     fireEvent.change(screen.getByLabelText("開場"), { target: { value: "17:30" } });
     fireEvent.change(screen.getByLabelText("開演"), { target: { value: "18:00" } });
     fireEvent.change(screen.getByLabelText("公演の公式サイトのURL"), { target: { value: "https://example.test/live" } });
+    expect(screen.getByText(/公演を確定するには会場が必要です/u)).toBeTruthy();
     fireEvent.change(screen.getByLabelText("会場の選択"), { target: { value: "new" } });
     fireEvent.change(screen.getByLabelText("会場名"), { target: { value: "New Hall" } });
     fireEvent.change(screen.getByLabelText("メモ"), { target: { value: "1階" } });
