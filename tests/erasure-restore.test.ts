@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import { erasureRestore } from "../src/erasure-restore.ts";
+import { replayErasureAfterRollback } from "../src/erasure-restore.ts";
 import type { ErasureQueueProducer } from "../src/erasure-restore.ts";
 import {
   disbandErasureJobId,
@@ -45,18 +45,19 @@ function createFixture({ queueFails = false }: { queueFails?: boolean } = {}) {
     },
   };
   const restoredAt = start + 20_000;
-  const restore = erasureRestore({
+  const replay = (input: { pausedAt: number }) => replayErasureAfterRollback({
     db: main.db,
     sendLogDb: sendDb,
     queue,
     now: () => restoredAt,
+    pausedAt: input.pausedAt,
   });
   const close = () => {
     main.close();
     sendSqlite.close();
   };
   fixtures.push(close);
-  return { main, sendSqlite, restore, sent, restoredAt, close };
+  return { main, sendSqlite, replay, sent, restoredAt, close };
 }
 
 afterEach(() => {
@@ -118,7 +119,7 @@ describe("erasure restore", () => {
     });
     insertErasureLog(fx.sendSqlite, { jobId: disbandErasureJobId(fx.main.groupId), groupId: fx.main.groupId });
 
-    const first = await fx.restore.reconcileAfterRollback({ pausedAt });
+    const first = await fx.replay({ pausedAt });
     expect(first).toMatchObject({ scanned: 1, recreated: 1, skipped: 0, remaining: 0, queued: 1, queueFailed: 0 });
     expect(fx.sent).toEqual([disbandErasureJobId(fx.main.groupId)]);
     expect(jobRow(fx.main, disbandErasureJobId(fx.main.groupId))).toMatchObject({
@@ -140,7 +141,7 @@ describe("erasure restore", () => {
     expect(fx.main.sqlite.prepare("SELECT revoked_at AS revokedAt FROM groups_recovery_links WHERE id = 'recovery-one'").get()?.revokedAt)
       .toBe(acceptedAt);
 
-    const second = await fx.restore.reconcileAfterRollback({ pausedAt });
+    const second = await fx.replay({ pausedAt });
     expect(second).toMatchObject({ scanned: 1, recreated: 0, skipped: 1, remaining: 0, queued: 0, queueFailed: 0 });
     expect(fx.sent).toEqual([disbandErasureJobId(fx.main.groupId)]);
     expect(fx.main.sqlite.prepare("SELECT count(*) AS count FROM groups_erasure_jobs").get()?.count).toBe(1);
@@ -156,7 +157,7 @@ describe("erasure restore", () => {
       joinedAt: start,
     });
 
-    const result = await fx.restore.reconcileAfterRollback({ pausedAt });
+    const result = await fx.replay({ pausedAt });
     expect(result).toMatchObject({ scanned: 1, recreated: 0, skipped: 1, remaining: 0, queued: 0 });
     expect(jobRow(fx.main, leaveErasureJobId(fx.main.groupId, fx.main.users.b.user))).toBeUndefined();
     expect(fx.main.sqlite.prepare(`SELECT status FROM groups_members
@@ -183,7 +184,7 @@ describe("erasure restore", () => {
     });
     insertErasureLog(fx.sendSqlite, { jobId: withdrawErasureJobId(fx.main.users.a.user), userId: fx.main.users.a.user });
 
-    const result = await fx.restore.reconcileAfterRollback({ pausedAt });
+    const result = await fx.replay({ pausedAt });
     expect(result).toMatchObject({ scanned: 1, recreated: 1, remaining: 0, queued: 2, queueFailed: 0 });
     const withdrawJobId = withdrawErasureJobId(fx.main.users.a.user);
     const childDisbandJobId = disbandErasureJobId(personalGroupId);
@@ -217,7 +218,7 @@ describe("erasure restore", () => {
     });
     const expectedOwner = [fx.main.users.b.user, fx.main.users.c.user].sort()[0];
 
-    const result = await fx.restore.reconcileAfterRollback({ pausedAt });
+    const result = await fx.replay({ pausedAt });
     expect(result).toMatchObject({ recreated: 1, remaining: 0, queued: 1 });
     expect(fx.main.sqlite.prepare("SELECT owner_user_id AS ownerUserId, status FROM groups_groups WHERE id = ?")
       .get(fx.main.groupId)).toMatchObject({ ownerUserId: expectedOwner, status: "active" });
@@ -230,6 +231,31 @@ describe("erasure restore", () => {
       createdAt: acceptedAt,
     });
     expect(jobRow(fx.main, disbandErasureJobId(fx.main.groupId))).toBeUndefined();
+
+    const orderedFx = createFixture();
+    const [smallerId, largerId] = [orderedFx.main.users.b.user, orderedFx.main.users.c.user].sort();
+    insertMember(orderedFx.main.sqlite, {
+      groupId: orderedFx.main.groupId,
+      userId: orderedFx.main.users.c.user,
+      joinedAt: tiedJoinedAt,
+    });
+    const setJoinedAt = orderedFx.main.sqlite.prepare(
+      "UPDATE groups_members SET joined_at = ? WHERE group_id = ? AND user_id = ?",
+    );
+    setJoinedAt.run(start + 1, orderedFx.main.groupId, largerId);
+    setJoinedAt.run(start + 2, orderedFx.main.groupId, smallerId);
+    insertErasureLog(orderedFx.sendSqlite, {
+      jobId: leaveErasureJobId(orderedFx.main.groupId, orderedFx.main.users.a.user),
+      groupId: orderedFx.main.groupId,
+      userId: orderedFx.main.users.a.user,
+      joinedAt: start,
+    });
+
+    const orderedResult = await orderedFx.replay({ pausedAt });
+    expect(orderedResult).toMatchObject({ recreated: 1, remaining: 0, queued: 1 });
+    expect(orderedFx.main.sqlite.prepare("SELECT owner_user_id AS ownerUserId FROM groups_groups WHERE id = ?")
+      .get(orderedFx.main.groupId)?.ownerUserId).toBe(largerId);
+    expect(jobRow(orderedFx.main, disbandErasureJobId(orderedFx.main.groupId))).toBeUndefined();
   });
 
   it("GE-29: a sole owner's replayed leave recreates the child disband job", async () => {
@@ -241,7 +267,7 @@ describe("erasure restore", () => {
       joinedAt: start,
     });
 
-    const result = await fx.restore.reconcileAfterRollback({ pausedAt });
+    const result = await fx.replay({ pausedAt });
     expect(result).toMatchObject({ recreated: 1, remaining: 0, queued: 2 });
     const leaveJobId = leaveErasureJobId(fx.main.otherGroupId, fx.main.users.c.user);
     const childJobId = disbandErasureJobId(fx.main.otherGroupId);
@@ -262,7 +288,7 @@ describe("erasure restore", () => {
       groupId: fx.main.groupId,
     });
 
-    const result = await fx.restore.reconcileAfterRollback({ pausedAt });
+    const result = await fx.replay({ pausedAt });
     expect(result).toMatchObject({ scanned: 0, recreated: 0, skipped: 0, remaining: 0, queued: 0 });
     expect(jobRow(fx.main, disbandErasureJobId(fx.main.groupId))).toBeUndefined();
     expect(fx.main.sqlite.prepare("SELECT status FROM groups_groups WHERE id = ?").get(fx.main.groupId)?.status).toBe("active");
@@ -272,7 +298,7 @@ describe("erasure restore", () => {
     const fx = createFixture({ queueFails: true });
     insertErasureLog(fx.sendSqlite, { jobId: disbandErasureJobId(fx.main.groupId), groupId: fx.main.groupId });
 
-    const result = await fx.restore.reconcileAfterRollback({ pausedAt });
+    const result = await fx.replay({ pausedAt });
     expect(result).toMatchObject({ recreated: 1, queued: 0, queueFailed: 1, remaining: 0 });
     expect(jobRow(fx.main, disbandErasureJobId(fx.main.groupId))).toMatchObject({ status: "running", step: "attendance" });
   });

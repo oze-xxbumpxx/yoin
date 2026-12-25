@@ -2,7 +2,7 @@ import { groupRecovery } from "./contexts/group/index.ts";
 import type { GroupDatabase } from "./contexts/group/index.ts";
 import { notificationReconciliation } from "./contexts/notification/index.ts";
 import type { ReminderReconciliationSummary } from "./contexts/notification/index.ts";
-import { erasureRestore } from "./erasure-restore.ts";
+import { replayErasureAfterRollback } from "./erasure-restore.ts";
 import type { ErasureQueueProducer, ErasureRestoreSummary } from "./erasure-restore.ts";
 import { D1QueryBudget, meteredDatabase } from "./d1-query-budget.ts";
 import { markMaintenanceReconciled, readMaintenanceControl, recordMaintenancePause } from "./maintenance-control.ts";
@@ -51,8 +51,14 @@ export function d1Reconciliation({ db, sendLogDb, queue, secrets, now = Date.now
       pausedAt: control.pausedAt,
       queryBudget,
     });
-    const erasure = erasureRestore({ db: meteredDb, sendLogDb: meteredSendLogDb, queue, now });
-    const erasureResult = await erasure.reconcileAfterRollback({ pausedAt: control.pausedAt, queryBudget });
+    const erasureResult = await replayErasureAfterRollback({
+      db: meteredDb,
+      sendLogDb: meteredSendLogDb,
+      queue,
+      now,
+      pausedAt: control.pausedAt,
+      queryBudget,
+    });
     const reminders = notificationReconciliation({ db: meteredDb, sendLogDb: meteredSendLogDb, now });
     const reminderResult = await reminders.reconcileReminderBatch(control.pausedAt, queryBudget);
     if (held) queryBudget.release(1);

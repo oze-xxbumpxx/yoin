@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { erasureRestore } from "../src/erasure-restore.ts";
+import { replayErasureAfterRollback } from "../src/erasure-restore.ts";
 import type { ErasureJobId } from "../src/erasure-types.ts";
 import {
   disbandErasureJobId,
@@ -55,11 +55,12 @@ describe("erasure restore properties", () => {
       applySendLogMigrations(sendSqlite);
       const sent: ErasureJobId[] = [];
       try {
-        const restore = erasureRestore({
+        const replay = (input: { pausedAt: number }) => replayErasureAfterRollback({
           db: main.db,
           sendLogDb: sqliteDatabase(sendSqlite),
           queue: { async send(message) { sent.push(message.jobId); } },
           now: () => start + 20_000,
+          pausedAt: input.pausedAt,
         });
         for (const [index, event] of generated.entries()) {
           const groupId = main.id();
@@ -99,12 +100,12 @@ describe("erasure restore properties", () => {
         }
 
         const pausedAt = start + 5_000;
-        await restore.reconcileAfterRollback({ pausedAt });
+        await replay({ pausedAt });
         const afterFirst = snapshot(main.sqlite);
         const jobsAfterFirst = main.sqlite.prepare("SELECT count(*) AS count FROM groups_erasure_jobs").get()?.count;
         const sentAfterFirst = sent.length;
 
-        const second = await restore.reconcileAfterRollback({ pausedAt });
+        const second = await replay({ pausedAt });
         expect(snapshot(main.sqlite)).toBe(afterFirst);
         expect(main.sqlite.prepare("SELECT count(*) AS count FROM groups_erasure_jobs").get()?.count).toBe(jobsAfterFirst);
         expect(sent).toHaveLength(sentAfterFirst);

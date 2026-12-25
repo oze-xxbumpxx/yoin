@@ -76,8 +76,7 @@ function actionQueryCost(row: ClassifiedLogRow): number {
   return 4;
 }
 
-/** D1を過去へ戻したあと、送信記録用D1に残る片づけを本体へ冪等に作り直す。 */
-export function erasureRestore({ db, sendLogDb, queue, now = Date.now }: {
+function createErasureRestore({ db, sendLogDb, queue, now = Date.now }: {
   db: GroupDatabase;
   sendLogDb: GroupDatabase;
   queue?: ErasureQueueProducer;
@@ -448,4 +447,17 @@ export function erasureRestore({ db, sendLogDb, queue, now = Date.now }: {
   }
 
   return { reconcileAfterRollback };
+}
+
+/** D1を過去へ戻したあと、送信記録用D1に残る片づけを本体へ冪等に作り直す。 */
+export async function replayErasureAfterRollback({ db, sendLogDb, queue, now = Date.now, pausedAt, queryBudget }: {
+  db: GroupDatabase;
+  sendLogDb: GroupDatabase;
+  queue?: ErasureQueueProducer;
+  now?: () => number;
+  pausedAt: number;
+  queryBudget?: ReconciliationQueryBudget;
+}): Promise<ErasureRestoreSummary> {
+  const restore = createErasureRestore({ db, sendLogDb, queue, now });
+  return restore.reconcileAfterRollback({ pausedAt, queryBudget });
 }
