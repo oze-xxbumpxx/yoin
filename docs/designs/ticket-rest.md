@@ -141,7 +141,7 @@ sequenceDiagram
 
 ## 性能
 
-申込一覧の`myDistributionCount`は、申込一覧のSELECTに`ticket_distributions`を`LEFT JOIN`して`user_id = 本人`で数える。1公演の申込は多くても数十件なので、D1の上限（1回の呼び出しで50回の問い合わせ）に近づかない。
+申込一覧の`myDistributionCount`は、申込一覧のSELECTに`ticket_distributions`を`LEFT JOIN`して`user_id = 本人`で数える。1公演の申込は多くても数十件なので、D1の上限（1回の呼び出しで1,000回の問い合わせ）に近づかない。
 
 ## テスト方針
 
