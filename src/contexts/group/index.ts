@@ -12,4 +12,6 @@ export type { RegistrationSession } from "./registration-auth.ts";
 export { deleteAbandonedAuthUsers } from "./registration-cleanup.ts";
 export { isUuid7, newUuid7, ticketLifetime, verifyRegistrationTicket } from "./registration-secrets.ts";
 export { groupRecovery, recoveryRecordWindow } from "./recovery.ts";
+export { groupManagement } from "./group-management.ts";
+export type { GroupErasureReadiness } from "./group-management.ts";
 export { revocationReconciliationQueryCosts } from "./recovery-maintenance.ts";
