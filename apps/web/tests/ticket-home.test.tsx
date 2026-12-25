@@ -370,6 +370,21 @@ describe("W04 ticket application screen privacy and seat selection", () => {
     expect(await screen.findByRole("link", { name: "通知先を登録すると届きます" })).toBeTruthy();
   });
 
+  it("offers the device registration next to a scheduled result reminder when there is no device", async () => {
+    const own = application({
+      status: "applied",
+      reminders: [{ kind: "result", sendAt: "2027-01-09T20:00:00.000+09:00", status: "scheduled", sentToAnyDevice: false }],
+    });
+    const api = apiFor("user-b", {
+      ticketApplication: vi.fn(async () => own),
+      concert: vi.fn(async () => concertDetail),
+      pushSubscriptions: vi.fn(async () => []),
+    });
+    renderWithAccount(`/groups/g/ticket-applications/${own.id}`, "/groups/:groupId/ticket-applications/:applicationId", <TicketApplicationScreen />, api);
+    const link = await screen.findByRole("link", { name: "通知先を登録すると届きます" });
+    expect(link.getAttribute("href")).toBe("/groups/g/push");
+  });
+
   it("H10 lets another member read the application without edit controls or reminder results", async () => {
     const foreign = application();
     const api = apiFor("user-a", {

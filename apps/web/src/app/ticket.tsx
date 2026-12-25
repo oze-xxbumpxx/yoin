@@ -1223,6 +1223,11 @@ function DeadlineAndReminders({ application, pushSubscriptions }: {
         const scheduled = reminders.some((reminder) => reminder.status === "scheduled");
         const healthyPushDevice = pushSubscriptions !== null && pushSubscriptions.length > 0 &&
           pushSubscriptions.every((subscription) => subscription.lastFailedAt === null);
+        // 通知先が無いのに「通知します」とだけ出すと、届くと思って期限を逃す。
+        const withTargetLink = (text: ReactNode) => pushSubscriptions === null || healthyPushDevice ? text : <>
+          <span className="block">{text}</span>
+          <Link to={`/groups/${groupId}/push`} className="mt-0.5 inline-block font-bold underline">通知先を登録すると届きます</Link>
+        </>;
         let reminderText: ReactNode = null;
         if (application.reminders !== undefined) {
           if (row.at === null) reminderText = "期限を入れると通知します。";
@@ -1239,11 +1244,15 @@ function DeadlineAndReminders({ application, pushSubscriptions }: {
                 const label = kind === "payment:eve" ? "前日 20:00" : "3時間前";
                 return `${label}は${reminder === undefined ? "通知がありません" : stateText(reminder)}`;
               }).join("、") + "。";
+            if (scheduled && !(reminders.length === 2 && reminders.every((reminder) => reminder.status === "scheduled"))) {
+              reminderText = withTargetLink(reminderText);
+            }
           } else if (reminders.length > 0) {
             const reminder = reminders[0];
             reminderText = reminder.status === "sent" && reminder.sentToAnyDevice ? "リマインドが届きました。"
               : reminder.status === "sent" ? "送信なし。"
               : reminder.status === "canceled" ? "取り消しました。" : "通知します。";
+            if (reminder.status === "scheduled") reminderText = withTargetLink(reminderText);
           } else reminderText = row.inactive ? "今の状態では通知しません。" : "通知の予定はありません。";
         }
         return <li key={row.label} className="flex gap-3 border-b border-border p-4 last:border-b-0">
