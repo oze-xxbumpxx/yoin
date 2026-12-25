@@ -8,8 +8,8 @@ import {
 import {
   concertMerchDeletionStatements, confirmMerchDraft, countMerchByConcert, createImageUpload, createMerchDraft,
   deleteMerchBuyer, deleteMerchDraft, deleteMerchItem, deleteMerchRequest, getMerchItemDeletionImpact, getMerchSummary,
-  listMerchDrafts, listMerchList, listMyPurchases, listMyRequests, putMerchBuyer, putMerchPurchaseStatus, putMerchRequest,
-  readMerchImage, updateMerchDraft, updateMerchItem,
+  listMerchDrafts, listMerchList, listMyPurchases, listMyRequests, merchDraftObjectsPrefix, putMerchBuyer,
+  putMerchPurchaseStatus, putMerchRequest, readMerchImage, updateMerchDraft, updateMerchItem,
 } from "../../src/contexts/merch/index.ts";
 import { heldReminderService, pushSubscriptionService } from "../../src/contexts/notification/index.ts";
 import { countTicketApplicationsByConcert, ticketApplicationService } from "../../src/contexts/ticket/index.ts";
@@ -19,6 +19,7 @@ import type {
   MerchStorage,
 } from "../../src/contexts/merch/index.ts";
 import type { TicketApplicationDetail } from "../../src/contexts/ticket/index.ts";
+import type { ErasureJobId } from "../../src/erasure-types.ts";
 import { isCrossOriginPost } from "../../src/http/cross-origin-post.ts";
 import {
   expireRegistrationSessionCookie, GroupError, groupAccess, groupManagement, groupRecovery, groupRegistration, readRegistrationCookie,
@@ -47,6 +48,7 @@ export const problems = {
   invalid_transition: [409, "Conflict"],
   reminder_conflict: [409, "Conflict"],
   stale_version: [409, "Conflict"],
+  last_member: [409, "Conflict"],
   in_use: [409, "Conflict"],
   limit_reached: [409, "Conflict"],
   retry_later: [409, "Conflict"],
@@ -57,7 +59,7 @@ export const problems = {
 } as const;
 
 type Operation = "verifySetup" | "completeSetup" | "readInvite" | "restartInvite" | "acceptInvite" | "issueInvite" |
-  "me" | "myGroups" | "group" | "members" | "createGroup" | "renameGroup" | "issueRecoveryLink" | "readRecovery" | "completeRecovery" |
+  "me" | "myGroups" | "group" | "members" | "createGroup" | "renameGroup" | "removeMember" | "issueRecoveryLink" | "readRecovery" | "completeRecovery" |
   "readOwnerRecovery" | "artists" | "createArtist" | "updateArtist" | "deleteArtist" | "venues" | "createVenue" | "updateVenue" |
   "deleteVenue" | "tours" | "updateTour" | "listConcertDrafts" | "createConcertDraft" | "updateConcertDraft" |
   "deleteConcertDraft" | "confirmConcertDraft" | "concerts" | "concert" | "updateConcert" | "deleteConcert" | "clearChangeNotice" |
@@ -71,9 +73,14 @@ type Operation = "verifySetup" | "completeSetup" | "readInvite" | "restartInvite
   "changeTicketApplicationStatus" | "deleteTicketApplication" | "saveTicketDistributions" | "heldReminders" | "decideHeldReminder" |
   "concertAttendances" | "createAttendance" | "cancelAttendance" | "saveAttendanceRecord" | "deleteAttendanceRecord" |
   "myAttendances" | "attendanceYears" | "myAttendance" | "artistSummary" | "companionNames";
+type ErasureQueueProducer = {
+  send(message: { jobId: ErasureJobId }): Promise<unknown>;
+};
+
 type Environment = {
   DB: GroupDatabase; SEND_LOG_DB: GroupDatabase; BETTER_AUTH_SECRET: string; INVITE_TOKEN_SECRET: string;
   RECOVERY_TOKEN_SECRET: string; SETUP_PASSPHRASE: string; MAINTENANCE: string; STORAGE?: MerchStorage;
+  QUEUE_ERASURE?: ErasureQueueProducer;
 };
 
 const catalogWriteOperations: ReadonlySet<Operation> = new Set(["createArtist", "updateArtist", "deleteArtist", "createVenue", "updateVenue", "deleteVenue", "updateTour", "createConcertDraft", "updateConcertDraft", "deleteConcertDraft", "confirmConcertDraft", "updateConcert", "deleteConcert", "clearChangeNotice", "saveSetlist"]);
@@ -120,6 +127,16 @@ function json(body: unknown, status = 200, cookies: string[] = []) {
 async function body(request: Request): Promise<unknown> {
   try {
     return await request.json();
+  } catch {
+    throw new GroupError("invalid_input");
+  }
+}
+
+async function optionalObjectBody(request: Request): Promise<unknown> {
+  const text = await request.text();
+  if (text.trim() === "") return {};
+  try {
+    return JSON.parse(text) as unknown;
   } catch {
     throw new GroupError("invalid_input");
   }
@@ -379,6 +396,22 @@ export async function groupRequest(
         return json(await groupManagement({ db }).renameGroup(actor, id, await body(request)));
       case "members":
         return json((await access.members(actor, id)).map((row) => ({ ...row, joinedAt: japanTime(row.joinedAt) })));
+      case "removeMember": {
+        const result = await groupManagement({ db }).removeMember(
+          actor,
+          id,
+          resourceId,
+          await optionalObjectBody(request),
+          (joinedAt) => merchDraftObjectsPrefix(id, resourceId, joinedAt),
+        );
+        try {
+          if (env.QUEUE_ERASURE === undefined) throw new Error("queue binding missing");
+          await env.QUEUE_ERASURE.send({ jobId: result.jobId });
+        } catch {
+          console.error("erasure_queue_send_failed");
+        }
+        return json({ accepted: true }, 202);
+      }
       case "heldReminders": {
         const { group } = await access.requireGroup(actor, id);
         if (!group.isOwner) throw new GroupError("forbidden");
@@ -635,6 +668,7 @@ export function groupHandler(
       SETUP_PASSPHRASE: c.env.SETUP_PASSPHRASE as string,
       MAINTENANCE: c.env.MAINTENANCE as string,
       STORAGE: c.env.STORAGE as MerchStorage | undefined,
+      QUEUE_ERASURE: c.env.QUEUE_ERASURE as ErasureQueueProducer | undefined,
     }, session, param === null ? "" : c.req.param(param) ?? "", resourceParam === null ? "" : c.req.param(resourceParam) ?? "", inputSchema,
       param === "groupId", subResourceParam === null ? "" : c.req.param(subResourceParam) ?? "");
   });
