@@ -183,7 +183,10 @@ export function ConcertDetail() {
     : attendanceList.attendances.find((member) => member.userId === currentUser.userId) ?? null;
   const ownAttendanceId = ownAttendance?.attendanceId ?? null;
   const attendingMembers = attendanceList?.attendances.filter((member) => member.attendanceId !== null) ?? [];
-  const attendanceLabel = daysRemaining !== null && daysRemaining > 0 ? "行く" : "行った";
+  // 公演の当日は、開演するまでは「行く」にする。開演時刻が無ければ翌日まで「行く」。
+  const upcoming = daysRemaining !== null && (daysRemaining > 0 ||
+    (daysRemaining === 0 && (concert?.startsAt == null || japanTimeOfDay(now) < concert.startsAt)));
+  const attendanceLabel = upcoming ? "行く" : "行った";
 
   function startCreateAttendance() {
     if (attendanceBusy.current) return;
@@ -219,7 +222,7 @@ export function ConcertDetail() {
           {attendanceList.invitedBy.length > 0 && <section aria-label="同行者に入れられた知らせ" className="rounded-md bg-accent-soft p-4 text-accent-ink">
             <p className="text-[13px] font-bold wrap-anywhere">{attendanceList.invitedBy.map((member) => member.displayName).join("、")}さんが同行者に入れました</p>
             <Button variant="outline" className="mt-3 w-full" aria-busy={attendanceAction.pending} disabled={attendanceAction.pending} onClick={startCreateAttendance}>
-              {attendanceAction.pending ? <ActionProgress>参戦を作っています</ActionProgress> : "行ったにする"}
+              {attendanceAction.pending ? <ActionProgress>参戦を作っています</ActionProgress> : `${attendanceLabel}にする`}
             </Button>
           </section>}
           <div className="flex items-center justify-between gap-4 rounded-2xl bg-card p-4">
@@ -232,7 +235,7 @@ export function ConcertDetail() {
               </div>}
               <div className="min-w-0">
                 {attendingMembers.length === 0
-                  ? <p className="font-bold">{daysRemaining > 0 ? "行く予定の人はまだいません" : "行った人はまだいません"}</p>
+                  ? <p className="font-bold">{upcoming ? "行く予定の人はまだいません" : "行った人はまだいません"}</p>
                   : <>
                     <p className="font-bold">{attendingMembers.length}人が{attendanceLabel}</p>
                     <p className="text-[12px] text-muted-foreground wrap-anywhere">{attendingMembers.map((member) => member.displayName).join("、")}</p>
@@ -355,6 +358,10 @@ function japaneseConcertDate(date: string) {
   const day = Number(date.slice(8, 10));
   const weekday = japaneseWeekdays[new Date(Date.UTC(year, month - 1, day)).getUTCDay()] ?? "";
   return `${month}月${day}日（${weekday}）`;
+}
+
+function japanTimeOfDay(now: number) {
+  return new Date(now + 9 * 60 * 60 * 1000).toISOString().slice(11, 16);
 }
 
 function ConcertOverview({ concert, daysRemaining, seat }: { concert: ConcertDetailResponse; daysRemaining: number | null; seat: string | null }) {

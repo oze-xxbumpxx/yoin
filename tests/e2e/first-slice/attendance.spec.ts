@@ -76,6 +76,7 @@ function requireSeededOwner(): SeededOwner {
 }
 
 type ConcertInput = {
+  startsAt?: string;
   title: string;
   date: string;
   venueName: string;
@@ -90,8 +91,8 @@ async function createConcertAtDate(page: Page, groupId: string, input: ConcertIn
   const row = page.getByRole("region", { name: "公演1" });
   await row.getByLabel("公演名").fill(input.title);
   await row.getByLabel("公演日").fill(input.date);
-  await row.getByLabel("開場").fill("17:30");
-  await row.getByLabel("開演").fill("18:00");
+  await row.getByLabel("開場").fill(input.startsAt ?? "17:30");
+  await row.getByLabel("開演").fill(input.startsAt ?? "18:00");
   await row.getByLabel("公演の公式サイトのURL").fill("https://example.invalid/concert");
   await row.getByLabel("会場の選択").selectOption("new");
   await row.getByLabel("会場名").fill(input.venueName);
@@ -148,6 +149,8 @@ test("AX-01: 2人で参戦と同行者の知らせを通し、参戦の画面を
     date: japanDateInput(0),
     venueName: "E2E今日ホール",
     artistName: todayArtist,
+    // 開演を0時にして、試験を流す時刻にかかわらず「行った」になるようにする。
+    startsAt: "00:00",
   });
   const yesterdayUrl = await createConcertAtDate(ownerPage, groupId, {
     title: yesterdayTitle,

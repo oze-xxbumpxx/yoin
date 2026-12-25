@@ -584,11 +584,14 @@ describe("AW concert attendance", () => {
 
   it.each([
     { now: "2027-01-09T23:59:59+09:00", label: "行く", hasRecordLink: false },
-    { now: "2027-01-10T00:00:00+09:00", label: "行った", hasRecordLink: true },
-  ])("AW-06 uses $label on $now and shows the record link only from the concert day", async ({ now, label, hasRecordLink }) => {
+    { now: "2027-01-10T00:00:00+09:00", label: "行く", hasRecordLink: true },
+    { now: "2027-01-10T17:59:59+09:00", label: "行く", hasRecordLink: true },
+    { now: "2027-01-10T18:00:00+09:00", label: "行った", hasRecordLink: true },
+    { now: "2027-01-10T23:59:59+09:00", startsAt: null, label: "行く", hasRecordLink: true },
+  ])("AW-06 uses $label on $now and shows the record link from the concert day", async ({ now, startsAt, label, hasRecordLink }) => {
     vi.spyOn(Date, "now").mockReturnValue(Date.parse(now));
     renderConcertApp("/groups/band/concerts/concert", {
-      concert: async () => concertDetail(),
+      concert: async () => concertDetail(startsAt === null ? { startsAt } : {}),
       readAccount: async () => registeredAccount(userB, "Ben"),
       ...attendanceOverrides(attendanceList([
         attendanceMember(),

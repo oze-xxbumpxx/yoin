@@ -624,4 +624,21 @@ describe("AW-21 attendance routes", () => {
     const navigation = await screen.findByRole("navigation", { name: "グループのナビゲーション" });
     expect(within(navigation).getByRole("link", { name: "ホーム" }).getAttribute("href")).toBe("/groups/shared");
   });
+
+  it("shows a deadline due today as 今日, not あと0日", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-08T10:00:00+09:00"));
+    renderApp("/groups/shared", true, catalogApiOverrides({
+      groups: async () => [groupEntry("shared")],
+      ticketApplications: async () => [{
+        id: "application-1", concertId: "concert", applicantUserId: "user", saleName: "FC先行", quantity: 1,
+        pickupMethod: "smart" as const, status: "applied" as const, displayStatus: "applied" as const,
+        pickupAvailable: false, resultAnnouncedAt: "2027-01-08T16:00:00.000+09:00", paymentDeadline: null,
+        pickupStartsAt: null, seatOrEntryNumber: null, concertTitle: "Spring Live", concertDate: "2027-01-10",
+        applicantDisplayName: "User", createdAt: "2027-01-01T10:00:00.000+09:00", updatedAt: "2027-01-01T10:00:00.000+09:00",
+      }],
+    }));
+
+    expect(await screen.findByText("今日")).toBeTruthy();
+    expect(screen.queryByText("あと0日")).toBeNull();
+  });
 });
