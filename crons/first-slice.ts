@@ -4,6 +4,8 @@ import { cleanupExpiredUploads, processImageConfirmations, processImageDeletions
 import type { MerchImageCleanupDependencies } from "../src/contexts/merch/index.ts";
 import { notificationSender } from "../src/contexts/notification/index.ts";
 import { d1Reconciliation } from "../src/d1-reconciliation.ts";
+import { runErasureCron } from "../src/erasure-cron.ts";
+import type { ErasureQueueProducer } from "../src/erasure-cron.ts";
 import type { GroupDatabase } from "../src/contexts/group/index.ts";
 
 export const cron = "* * * * *";
@@ -60,6 +62,13 @@ export default defineScheduled(async (_controller, env) => {
       await processImageConfirmations({ db, storage });
       await cleanupExpiredUploads({ db });
     });
+    await step("erasure_cron_failed", () => runErasureCron({
+      db,
+      sendLogDb,
+      storage: env.STORAGE as MerchImageCleanupDependencies["storage"],
+      queue: env.QUEUE_ERASURE as ErasureQueueProducer,
+      logFailedJobs: cleanup,
+    }));
   }
   if (failures.length > 0) throw new Error("first_slice_cron_failed");
 });
