@@ -104,7 +104,7 @@ function HomeContent({ groupId }: { groupId: string }) {
     </Link>
     <div className="min-w-0 flex-1">
       <p className="text-[13px] text-muted-foreground">{todayText}</p>
-      <h1 tabIndex={-1} className="truncate text-2xl font-bold">{data.group.name}</h1>
+      <h1 tabIndex={-1} className="line-clamp-2 text-xl leading-tight font-bold wrap-anywhere">{data.group.name}</h1>
     </div>
     {nextConcert !== null && <Button asChild variant="secondary" size="sm" className="shrink-0">
       <Link to={`ticket-applications/new?concertId=${encodeURIComponent(nextConcert.id)}`}>＋ 申込を追加</Link>

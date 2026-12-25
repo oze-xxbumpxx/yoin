@@ -1,3 +1,4 @@
+import { StatusBadge } from "../components/ui/status-badge";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ConcertArt } from "../components/ui/concert-art";
@@ -429,22 +430,10 @@ function AttendanceRow({
           {attendance.title}
         </span>
         <span className={`${detailClass} mt-1 block wrap-anywhere`}>{attendance.venueName}</span>
-        <span className={`${detailClass} flex min-w-0 flex-wrap items-center`}>
-          {attendance.groupName !== null && (
-            <>
-              <span className="min-w-0 wrap-anywhere">{attendance.groupName}</span>
-              <span aria-hidden="true" className="shrink-0 px-0.5">・</span>
-            </>
-          )}
-          {attendance.snapshot && (
-            <>
-              <span className="shrink-0 whitespace-nowrap">写し</span>
-              <span aria-hidden="true" className="shrink-0 px-0.5">・</span>
-            </>
-          )}
-          <span className="shrink-0 whitespace-nowrap">
-            {attendance.hasRecord ? "記録あり" : "記録なし"}
-          </span>
+        {attendance.groupName !== null && <span className={`${detailClass} block truncate`}>{attendance.groupName}</span>}
+        <span className="mt-1 flex flex-wrap gap-1.5">
+          {attendance.snapshot && <StatusBadge tone="neutral">写し</StatusBadge>}
+          <StatusBadge tone="neutral">{attendance.hasRecord ? "記録あり" : "記録なし"}</StatusBadge>
         </span>
       </span>
       {chevron && <ChevronIcon />}

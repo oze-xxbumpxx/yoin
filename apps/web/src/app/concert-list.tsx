@@ -131,7 +131,7 @@ function ConcertRow({ concert }: { concert: ConcertListItem }) {
         <span className="w-12 shrink-0 font-latin text-lg font-extrabold tabular-nums"><time dateTime={concert.date}>{listDate(concert.date)}</time></span>
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-2">
-            <span className="line-clamp-2 font-bold wrap-anywhere">{concert.title}</span>
+            <span className="line-clamp-3 font-bold wrap-anywhere">{concert.title}</span>
             <ChangeBadge changed={concert.changed} className="shrink-0" />
           </span>
           <span className={`${detailClass} mt-1 line-clamp-2 wrap-anywhere`}>{concert.venue.name}</span>

@@ -303,10 +303,8 @@ function ConcertEntryLink({ to, label, detail, icon }: { to: string; label: stri
     <Link to={to} className={concertEntryLinkClass}>
       {icon}
       <span className="min-w-0 flex-1">
-        <span className="flex items-baseline gap-1 font-bold">
-          <span>{label}</span>
-          {detail !== null && <span className="shrink-0 text-[12px] font-normal text-muted-foreground">{detail}</span>}
-        </span>
+        <span className="block font-bold whitespace-nowrap">{label}</span>
+        {detail !== null && <span className="mt-0.5 block text-[12px] leading-4 text-muted-foreground">{detail}</span>}
       </span>
       <ChevronRightIcon />
     </Link>
@@ -319,10 +317,8 @@ function MerchEntryLink({ summary }: { summary: MerchSummary | null }) {
     <Link to="merch" aria-label={label} className={concertEntryLinkClass}>
       <MerchEntryIcon />
       <span className="min-w-0 flex-1">
-        <span className="flex items-baseline gap-1 font-bold">
-          <span>グッズ</span>
-          {summary !== null && <span className="shrink-0 text-[12px] font-normal text-muted-foreground">{summary.itemCount}件</span>}
-        </span>
+        <span className="block font-bold whitespace-nowrap">グッズ</span>
+        {summary !== null && <span className="mt-0.5 block text-[12px] leading-4 text-muted-foreground">{summary.itemCount}件</span>}
         {summary !== null && <span className="mt-0.5 block text-[12px] leading-4 text-muted-foreground">買う物{summary.myPurchaseCount}件</span>}
       </span>
       <ChevronRightIcon />

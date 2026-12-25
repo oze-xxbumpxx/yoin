@@ -224,12 +224,12 @@ function MerchEntries({ groupId, concertId }: { groupId: string; concertId: stri
     <section aria-labelledby="merch-entry-heading" className="space-y-3">
       <h2 id="merch-entry-heading" className="text-[15px] font-bold">買い物の確認</h2>
       <nav aria-label="買い物の確認" className="grid grid-cols-2 gap-3">
-        <Link to={`${base}/buy`} className="flex min-h-14 items-center gap-2.5 rounded-2xl bg-card px-4 text-[15px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+        <Link to={`${base}/buy`} className="flex min-h-14 items-center gap-2 rounded-2xl bg-card px-3 text-[15px] font-bold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
           <span className="grid size-6 shrink-0 place-items-center text-accent-ink"><BagIcon /></span>
           買う物
           <span aria-hidden="true" className="ml-auto text-xl leading-none text-muted-foreground">›</span>
         </Link>
-        <Link to={`${base}/requested`} className="flex min-h-14 items-center gap-2.5 rounded-2xl bg-card px-4 text-[15px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+        <Link to={`${base}/requested`} className="flex min-h-14 items-center gap-2 rounded-2xl bg-card px-3 text-[15px] font-bold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
           <span className="grid size-6 shrink-0 place-items-center text-accent-ink"><PeopleIcon /></span>
           頼んだ物
           <span aria-hidden="true" className="ml-auto text-xl leading-none text-muted-foreground">›</span>

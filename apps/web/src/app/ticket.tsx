@@ -109,7 +109,7 @@ export function NewTicketApplicationScreen() {
 const applicationFormSteps = ["内容", "日付", "確認"] as const;
 const ticketFieldClass = "mt-2 block min-h-12 w-full min-w-0 rounded-[12px] border border-input bg-secondary px-4 text-base font-normal shadow-inner focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-invalid:border-destructive";
 const ticketLabelClass = "block min-w-0 text-[13px] font-bold";
-const ticketChoiceClass = "flex min-h-11 cursor-pointer items-center justify-center rounded-[12px] border px-3 text-center text-[13px] font-bold focus-within:outline-2 focus-within:outline-ring";
+const ticketChoiceClass = "flex min-h-11 cursor-pointer items-center justify-center rounded-[12px] border px-1 text-center text-[13px] font-bold max-[359px]:text-[11px] focus-within:outline-2 focus-within:outline-ring";
 const hourMs = 60 * 60_000;
 const dayMs = 24 * hourMs;
 

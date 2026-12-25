@@ -145,7 +145,7 @@ describe("頼んだ物の画面", () => {
 
     const nameElement = await expectItemQuantity(longName, "× 99");
     const quantityElement = nameElement.nextElementSibling;
-    expect(nameElement.className).toContain("truncate");
+    expect(nameElement.className).toContain("line-clamp-2");
     expect(quantityElement?.className).toContain("shrink-0");
   });
 
