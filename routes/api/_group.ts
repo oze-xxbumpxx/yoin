@@ -21,8 +21,8 @@ import type {
 import type { TicketApplicationDetail } from "../../src/contexts/ticket/index.ts";
 import { isCrossOriginPost } from "../../src/http/cross-origin-post.ts";
 import {
-  expireRegistrationSessionCookie, GroupError, groupAccess, groupRecovery, groupRegistration, readRegistrationCookie, registrationAuth,
-  primaryDatabase, registrationCookie, ticketLifetime,
+  expireRegistrationSessionCookie, GroupError, groupAccess, groupManagement, groupRecovery, groupRegistration, readRegistrationCookie,
+  registrationAuth, primaryDatabase, registrationCookie, ticketLifetime,
 } from "../../src/contexts/group/index.ts";
 import type { GroupDatabase, RegistrationSession } from "../../src/contexts/group/index.ts";
 import { maintenanceClosed } from "../../src/maintenance-control.ts";
@@ -57,7 +57,7 @@ export const problems = {
 } as const;
 
 type Operation = "verifySetup" | "completeSetup" | "readInvite" | "restartInvite" | "acceptInvite" | "issueInvite" |
-  "me" | "myGroups" | "group" | "members" | "createGroup" | "issueRecoveryLink" | "readRecovery" | "completeRecovery" |
+  "me" | "myGroups" | "group" | "members" | "createGroup" | "renameGroup" | "issueRecoveryLink" | "readRecovery" | "completeRecovery" |
   "readOwnerRecovery" | "artists" | "createArtist" | "updateArtist" | "deleteArtist" | "venues" | "createVenue" | "updateVenue" |
   "deleteVenue" | "tours" | "updateTour" | "listConcertDrafts" | "createConcertDraft" | "updateConcertDraft" |
   "deleteConcertDraft" | "confirmConcertDraft" | "concerts" | "concert" | "updateConcert" | "deleteConcert" | "clearChangeNotice" |
@@ -372,9 +372,11 @@ export async function groupRequest(
       case "me":
         return json(await access.me(actor));
       case "myGroups":
-        return json(await access.myGroups(actor));
+        return json((await access.myGroups(actor)).map((row) => ({ ...row, joinedAt: japanTime(row.joinedAt) })));
       case "group":
         return json((await access.requireGroup(actor, id)).group);
+      case "renameGroup":
+        return json(await groupManagement({ db }).renameGroup(actor, id, await body(request)));
       case "members":
         return json((await access.members(actor, id)).map((row) => ({ ...row, joinedAt: japanTime(row.joinedAt) })));
       case "heldReminders": {

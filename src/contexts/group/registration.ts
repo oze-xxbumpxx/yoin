@@ -1,4 +1,5 @@
 import { GroupError, groupAccess } from "./group-access.ts";
+import { normalizedGroupName } from "./group-name.ts";
 import { groupQueries, isGuardFailure } from "./infrastructure/queries.ts";
 import type { GroupDatabase } from "./infrastructure/queries.ts";
 import type { RegistrationSession } from "./registration-auth.ts";
@@ -28,7 +29,7 @@ export function fields(input: unknown, allowed: string[]): Record<string, unknow
   return input as Record<string, unknown>;
 }
 
-function nameField(value: unknown): string {
+function displayNameField(value: unknown): string {
   if (typeof value !== "string" || value.trim() === "") throw new GroupError("invalid_input");
   return value.trim();
 }
@@ -42,7 +43,7 @@ export function groupRegistration({ db, secrets, now = Date.now, discardRegistra
     const actor = await groupAccess(db).requireUser(authUserId);
     const { id, name } = fields(input, ["id", "name"]);
     if (!isUuid7(id)) throw new GroupError("invalid_input");
-    const label = nameField(name);
+    const label = normalizedGroupName(name);
     const timestamp = now();
     try {
       const result = await db.batch<{ id: string }>([
@@ -117,8 +118,8 @@ export function groupRegistration({ db, secrets, now = Date.now, discardRegistra
     if (session === null) throw new GroupError("unauthenticated");
     const { groupId, groupName, displayName } = fields(input, ["groupId", "groupName", "displayName"]);
     if (!isUuid7(groupId)) throw new GroupError("invalid_input");
-    const groupLabel = nameField(groupName);
-    const displayLabel = nameField(displayName);
+    const groupLabel = normalizedGroupName(groupName);
+    const displayLabel = displayNameField(displayName);
     const proof = await requireRegistration(session, registrationTicket, null);
     const failClosed = async () => {
       await discardRegistration(session);
@@ -241,7 +242,7 @@ export function groupRegistration({ db, secrets, now = Date.now, discardRegistra
     }
     if (invite.memberStatus === "active" && invite.groupStatus === "active") return { groupId: invite.groupId };
     const proof = actor === null ? await requireRegistration(session, registrationTicket, invite.id) : null;
-    const label = actor === null ? nameField(displayName) : null;
+    const label = actor === null ? displayNameField(displayName) : null;
     const timestamp = now();
     if (proof !== null && proof.expiresAt <= timestamp) throw new GroupError("forbidden");
     const unusable = async () => {
