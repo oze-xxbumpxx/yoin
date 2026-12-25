@@ -333,12 +333,8 @@ describe("erasure runner", () => {
     const jobId = insertDisbandJob(fx, { attempts: 2, lastError: "attendance:Error", updatedAt: start });
     const result = await fx.runner.advance(jobId);
     expect(result).toMatchObject({ outcome: "continue", step: "ticket" });
-    expect(storedJob(fx, jobId)).toMatchObject({
-      step: "ticket",
-      attempts: 0,
-      last_error: null,
-      updated_at: start + 5_000,
-    });
+    expect(storedJob(fx, jobId)).toMatchObject({ step: "ticket", attempts: 0, last_error: null });
+    expect(storedJob(fx, jobId)?.updated_at).toBeGreaterThanOrEqual(start + 5_000);
   });
 
   it("GE-04: D1QueryBudgetを超えず、足りなくなったら続きを再送する", async () => {

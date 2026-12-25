@@ -164,7 +164,7 @@ export function erasureRunner(dependencies: ErasureRunnerDependencies) {
     async function recordFailure(job: ErasureJob, step: ErasureStep, error: unknown) {
       await query(
         `UPDATE groups_erasure_jobs
-        SET last_error = ?, updated_at = ?
+        SET last_error = ?, updated_at = max(?, updated_at + 1)
         WHERE id = ? AND status = 'running' AND step = ?`,
         `${step}:${errorKind(error)}`,
         now(),
@@ -177,14 +177,14 @@ export function erasureRunner(dependencies: ErasureRunnerDependencies) {
       "SELECT 1 FROM groups_erasure_jobs WHERE id = ? AND step = ? AND status = 'running'", job.id, step,
     );
     const resetJob = (job: ErasureJob) => query(
-      "UPDATE groups_erasure_jobs SET attempts = 0, last_error = NULL, updated_at = ? WHERE id = ?", now(), job.id,
+      "UPDATE groups_erasure_jobs SET attempts = 0, last_error = NULL, updated_at = max(?, updated_at + 1) WHERE id = ?", now(), job.id,
     );
 
     async function advanceStep(job: ErasureJob, statements: GroupStatement[]) {
       const next = nextStep(job.step);
       await db.batch([
         jobGuard(job), ...statements,
-        query("UPDATE groups_erasure_jobs SET step = ?, attempts = 0, last_error = NULL, updated_at = ? WHERE id = ?", next, now(), job.id),
+        query("UPDATE groups_erasure_jobs SET step = ?, attempts = 0, last_error = NULL, updated_at = max(?, updated_at + 1) WHERE id = ?", next, now(), job.id),
       ]);
       job.step = next;
     }
@@ -203,7 +203,7 @@ export function erasureRunner(dependencies: ErasureRunnerDependencies) {
       if (existing.attempts >= 5) {
         await query(
           `UPDATE groups_erasure_jobs
-          SET status = 'failed', last_error = step || ':attempts_exceeded', updated_at = ?
+          SET status = 'failed', last_error = step || ':attempts_exceeded', updated_at = max(?, updated_at + 1)
           WHERE id = ? AND status = 'running' AND attempts = ?`,
           now(),
           jobId,
@@ -213,12 +213,14 @@ export function erasureRunner(dependencies: ErasureRunnerDependencies) {
       }
       const claimedRows = await query(
         `UPDATE groups_erasure_jobs
-        SET attempts = attempts + 1, updated_at = ?
-        WHERE id = ? AND status = 'running' AND attempts = ?
+        SET attempts = attempts + 1, updated_at = max(?, updated_at + 1)
+        WHERE id = ? AND status = 'running' AND attempts = ? AND step = ? AND updated_at = ?
         RETURNING ${jobColumns}`,
         timestamp,
         jobId,
         existing.attempts,
+        existing.step,
+        existing.updated_at,
       ).all<JobRow>();
       const claimedRow = claimedRows.results[0] ?? null;
       if (claimedRow === null) return finish("active", existing.step);
@@ -261,7 +263,7 @@ export function erasureRunner(dependencies: ErasureRunnerDependencies) {
           if (readiness.state === "failed") {
             await db.batch([
               jobGuard(job, "group"),
-              query("UPDATE groups_erasure_jobs SET status = 'failed', last_error = 'group:waited_job_failed', updated_at = ? WHERE id = ?", now(), job.id),
+              query("UPDATE groups_erasure_jobs SET status = 'failed', last_error = 'group:waited_job_failed', updated_at = max(?, updated_at + 1) WHERE id = ?", now(), job.id),
             ]);
             return finish("failed", job.step);
           }
