@@ -3,7 +3,7 @@ import { RegistrationError } from "../apps/web/src/app/registration.ts";
 import { registrationMessage } from "../apps/web/src/app/registration-screen.tsx";
 import { problems } from "../routes/api/_group.ts";
 
-const fallback = "時間をおいてやり直してください。";
+const fallback = "通信を確かめて、時間をおいてもう一度お試しください。";
 
 /**
  * サーバの problems のうち、画面の文にしない code。

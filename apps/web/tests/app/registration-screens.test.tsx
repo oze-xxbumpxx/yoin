@@ -340,7 +340,7 @@ describe("W02 registration screens", () => {
     fireEvent.change(people, { target: { value: "3" } });
     const issueButton = screen.getByRole("button", { name: "招待リンクを発行" });
     fireEvent.click(issueButton);
-    expect((await screen.findByRole("alert")).textContent).toBe("時間をおいてやり直してください。");
+    expect((await screen.findByRole("alert")).textContent).toBe("通信を確かめて、時間をおいてもう一度お試しください。");
     fireEvent.click(issueButton);
     expect((await screen.findByLabelText<HTMLInputElement>("招待リンク")).readOnly).toBe(true);
     expect(issue.mock.calls[1][0]).toEqual(issue.mock.calls[0][0]);
@@ -486,7 +486,7 @@ describe("W02 registration screens", () => {
     const issue = await screen.findByRole("button", { name: "戻すリンク" });
     expect(screen.getAllByRole("button", { name: "戻すリンク" })).toHaveLength(1);
     fireEvent.click(issue);
-    expect((await screen.findByRole("alert")).textContent).toBe("時間をおいてやり直してください。");
+    expect((await screen.findByRole("alert")).textContent).toBe("通信を確かめて、時間をおいてもう一度お試しください。");
     fireEvent.click(issue);
     const link = await screen.findByLabelText<HTMLInputElement>("アカウントを戻すリンク");
     expect(link.value).toBe("https://yoin.example/recover/recovery-token");

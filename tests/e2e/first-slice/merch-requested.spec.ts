@@ -161,7 +161,7 @@ test("S-17: 頼んだ物の一覧と合計を撮る", async () => {
   await expect(page.getByText(ownerName, { exact: true })).toBeVisible();
   await expect(page.getByText(memberName, { exact: true })).toBeVisible();
   await expect(page.getByText("買えた")).toBeVisible();
-  await expect(page.getByText("未購入")).toBeVisible();
+  await expect(page.getByText("まだ")).toBeVisible();
   await expect(page.getByRole("img", { name: "Tシャツの写真" })).toBeVisible();
   await expect(page.getByRole("img", { name: "タオルの写真" })).toBeVisible();
   await capturePrScreen(page, "merch-requested-list");

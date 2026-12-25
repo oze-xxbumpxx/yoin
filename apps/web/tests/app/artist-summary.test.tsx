@@ -248,7 +248,7 @@ describe("アーティストごとの状態", () => {
     });
 
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain("時間をおいてやり直してください。");
+    expect(alert.textContent).toContain("通信を確かめて、時間をおいてもう一度お試しください。");
     expect(alert.textContent).not.toContain("secret-token-in-message");
   });
 

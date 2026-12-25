@@ -15,7 +15,7 @@ import { merchQueryKeys } from "./merch-api";
 import type { MerchSummary } from "./merch-api";
 import { RegistrationError } from "./registration";
 import type { ConcertAttendanceList, ConcertChange, ConcertDetail as ConcertDetailResponse, TicketApplication } from "./registration";
-import { ActionProgress, detailClass, newRequestId, Notice, RegistrationScreen, registrationMessage, useAction } from "./registration-screen";
+import { ActionProgress, detailClass, newRequestId, LoadError, Notice, RegistrationScreen, registrationMessage, useAction } from "./registration-screen";
 import { concertDaysRemaining, selectSeatApplication, ticketStatusLabels } from "./ticket-utils";
 
 const detailChangeLabels: Record<ConcertChange, string> = {
@@ -206,7 +206,8 @@ export function ConcertDetail() {
   if (missing) return <MissingConcert groupId={groupId} />;
   return (
     <RegistrationScreen title="公演" group header={<ConcertDetailHeader />}>
-      <Notice message={loadError} />
+      <LoadError message={loadError} />
+      {concert === null && loadError === null && <p className={detailClass}>読み込んでいます。</p>}
       {concert !== null && <>
         {concert.changed !== null && concert.changed.length > 0 && <section aria-label="変更あり" className="rounded-md bg-accent-soft px-4 py-3 text-accent-ink">
           <h2 className="text-[15px] font-bold">変更あり</h2>
@@ -217,7 +218,7 @@ export function ConcertDetail() {
           <ConcertEntryLink to="setlist" label="セトリ" detail={concert.setlistCount > 0 ? `${concert.setlistCount}曲` : null} icon={<SetlistEntryIcon />} />
           <MerchEntryLink summary={merchSummaryQuery.data ?? null} />
         </section>
-        <Notice message={attendanceLoadError} />
+        <LoadError message={attendanceLoadError} />
         {attendanceList !== null && currentUser !== null && daysRemaining !== null && <section aria-label="参戦" className="space-y-3">
           {attendanceList.invitedBy.length > 0 && <section aria-label="同行者に入れられた知らせ" className="rounded-md bg-accent-soft p-4 text-accent-ink">
             <p className="text-[13px] font-bold wrap-anywhere">{attendanceList.invitedBy.map((member) => member.displayName).join("、")}さんが同行者に入れました</p>
@@ -263,6 +264,7 @@ export function ConcertDetail() {
                     <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-full text-xs font-bold" style={{ backgroundColor: color, color: ticketTextColor(color, false) }}>{firstCharacter(member.displayName)}</span>
                     <p className="min-w-0 font-bold wrap-anywhere">{member.displayName}</p>
                   </div>
+                  {member.record === null && <p className={`${detailClass} mt-2`}>記録はまだありません。</p>}
                   {member.record !== null && <div className="mt-2 space-y-2 text-[13px]">
                     {member.record.seat !== null && member.record.seat !== "" && <p><span className={detailClass}>座席</span><span className="ml-2 wrap-anywhere">{member.record.seat}</span></p>}
                     {companionSummary(member.record) !== "" && <p><span className={detailClass}>同行者</span><span className="ml-2 wrap-anywhere">{companionSummary(member.record)}</span></p>}
@@ -303,10 +305,8 @@ function ConcertEntryLink({ to, label, detail, icon }: { to: string; label: stri
     <Link to={to} className={concertEntryLinkClass}>
       {icon}
       <span className="min-w-0 flex-1">
-        <span className="flex items-baseline gap-1 font-bold">
-          <span>{label}</span>
-          {detail !== null && <span className="shrink-0 text-[12px] font-normal text-muted-foreground">{detail}</span>}
-        </span>
+        <span className="block font-bold whitespace-nowrap">{label}</span>
+        {detail !== null && <span className="mt-0.5 block text-[12px] leading-4 text-muted-foreground">{detail}</span>}
       </span>
       <ChevronRightIcon />
     </Link>
@@ -319,10 +319,8 @@ function MerchEntryLink({ summary }: { summary: MerchSummary | null }) {
     <Link to="merch" aria-label={label} className={concertEntryLinkClass}>
       <MerchEntryIcon />
       <span className="min-w-0 flex-1">
-        <span className="flex items-baseline gap-1 font-bold">
-          <span>グッズ</span>
-          {summary !== null && <span className="shrink-0 text-[12px] font-normal text-muted-foreground">{summary.itemCount}件</span>}
-        </span>
+        <span className="block font-bold whitespace-nowrap">グッズ</span>
+        {summary !== null && <span className="mt-0.5 block text-[12px] leading-4 text-muted-foreground">{summary.itemCount}件</span>}
         {summary !== null && <span className="mt-0.5 block text-[12px] leading-4 text-muted-foreground">買う物{summary.myPurchaseCount}件</span>}
       </span>
       <ChevronRightIcon />
@@ -520,7 +518,7 @@ function CancelAttendanceDialog({ open, pending, onClose, onConfirm }: {
         <p id="cancel-attendance-description" className="text-[13px]">参戦をやめると、書いた記録と同行者も消えます。やめますか。</p>
         <div className="grid grid-cols-2 gap-3">
           <Button ref={stayButtonRef} variant="outline" disabled={pending} onClick={onClose}>戻る</Button>
-          <Button disabled={pending} onClick={onConfirm}>{pending ? <ActionProgress>削除しています</ActionProgress> : "参戦をやめる"}</Button>
+          <Button className="bg-destructive text-background hover:brightness-105" disabled={pending} onClick={onConfirm}>{pending ? <ActionProgress>削除しています</ActionProgress> : "参戦をやめる"}</Button>
         </div>
       </div>
     </dialog>
@@ -535,7 +533,7 @@ function MissingConcert({ groupId }: { groupId: string }) {
   }, [navigate, groupId]);
   return (
     <RegistrationScreen title="公演" group back>
-      <Notice message="公演が見つかりません。すでに消されている可能性があります。公演一覧へ戻ります。" />
+      <Notice message="公演が見つかりません。すでに削除されている可能性があります。公演一覧へ戻ります。" />
       <Button asChild className="w-full"><Link to={`/groups/${groupId}/concerts`}>公演一覧へ戻る</Link></Button>
     </RegistrationScreen>
   );

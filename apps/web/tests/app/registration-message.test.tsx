@@ -10,13 +10,13 @@ import { appRoutes } from "../../src/app/routes";
 import { createSessionStore } from "../../src/app/session";
 import { SessionProvider } from "../../src/app/session-provider";
 
-const fallback = "時間をおいてやり直してください。";
+const fallback = "通信を確かめて、時間をおいてもう一度お試しください。";
 
 const copy = {
   forbidden: "この操作はできません。",
-  id_conflict: "同じ操作を、別の内容では送れません。",
+  id_conflict: "保存できたか分かりません。画面を開き直して確かめてください。",
   maintenance: "ただいまメンテナンス中です。",
-  internal: "処理できませんでした。しばらくしてからやり直してください。",
+  internal: "処理できませんでした。時間をおいて、もう一度お試しください。",
 } as const;
 
 afterEach(() => {

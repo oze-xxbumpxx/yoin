@@ -10,7 +10,7 @@ import { ConcertShelf } from "./concert-shelf";
 import { concertColor } from "./concert-utils";
 import { memberRingGradient } from "./member-color";
 import type { ConcertListItem, Group, Member, MyAttendanceListItem, PushSubscription, TicketApplication } from "./registration";
-import { detailClass, Notice, RegistrationScreen, registrationMessage } from "./registration-screen";
+import { detailClass, LoadError, RegistrationScreen, registrationMessage } from "./registration-screen";
 import { concertDaysRemaining, formatJapanShortDateTime, nextTicketActions, ticketStatusLabels } from "./ticket-utils";
 import type { NextTicketAction } from "./ticket-utils";
 
@@ -81,7 +81,7 @@ function HomeContent({ groupId }: { groupId: string }) {
     return () => { active = false; };
   }, [api, groupId]);
 
-  if (loadError !== null) return <RegistrationScreen title="ホーム" group><Notice message={loadError} /></RegistrationScreen>;
+  if (loadError !== null) return <RegistrationScreen title="ホーム" group><LoadError message={loadError} /></RegistrationScreen>;
   const loading = <RegistrationScreen title="ホーム" group><p className={detailClass}>読み込んでいます。</p></RegistrationScreen>;
   if (api === null || data === null) return loading;
   const nextConcert = data.upcoming[0] ?? null;
@@ -104,7 +104,7 @@ function HomeContent({ groupId }: { groupId: string }) {
     </Link>
     <div className="min-w-0 flex-1">
       <p className="text-[13px] text-muted-foreground">{todayText}</p>
-      <h1 tabIndex={-1} className="truncate text-2xl font-bold">{data.group.name}</h1>
+      <h1 tabIndex={-1} className="line-clamp-2 text-xl leading-tight font-bold wrap-anywhere">{data.group.name}</h1>
     </div>
     {nextConcert !== null && <Button asChild variant="secondary" size="sm" className="shrink-0">
       <Link to={`ticket-applications/new?concertId=${encodeURIComponent(nextConcert.id)}`}>＋ 申込を追加</Link>
@@ -210,7 +210,8 @@ function NextActionRow({ action, nearest, now }: { action: NextTicketAction; nea
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate font-bold">{action.label}</span>
-          <span className="mt-0.5 block text-xs leading-4 wrap-anywhere text-muted-foreground">{action.application.concertTitle}・{action.application.saleName ?? "受付名なし"}・{status}</span>
+          <span className="mt-0.5 block text-xs leading-4 wrap-anywhere">{action.application.concertTitle}</span>
+          <span className="block text-xs leading-4 wrap-anywhere text-muted-foreground">{action.application.saleName ?? "受付名なし"}・{status}</span>
         </span>
         <span className="shrink-0 whitespace-nowrap text-right font-latin text-sm font-bold leading-5">
           <time dateTime={action.at} className={nearest ? "text-accent-ink" : undefined}>{formatJapanShortDateTime(action.at)}</time>

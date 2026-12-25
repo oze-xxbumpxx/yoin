@@ -503,7 +503,7 @@ function MerchDraftScreen() {
 
   if (loadState.kind === "missing") {
     const message = loadState.missing === "concert"
-      ? "公演が見つかりません。すでに消されている可能性があります。"
+      ? "公演が見つかりません。すでに削除されている可能性があります。"
       : "下書きが見つかりません。すでに確定か削除されています。";
     return (
       <RegistrationScreen title="品目を追加" group back>

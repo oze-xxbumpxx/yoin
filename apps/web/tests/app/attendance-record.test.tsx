@@ -108,7 +108,8 @@ describe("AW-08 attendance record screen", () => {
     fireEvent.change(await screen.findByLabelText("座席"), { target: { value: "  アリーナA1  " } });
     fireEvent.click(screen.getByRole("button", { name: "Aya" }));
     fireEvent.click(screen.getByRole("button", { name: "Ben" }));
-    expect(screen.getByRole("button", { name: "Ben" }).getAttribute("aria-pressed")).toBe("true");
+    // 選んだメンバーは上の一覧に出るので、選ぶ札からは消える。
+    expect(screen.queryByRole("button", { name: "Ben" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Benを外す" }));
     fireEvent.change(screen.getByLabelText("同行者の名前"), { target: { value: "母" } });
     fireEvent.click(screen.getByRole("button", { name: "名前を追加" }));

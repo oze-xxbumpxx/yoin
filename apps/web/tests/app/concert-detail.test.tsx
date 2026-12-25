@@ -701,7 +701,7 @@ describe("AW concert attendance", () => {
 
     expect(await screen.findByText("1人が行く")).toBeTruthy();
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain("時間をおいてやり直してください。");
+    expect(alert.textContent).toContain("通信を確かめて、時間をおいてもう一度お試しください。");
     expect(alert.textContent).not.toContain("secret database detail");
   });
 

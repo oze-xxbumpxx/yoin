@@ -573,7 +573,7 @@ test("MX-01: メンバーが数と担当を入れ、オーナーの印が頼ん�
   await expect(requestedRows.nth(0)).toContainText("買えた");
   await expect(requestedRows.nth(0)).toContainText(ownerName);
   await expect(requestedRows.nth(1)).toContainText(shirtName);
-  await expect(requestedRows.nth(1)).toContainText("未購入");
+  await expect(requestedRows.nth(1)).toContainText("まだ");
   await blurAndScrollTop(memberPage);
   await captureMobilePrScreen(memberPage, "mx01-s17-requested-list");
 });
@@ -594,11 +594,11 @@ test("MX-01: 重複品目の削除影響を確かめ、公演編集に消せな�
   await sheet.getByRole("button", { name: "品目を削除" }).click();
   const confirmation = page.getByRole("alertdialog", { name: "この品目を削除しますか。" });
   await expect(confirmation).toBeVisible();
-  await expect(confirmation).toContainText(`${memberName} 1点の欲しい数`);
-  await expect(confirmation).toContainText(`購入担当の${ownerName}`);
+  await expect(confirmation).toContainText(`${memberName}さん（1点）の欲しい数`);
+  await expect(confirmation).toContainText(`購入担当（${ownerName}さん）`);
   await captureMobilePrScreen(page, "mx01-s14-deletion-impact");
   await actAndExpectResponse(page, "DELETE", `/api/groups/${flow.groupId}/merch-items/${duplicateShirt.id}`, 204, async () => {
-    await confirmation.getByRole("button", { name: "品目を削除" }).click();
+    await confirmation.getByRole("button", { name: "削除する" }).click();
   });
   await expect(page.getByRole("dialog", { name: shirtName })).toBeHidden();
   await expect(merchItemRow(page, shirtName, 1)).toHaveCount(0);
@@ -608,7 +608,7 @@ test("MX-01: 重複品目の削除影響を確かめ、公演編集に消せな�
 
   await page.goto(`${origin}/groups/${flow.groupId}/concerts/${flow.concertId}/edit`);
   await expect(page.getByRole("heading", { name: "公演の編集" })).toBeVisible();
-  const reason = page.getByText(/グッズが残っているので消せません。公演限定グッズが0件、中身のあるグッズリストが1件あります。/u);
+  const reason = page.getByText(/この公演は削除できません。公演限定グッズが0件、品目や下書きのあるグッズリストが1件残っています。/u);
   await reason.scrollIntoViewIfNeeded();
   await expect(reason).toBeVisible();
   await expect(page.getByRole("button", { name: "公演を削除" })).toHaveCount(0);

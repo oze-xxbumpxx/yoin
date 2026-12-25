@@ -94,7 +94,7 @@ async function createConcertAtDate(page: Page, groupId: string, input: ConcertIn
   await row.getByLabel("開場").fill(input.startsAt ?? "17:30");
   await row.getByLabel("開演").fill(input.startsAt ?? "18:00");
   await row.getByLabel("公演の公式サイトのURL").fill("https://example.invalid/concert");
-  await row.getByLabel("会場の選択").selectOption("new");
+  await row.getByLabel("会場").selectOption("new");
   await row.getByLabel("会場名").fill(input.venueName);
   await row.getByLabel("最寄り駅").fill("E2E駅");
   await row.getByRole("button", { name: "アーティストを追加" }).click();
@@ -135,7 +135,7 @@ test("AX-01: 2人で参戦と同行者の知らせを通し、参戦の画面を
   await ownerPage.goto(`${origin}/groups/${groupId}`);
   await expect(ownerPage.getByRole("heading", { name: groupName })).toBeVisible();
   const emptyShelf = ownerPage.getByRole("region", { name: "行った公演" });
-  await expect(emptyShelf.getByText("行った公演があると、ここに半券が並びます。")).toBeVisible();
+  await expect(emptyShelf.getByText("行った公演がここに並びます。")).toBeVisible();
   await capturePrScreen(ownerPage, "attendance-e2e-shelf-empty");
 
   const futureUrl = await createConcertAtDate(ownerPage, groupId, {
@@ -167,7 +167,7 @@ test("AX-01: 2人で参戦と同行者の知らせを通し、参戦の画面を
 
   await ownerPage.goto(`${futureUrl}/edit`);
   await expect(ownerPage.getByRole("heading", { name: "公演の編集" })).toBeVisible();
-  const blocker = ownerPage.getByText("参戦が1人あるので消せません。");
+  const blocker = ownerPage.getByText("この公演は削除できません。参戦が1人あります。");
   await expect(blocker).toBeVisible();
   await expect(ownerPage.getByRole("button", { name: "公演を削除" })).toHaveCount(0);
   await blocker.scrollIntoViewIfNeeded();
@@ -181,7 +181,9 @@ test("AX-01: 2人で参戦と同行者の知らせを通し、参戦の画面を
   const companions = ownerPage.getByRole("region", { name: "同行者" });
   const memberCompanion = companions.getByRole("button", { name: memberName, exact: true });
   await memberCompanion.click();
-  await expect(memberCompanion).toHaveAttribute("aria-pressed", "true");
+  // 選んだメンバーは上の一覧に移り、選ぶ札からは消える。
+  await expect(memberCompanion).toHaveCount(0);
+  await expect(companions.getByRole("button", { name: `${memberName}を外す` })).toBeVisible();
   await capturePrScreen(ownerPage, "attendance-e2e-record");
   await ownerPage.getByRole("button", { name: "保存" }).click();
   await expect(ownerPage).toHaveURL(new RegExp(`/groups/${groupId}/concerts/[0-9a-f-]+$`, "u"), { timeout: passkeyTimeout });
@@ -202,7 +204,7 @@ test("AX-01: 2人で参戦と同行者の知らせを通し、参戦の画面を
   await expect(shelf.getByText("記録を書く")).toBeVisible();
   await capturePrScreen(ownerPage, "attendance-e2e-shelf-ticket");
 
-  await shelf.getByRole("link", { name: "すべての半券（1）" }).click();
+  await shelf.getByRole("link", { name: "すべて見る（1）" }).click();
   await expect(ownerPage).toHaveURL(/\/me\/attendances\?tab=past$/u);
   await expect(ownerPage.getByRole("heading", { name: "自分の参戦" })).toBeVisible();
   await expect(ownerPage.getByRole("link", { name: new RegExp(yesterdayTitle, "u") })).toBeVisible();

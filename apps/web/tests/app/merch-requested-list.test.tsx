@@ -123,7 +123,7 @@ describe("頼んだ物の画面", () => {
     expect(screen.getByText("まつ")).toBeTruthy();
     expect(screen.getByText("担当未定")).toBeTruthy();
     expect(screen.getByText("買えた")).toBeTruthy();
-    expect(screen.getByText("未購入")).toBeTruthy();
+    expect(screen.getByText("まだ")).toBeTruthy();
     expect(screen.getByText("売り切れ")).toBeTruthy();
     expect(screen.getByRole("img", { name: "Tシャツの写真" }).getAttribute("src")).toBe(
       "/api/groups/band/images/groups/band/items/item-shirt/image",
@@ -145,7 +145,7 @@ describe("頼んだ物の画面", () => {
 
     const nameElement = await expectItemQuantity(longName, "× 99");
     const quantityElement = nameElement.nextElementSibling;
-    expect(nameElement.className).toContain("truncate");
+    expect(nameElement.className).toContain("line-clamp-2");
     expect(quantityElement?.className).toContain("shrink-0");
   });
 

@@ -125,8 +125,8 @@ export function FirstRun() {
   const safariTab = needsFirstRun();
   const title = "ホーム画面に追加する";
   const description = safariTab
-    ? "チケットの期限をお知らせします。まずホーム画面に追加してください。"
-    : "パスキーでログインしたあと、通知を許可するとチケットの期限をお知らせします。";
+    ? "チケットの期限を通知します。まずホーム画面に追加してください。"
+    : "パスキーでログインしたあと、通知を許可するとチケットの期限を通知します。";
   return (
     <RegistrationScreen title={title} header={<ConcertArtEntryHeader title={title} description={description} />}>
       {safariTab ? (

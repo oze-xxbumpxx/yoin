@@ -343,7 +343,7 @@ describe("AW-18 写しの参戦", () => {
     const snapshotRow = await screen.findByRole("link", {
       name: /解散前のライブ/u,
     });
-    expect(within(snapshotRow).getByText("写し")).toBeTruthy();
+    expect(within(snapshotRow).getByText("以前のグループ")).toBeTruthy();
     expect(within(snapshotRow).queryByText("Group A")).toBeNull();
     fireEvent.click(snapshotRow);
 
@@ -412,7 +412,7 @@ describe("自分の参戦の空状態と異常系", () => {
     });
 
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain("時間をおいてやり直してください。");
+    expect(alert.textContent).toContain("通信を確かめて、時間をおいてもう一度お試しください。");
     expect(alert.textContent).not.toContain("secret-token-in-message");
   });
 

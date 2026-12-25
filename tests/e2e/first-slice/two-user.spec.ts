@@ -111,7 +111,7 @@ async function createPastConcert(page: Page, groupId: string, title: string): Pr
   await row.getByLabel("開場").fill("17:30");
   await row.getByLabel("開演").fill("18:00");
   await row.getByLabel("公演の公式サイトのURL").fill("https://example.invalid/concert");
-  await row.getByLabel("会場の選択").selectOption("new");
+  await row.getByLabel("会場").selectOption("new");
   await row.getByLabel("会場名").fill("E2E参戦ホール");
   await row.getByLabel("最寄り駅").fill("E2E駅");
   await row.getByRole("button", { name: "アーティストを追加" }).click();
@@ -706,7 +706,7 @@ test("AT13: 参戦した昨日の公演がホームの棚に出て、編集で�
   const shelf = flow.owner.page.getByRole("region", { name: "行った公演" });
   await expect(shelf.getByText(concertTitle)).toBeVisible();
   await expect(shelf.getByText("記録を書く")).toBeVisible();
-  await expect(shelf.getByRole("link", { name: "すべての半券（1）" })).toHaveAttribute("href", "/me/attendances?tab=past");
+  await expect(shelf.getByRole("link", { name: "すべて見る（1）" })).toHaveAttribute("href", "/me/attendances?tab=past");
 
   const originalViewport = flow.owner.page.viewportSize();
   if (originalViewport === null) throw new Error("owner viewport is missing");
@@ -729,7 +729,7 @@ test("AT13: 参戦した昨日の公演がホームの棚に出て、編集で�
 
   await flow.owner.page.goto(`${concertUrl}/edit`);
   await expect(flow.owner.page.getByRole("heading", { name: "公演の編集" })).toBeVisible();
-  const blocker = flow.owner.page.getByText("参戦が2人あるので消せません。");
+  const blocker = flow.owner.page.getByText("この公演は削除できません。参戦が2人あります。");
   await expect(blocker).toBeVisible();
   await expect(flow.owner.page.getByRole("button", { name: "公演を削除" })).toHaveCount(0);
   await blocker.scrollIntoViewIfNeeded();

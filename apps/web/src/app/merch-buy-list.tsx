@@ -48,7 +48,7 @@ function PurchaseStatusSelect({
     <div className="relative shrink-0">
       <select
         aria-label={`${item.name}の印`}
-        className={`h-11 appearance-none rounded-xl border border-input bg-transparent py-2 pl-3 pr-8 text-[13px] font-bold outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30 disabled:opacity-60 ${colorClass}`}
+        className={`h-11 appearance-none rounded-xl border border-input bg-transparent py-2 pl-3 pr-8 text-base font-bold outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30 disabled:opacity-60 ${colorClass}`}
         disabled={pending}
         value={item.purchaseStatus ?? ""}
         onChange={(event) => onSelect(item, event.currentTarget.value)}
@@ -182,7 +182,7 @@ export function MerchBuyListScreen() {
 
   const loadError = listQuery.error ?? purchasesQuery.error;
   const loadErrorMessage = loadError instanceof RegistrationError && loadError.code === "not_found"
-    ? "公演が見つかりません。すでに消されている可能性があります。"
+    ? "公演が見つかりません。すでに削除されている可能性があります。"
     : registrationMessage(loadError);
   const loadFailure = loadError === null ? null : (
     <div className="grid justify-items-start gap-3">
@@ -229,18 +229,18 @@ export function MerchBuyListScreen() {
           <h2 id="buy-list-heading" className="text-[15px] font-bold">自分が買う物</h2>
           <div className="overflow-hidden rounded-2xl bg-card">
             {purchases.items.map((item) => (
-              <article key={item.id} className="flex items-center gap-3 border-b border-border px-4 py-4 last:border-b-0">
+              <article key={item.id} className="flex items-start gap-3 border-b border-border px-4 py-4 last:border-b-0">
                 <ItemImage imagePaused={imagesPaused} item={item} />
                 <div className="min-w-0 flex-1">
-                  <h3 className="flex items-start gap-1.5 text-[15px] font-bold leading-6">
-                    <span className="line-clamp-2 min-w-0 wrap-anywhere">{item.name}</span>{" "}
-                    <span className="shrink-0 whitespace-nowrap font-latin">{formatMerchItemQuantity(item.totalQuantity)}</span>
-                  </h3>
-                  <p className="mt-1 truncate text-[12px] leading-5 text-muted-foreground">{requesterLabel(item, currentUserId)}</p>
-                </div>
-                <div className="flex shrink-0 flex-col items-end gap-2">
-                  <p className="font-latin text-[15px] font-bold leading-6">{formatMerchAmount(item.amount)}</p>
-                  <PurchaseStatusSelect item={item} pending={action.pending} onSelect={selectPurchaseStatus} />
+                  <h3 className="text-[15px] font-bold leading-6 wrap-anywhere">{item.name}</h3>
+                  <p className="mt-1 text-[12px] leading-5 wrap-anywhere text-muted-foreground">{requesterLabel(item, currentUserId)}</p>
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                    <p className="flex items-baseline gap-2 font-latin font-bold">
+                      <span className="text-xl whitespace-nowrap">{formatMerchItemQuantity(item.totalQuantity)}</span>
+                      <span className="text-[15px]">{formatMerchAmount(item.amount)}</span>
+                    </p>
+                    <PurchaseStatusSelect item={item} pending={action.pending} onSelect={selectPurchaseStatus} />
+                  </div>
                 </div>
               </article>
             ))}

@@ -12,7 +12,7 @@ import { concertWeekday, formatTicketDate } from "./concert-utils";
 import { NavigationBlocker } from "./navigation-blocker";
 import type { LeaveBlocker } from "./navigation-blocker";
 import type { ConcertRowField } from "./concert-screen-utils";
-import { ActionProgress, detailClass, fieldClass, labelClass, newRequestId, Notice, RegistrationScreen, useAction } from "./registration-screen";
+import { ActionProgress, detailClass, fieldClass, labelClass, newRequestId, LoadError, Notice, RegistrationScreen, useAction } from "./registration-screen";
 
 type DraftData = { venues: Venue[]; artists: Artist[]; tours: Tour[]; toursAvailable: boolean; draft: ConcertDraft | null };
 type ArtistEntry = { key: string; existing: boolean; artistId: string; name: string };
@@ -60,7 +60,7 @@ export function ConcertDraftScreen() {
       }).catch((error: unknown) => { if (active) setLoadError(concertErrorText(error)); });
     return () => { active = false; };
   }, [api, groupId, draftId, isNew]);
-  if (loadError !== null) return <RegistrationScreen title="公演を追加" group back><Notice message={loadError} /></RegistrationScreen>;
+  if (loadError !== null) return <RegistrationScreen title="公演を追加" group back><LoadError message={loadError} /></RegistrationScreen>;
   if (api === null || data === null) return <RegistrationScreen title="公演を追加" group back><p className={detailClass}>読み込んでいます。</p></RegistrationScreen>;
   return <ConcertDraftForm key={data.draft?.id ?? "new"} groupId={groupId} data={data} api={api} navigate={navigate} />;
 }
@@ -90,10 +90,17 @@ function reviewDateFor(row: ConcertRow) {
   return validDateInput(row.date) ? `${formatTicketDate(row.date)} ${concertWeekday(row.date)}` : "日付未定";
 }
 
+function missingField(row: ConcertRow, field: ConcertRowField) {
+  if (field === "title") return row.title.trim() === "";
+  if (field === "date") return row.date === "";
+  if (field === "venue") return row.venueMode === "none";
+  return false;
+}
+
 function reviewTimeFor(row: ConcertRow) {
   const parts = [row.doorsOpenAt === "" ? null : `${row.doorsOpenAt}開場`, row.startsAt === "" ? null : `${row.startsAt}開演`]
     .filter((part) => part !== null);
-  return parts.length === 0 ? "時刻未入力" : parts.join("・");
+  return parts.length === 0 ? "時刻 未入力" : parts.join("・");
 }
 
 function ConcertDraftForm({ groupId, data, api, navigate }: {
@@ -110,6 +117,7 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
   const [rowErrors, setRowErrors] = useState<RowErrors>({});
   const [confirmUncertain, setConfirmUncertain] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [removedRow, setRemovedRow] = useState(false);
   const [deletableDraftId, setDeletableDraftId] = useState(draft?.id ?? null);
   const action = useAction<"save" | "confirm" | "delete">();
   const inputLocked = action.pending || confirmUncertain;
@@ -199,6 +207,7 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
 
   function removeRow(key: string) {
     if (inputLocked) return;
+    setRemovedRow(true);
     setRows((current) => current.length <= 1 ? current : current.filter((row) => row.key !== key));
     setRowErrors((current) => {
       if (!(key in current)) return current;
@@ -345,18 +354,19 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
         {ordered().map((row, index) => {
           const position = index + 1;
           const errorFor = (field: ConcertRowField) => rowErrors[row.key]?.[field] === true;
-          const fieldError = (field: ConcertRowField) => errorFor(field) ? `公演${position}の${concertRowFieldLabel(field)}を確かめてください。` : null;
+          const fieldError = (field: ConcertRowField) => errorFor(field) ? (missingField(row, field) ? `公演${position}の${concertRowFieldLabel(field)}を入れてください。` : `公演${position}の${concertRowFieldLabel(field)}を確かめてください。`) : null;
           const describedBy = (field: ConcertRowField) => errorFor(field) ? `${row.key}-${field}-error` : undefined;
           return <section aria-label={`公演${position}`} key={row.key} className="space-y-3 rounded-2xl bg-card p-4">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-[13px] font-bold">公演{position}</h2>
               {rows.length > 1 && <button type="button" className="min-h-11 rounded-full px-3 text-[13px] text-muted-foreground" onClick={() => removeRow(row.key)}>この公演を削除</button>}
             </div>
-            {data.toursAvailable && rows.length === 1 && <p className={detailClass}>
+            {/* 開いた直後には出さない。消し方が要るのは、行を消したか、下書きが残っているときだけ。 */}
+            {data.toursAvailable && rows.length === 1 && (removedRow || deletableDraftId !== null) && <p className={detailClass}>
               公演は1件以上必要です。{deletableDraftId === null
                 ? <Link className="inline-flex min-h-11 items-center font-bold text-accent-ink underline underline-offset-2" to={`/groups/${groupId}/concerts`}>下書きごと削除</Link>
                 : <button type="button" className="inline-flex min-h-11 items-center font-bold text-accent-ink underline underline-offset-2" disabled={inputLocked} onClick={() => setConfirmingDelete(true)}>下書きごと削除</button>}
-              で全部消せます。
+              で全部削除できます。
             </p>}
             <FieldError id={`${row.key}-title-error`} message={fieldError("title")} />
             <label className={labelClass}>公演名<input className={fieldClass} value={row.title} aria-invalid={errorFor("title") || undefined} aria-describedby={describedBy("title")} onChange={(event) => { const value = event.currentTarget.value; changeRow(row.key, "title", (current) => ({ ...current, title: value })); }} /></label>
@@ -376,7 +386,7 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
         })}
 
         {data.toursAvailable && <div className="space-y-2">
-          <Button variant="outline" className="min-h-12 w-full" disabled={rows.length >= concertLimit || action.pending} onClick={addRow}>公演を追加</Button>
+          <Button variant="outline" className="min-h-12 w-full" disabled={rows.length >= concertLimit || action.pending} onClick={addRow}>公演をもう1件追加</Button>
           {rows.length >= concertLimit && <p className={detailClass}>公演は50件までです。これ以上は追加できません。</p>}
         </div>}
         </fieldset>
@@ -404,7 +414,7 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
               </li>;
             })}
           </ol>
-          {confirmUncertain && <p className="rounded-xl bg-secondary p-3 text-[13px]">前の確定がサーバーに届いたか分かりません。入力はいま変えられません。通信できる状態で、もう一度「公演を確定する」を押してください。</p>}
+          {confirmUncertain && <p className="rounded-xl bg-secondary p-3 text-[13px]">前の確定ができたか分かりません。入力はいま変えられません。通信できる状態で、もう一度「公演を確定する」を押してください。</p>}
           <Notice message={action.message === null ? null : action.message} />
           <div className="grid gap-1">
             <button type="submit" className="min-h-11 font-bold focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50" aria-busy={action.pending && action.pendingAction === "save"} disabled={inputLocked}>
@@ -498,10 +508,10 @@ function VenueFields({ row, data, error, errorId, invalid, change }: {
   row: ConcertRow; data: DraftData; error: string | null; errorId: string | undefined; invalid: boolean;
   change: (update: (row: ConcertRow) => ConcertRow) => void;
 }) {
-  return <fieldset className="space-y-3 rounded-2xl border border-border/20 p-3">
-    <legend className="px-1 text-[13px] font-bold">会場</legend>
+  return <fieldset className="space-y-3">
+    <legend className="sr-only">会場</legend>
     <FieldError id={errorId ?? `${row.key}-venue-error`} message={error} />
-    <label className={labelClass}>会場の選択
+    <label className={labelClass}>会場
       <select className={fieldClass} value={row.venueMode} aria-invalid={invalid || undefined} aria-describedby={errorId} onChange={(event) => { const value = event.currentTarget.value as VenueMode; change((current) => ({ ...current, venueMode: value })); }}>
         <option value="none">決まっていない</option>
         <option value="existing">登録済みから選ぶ</option>

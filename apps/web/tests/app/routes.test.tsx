@@ -228,7 +228,7 @@ describe("W01 routes and return paths", () => {
     }));
     await initialAccountReady;
 
-    expect((await screen.findByText("公演が見つかりません。すでに消されている可能性があります。"))).toBeTruthy();
+    expect((await screen.findByText("公演が見つかりません。すでに削除されている可能性があります。"))).toBeTruthy();
     expect(screen.getByRole("link", { name: "戻る" })).toBeTruthy();
   });
 
@@ -247,7 +247,7 @@ describe("W01 routes and return paths", () => {
       await initialAccountReady;
 
       await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
-      expect(screen.getByText("公演が見つかりません。すでに消されている可能性があります。")).toBeTruthy();
+      expect(screen.getByText("公演が見つかりません。すでに削除されている可能性があります。")).toBeTruthy();
       expect(screen.getByRole("heading", { name: heading })).toBeTruthy();
       expect(screen.getByRole("link", { name: "戻る" })).toBeTruthy();
     } finally {
@@ -263,7 +263,7 @@ describe("W01 routes and return paths", () => {
     }));
     await initialAccountReady;
 
-    expect((await screen.findByText("公演が見つかりません。すでに消されている可能性があります。"))).toBeTruthy();
+    expect((await screen.findByText("公演が見つかりません。すでに削除されている可能性があります。"))).toBeTruthy();
     expect(screen.getByRole("link", { name: "戻る" })).toBeTruthy();
   });
 
@@ -617,7 +617,7 @@ describe("AW-21 attendance routes", () => {
         filter.when === "past" ? [past] : [],
     }));
 
-    fireEvent.click(await screen.findByRole("link", { name: /すべての半券/u }));
+    fireEvent.click(await screen.findByRole("link", { name: /すべて見る/u }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/me/attendances"));
     expect(router.state.location.search).toBe("?tab=past");
     expect(router.state.location.state).toEqual(myGroupNavigationState("shared"));
