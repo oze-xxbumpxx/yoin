@@ -61,9 +61,13 @@ export function groupAccess(db: GroupDatabase) {
   async function myGroups(authUserId: string | null) {
     const actor = await requireUser(authUserId);
     const { results } = await query(`SELECT visible.id, visible.name, visible.kind, visible.status, visible.isOwner,
+      mine.joined_at AS joinedAt,
       (SELECT count(*) FROM groups_members m JOIN groups_users u ON m.user_id = u.id
         WHERE m.group_id = visible.id AND m.status = 'active' AND u.status = 'active') AS memberCount
-      FROM (${membership}) visible ORDER BY visible.id`, actor.id).all<Omit<GroupRow, "ownerUserId"> & { memberCount: number }>();
+      FROM (${membership}) visible
+      JOIN groups_members mine ON mine.group_id = visible.id AND mine.user_id = ?
+      WHERE visible.status = 'active' ORDER BY visible.id`, actor.id, actor.id)
+      .all<Omit<GroupRow, "ownerUserId"> & { joinedAt: number; memberCount: number }>();
     return results.map((row) => ({ ...row, isOwner: row.isOwner === 1 }));
   }
 
