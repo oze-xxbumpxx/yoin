@@ -603,6 +603,12 @@ describe("GAPI member removal", () => {
       expect(response.body).toMatchObject({ code: item.code });
     }
 
+    fixture.catalog.sqlite.prepare("UPDATE groups_members SET status = 'leaving' WHERE group_id = ? AND user_id = ?").run(groupId, nextOwner);
+    const leaving = await removeMember("a", groupId, owner, { nextOwnerUserId: nextOwner }, { queue: recordingQueue().queue });
+    expect(leaving.status).toBe(404);
+    expect(leaving.body).toMatchObject({ code: "not_found" });
+    fixture.catalog.sqlite.prepare("UPDATE groups_members SET status = 'active' WHERE group_id = ? AND user_id = ?").run(groupId, nextOwner);
+
     fixture.catalog.sqlite.prepare("UPDATE groups_users SET status = 'withdrawing' WHERE id = ?").run(nextOwner);
     const withdrawing = await removeMember("a", groupId, owner, { nextOwnerUserId: nextOwner }, { queue: recordingQueue().queue });
     expect(withdrawing.status).toBe(404);
@@ -711,6 +717,29 @@ describe("GAPI member removal", () => {
     expect(response.body).toMatchObject({ code: expectedCode });
     expect(jobCount()).toBe(0);
     if (race !== "membership") expect(storedMember(groupId, target)?.status).toBe("active");
+  });
+
+  it("GAPI-16 rejects a leave when the member becomes owner before the batch", async () => {
+    const groupId = fixture.catalog.groupId;
+    const owner = fixture.catalog.users.a.user;
+    const target = fixture.catalog.users.b.user;
+    fixture.catalog.addMember("c");
+    const db = fixture.catalog.db;
+    const racingDb: GroupDatabase = {
+      prepare: (sql) => db.prepare(sql),
+      async batch<T>(statements: GroupStatement[]) {
+        fixture.catalog.sqlite.prepare("UPDATE groups_groups SET owner_user_id = ? WHERE id = ?").run(target, groupId);
+        fixture.catalog.sqlite.prepare("UPDATE groups_members SET status = 'leaving' WHERE group_id = ? AND user_id = ?").run(groupId, owner);
+        return db.batch<T>(statements);
+      },
+    };
+
+    const response = await removeMember("b", groupId, target, undefined, { database: racingDb, queue: recordingQueue().queue });
+
+    expect(response.status).toBe(422);
+    expect(response.body).toMatchObject({ code: "invalid_input" });
+    expect(storedMember(groupId, target)?.status).toBe("active");
+    expect(jobCount()).toBe(0);
   });
 
   it("returns 202 and leaves the job when queue sending fails, logging only the event kind", async () => {

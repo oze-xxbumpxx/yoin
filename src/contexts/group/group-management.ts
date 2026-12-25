@@ -193,10 +193,10 @@ export function groupManagement({ db, now: clock }: { db: GroupDatabase; now?: (
         AND EXISTS (
           SELECT 1 FROM groups_members am JOIN groups_users au ON au.id = am.user_id
           WHERE am.group_id = g.id AND am.user_id = ? AND am.status = 'active' AND au.status = 'active'
-        )${ownerRequired ? " AND g.owner_user_id = ?" : ""}`,
+        ) AND g.owner_user_id ${ownerRequired ? "=" : "<>"} ?`,
         context.groupId,
         context.actorId,
-        ...(ownerRequired ? [context.actorId] : [])),
+        context.actorId),
       guard(`SELECT 1 FROM groups_members tm JOIN groups_users tu ON tu.id = tm.user_id
         WHERE tm.group_id = ? AND tm.user_id = ? AND tm.status = 'active' AND tu.status = 'active'`,
         context.groupId,
