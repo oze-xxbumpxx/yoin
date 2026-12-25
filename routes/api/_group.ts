@@ -59,7 +59,7 @@ export const problems = {
 } as const;
 
 type Operation = "verifySetup" | "completeSetup" | "readInvite" | "restartInvite" | "acceptInvite" | "issueInvite" |
-  "me" | "myGroups" | "group" | "members" | "createGroup" | "renameGroup" | "removeMember" | "issueRecoveryLink" | "readRecovery" | "completeRecovery" |
+  "me" | "myGroups" | "group" | "members" | "createGroup" | "renameGroup" | "removeMember" | "disbandGroup" | "issueRecoveryLink" | "readRecovery" | "completeRecovery" |
   "readOwnerRecovery" | "artists" | "createArtist" | "updateArtist" | "deleteArtist" | "venues" | "createVenue" | "updateVenue" |
   "deleteVenue" | "tours" | "updateTour" | "listConcertDrafts" | "createConcertDraft" | "updateConcertDraft" |
   "deleteConcertDraft" | "confirmConcertDraft" | "concerts" | "concert" | "updateConcert" | "deleteConcert" | "clearChangeNotice" |
@@ -394,6 +394,16 @@ export async function groupRequest(
         return json((await access.requireGroup(actor, id)).group);
       case "renameGroup":
         return json(await groupManagement({ db }).renameGroup(actor, id, await body(request)));
+      case "disbandGroup": {
+        const result = await groupManagement({ db }).disbandGroup(actor, id, await optionalObjectBody(request));
+        try {
+          if (env.QUEUE_ERASURE === undefined) throw new Error("queue binding missing");
+          await env.QUEUE_ERASURE.send({ jobId: result.jobId });
+        } catch {
+          console.error("erasure_queue_send_failed");
+        }
+        return json({ accepted: true }, 202);
+      }
       case "members":
         return json((await access.members(actor, id)).map((row) => ({ ...row, joinedAt: japanTime(row.joinedAt) })));
       case "removeMember": {

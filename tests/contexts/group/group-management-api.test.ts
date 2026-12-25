@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { groupRequest } from "../../../routes/api/_group.ts";
 import { erasureRunner } from "../../../src/erasure.ts";
-import { leaveErasureJobId } from "../../../src/erasure-types.ts";
+import { disbandErasureJobId, leaveErasureJobId } from "../../../src/erasure-types.ts";
 import { groupRegistration, newUuid7 } from "../../../src/contexts/group/index.ts";
 import type { GroupDatabase, GroupStatement, RegistrationSession } from "../../../src/contexts/group/index.ts";
 import { merchDraftObjectsPrefix } from "../../../src/contexts/merch/index.ts";
@@ -177,6 +177,18 @@ function removeMember(
   });
 }
 
+function disband(
+  as: UserKey | null,
+  groupId: string,
+  input?: unknown,
+  options: { database?: GroupDatabase; queue?: TestQueue } = {},
+) {
+  return api("disbandGroup", {
+    as, id: groupId, input, method: "DELETE",
+    database: options.database, queue: options.queue,
+  });
+}
+
 function recordingQueue() {
   const sent: { jobId: string }[] = [];
   const queue: TestQueue = {
@@ -256,6 +268,11 @@ function recoveryRevokedAt(recoveryId: string) {
 
 function storedGroupName(groupId: string) {
   return fixture.catalog.sqlite.prepare("SELECT name FROM groups_groups WHERE id = ?").get(groupId)?.name;
+}
+
+function storedGroupRow(groupId: string) {
+  return fixture.catalog.sqlite.prepare("SELECT status, owner_user_id AS ownerUserId, kind, name FROM groups_groups WHERE id = ?")
+    .get(groupId) as { status: string; ownerUserId: string; kind: string; name: string } | undefined;
 }
 
 function totalChanges() {
@@ -814,5 +831,212 @@ describe("GAPI member removal", () => {
     expect(broken.body).toMatchObject({ code: "invalid_input" });
     expect(storedMember(groupId, target)?.status).toBe("active");
     expect(jobCount()).toBe(0);
+  });
+});
+
+describe("GAPI disband acceptance", () => {
+  it("GAPI-18 accepts the owner's matching name and writes the closing state, revoked links and job atomically", async () => {
+    const groupId = fixture.catalog.groupId;
+    const invite = await issueInvite(groupId, "a");
+    const recoveryId = insertRecoveryLink(fixture.catalog.users.b.user, groupId);
+    const producer = recordingQueue();
+
+    const response = await disband("a", groupId, { name: "G" }, { queue: producer.queue });
+
+    const jobId = disbandErasureJobId(groupId);
+    expect(response.status).toBe(202);
+    expect(response.body).toEqual({ accepted: true });
+    expect(producer.sent).toEqual([{ jobId }]);
+    expect(storedGroupRow(groupId)).toMatchObject({ status: "disbanding", kind: "shared", name: "G" });
+    expect(inviteRevokedAt(invite.id)).not.toBeNull();
+    expect(recoveryRevokedAt(recoveryId)).not.toBeNull();
+    expect(storedJob(jobId)).toMatchObject({
+      kind: "disband",
+      groupId,
+      userId: null,
+      draftsPrefixes: null,
+      step: "attendance",
+      status: "running",
+      attempts: 0,
+      lastError: null,
+    });
+  });
+
+  it("GAPI-19 rejects a different name without exposing the current name or changing the database", async () => {
+    const groupId = fixture.catalog.groupId;
+    const invite = await issueInvite(groupId, "a");
+    const recoveryId = insertRecoveryLink(fixture.catalog.users.b.user, groupId);
+    const beforeChanges = totalChanges();
+
+    const response = await disband("a", groupId, { name: "Wrong" }, { queue: recordingQueue().queue });
+
+    expect(response.status).toBe(409);
+    expect(response.body).toMatchObject({ code: "stale_version" });
+    expect(response.body).not.toHaveProperty("current");
+    expect(storedGroupRow(groupId)).toMatchObject({ status: "active", name: "G" });
+    expect(inviteRevokedAt(invite.id)).toBeNull();
+    expect(recoveryRevokedAt(recoveryId)).toBeNull();
+    expect(jobCount()).toBe(0);
+    expect(totalChanges()).toBe(beforeChanges);
+  });
+
+  it("GAPI-20 accepts surrounding whitespace and can disband an existing long name", async () => {
+    const spaced = await disband("a", fixture.catalog.groupId, { name: "  G  " }, { queue: recordingQueue().queue });
+    expect(spaced.status).toBe(202);
+    expect(storedGroupRow(fixture.catalog.groupId)?.status).toBe("disbanding");
+
+    const longName = "既".repeat(51);
+    const longResponse = await disband("a", fixture.ids.longNameGroup, { name: ` ${longName} ` }, { queue: recordingQueue().queue });
+    expect(longResponse.status).toBe(202);
+    expect(storedGroupRow(fixture.ids.longNameGroup)?.status).toBe("disbanding");
+  });
+
+  it("GAPI-20 returns stale_version when the name changes between the read and the batch", async () => {
+    const groupId = fixture.catalog.groupId;
+    const db = fixture.catalog.db;
+    const racingDb: GroupDatabase = {
+      prepare: (sql) => db.prepare(sql),
+      async batch<T>(statements: GroupStatement[]) {
+        fixture.catalog.sqlite.prepare("UPDATE groups_groups SET name = 'Renamed' WHERE id = ?").run(groupId);
+        return db.batch<T>(statements);
+      },
+    };
+
+    const response = await disband("a", groupId, { name: "G" }, { database: racingDb, queue: recordingQueue().queue });
+
+    expect(response.status).toBe(409);
+    expect(response.body).toMatchObject({ code: "stale_version" });
+    expect(storedGroupRow(groupId)).toMatchObject({ status: "active", name: "Renamed" });
+    expect(jobCount()).toBe(0);
+  });
+
+  it("GAPI-21 rejects non-owners, outsiders and personal groups, then accepts only the owner's retry", async () => {
+    const groupId = fixture.catalog.groupId;
+    const input = { name: "G" };
+
+    const nonOwner = await disband("b", groupId, input, { queue: recordingQueue().queue });
+    expect(nonOwner.status).toBe(403);
+    expect(nonOwner.body).toMatchObject({ code: "forbidden" });
+    const outsider = await disband("c", groupId, input, { queue: recordingQueue().queue });
+    expect(outsider.status).toBe(404);
+    expect(outsider.body).toMatchObject({ code: "not_found" });
+    const personal = await disband("a", fixture.ids.personalA, { name: "Aya personal" }, { queue: recordingQueue().queue });
+    expect(personal.status).toBe(403);
+    expect(personal.body).toMatchObject({ code: "forbidden" });
+    expect(jobCount()).toBe(0);
+
+    const producer = recordingQueue();
+    const first = await disband("a", groupId, input, { queue: producer.queue });
+    expect(first.status).toBe(202);
+    const retry = await disband("a", groupId, input, { queue: producer.queue });
+
+    const jobId = disbandErasureJobId(groupId);
+    expect(retry.status).toBe(202);
+    expect(retry.body).toEqual({ accepted: true });
+    expect(jobCount()).toBe(1);
+    expect(producer.sent).toEqual([{ jobId }, { jobId }]);
+
+    const nonOwnerRetry = await disband("b", groupId, input, { queue: recordingQueue().queue });
+    expect(nonOwnerRetry.status).toBe(403);
+    const outsiderRetry = await disband("c", groupId, input, { queue: recordingQueue().queue });
+    expect(outsiderRetry.status).toBe(404);
+
+    fixture.catalog.sqlite.prepare("UPDATE groups_members SET status = 'leaving' WHERE group_id = ? AND user_id = ?")
+      .run(groupId, fixture.catalog.users.a.user);
+    const ownerWithoutActiveMembership = await disband("a", groupId, input, { queue: producer.queue });
+    expect(ownerWithoutActiveMembership.status).toBe(202);
+    expect(jobCount()).toBe(1);
+  });
+
+  it.each([
+    { race: "status", expectedStatus: 409, expectedCode: "group_closing" },
+    { race: "owner", expectedStatus: 403, expectedCode: "forbidden" },
+    { race: "membership", expectedStatus: 404, expectedCode: "not_found" },
+  ] as const)("GAPI-21 checks the $race again in the disband batch", async ({ race, expectedStatus, expectedCode }) => {
+    const groupId = fixture.catalog.groupId;
+    const actor = fixture.catalog.users.a.user;
+    const db = fixture.catalog.db;
+    const racingDb: GroupDatabase = {
+      prepare: (sql) => db.prepare(sql),
+      async batch<T>(statements: GroupStatement[]) {
+        if (race === "status") {
+          fixture.catalog.sqlite.prepare("UPDATE groups_groups SET status = 'disbanding' WHERE id = ?").run(groupId);
+        } else if (race === "owner") {
+          fixture.catalog.sqlite.prepare("UPDATE groups_groups SET owner_user_id = ? WHERE id = ?")
+            .run(fixture.catalog.users.b.user, groupId);
+        } else {
+          fixture.catalog.sqlite.prepare("UPDATE groups_members SET status = 'leaving' WHERE group_id = ? AND user_id = ?").run(groupId, actor);
+        }
+        return db.batch<T>(statements);
+      },
+    };
+
+    const response = await disband("a", groupId, { name: "G" }, { database: racingDb, queue: recordingQueue().queue });
+
+    expect(response.status).toBe(expectedStatus);
+    expect(response.body).toMatchObject({ code: expectedCode });
+    expect(jobCount()).toBe(0);
+  });
+
+  it("GAPI-21 checks the shared kind again in the disband batch", async () => {
+    const groupId = fixture.ids.leavingGroup;
+    const db = fixture.catalog.db;
+    const racingDb: GroupDatabase = {
+      prepare: (sql) => db.prepare(sql),
+      async batch<T>(statements: GroupStatement[]) {
+        fixture.catalog.sqlite.prepare("UPDATE groups_groups SET kind = 'personal' WHERE id = ?").run(groupId);
+        return db.batch<T>(statements);
+      },
+    };
+
+    const response = await disband("c", groupId, { name: "Leaving" }, { database: racingDb, queue: recordingQueue().queue });
+
+    expect(response.status).toBe(403);
+    expect(response.body).toMatchObject({ code: "forbidden" });
+    expect(jobCount()).toBe(0);
+  });
+
+  it("GAPI-30 rejects malformed disband input without changing the group or jobs", async () => {
+    const groupId = fixture.catalog.groupId;
+    for (const input of [
+      { name: "G", unknown: true },
+      [],
+      null,
+      {},
+      { name: 42 },
+      undefined,
+    ]) {
+      const response = await disband("a", groupId, input, { queue: recordingQueue().queue });
+      expect(response.status).toBe(422);
+      expect(response.body).toMatchObject({ code: "invalid_input" });
+    }
+
+    const broken = await api("disbandGroup", {
+      as: "a", id: groupId, method: "DELETE", rawBody: "not-json", queue: recordingQueue().queue,
+    });
+    expect(broken.status).toBe(422);
+    expect(broken.body).toMatchObject({ code: "invalid_input" });
+    expect(storedGroupRow(groupId)?.status).toBe("active");
+    expect(jobCount()).toBe(0);
+  });
+
+  it("GAPI-29 returns 202 and leaves the disband job when queue sending fails, logging only the event kind", async () => {
+    const groupId = fixture.catalog.groupId;
+    const queue: TestQueue = {
+      async send() {
+        throw new Error("sensitive queue failure fixture");
+      },
+    };
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const response = await disband("a", groupId, { name: "G" }, { queue });
+
+      expect(response.status).toBe(202);
+      expect(storedJob(disbandErasureJobId(groupId))).toMatchObject({ status: "running" });
+      expect(log).toHaveBeenCalledTimes(1);
+      expect(log).toHaveBeenCalledWith("erasure_queue_send_failed");
+    } finally {
+      log.mockRestore();
+    }
   });
 });
