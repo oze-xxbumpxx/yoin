@@ -152,6 +152,17 @@ select:not(.appearance-none) {
 }
 
 @layer components {
+  /* iOS 26以降は、ホーム画面に置いたアプリの上端をぼかす。上端に不透明な固定の帯があるとぼかさない。
+     backdrop-filterや透けた色を足すと、ぼかしが戻る */
+  .status-bar-cover {
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 30;
+    height: env(safe-area-inset-top);
+    background-color: var(--bg);
+    pointer-events: none;
+  }
+
   .ui-initial-avatar {
     color: color-mix(in srgb, var(--avatar-color) 52%, white);
     background: color-mix(in srgb, var(--avatar-color) 36%, black);
