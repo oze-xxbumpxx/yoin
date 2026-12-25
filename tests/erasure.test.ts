@@ -513,7 +513,7 @@ describe("erasure runner", () => {
     expect(countRows(blocked, "attendance_attendances", "id = ?", [blockedAttendanceId])).toBe(1);
   });
 
-  it.each(["disband", "withdraw"] as const)("GE-28: %sが先に終わって所属が消えたleaveは、予定を残して完了する", async (wideKind) => {
+  it.each(["disband", "withdraw"] as const)("%sが先に終わって所属が消えたleaveは、予定を残して完了する", async (wideKind) => {
     const fx = fixture();
     const leavePrefix = `${leaveDraftPrefix(fx)}overlap/`;
     const leaveJobId = insertLeaveJob(fx, { draftsPrefixes: [leavePrefix] });
@@ -540,7 +540,7 @@ describe("erasure runner", () => {
     ])).toBe(1);
   });
 
-  it("GE-30: 問い合わせ予算ぎりぎりの失敗でもlast_errorを書く", async () => {
+  it("問い合わせ予算ぎりぎりの失敗でもlast_errorを書く", async () => {
     const fx = fixture({ queryLimit: 3 });
     const jobId = withdrawErasureJobId(fx.users.b.user);
     insertJob(fx, { id: jobId, kind: "withdraw", groupId: null, userId: null });
@@ -550,7 +550,7 @@ describe("erasure runner", () => {
     expect(storedJob(fx, jobId)).toMatchObject({ step: "attendance", last_error: "attendance:Error" });
   });
 
-  it("GE-29: objectsは空のprefixを予定へ移し、40個の後ろの画像まで進む", async () => {
+  it("objectsは空のprefixを予定へ移し、40個の後ろの画像まで進む", async () => {
     const fx = fixture();
     const prefixes = Array.from({ length: 41 }, (_, index) => `drafts:empty-${String(index).padStart(2, "0")}/`);
     fx.storage.seed(`${prefixes[40]}image`, 1);
@@ -558,6 +558,7 @@ describe("erasure runner", () => {
 
     await runUntilGone(fx.runner, fx, jobId, 12);
     expect(storedJob(fx, jobId)).toBeNull();
+    expect(fx.storage.objects.size).toBe(0);
     expect(countRows(fx, "merch_prefix_sweeps")).toBe(41);
   });
 
