@@ -402,22 +402,22 @@ describe("concert edit screen", () => {
   it("AW-15 shows counts instead of a delete button when applications, setlist items or attendances remain", async () => {
     renderConcertEdit({ concert: async () => concertDetail({ blockers: { ticketApplications: 2, setlistItems: 3, attendances: 2, merchItems: 0, merchLists: 0 } }) });
     await screen.findByLabelText("公演名");
-    expect(screen.getByText("申込が2件、セトリの曲目が3件、参戦が2人が残っています。")).toBeTruthy();
+    expect(screen.getByText("申込が2件、セトリの曲目が3件、参戦が2人あるので消せません。")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "公演を削除" })).toBeNull();
   });
 
   it("MW-08 shows the merch reason instead of a delete button when concert merch items remain", async () => {
     renderConcertEdit({ concert: async () => concertDetail({ blockers: { ticketApplications: 0, setlistItems: 0, attendances: 0, merchItems: 1, merchLists: 0 } }) });
     await screen.findByLabelText("公演名");
-    expect(screen.getByText("公演限定グッズが1件残っています。")).toBeTruthy();
+    expect(screen.getByText("グッズが残っているので消せません。公演限定グッズが1件、中身のあるグッズリストが0件あります。")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "公演を削除" })).toBeNull();
   });
 
   it("MW-08 keeps the existing reasons and shows the merch list count", async () => {
     renderConcertEdit({ concert: async () => concertDetail({ blockers: { ticketApplications: 2, setlistItems: 3, attendances: 2, merchItems: 0, merchLists: 1 } }) });
     await screen.findByLabelText("公演名");
-    expect(screen.getByText("申込が2件、セトリの曲目が3件、参戦が2人が残っています。")).toBeTruthy();
-    expect(screen.getByText("品目があるグッズリストが1件残っています。")).toBeTruthy();
+    expect(screen.getByText("申込が2件、セトリの曲目が3件、参戦が2人あるので消せません。")).toBeTruthy();
+    expect(screen.getByText("グッズが残っているので消せません。公演限定グッズが0件、中身のあるグッズリストが1件あります。")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "公演を削除" })).toBeNull();
   });
 
@@ -429,8 +429,8 @@ describe("concert edit screen", () => {
     await screen.findByLabelText("公演名");
     fireEvent.click(screen.getByRole("button", { name: "公演を削除" }));
     fireEvent.click(screen.getByRole("button", { name: "削除する" }));
-    expect((await screen.findByText("申込が1件、セトリの曲目が2件、参戦が3人が残っています。"))).toBeTruthy();
-    expect(screen.getByText("公演限定グッズが1件、品目があるグッズリストが1件残っています。")).toBeTruthy();
+    expect((await screen.findByText("申込が1件、セトリの曲目が2件、参戦が3人あるので消せません。"))).toBeTruthy();
+    expect(screen.getByText("グッズが残っているので消せません。公演限定グッズが1件、中身のあるグッズリストが1件あります。")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "公演を削除" })).toBeNull();
   });
 

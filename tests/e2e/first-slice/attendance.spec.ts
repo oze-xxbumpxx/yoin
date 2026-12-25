@@ -164,7 +164,7 @@ test("AX-01: 2人で参戦と同行者の知らせを通し、参戦の画面を
 
   await ownerPage.goto(`${futureUrl}/edit`);
   await expect(ownerPage.getByRole("heading", { name: "公演の編集" })).toBeVisible();
-  const blocker = ownerPage.getByText("参戦が1人が残っています。");
+  const blocker = ownerPage.getByText("参戦が1人あるので消せません。");
   await expect(blocker).toBeVisible();
   await expect(ownerPage.getByRole("button", { name: "公演を削除" })).toHaveCount(0);
   await blocker.scrollIntoViewIfNeeded();

@@ -608,7 +608,7 @@ test("MX-01: 重複品目の削除影響を確かめ、公演編集に消せな�
 
   await page.goto(`${origin}/groups/${flow.groupId}/concerts/${flow.concertId}/edit`);
   await expect(page.getByRole("heading", { name: "公演の編集" })).toBeVisible();
-  const reason = page.getByText(/品目があるグッズリストが1件残っています。/u);
+  const reason = page.getByText(/グッズが残っているので消せません。公演限定グッズが0件、中身のあるグッズリストが1件あります。/u);
   await reason.scrollIntoViewIfNeeded();
   await expect(reason).toBeVisible();
   await expect(page.getByRole("button", { name: "公演を削除" })).toHaveCount(0);

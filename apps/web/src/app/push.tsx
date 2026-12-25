@@ -126,7 +126,7 @@ export function PushDevices() {
                       {subscription.endpoint === currentEndpoint
                         ? <span className={`mt-1 block ${detailClass}`}>この端末</span>
                         : <span className={`mt-1 block ${detailClass}`}>登録 <time dateTime={subscription.createdAt}>{formatJapanShortDateTime(subscription.createdAt)}</time></span>}
-                      {failed && <span className="mt-1 block text-[13px] text-destructive">最後に送れなかった時刻 <time dateTime={subscription.lastFailedAt ?? ""}>{formatJapanShortDateTime(subscription.lastFailedAt ?? "")}</time>。この端末を登録し直してください。</span>}
+                      {failed && <span className="mt-1 block text-[13px] text-destructive">最後に送れなかった時刻 <time dateTime={subscription.lastFailedAt ?? ""}>{formatJapanShortDateTime(subscription.lastFailedAt ?? "")}</time>。{subscription.endpoint === currentEndpoint ? "この端末" : "その端末"}で登録し直してください。</span>}
                     </span>
                     <button
                       type="button"

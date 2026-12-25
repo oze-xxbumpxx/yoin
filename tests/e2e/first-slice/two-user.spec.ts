@@ -729,7 +729,7 @@ test("AT13: 参戦した昨日の公演がホームの棚に出て、編集で�
 
   await flow.owner.page.goto(`${concertUrl}/edit`);
   await expect(flow.owner.page.getByRole("heading", { name: "公演の編集" })).toBeVisible();
-  const blocker = flow.owner.page.getByText("参戦が2人が残っています。");
+  const blocker = flow.owner.page.getByText("参戦が2人あるので消せません。");
   await expect(blocker).toBeVisible();
   await expect(flow.owner.page.getByRole("button", { name: "公演を削除" })).toHaveCount(0);
   await blocker.scrollIntoViewIfNeeded();

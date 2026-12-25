@@ -63,7 +63,7 @@ function blockerText(blockers: ConcertDetail["blockers"]) {
     blockers.setlistItems > 0 ? `セトリの曲目が${blockers.setlistItems}件` : null,
     blockers.attendances > 0 ? `参戦が${blockers.attendances}人` : null,
   ].filter((part) => part !== null);
-  return `${parts.join("、")}が残っています。`;
+  return `${parts.join("、")}あるので消せません。`;
 }
 
 function hasCatalogBlockers(blockers: ConcertDetail["blockers"]) {
@@ -75,11 +75,7 @@ function hasMerchBlockers(blockers: ConcertDetail["blockers"]) {
 }
 
 function merchBlockerText(blockers: ConcertDetail["blockers"]) {
-  const parts = [
-    blockers.merchItems > 0 ? `公演限定グッズが${blockers.merchItems}件` : null,
-    blockers.merchLists > 0 ? `品目があるグッズリストが${blockers.merchLists}件` : null,
-  ].filter((part) => part !== null);
-  return `${parts.join("、")}残っています。`;
+  return `グッズが残っているので消せません。公演限定グッズが${blockers.merchItems}件、中身のあるグッズリストが${blockers.merchLists}件あります。`;
 }
 
 function editErrorText(error: unknown) {
@@ -373,7 +369,6 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
         <h2 id="delete-concert" className="sr-only">この公演を削除</h2>
         {hasCatalogBlockers(blockers) || hasMerchBlockers(blockers) ? (
           <div className="space-y-1 rounded-xl bg-secondary p-3 text-[13px]">
-            <p className="font-bold">この公演は削除できません。</p>
             {hasCatalogBlockers(blockers) && <p>{blockerText(blockers)}</p>}
             {hasMerchBlockers(blockers) && <p>{merchBlockerText(blockers)}</p>}
           </div>
