@@ -40,7 +40,7 @@ function AppLayout() {
     main.current?.querySelector("h1")?.focus();
   }, [pathname, focusTarget, remoteSignOut]);
   return (
-    <div className="group/layout mx-auto flex min-h-dvh w-full max-w-lg flex-col px-4 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] has-[[data-registration-screen]]:pt-[max(3.5rem,env(safe-area-inset-top))]">
+    <div className="group/layout mx-auto flex min-h-dvh w-full max-w-lg flex-col px-4 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] has-[[data-registration-screen]]:pt-[max(3.5rem,calc(env(safe-area-inset-top)+0.5rem))]">
       <header className="group-has-[[data-group-shell]]/layout:hidden group-has-[[data-entry-header]]/layout:hidden">
         <Link to="/" className="inline-flex min-h-11 items-center gap-2 rounded-lg font-latin text-2xl font-bold focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
           <img src="/icons/icon-192.png" alt="" width={40} height={40} className="rounded-lg" />
