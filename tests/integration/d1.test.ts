@@ -146,6 +146,7 @@ async function uploadMerchImage(account: Account, groupId: string) {
   const response = await fetch(`${origin}/api/groups/${groupId}/image-uploads`, {
     method: "POST",
     headers: {
+      Connection: "close",
       Cookie: account.cookie,
       Origin: origin,
       "Content-Type": "image/jpeg",
@@ -168,6 +169,7 @@ async function api(
   const response = await fetch(`${origin}${path}`, {
     method: options.method ?? "GET",
     headers: {
+      Connection: "close",
       Cookie: options.cookie,
       Origin: origin,
       ...(options.input === undefined
@@ -339,6 +341,7 @@ async function triggerCron() {
   const response = await fetch(`${origin}/__void/scheduled`, {
     method: "POST",
     headers: {
+      Connection: "close",
       "Content-Type": "application/json",
       "x-void-dev-trigger": devTriggerToken,
     },
