@@ -31,18 +31,9 @@ type ErasureRunnerDependencies = {
 };
 
 type JobRow = {
-  id: string;
-  kind: ErasureKind;
-  group_id: string | null;
-  user_id: string | null;
-  drafts_prefixes: string | null;
-  step: ErasureStep;
-  status: "running" | "failed";
-  attempts: number;
-  last_error: string | null;
-  created_at: number;
-  updated_at: number;
-  queued_at: number;
+  id: string; kind: ErasureKind; group_id: string | null; user_id: string | null; drafts_prefixes: string | null;
+  step: ErasureStep; status: "running" | "failed"; attempts: number; last_error: string | null;
+  created_at: number; updated_at: number; queued_at: number;
 };
 
 const jobColumns = `id, kind, group_id, user_id, drafts_prefixes, step, status, attempts,
@@ -101,13 +92,7 @@ function stepCost(step: ErasureStep): number {
 
 function result(outcome: ErasureAdvanceOutcome, step: ErasureStep | null, queries: number): ErasureAdvanceResult {
   const delayed = outcome === "wait" || outcome === "retry";
-  return {
-    outcome,
-    requeue: outcome === "continue" || delayed,
-    delaySeconds: delayed ? erasureRetryDelaySeconds : 0,
-    step,
-    queries,
-  };
+  return { outcome, requeue: outcome === "continue" || delayed, delaySeconds: delayed ? erasureRetryDelaySeconds : 0, step, queries };
 }
 
 /**
@@ -127,16 +112,19 @@ export function erasureRunner(dependencies: ErasureRunnerDependencies) {
     const db = meteredDatabase(dependencies.db, budget);
     const sendLogDb = meteredDatabase(dependencies.sendLogDb, budget);
     const { query, guard } = groupQueries(db);
-    const finish = (outcome: ErasureAdvanceOutcome, step: ErasureStep | null) => {
+    const releaseFailureHold = () => {
       if (failureHeld) {
         budget.release(1);
         failureHeld = false;
       }
+    };
+    const finish = (outcome: ErasureAdvanceOutcome, step: ErasureStep | null) => {
+      releaseFailureHold();
       return result(outcome, step, budget.used);
     };
     let claimed: { job: ErasureJob; step: ErasureStep } | null = null;
 
-    async function readTarget(job: ErasureJob): Promise<ErasureTarget> {
+    async function readTarget(job: ErasureJob): Promise<ErasureTarget | null> {
       if (job.kind === "disband") {
         if (job.groupId === null) throw new Error("erasure_target_invalid");
         return { kind: "disband", groupId: job.groupId, userId: null, joinedAt: null, acceptedAt: job.createdAt };
@@ -151,14 +139,8 @@ export function erasureRunner(dependencies: ErasureRunnerDependencies) {
         job.groupId,
         job.userId,
       ).first<{ joinedAt: number }>();
-      if (member === null) throw new Error("erasure_target_missing");
-      return {
-        kind: "leave",
-        groupId: job.groupId,
-        userId: job.userId,
-        joinedAt: member.joinedAt,
-        acceptedAt: job.createdAt,
-      };
+      if (member === null) return null;
+      return { kind: "leave", groupId: job.groupId, userId: job.userId, joinedAt: member.joinedAt, acceptedAt: job.createdAt };
     }
 
     async function recordFailure(job: ErasureJob, step: ErasureStep, error: unknown) {
@@ -228,6 +210,15 @@ export function erasureRunner(dependencies: ErasureRunnerDependencies) {
       const job = jobFromRow(claimedRow);
       claimed = { job, step: job.step };
       const target = await readTarget(job);
+      if (target === null) {
+        const statements = [jobGuard(job)];
+        for (const prefix of [...new Set(job.draftsPrefixes ?? [])]) {
+          statements.push(query("INSERT OR IGNORE INTO merch_prefix_sweeps (prefix, sweep_at) VALUES (?, ?)", prefix, timestamp + erasureSweepDelayMilliseconds));
+        }
+        statements.push(query("DELETE FROM groups_erasure_jobs WHERE id = ?", job.id));
+        await db.batch(statements);
+        return finish("completed", job.step);
+      }
       if (job.step === "attendance") await recordErasureLog(job, target);
 
       const attendance = attendanceErasure({ db });
@@ -243,17 +234,33 @@ export function erasureRunner(dependencies: ErasureRunnerDependencies) {
 
         if (job.step === "objects") {
           const prefixes = merch.objectPrefixes(job);
-          let deleted = false;
+          const emptyPrefixes = new Set<string>();
+          const emptyProgress = () => [
+            ...[...emptyPrefixes].map((prefix) => query(
+              "INSERT OR IGNORE INTO merch_prefix_sweeps (prefix, sweep_at) VALUES (?, ?)", prefix, timestamp + erasureSweepDelayMilliseconds,
+            )),
+            query(
+              "UPDATE groups_erasure_jobs SET drafts_prefixes = ?, updated_at = max(?, updated_at + 1) WHERE id = ?",
+              JSON.stringify(prefixes.filter((prefix) => !emptyPrefixes.has(prefix))),
+              now(),
+              job.id,
+            ),
+          ];
           for (const prefix of prefixes) {
-            if (budget.remaining() < 2) return finish("continue", job.step);
+            if (budget.remaining() < 2) {
+              if (emptyPrefixes.size > 0) await db.batch([jobGuard(job, "objects"), ...emptyProgress(), resetJob(job)]);
+              return finish("continue", job.step);
+            }
             const chunk = await merch.deleteObjectsChunk({ storage: dependencies.storage, prefix });
             if (chunk.deleted > 0) {
-              await db.batch([jobGuard(job, "objects"), resetJob(job)]);
-              deleted = true;
-              break;
+              const statements = [jobGuard(job, "objects")];
+              if (emptyPrefixes.size > 0) statements.push(...emptyProgress());
+              statements.push(resetJob(job));
+              await db.batch(statements);
+              return finish("continue", job.step);
             }
+            emptyPrefixes.add(prefix);
           }
-          if (deleted) return finish("continue", job.step);
           await advanceStep(job, []);
           continue;
         }
@@ -294,6 +301,7 @@ export function erasureRunner(dependencies: ErasureRunnerDependencies) {
     } catch (error) {
       if (isGuardFailure(error)) return finish("continue", claimed?.step ?? null);
       if (claimed !== null) {
+        releaseFailureHold();
         try {
           await recordFailure(claimed.job, claimed.step, error);
         } catch {

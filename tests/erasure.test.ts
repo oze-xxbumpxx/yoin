@@ -276,7 +276,7 @@ async function runUntilGone(
   let last = null as Awaited<ReturnType<typeof runner.advance>> | null;
   for (let index = 0; index < maxInvocations && storedJob(fx, jobId) !== null; index += 1) {
     last = await runner.advance(jobId);
-    if (last.outcome === "retry" || last.outcome === "failed") throw new Error(`runner stopped at ${last.step ?? "unknown"}`);
+    if (last.outcome === "retry" || last.outcome === "failed") throw new Error(`runner stopped at ${last.step ?? "unknown"}: ${last.outcome}`);
   }
   if (storedJob(fx, jobId) !== null) throw new Error("runner did not finish");
   return last;
@@ -483,6 +483,12 @@ describe("erasure runner", () => {
     const fx = fixture();
     fx.insertNormalAttendance(fx.id(), "b");
     const jobId = insertLeaveJob(fx);
+    failStepAdvanceTrigger(fx);
+    const first = await fx.runner.advance(jobId);
+    expect(first.outcome).toBe("retry");
+    expect(fx.sendSqlite.prepare("SELECT * FROM erasure_log").all()).toHaveLength(1);
+    fx.sqlite.exec("DROP TRIGGER fail_erasure_step_advance");
+
     await runUntilGone(fx.runner, fx, jobId, 20);
     const rows = fx.sendSqlite.prepare("SELECT * FROM erasure_log").all() as Record<string, unknown>[];
     expect(rows).toHaveLength(1);
@@ -505,6 +511,54 @@ describe("erasure runner", () => {
     expect(result.outcome).toBe("retry");
     expect(storedJob(blocked, blockedJobId)).toMatchObject({ step: "attendance" });
     expect(countRows(blocked, "attendance_attendances", "id = ?", [blockedAttendanceId])).toBe(1);
+  });
+
+  it.each(["disband", "withdraw"] as const)("GE-28: %sが先に終わって所属が消えたleaveは、予定を残して完了する", async (wideKind) => {
+    const fx = fixture();
+    const leavePrefix = `${leaveDraftPrefix(fx)}overlap/`;
+    const leaveJobId = insertLeaveJob(fx, { draftsPrefixes: [leavePrefix] });
+    fx.sqlite.exec(`CREATE TRIGGER stop_leave_midstep
+      BEFORE UPDATE ON groups_erasure_jobs
+      WHEN OLD.step = 'merch' AND NEW.step = 'catalog'
+      BEGIN SELECT RAISE(FAIL, 'stop leave midstep'); END`);
+    const stopped = await fx.runner.advance(leaveJobId);
+    expect(stopped.outcome).toBe("retry");
+    fx.sqlite.exec("DROP TRIGGER stop_leave_midstep");
+    expect(storedJob(fx, leaveJobId)).toMatchObject({ step: "merch", status: "running" });
+    const wideJobId = wideKind === "disband"
+      ? insertDisbandJob(fx)
+      : insertWithdrawJob(fx, { draftsPrefixes: [] });
+    await runUntilGone(fx.runner, fx, wideJobId, 20);
+    expect(storedJob(fx, leaveJobId)).toMatchObject({ step: "merch", status: "running" });
+
+    const result = await fx.runner.advance(leaveJobId);
+    expect(result).toMatchObject({ outcome: "completed", requeue: false });
+    expect(storedJob(fx, leaveJobId)).toBeNull();
+    expect(countRows(fx, "merch_prefix_sweeps", "prefix = ? AND sweep_at = ?", [
+      leavePrefix,
+      start + erasureSweepDelayMilliseconds,
+    ])).toBe(1);
+  });
+
+  it("GE-30: 問い合わせ予算ぎりぎりの失敗でもlast_errorを書く", async () => {
+    const fx = fixture({ queryLimit: 3 });
+    const jobId = withdrawErasureJobId(fx.users.b.user);
+    insertJob(fx, { id: jobId, kind: "withdraw", groupId: null, userId: null });
+
+    const result = await fx.runner.advance(jobId);
+    expect(result.outcome).toBe("retry");
+    expect(storedJob(fx, jobId)).toMatchObject({ step: "attendance", last_error: "attendance:Error" });
+  });
+
+  it("GE-29: objectsは空のprefixを予定へ移し、40個の後ろの画像まで進む", async () => {
+    const fx = fixture();
+    const prefixes = Array.from({ length: 41 }, (_, index) => `drafts:empty-${String(index).padStart(2, "0")}/`);
+    fx.storage.seed(`${prefixes[40]}image`, 1);
+    const jobId = insertWithdrawJob(fx, { draftsPrefixes: prefixes });
+
+    await runUntilGone(fx.runner, fx, jobId, 12);
+    expect(storedJob(fx, jobId)).toBeNull();
+    expect(countRows(fx, "merch_prefix_sweeps")).toBe(41);
   });
 
   it("GE-26: disbandは未解決のrecovery attemptsを待ち、解消後に同じ段から進める", async () => {
