@@ -301,7 +301,7 @@ describe("TW ticket distribution sheet", () => {
     });
     const updateTicketApplication = vi.fn(async (_groupId: string, _applicationId: string, _input: unknown) => initial);
     renderConcertApp(`/groups/band/ticket-applications/${initial.id}?edit=1`, apiOverrides(initial, { updateTicketApplication }));
-    expect(await screen.findByRole("heading", { name: "申込を直す" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "申込を編集" })).toBeTruthy();
     fireEvent.change(screen.getByLabelText("枚数"), { target: { value: "2" } });
     fireEvent.click(screen.getByRole("button", { name: "次へ" }));
     fireEvent.click(screen.getByRole("button", { name: "次へ" }));
@@ -329,7 +329,7 @@ describe("TW ticket distribution sheet", () => {
     });
     const updateTicketApplication = vi.fn(async (_groupId: string, _applicationId: string, _input: unknown) => initial);
     renderConcertApp(`/groups/band/ticket-applications/${initial.id}?edit=1`, apiOverrides(initial, { updateTicketApplication }));
-    expect(await screen.findByRole("heading", { name: "申込を直す" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "申込を編集" })).toBeTruthy();
     fireEvent.click(screen.getByLabelText("コンビニ発券"));
     fireEvent.click(screen.getByRole("button", { name: "次へ" }));
     fireEvent.click(screen.getByRole("button", { name: "次へ" }));
@@ -595,15 +595,15 @@ describe("TW ticket distribution sheet", () => {
 });
 
 describe("申込の削除", () => {
-  it("確かめの前には消さず、「やめる」で戻り、「消す」で1回だけ消す", async () => {
+  it("確かめの前には消さず、「やめる」で戻り、「削除する」で1回だけ消す", async () => {
     const deleteTicketApplication = vi.fn(async () => null);
     renderTicketDetail(ticketApplication(), { deleteTicketApplication });
 
-    fireEvent.click(await screen.findByRole("button", { name: "申込を消す" }));
+    fireEvent.click(await screen.findByRole("button", { name: "申込を削除" }));
     expect(deleteTicketApplication).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "やめる" }));
-    fireEvent.click(screen.getByRole("button", { name: "申込を消す" }));
-    fireEvent.click(screen.getByRole("button", { name: "消す" }));
+    fireEvent.click(screen.getByRole("button", { name: "申込を削除" }));
+    fireEvent.click(screen.getByRole("button", { name: "削除する" }));
 
     await waitFor(() => expect(deleteTicketApplication).toHaveBeenCalledTimes(1));
     expect(deleteTicketApplication).toHaveBeenCalledWith("band", "application-1");

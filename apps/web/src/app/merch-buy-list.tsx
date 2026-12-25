@@ -53,10 +53,10 @@ function PurchaseStatusSelect({
         value={item.purchaseStatus ?? ""}
         onChange={(event) => onSelect(item, event.currentTarget.value)}
       >
-        <option disabled value="">印を付ける</option>
+        <option disabled value="">買えた？</option>
         <option value="bought">買えた</option>
         <option value="sold_out">売り切れ</option>
-        {item.purchaseStatus === null ? null : <option value="clear">印を外す</option>}
+        {item.purchaseStatus === null ? null : <option value="clear">まだ</option>}
       </select>
       <svg
         aria-hidden="true"

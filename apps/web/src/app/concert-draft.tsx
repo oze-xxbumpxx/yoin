@@ -60,8 +60,8 @@ export function ConcertDraftScreen() {
       }).catch((error: unknown) => { if (active) setLoadError(concertErrorText(error)); });
     return () => { active = false; };
   }, [api, groupId, draftId, isNew]);
-  if (loadError !== null) return <RegistrationScreen title="公演の下書き" group back><Notice message={loadError} /></RegistrationScreen>;
-  if (api === null || data === null) return <RegistrationScreen title="公演の下書き" group back><p className={detailClass}>読み込んでいます。</p></RegistrationScreen>;
+  if (loadError !== null) return <RegistrationScreen title="公演を追加" group back><Notice message={loadError} /></RegistrationScreen>;
+  if (api === null || data === null) return <RegistrationScreen title="公演を追加" group back><p className={detailClass}>読み込んでいます。</p></RegistrationScreen>;
   return <ConcertDraftForm key={data.draft?.id ?? "new"} groupId={groupId} data={data} api={api} navigate={navigate} />;
 }
 
@@ -304,7 +304,7 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
 
   return (
     <NavigationBlocker when={dirty && !action.pending}>{(blocker) => (
-    <RegistrationScreen title={draft === null ? "公演の下書き" : "公演の下書きを直す"} headingRef={setHeading} group back>
+    <RegistrationScreen title={draft === null ? "公演を追加" : "公演の下書きを編集"} headingRef={setHeading} group back>
       <form method="post" className="space-y-4" onSubmit={(event) => {
         event.preventDefault();
         if (!inputLocked) void action.run(saveAndNavigate, "save", concertErrorText);
@@ -323,19 +323,17 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
             ]}
           />
           {tourMode !== "none" && <div className="space-y-3 border-t border-border pt-4">
-            <label className={labelClass}>ツアーの選択
-              <select className={fieldClass} value={tourMode} onChange={(event) => { if (!inputLocked) changeTourMode(event.currentTarget.value as TourMode); }}>
-                <option value="existing" disabled={data.tours.length === 0}>登録済みから選ぶ</option>
-                <option value="new">新しく入力する</option>
+            <label className={labelClass}>ツアー
+              <select className={fieldClass} value={tourMode === "existing" ? tourId : ""} onChange={(event) => {
+                if (inputLocked) return;
+                const value = event.currentTarget.value;
+                if (value === "") changeTourMode("new");
+                else { setTourId(value); changeTourMode("existing"); }
+              }}>
+                {data.tours.map((tour) => <option key={tour.id} value={tour.id}>{tour.name}</option>)}
+                <option value="">新しいツアーを入力する</option>
               </select>
             </label>
-            {tourMode === "existing" && (
-              <label className={labelClass}>登録済みのツアー
-                <select className={fieldClass} value={tourId} onChange={(event) => { if (!inputLocked) setTourId(event.currentTarget.value); }}>
-                  {data.tours.map((tour) => <option key={tour.id} value={tour.id}>{tour.name}</option>)}
-                </select>
-              </label>
-            )}
             {tourMode === "new" && <>
               <label className={labelClass}>ツアー名<input className={fieldClass} value={tourName} onChange={(event) => { if (!inputLocked) setTourName(event.currentTarget.value); }} /></label>
               <label className={labelClass}>グッズ販売時間<input className={fieldClass} value={merchSalesInfo} onChange={(event) => { if (!inputLocked) setMerchSalesInfo(event.currentTarget.value); }} /></label>
@@ -347,17 +345,17 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
         {ordered().map((row, index) => {
           const position = index + 1;
           const errorFor = (field: ConcertRowField) => rowErrors[row.key]?.[field] === true;
-          const fieldError = (field: ConcertRowField) => errorFor(field) ? `${position}行目の${concertRowFieldLabel(field)}を確かめてください。` : null;
+          const fieldError = (field: ConcertRowField) => errorFor(field) ? `公演${position}の${concertRowFieldLabel(field)}を確かめてください。` : null;
           const describedBy = (field: ConcertRowField) => errorFor(field) ? `${row.key}-${field}-error` : undefined;
-          return <section aria-label={`${position}行目の公演`} key={row.key} className="space-y-3 rounded-2xl bg-card p-4">
+          return <section aria-label={`公演${position}`} key={row.key} className="space-y-3 rounded-2xl bg-card p-4">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-[13px] font-bold">{position}行目の公演</h2>
-              {rows.length > 1 && <button type="button" className="min-h-11 rounded-full px-3 text-[13px] text-muted-foreground" onClick={() => removeRow(row.key)}>この行を消す</button>}
+              <h2 className="text-[13px] font-bold">公演{position}</h2>
+              {rows.length > 1 && <button type="button" className="min-h-11 rounded-full px-3 text-[13px] text-muted-foreground" onClick={() => removeRow(row.key)}>この公演を削除</button>}
             </div>
             {data.toursAvailable && rows.length === 1 && <p className={detailClass}>
-              最後の1行は消せません。{deletableDraftId === null
-                ? <Link className="inline-flex min-h-11 items-center font-bold text-accent-ink underline underline-offset-2" to={`/groups/${groupId}/concerts`}>下書きごと消す</Link>
-                : <button type="button" className="inline-flex min-h-11 items-center font-bold text-accent-ink underline underline-offset-2" disabled={inputLocked} onClick={() => setConfirmingDelete(true)}>下書きごと消す</button>}
+              公演は1件以上必要です。{deletableDraftId === null
+                ? <Link className="inline-flex min-h-11 items-center font-bold text-accent-ink underline underline-offset-2" to={`/groups/${groupId}/concerts`}>下書きごと削除</Link>
+                : <button type="button" className="inline-flex min-h-11 items-center font-bold text-accent-ink underline underline-offset-2" disabled={inputLocked} onClick={() => setConfirmingDelete(true)}>下書きごと削除</button>}
               で全部消せます。
             </p>}
             <FieldError id={`${row.key}-title-error`} message={fieldError("title")} />
@@ -377,13 +375,10 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
           </section>;
         })}
 
-        {data.toursAvailable && <section className="space-y-2 rounded-2xl bg-card p-4">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-[13px] font-bold">公演の行</h2>
-            <Button variant="outline" className="min-h-11 px-3 text-[13px]" disabled={rows.length >= concertLimit || action.pending} onClick={addRow}>公演を足す</Button>
-          </div>
-          {rows.length >= concertLimit && <p className={detailClass}>公演は50件までです。これ以上は足せません。</p>}
-        </section>}
+        {data.toursAvailable && <div className="space-y-2">
+          <Button variant="outline" className="min-h-12 w-full" disabled={rows.length >= concertLimit || action.pending} onClick={addRow}>公演を追加</Button>
+          {rows.length >= concertLimit && <p className={detailClass}>公演は50件までです。これ以上は追加できません。</p>}
+        </div>}
         </fieldset>
 
         <section id="draft-review" aria-labelledby="draft-review-heading" className="space-y-4 rounded-2xl bg-card p-4">
@@ -392,7 +387,7 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
             <p className={`${detailClass} mt-1`}>入力した内容を確かめて、保存か確定に進みます。</p>
           </div>
           {data.toursAvailable && <div className="rounded-xl bg-secondary px-3 py-2 text-[13px]">
-            <span className="font-bold text-muted-foreground">種類</span>
+            <span className="font-bold text-muted-foreground">{tourMode === "none" ? "種類" : "ツアー"}</span>
             <span className="ml-3 font-bold wrap-anywhere">{tourMode === "none" ? "単発・フェス" : tourMode === "existing" ? data.tours.find((tour) => tour.id === tourId)?.name ?? "登録済みのツアー" : tourName.trim() === "" ? "ツアー名未定" : tourName.trim()}</span>
           </div>}
           <ol className="grid gap-2">
@@ -421,15 +416,15 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
             {deletableDraftId !== null && (confirmingDelete ? (
               <InlineConfirm
                 message="保存した下書きが消えます。元に戻せません。"
-                confirmLabel="消す"
+                confirmLabel="削除する"
                 pending={action.pending && action.pendingAction === "delete"}
-                pendingLabel={<ActionProgress>消しています</ActionProgress>}
+                pendingLabel={<ActionProgress>削除しています</ActionProgress>}
                 disabled={inputLocked}
                 onCancel={() => setConfirmingDelete(false)}
                 onConfirm={() => void action.run(deleteDraft, "delete", concertErrorText)}
               />
             ) : (
-              <Button variant="danger" className="mx-auto mt-2" disabled={inputLocked} onClick={() => setConfirmingDelete(true)}>下書きを消す</Button>
+              <Button variant="danger" className="mx-auto mt-2" disabled={inputLocked} onClick={() => setConfirmingDelete(true)}>下書きを削除</Button>
             ))}
           </div>
         </section>
@@ -540,7 +535,7 @@ function ArtistFields({ row, data, error, change }: {
       <h3 className="text-[13px] font-bold">アーティスト</h3>
       <Button variant="outline" className="min-h-11 px-3 text-[13px]" onClick={() => updateEntries((entries) => [...entries, {
         key: newRequestId(), existing: data.artists.length > 0, artistId: data.artists[0]?.id ?? "", name: "",
-      }])}>アーティストを足す</Button>
+      }])}>アーティストを追加</Button>
     </div>
     <FieldError id={`${row.key}-artists-error`} message={error} />
     {row.artistEntries.length === 0 && <p className={detailClass}>アーティストはあとで入力できます。</p>}

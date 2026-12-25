@@ -107,7 +107,7 @@ describe("W03 concert detail", () => {
     expect(document.querySelectorAll("[data-countdown-tick]")).toHaveLength(0);
     expect(within(overview).queryByText("開場")).toBeNull();
     expect(within(overview).getByText("開演")).toBeTruthy();
-    expect(within(overview).getByLabelText("出演者").textContent).toContain("First Act");
+    expect(within(overview).getByLabelText("アーティスト").textContent).toContain("First Act");
     expect(screen.queryByRole("link", { name: "公式サイト" })).toBeNull();
     expect(screen.queryByText("Shibuya")).toBeNull();
     expect(screen.queryByLabelText("公演の券")).toBeNull();
@@ -199,7 +199,7 @@ describe("W03 concert detail", () => {
     expect(within(overview).queryByText("本日")).toBeNull();
     expect(within(overview).queryByText("開演")).toBeNull();
     expect(within(overview).queryByText("開場")).toBeNull();
-    expect(within(overview).queryByLabelText("出演者")).toBeNull();
+    expect(within(overview).queryByLabelText("アーティスト")).toBeNull();
   });
 
   it("shows TODAY and the same-day badge on the concert date", async () => {
@@ -411,7 +411,7 @@ describe("AW concert attendance", () => {
       createAttendance,
     });
 
-    expect(await screen.findByText("0人が行く")).toBeTruthy();
+    expect(await screen.findByText("行く予定の人はまだいません")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "行く" }));
 
     expect(await screen.findByText("1人が行く")).toBeTruthy();
@@ -473,7 +473,7 @@ describe("AW concert attendance", () => {
     await waitFor(() => expect(cancelAttendance).toHaveBeenCalledTimes(1));
     expect(cancelAttendance).toHaveBeenCalledWith("band", "attendance-ben");
     expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(await screen.findByText("0人が行く")).toBeTruthy();
+    expect(await screen.findByText("行く予定の人はまだいません")).toBeTruthy();
     expect(concertAttendances).toHaveBeenCalledTimes(2);
   });
 
@@ -515,7 +515,7 @@ describe("AW concert attendance", () => {
     fireEvent.click(await screen.findByRole("button", { name: "参戦をやめる" }));
     await waitFor(() => expect(cancelAttendance).toHaveBeenCalledTimes(1));
     expect(cancelAttendance).toHaveBeenCalledWith("band", "attendance-ben");
-    expect(await screen.findByText("0人が行った")).toBeTruthy();
+    expect(await screen.findByText("行った人はまだいません")).toBeTruthy();
   });
 
   it("AW-04 shows past members' seats, companions, hidden companion counts and comments, with names only without records", async () => {
@@ -645,7 +645,7 @@ describe("AW concert attendance", () => {
     const button = await screen.findByRole("button", { name: "行く" });
     fireEvent.click(button);
     first.reject(new RegistrationError(500, "internal"));
-    expect(await screen.findByText("0人が行く")).toBeTruthy();
+    expect(await screen.findByText("行く予定の人はまだいません")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "行く" }));
     await waitFor(() => expect(createAttendance).toHaveBeenCalledTimes(2));
     const firstId = (createAttendance.mock.calls[0]?.[2] as { id: string }).id;
@@ -667,12 +667,12 @@ describe("AW concert attendance", () => {
       createAttendance,
     });
 
-    expect(await screen.findByText("0人が行く")).toBeTruthy();
+    expect(await screen.findByText("行く予定の人はまだいません")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "行く" }));
     expect(await screen.findByText("1人が行く")).toBeTruthy();
     request.reject(new RegistrationError(409, "already_exists"));
 
-    expect(await screen.findByText("0人が行く")).toBeTruthy();
+    expect(await screen.findByText("行く予定の人はまだいません")).toBeTruthy();
     expect((await screen.findByRole("alert")).textContent).toContain("同じ登録がすでにあります。");
     expect(concertAttendances).toHaveBeenCalledTimes(1);
   });
@@ -693,7 +693,7 @@ describe("AW concert attendance", () => {
 
     expect(await screen.findByText("1人が行く")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "行く" }));
-    expect(await screen.findByText("0人が行く")).toBeTruthy();
+    expect(await screen.findByText("行く予定の人はまだいません")).toBeTruthy();
     request.reject(new Error("secret database detail"));
 
     expect(await screen.findByText("1人が行く")).toBeTruthy();
@@ -753,7 +753,7 @@ describe("AW concert attendance", () => {
       createAttendance,
     });
 
-    expect(await screen.findByText("0人が行く")).toBeTruthy();
+    expect(await screen.findByText("行く予定の人はまだいません")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "行く" }));
     await waitFor(() => expect(createAttendance).toHaveBeenCalledTimes(1));
     await view.router.navigate("/groups/band/concerts/other");

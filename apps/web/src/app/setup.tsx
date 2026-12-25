@@ -17,7 +17,7 @@ export function Setup() {
   useEffect(() => { nextStage.current?.focus(); }, [stage]);
   const title = stage === "details" ? "最初のオーナーになる" : stage === "recover" ? "オーナーを戻す" : "はじめの登録";
   const eyebrow = stage === "verify" ? "STEP 1 / 2" : stage === "details" ? "STEP 2 / 2" : undefined;
-  const description = stage === "verify" ? "最初のオーナーを作ります。配置のときに決めた、はじめの合言葉を入れてください。" : undefined;
+  const description = stage === "verify" ? "最初のオーナーを作ります。アプリを用意したときに決めた合言葉を入れてください。" : undefined;
   return (
     <RegistrationScreen
       title={title}

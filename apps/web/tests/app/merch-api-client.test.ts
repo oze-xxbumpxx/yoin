@@ -157,7 +157,7 @@ describe("merch display utils", () => {
     expect(formatMerchAmount(null)).toBe("価格なし");
     expect(formatMerchQuantity(3)).toBe("3点");
     expect(formatMerchItemQuantity(3)).toBe("× 3");
-    expect(formatMerchTotalQuantity(3)).toBe("希望数 3");
+    expect(formatMerchTotalQuantity(3)).toBe("欲しい数 3");
     expect(merchItemInitial(" タオル")).toBe("タ");
     expect(merchItemInitial("😀グッズ")).toBe("😀");
     expect(merchImagesPausedMessage()).toBe("今月は画像を表示できません");

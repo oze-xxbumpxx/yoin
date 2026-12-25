@@ -78,7 +78,7 @@ export async function issueInvite(page: Page): Promise<string> {
 
 export async function joinInvite(page: Page, inviteUrl: string, displayName: string, groupName: string): Promise<string> {
   await page.goto(inviteUrl);
-  await expect(page.getByRole("heading", { name: "ログイン" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "招待に参加する" })).toBeVisible();
   await captureMobilePrScreen(page, "invite-login");
   await page.getByRole("button", { name: "パスキーを登録" }).click();
   await expect(page.getByRole("heading", { name: `「${groupName}」に招待されました。` })).toBeVisible({ timeout: passkeyTimeout });
@@ -113,7 +113,7 @@ async function fillConcertRow(row: Locator, input: ConcertRowInput, complete: bo
   await row.getByLabel("会場名").fill(input.venueName);
   await row.getByLabel("最寄り駅").fill(input.nearestStation);
   if ((await row.getByLabel("アーティスト名").count()) === 0) {
-    await row.getByRole("button", { name: "アーティストを足す" }).click();
+    await row.getByRole("button", { name: "アーティストを追加" }).click();
   }
   const inputMethod = row.getByLabel("入力方法");
   if ((await inputMethod.count()) > 0) {
@@ -123,7 +123,7 @@ async function fillConcertRow(row: Locator, input: ConcertRowInput, complete: bo
 }
 
 async function fillConcertDraft(page: Page, title: string, date: string, complete: boolean): Promise<void> {
-  await fillConcertRow(page.getByRole("region", { name: "1行目の公演" }), {
+  await fillConcertRow(page.getByRole("region", { name: "公演1", exact: true }), {
     title,
     date,
     venueName: "E2Eホール",
@@ -136,7 +136,7 @@ async function openNewConcertDraft(page: Page): Promise<void> {
   await groupNavigation(page).getByRole("link", { name: "公演" }).click();
   await expect(page.getByRole("heading", { name: "公演", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "公演を追加" }).click();
-  await expect(page.getByRole("heading", { name: "公演の下書き" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "公演を追加", level: 1 })).toBeVisible();
 }
 
 async function concertUrlFromList(page: Page, title: string): Promise<string> {
@@ -181,13 +181,13 @@ export async function createTourWithConcerts(page: Page, groupId: string, input:
 }): Promise<[string, string]> {
   await openNewConcertDraft(page);
   await page.getByRole("radio", { name: "ツアー" }).click();
-  await page.getByLabel("ツアーの選択").selectOption("new");
+  await page.getByRole("combobox", { name: "ツアー", exact: true }).selectOption("");
   await page.getByLabel("ツアー名").fill(input.tourName);
   await page.getByLabel("グッズ販売時間").fill(input.merchSalesInfo);
   await page.getByLabel("ツアーの公式サイトのURL").fill("https://example.invalid/tour");
-  await fillConcertRow(page.getByRole("region", { name: "1行目の公演" }), input.firstConcert, true);
-  await page.getByRole("button", { name: "公演を足す" }).click();
-  await fillConcertRow(page.getByRole("region", { name: "2行目の公演" }), input.secondConcert, true);
+  await fillConcertRow(page.getByRole("region", { name: "公演1", exact: true }), input.firstConcert, true);
+  await page.getByRole("button", { name: "公演を追加" }).click();
+  await fillConcertRow(page.getByRole("region", { name: "公演2", exact: true }), input.secondConcert, true);
   await captureConcertDraftScreens(page, "concert-tour-draft");
   await page.getByRole("button", { name: "公演を確定する" }).click();
   await expect(page).toHaveURL(new RegExp(`/groups/${groupId}/concerts/[0-9a-f-]+$`, "u"), { timeout: passkeyTimeout });
@@ -223,8 +223,8 @@ export async function createTicketApplication(page: Page, concertUrl: string, in
   pickupMethod?: "convenience" | "smart";
 }): Promise<string> {
   await page.goto(concertUrl);
-  await page.getByRole("link", { name: "申込を足す" }).click();
-  await expect(page.getByRole("heading", { name: "申込を足す" })).toBeVisible();
+  await page.getByRole("link", { name: "申込を追加" }).click();
+  await expect(page.getByRole("heading", { name: "申込を追加" })).toBeVisible();
   await page.getByLabel("受付名").fill(input.saleName);
   await page.getByLabel("枚数").fill(input.quantity);
   if (input.pickupMethod === "smart") await page.getByText("スマートチケット", { exact: true }).click();

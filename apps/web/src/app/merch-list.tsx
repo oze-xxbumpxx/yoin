@@ -257,6 +257,8 @@ function MerchItemRow({ item, imagesPaused, onOpen }: {
             {item.buyer === null
               ? <StatusBadge tone="accent">担当未定</StatusBadge>
               : <span className="min-w-0 text-[13px] font-bold wrap-anywhere">担当 {item.buyer.displayName}</span>}
+            {item.purchaseStatus === "bought" && <StatusBadge tone="success">買えた</StatusBadge>}
+            {item.purchaseStatus === "sold_out" && <StatusBadge tone="danger">売り切れ</StatusBadge>}
           </span>
         </span>
         <span aria-hidden="true" className="shrink-0 text-xl leading-none text-muted-foreground">›</span>
@@ -303,7 +305,7 @@ function QuantityStepper({ quantityInput, error, pending, onChange, onSave, onDe
       {error !== null && <p id="merch-quantity-error" role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-[13px] text-destructive">{error}</p>}
       <div className="grid grid-cols-2 gap-2">
         <Button type="button" variant="outline" disabled={pending} onClick={onSave}>数を保存</Button>
-        <Button type="button" variant="outline" disabled={pending || !canDelete} onClick={onDelete}>欲しい数を消す</Button>
+        <Button type="button" variant="outline" disabled={pending || !canDelete} onClick={onDelete}>欲しい数を削除</Button>
       </div>
     </section>
   );
@@ -361,12 +363,12 @@ function DeleteConfirmation({ text, pending, onCancel, onConfirm }: {
   return (
     <div role="alertdialog" aria-labelledby="merch-delete-title" aria-describedby="merch-delete-description" className="space-y-4 py-2">
       <div>
-        <h3 id="merch-delete-title" className="text-lg font-bold">この品目を消しますか。</h3>
+        <h3 id="merch-delete-title" className="text-lg font-bold">この品目を削除しますか。</h3>
         <p id="merch-delete-description" className="mt-2 text-[14px] leading-6 text-muted-foreground">{text}</p>
       </div>
       <div className="grid grid-cols-2 gap-3">
         <Button type="button" variant="outline" disabled={pending} onClick={onCancel}>戻る</Button>
-        <Button type="button" disabled={pending} onClick={onConfirm}>{pending ? <ActionProgress>消しています</ActionProgress> : "品目を消す"}</Button>
+        <Button type="button" disabled={pending} onClick={onConfirm}>{pending ? <ActionProgress>削除しています</ActionProgress> : "品目を削除"}</Button>
       </div>
     </div>
   );
@@ -606,7 +608,7 @@ function MerchItemSheet({ open, item, members, imagesPaused, pending, pendingAct
             onClear={() => void runAction("buyer", () => onClearBuyer(item))}
           />
           <form onSubmit={submitItem} className="space-y-4 border-t border-border pt-5">
-            <h3 className="text-[15px] font-bold">品目を直す</h3>
+            <h3 className="text-[15px] font-bold">品目を編集</h3>
             <label className="block text-[13px] font-bold">
               品名
               <input
@@ -651,7 +653,7 @@ function MerchItemSheet({ open, item, members, imagesPaused, pending, pendingAct
           </form>
           <div className="border-t border-border pt-4">
             <button type="button" disabled={pending} onClick={startDelete} className="min-h-11 rounded-full px-2 text-[14px] font-bold text-destructive focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50">
-              品目を消す
+              品目を削除
             </button>
           </div>
         </div>
@@ -881,19 +883,19 @@ export function MerchList() {
                     </Link>
                     <button
                       type="button"
-                      aria-label={`${draft.name}の下書きを消す`}
+                      aria-label={`${draft.name}の下書きを削除`}
                       disabled={pendingAction !== null}
                       onClick={() => setConfirmingDraftId(draft.id)}
                       className="min-h-11 rounded-full px-2 text-[13px] font-bold text-destructive focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
                     >
-                      消す
+                      削除
                     </button>
                     {confirmingDraftId === draft.id && (
                       <InlineConfirm
                         message={`「${draft.name}」の下書きが消えます。元に戻せません。`}
-                        confirmLabel="下書きを消す"
+                        confirmLabel="下書きを削除"
                         pending={pendingAction === "draft"}
-                        pendingLabel={<ActionProgress>消しています</ActionProgress>}
+                        pendingLabel={<ActionProgress>削除しています</ActionProgress>}
                         disabled={pendingAction !== null}
                         onCancel={() => setConfirmingDraftId(null)}
                         onConfirm={() => void runAction("draft", async () => {

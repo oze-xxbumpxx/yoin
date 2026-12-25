@@ -247,7 +247,7 @@ test("S-15: グッズリストと品目の詳細を撮り、欲しい数と担�
   await expect(page.getByRole("link", { name: "買う物" })).toBeVisible();
   await expect(page.getByRole("link", { name: "頼んだ物" })).toBeVisible();
   await expect(page.getByText(shirtName)).toBeVisible();
-  await expect(page.getByText("¥5,000・希望数 3")).toBeVisible();
+  await expect(page.getByText("¥5,000・欲しい数 3")).toBeVisible();
   await expect(page.getByText("担当未定").first()).toBeVisible();
   await captureMobilePrScreen(page, "merch-list");
 

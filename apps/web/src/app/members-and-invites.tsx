@@ -92,8 +92,31 @@ function MemberRecovery({ issue }: { issue: (data: { id: string }) => Promise<{ 
           attempt.current = null;
         });
       }}>{action.pending ? <ActionProgress>発行中</ActionProgress> : "戻すリンク"}</Button>
-      {url !== null && <input aria-label="アカウントを戻すリンク" className="w-40 rounded-md border border-input bg-secondary px-2 py-1 text-[13px]" value={url} readOnly onFocus={(event) => event.currentTarget.select()} />}
+      {url !== null && <input aria-label="アカウントを戻すリンク" className="w-40 rounded-md border border-input bg-secondary px-2 py-1 text-base" value={url} readOnly onFocus={(event) => event.currentTarget.select()} />}
+      {url !== null && <LinkActions url={url} />}
       <Notice message={action.message} />
+    </div>
+  );
+}
+
+function LinkActions({ url }: { url: string }) {
+  const [copied, setCopied] = useState<boolean | null>(null);
+  const [shareable, setShareable] = useState(false);
+  useEffect(() => {
+    setShareable(typeof navigator.share === "function");
+  }, []);
+  useEffect(() => {
+    setCopied(null);
+  }, [url]);
+  return (
+    <div className="grid gap-2">
+      <div className="flex gap-2">
+        <Button variant="outline" size="sm" className="min-h-11 flex-1" onClick={() => {
+          void Promise.resolve(navigator.clipboard?.writeText(url)).then(() => setCopied(navigator.clipboard !== undefined), () => setCopied(false));
+        }}>コピー</Button>
+        {shareable && <Button variant="outline" size="sm" className="min-h-11 flex-1" onClick={() => { void navigator.share({ url }).catch(() => undefined); }}>共有</Button>}
+      </div>
+      <p role="status" className="text-[13px] text-muted-foreground empty:hidden">{copied === null ? "" : copied ? "コピーしました。" : "コピーできませんでした。欄を長押ししてください。"}</p>
     </div>
   );
 }
@@ -149,6 +172,7 @@ export function InviteForm({ issue }: {
       <Button className="w-full" type="submit" aria-busy={action.pending} disabled={action.pending}>{action.pending ? <ActionProgress>発行しています</ActionProgress> : "招待リンクを発行"}</Button>
       {url !== null && <>
         <label className={labelClass}>招待リンク<input className={fieldClass + " bg-secondary"} value={url} aria-describedby="invite-link-help" readOnly onFocus={(event) => event.currentTarget.select()} /></label>
+        <LinkActions url={url} />
         <p id="invite-link-help" className={detailClass}>このリンクを、参加してほしい人に渡してください。</p>
       </>}
     </form>

@@ -307,7 +307,7 @@ function PastAttendances({
     <>
       {filterGroups.length > 0 && (
         <nav aria-label="行った公演の年" className="space-y-3">
-          <div className="flex rounded-xl bg-card p-1">
+          {filterGroups.length > 1 && <div className="flex rounded-xl bg-card p-1">
             {filterGroups.map((group) => (
               <button
                 key={group.decade}
@@ -320,7 +320,7 @@ function PastAttendances({
                 {group.decade}年代
               </button>
             ))}
-          </div>
+          </div>}
           <div id="attendance-year-filter" className="flex gap-12 overflow-x-auto px-1 pb-1">
             <button
               type="button"

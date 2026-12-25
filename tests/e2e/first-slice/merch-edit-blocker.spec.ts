@@ -97,7 +97,7 @@ test("MX-03: グッズのある公演の編集画面に消せない理由が出�
 
   await page.goto(`${origin}/groups/${groupId}/concerts/${concert}/edit`);
   await expect(page.getByRole("heading", { name: "公演の編集" })).toBeVisible();
-  const reason = page.getByText("グッズが残っているので消せません。公演限定グッズが1件、中身のあるグッズリストが1件あります。");
+  const reason = page.getByText("公演限定グッズが1件、品目があるグッズリストが1件残っています。");
   await reason.scrollIntoViewIfNeeded();
   await expect(reason).toBeVisible();
   await expect(page.getByRole("button", { name: "公演を削除" })).toHaveCount(0);

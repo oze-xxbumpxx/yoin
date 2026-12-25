@@ -144,7 +144,7 @@ describe("W04 ticket application screen privacy and seat selection", () => {
     expect(await screen.findByRole("link", { name: "編集" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "チケット申込" }).getAttribute("tabindex")).toBe("-1");
     expect(screen.getByRole("button", { name: "入金済みにする" })).toBeTruthy();
-    expect(screen.getByText("前日 20:00 と 3時間前に予約してあります。")).toBeTruthy();
+    expect(screen.getByText("前日 20:00 と 3時間前に通知します。")).toBeTruthy();
     expect(screen.getByRole("link", { name: "通知先を登録すると届きます" }).getAttribute("href")).toBe("/groups/g/push");
     expect(screen.getByLabelText("申込の段階").textContent?.match(/✓/gu)).toHaveLength(1);
   });

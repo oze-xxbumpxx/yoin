@@ -86,8 +86,8 @@ async function createConcertAtDate(page: Page, groupId: string, input: ConcertIn
   await page.getByRole("navigation", { name: "グループのナビゲーション" }).getByRole("link", { name: "公演" }).click();
   await expect(page.getByRole("heading", { name: "公演", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "公演を追加" }).click();
-  await expect(page.getByRole("heading", { name: "公演の下書き" })).toBeVisible();
-  const row = page.getByRole("region", { name: "1行目の公演" });
+  await expect(page.getByRole("heading", { name: "公演を追加", level: 1 })).toBeVisible();
+  const row = page.getByRole("region", { name: "公演1" });
   await row.getByLabel("公演名").fill(input.title);
   await row.getByLabel("公演日").fill(input.date);
   await row.getByLabel("開場").fill("17:30");
@@ -96,7 +96,7 @@ async function createConcertAtDate(page: Page, groupId: string, input: ConcertIn
   await row.getByLabel("会場の選択").selectOption("new");
   await row.getByLabel("会場名").fill(input.venueName);
   await row.getByLabel("最寄り駅").fill("E2E駅");
-  await row.getByRole("button", { name: "アーティストを足す" }).click();
+  await row.getByRole("button", { name: "アーティストを追加" }).click();
   const inputMethod = row.getByLabel("入力方法");
   if ((await inputMethod.count()) > 0) await inputMethod.selectOption("new");
   await row.getByLabel("アーティスト名").fill(input.artistName);
@@ -164,7 +164,7 @@ test("AX-01: 2人で参戦と同行者の知らせを通し、参戦の画面を
 
   await ownerPage.goto(`${futureUrl}/edit`);
   await expect(ownerPage.getByRole("heading", { name: "公演の編集" })).toBeVisible();
-  const blocker = ownerPage.getByText("参戦が1人あるので消せません。");
+  const blocker = ownerPage.getByText("参戦が1人が残っています。");
   await expect(blocker).toBeVisible();
   await expect(ownerPage.getByRole("button", { name: "公演を削除" })).toHaveCount(0);
   await blocker.scrollIntoViewIfNeeded();

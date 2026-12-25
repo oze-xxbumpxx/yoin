@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { Link, Navigate, useLocation, useNavigate } from "react-router";
+import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router";
 import { Button } from "../components/ui/button";
 import { ConcertArtEntryHeader } from "../components/ui/concert-art";
 import { InitialAvatar } from "../components/ui/initial-avatar";
 import { StatusBadge } from "../components/ui/status-badge";
 import { useAccount } from "./account-provider";
 import { memberColor } from "./member-color";
+import { myGroupNavigationState } from "./my-navigation";
 import { RegistrationError } from "./registration";
 import type { PushSubscription } from "./registration";
 import { ActionProgress, Notice, PasskeyIcon, RegistrationScreen, registrationMessage, requirePasskeySupport, useAction } from "./registration-screen";
@@ -45,9 +46,10 @@ export function Login() {
   if (account?.account?.kind === "provisional" && returnTo !== null && token !== null) return <Navigate replace to={returnTo} />;
   const fromInvite = token !== null && returnTo !== null;
   const provisional = account?.account?.kind === "provisional";
+  const title = fromInvite ? "招待に参加する" : "ログイン";
   const description = fromInvite || provisional ? undefined : "この端末に保存したパスキーでログインします。顔認証や指紋などで確かめるので、パスワードは要りません。";
   return (
-    <RegistrationScreen title="ログイン" header={<ConcertArtEntryHeader title="ログイン" description={description} homeLink={false} />}>
+    <RegistrationScreen title={title} header={<ConcertArtEntryHeader title={title} description={description} homeLink={false} />}>
       <Notice message={action.message ?? destinationError ?? (account?.loadError != null ? registrationMessage(account.loadError) : null)} />
       <div className="grid gap-3">
         {provisional
@@ -73,7 +75,7 @@ export function Login() {
               requirePasskeySupport();
               await account.signIn();
             }, "signIn");
-          }}>{action.pendingAction === "signIn" ? <ActionProgress>パスキーを確かめています</ActionProgress> : <><PasskeyIcon />パスキーでログイン</>}</Button>
+          }}>{action.pendingAction === "signIn" ? <ActionProgress>パスキーを確かめています</ActionProgress> : <><PasskeyIcon />{fromInvite ? "パスキーを持っている人はログイン" : "パスキーでログイン"}</>}</Button>
         </>}
         <Link to="/" className="grid min-h-11 place-items-center rounded-lg font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">トップへ戻る</Link>
         {!fromInvite && !provisional && (
@@ -88,6 +90,7 @@ export function Login() {
 }
 
 export function AccountSettings() {
+  const { groupId } = useParams();
   const account = useAccount();
   const navigate = useNavigate();
   const action = useAction();
@@ -129,6 +132,14 @@ export function AccountSettings() {
             </div>
           </div>
         )}
+        {groupId !== undefined && <nav aria-label="参戦の記録" className="grid overflow-hidden rounded-2xl bg-card">
+          {[["/me/attendances?tab=past", "自分の参戦"], ["/me/artist-summary", "アーティストごと"]].map(([to, label]) => (
+            <Link key={label} to={to as string} state={myGroupNavigationState(groupId)} className="flex min-h-14 items-center gap-3 border-border px-4 font-bold not-last:border-b focus-visible:outline-2 focus-visible:outline-ring">
+              <span className="flex-1">{label}</span>
+              <span aria-hidden="true" className="text-muted-foreground">›</span>
+            </Link>
+          ))}
+        </nav>}
         <section className="grid gap-3" aria-labelledby="account-notification">
           <h2 id="account-notification" className="text-[15px] font-bold">通知</h2>
           <span id="account-notification-status" className="sr-only">{subscriptionStatus}</span>

@@ -109,6 +109,9 @@ function HomeContent({ groupId }: { groupId: string }) {
 
   return (
     <RegistrationScreen title={data.group.name} group header={header}>
+      {data.group.kind === "shared" && data.members.length === 1 && (
+        <Button asChild variant="outline" className="w-full"><Link to="members">仲間を招待する</Link></Button>
+      )}
       <section className="space-y-3" aria-labelledby="home-next-concert">
         <div className="flex items-baseline justify-between gap-3">
           <h2 id="home-next-concert" className="text-[15px] font-bold">次の公演</h2>

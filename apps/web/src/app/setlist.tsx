@@ -93,6 +93,7 @@ function SetlistForm({ groupId, concertId, data, api }: {
   const [version, setVersion] = useState(data.setlist.version);
   const [meta, setMeta] = useState<SetlistMeta>({ updatedBy: data.setlist.updatedBy, updatedAt: data.setlist.updatedAt });
   const [pasteText, setPasteText] = useState("");
+  const [openRows, setOpenRows] = useState<ReadonlySet<string>>(new Set());
   const [pasteMessage, setPasteMessage] = useState<string | null>(null);
   const [conflict, setConflict] = useState<SetlistCurrent | null>(null);
   const action = useAction<"save">();
@@ -232,9 +233,13 @@ function SetlistForm({ groupId, concertId, data, api }: {
                     onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }}
                     onChange={(event) => updateRow(row.key, { title: event.currentTarget.value.replace(/[\r\n]+/gu, " ") })}
                   />
+                  <button type="button" aria-label={`${index + 1}曲目の詳細と並べ替え`} aria-expanded={openRows.has(row.key)} className="grid size-11 shrink-0 place-items-center rounded-full text-lg font-bold text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring" onClick={() => setOpenRows((current) => {
+                    const next = new Set(current);
+                    if (!next.delete(row.key)) next.add(row.key);
+                    return next;
+                  })}>…</button>
                 </div>
-                <details className="ml-11">
-                  <summary className="flex min-h-11 cursor-pointer items-center text-[13px] font-bold text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring">詳細・並べ替え</summary>
+                <div className="ml-11" hidden={!openRows.has(row.key)}>
                   <div className="grid gap-3 pb-3 pt-1">
                     <label className={labelClass}>メモ
                       <input className={fieldClass} aria-label={`${index + 1}曲目のメモ`} value={row.note} disabled={action.pending} onChange={(event) => updateRow(row.key, { note: event.currentTarget.value })} />
@@ -248,10 +253,10 @@ function SetlistForm({ groupId, concertId, data, api }: {
                     <div className="grid grid-cols-3 gap-2">
                       <Button variant="outline" className="min-h-11 px-2 text-[13px]" aria-label={`${index + 1}曲目を上へ`} disabled={index === 0 || action.pending} onClick={() => moveRow(row.key, -1)}>上へ</Button>
                       <Button variant="outline" className="min-h-11 px-2 text-[13px]" aria-label={`${index + 1}曲目を下へ`} disabled={index === rows.length - 1 || action.pending} onClick={() => moveRow(row.key, 1)}>下へ</Button>
-                      <button type="button" className="min-h-11 rounded-full px-2 text-[13px] font-bold text-muted-foreground" disabled={action.pending} onClick={() => removeRow(row.key)}>消す</button>
+                      <button type="button" className="min-h-11 rounded-full px-2 text-[13px] font-bold text-muted-foreground" disabled={action.pending} onClick={() => removeRow(row.key)}>削除</button>
                     </div>
                   </div>
-                </details>
+                </div>
               </li>)}
             </ol>
           )}
@@ -263,7 +268,7 @@ function SetlistForm({ groupId, concertId, data, api }: {
             <label className={labelClass}>貼り付け文
               <textarea className={`${fieldClass} min-h-32 py-3`} value={pasteText} disabled={action.pending} onChange={(event) => setPasteText(event.currentTarget.value)} />
             </label>
-            <Button variant="outline" disabled={action.pending || pasteText.trim() === ""} onClick={addPastedItems}>分けて曲目に足す</Button>
+            <Button variant="outline" disabled={action.pending || pasteText.trim() === ""} onClick={addPastedItems}>分けて曲目に追加</Button>
             {pasteMessage !== null && <p className="rounded-xl bg-secondary px-3 py-2 text-[13px]">{pasteMessage}</p>}
           </div>
         </details>
@@ -281,7 +286,7 @@ function SetlistHeader({ headingRef, pending, disabled }: {
 }) {
   return (
     <div className="grid grid-cols-[44px_1fr_44px] items-center gap-2">
-      <Link to=".." aria-label="戻る" className="grid size-11 place-items-center rounded-full bg-card text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+      <Link to=".." aria-label="戻る" className="grid size-11 place-items-center rounded-full bg-secondary text-secondary-foreground focus-visible:outline-2 focus-visible:outline-ring">
         <svg aria-hidden="true" viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m15 6-6 6 6 6" /></svg>
       </Link>
       <h1 ref={headingRef} tabIndex={-1} className="text-[22px] font-bold focus-visible:outline-none">セトリ</h1>
