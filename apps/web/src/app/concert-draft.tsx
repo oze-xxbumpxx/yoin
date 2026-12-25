@@ -1,6 +1,7 @@
 import { useRef, useState, useEffect } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Button } from "../components/ui/button";
+import { InlineConfirm } from "../components/ui/inline-confirm";
 import { SegmentedControl } from "../components/ui/segmented-control";
 import { RegistrationError } from "./registration";
 import type {
@@ -108,6 +109,7 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
   const [rows, setRows] = useState<ConcertRow[]>(() => initialRows(draft, data));
   const [rowErrors, setRowErrors] = useState<RowErrors>({});
   const [confirmUncertain, setConfirmUncertain] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deletableDraftId, setDeletableDraftId] = useState(draft?.id ?? null);
   const action = useAction<"save" | "confirm" | "delete">();
   const inputLocked = action.pending || confirmUncertain;
@@ -355,7 +357,7 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
             {data.toursAvailable && rows.length === 1 && <p className={detailClass}>
               最後の1行は消せません。{deletableDraftId === null
                 ? <Link className="inline-flex min-h-11 items-center font-bold text-accent-ink underline underline-offset-2" to={`/groups/${groupId}/concerts`}>下書きごと消す</Link>
-                : <button type="button" className="inline-flex min-h-11 items-center font-bold text-accent-ink underline underline-offset-2" disabled={action.pending} onClick={() => void action.run(deleteDraft, "delete", concertErrorText)}>下書きごと消す</button>}
+                : <button type="button" className="inline-flex min-h-11 items-center font-bold text-accent-ink underline underline-offset-2" disabled={inputLocked} onClick={() => setConfirmingDelete(true)}>下書きごと消す</button>}
               で全部消せます。
             </p>}
             <FieldError id={`${row.key}-title-error`} message={fieldError("title")} />
@@ -416,7 +418,19 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
             <Button className="min-h-14 rounded-2xl text-base" aria-busy={action.pending && action.pendingAction === "confirm"} disabled={action.pending} onClick={() => void action.run(confirm, "confirm", concertErrorText)}>
               {action.pending && action.pendingAction === "confirm" ? <ActionProgress>確定しています</ActionProgress> : "公演を確定する"}
             </Button>
-            {deletableDraftId !== null && <Button variant="danger" className="mx-auto mt-2" disabled={inputLocked} onClick={() => void action.run(deleteDraft, "delete", concertErrorText)}>下書きを消す</Button>}
+            {deletableDraftId !== null && (confirmingDelete ? (
+              <InlineConfirm
+                message="保存した下書きが消えます。元に戻せません。"
+                confirmLabel="消す"
+                pending={action.pending && action.pendingAction === "delete"}
+                pendingLabel={<ActionProgress>消しています</ActionProgress>}
+                disabled={inputLocked}
+                onCancel={() => setConfirmingDelete(false)}
+                onConfirm={() => void action.run(deleteDraft, "delete", concertErrorText)}
+              />
+            ) : (
+              <Button variant="danger" className="mx-auto mt-2" disabled={inputLocked} onClick={() => setConfirmingDelete(true)}>下書きを消す</Button>
+            ))}
           </div>
         </section>
       </form>

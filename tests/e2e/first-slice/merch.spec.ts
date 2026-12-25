@@ -587,6 +587,9 @@ test("MX-01: 重複品目の削除影響を確かめ、公演編集に消せな�
 
   await page.goto(merchUrl);
   await expect(page.getByRole("heading", { name: "グッズ", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: `${leftoverDraftName}の下書きを消す` }).click();
+  await captureMobilePrScreen(page, "mx01-s15-draft-delete-confirm");
+  await page.getByRole("button", { name: "やめる" }).click();
   const sheet = await openItemSheet(page, shirtName, 1);
   await sheet.getByRole("button", { name: "品目を消す" }).click();
   const confirmation = page.getByRole("alertdialog", { name: "この品目を消しますか。" });

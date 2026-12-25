@@ -407,6 +407,9 @@ test("X01: オーナーと2人目が公演と申込を受取済みまで進め�
   await expect(flow.member.page.getByRole("heading", { name: "チケット申込" })).toBeVisible();
   await progressTicketToPickedUp(flow.member.page);
   for (const width of [390, 375] as const) await expectTicketApplicationMobileLayout(flow.member.page, width);
+  await flow.member.page.getByRole("button", { name: "申込を消す" }).click();
+  await capturePrScreen(flow.member.page, "ticket-delete-confirm");
+  await flow.member.page.getByRole("button", { name: "やめる" }).click();
 
   const concertId = flow.concertUrl.split("/concerts/")[1];
   if (concertId === undefined) throw new Error("concert id is missing");

@@ -646,6 +646,8 @@ describe("MW-20 S-15 drafts", () => {
     expect(screen.getByRole("link", { name: "ツアータオルを開く" }).getAttribute("href")).toBe(`/groups/band/concerts/${concertId}/merch-drafts/${tourDraftId}`);
 
     fireEvent.click(screen.getByRole("button", { name: "ツアータオルの下書きを消す" }));
+    expect(deleteMerchDraft).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "下書きを消す" }));
     await waitFor(() => expect(deleteMerchDraft).toHaveBeenCalledWith("band", tourDraftId));
     await waitFor(() => expect(screen.queryByText("ツアータオル")).toBeNull());
     expect(merchDrafts).toHaveBeenCalledTimes(2);
