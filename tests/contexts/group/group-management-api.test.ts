@@ -1383,19 +1383,35 @@ describe("GAPI withdrawal", () => {
     expect(fixture.catalog.sqlite.prepare("SELECT count(*) AS count FROM auth_session WHERE userId = ?").get(user.auth)?.count).toBe(1);
   });
 
-  it("keeps the withdrawal batch size constant when the user owns many groups", async () => {
-    withdrawalOwnedGroups();
-    for (let index = 0; index < 8; index += 1) {
+  it("keeps the withdrawal batch size and bind counts constant when the user owns many groups", async () => {
+    const { transferGroup } = withdrawalOwnedGroups();
+    for (let index = 0; index < 50; index += 1) {
+      const authUserId = `auth-extra-${index}`;
+      const userId = `user-extra-${index}`;
+      fixture.catalog.sqlite.prepare("INSERT INTO auth_user (id, name, email, emailVerified, createdAt, updatedAt) VALUES (?, 'Extra', ?, 0, ?, ?)")
+        .run(authUserId, `${authUserId}@example.invalid`, start, start);
+      fixture.catalog.sqlite.prepare("INSERT INTO groups_users (id, auth_user_id, display_name, status, created_at) VALUES (?, ?, 'Extra', 'active', ?)")
+        .run(userId, authUserId, start);
+      fixture.catalog.sqlite.prepare("INSERT INTO groups_members (group_id, user_id, joined_at, status) VALUES (?, ?, ?, 'active')")
+        .run(transferGroup, userId, start + 3_000 + index);
+    }
+    for (let index = 0; index < 30; index += 1) {
       const groupId = fixture.catalog.id();
       insertOwnedGroup(groupId, `Sole ${index}`, "b");
       insertMembership(groupId, "b", start + 1_000 + index);
     }
     const db = fixture.catalog.db;
     let statementCount = 0;
+    let bindCounts: number[] = [];
+    let parameterCounts: number[] = [];
     const countingDb: GroupDatabase = {
-      prepare: (sql) => db.prepare(sql),
+      prepare(sql) {
+        parameterCounts.push((sql.match(/\?/gu) ?? []).length);
+        return db.prepare(sql);
+      },
       async batch<T>(statements: GroupStatement[]) {
         statementCount = statements.length;
+        bindCounts = statements.map((statement) => (statement as unknown as { values?: unknown[] }).values?.length ?? 0);
         return db.batch<T>(statements);
       },
     };
@@ -1405,6 +1421,8 @@ describe("GAPI withdrawal", () => {
     expect(response.status).toBe(202);
     expect(statementCount).toBeGreaterThan(0);
     expect(statementCount).toBeLessThanOrEqual(20);
+    expect(Math.max(...parameterCounts)).toBeLessThanOrEqual(100);
+    expect(Math.max(...bindCounts)).toBeLessThanOrEqual(100);
   });
 
   it("treats a withdrawal committed during a retry read as the already accepted response", async () => {

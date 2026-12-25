@@ -61,7 +61,7 @@ type WithdrawalContext = {
   memberships: WithdrawalMembership[];
   ownedGroups: WithdrawalOwnerGroup[];
   activeSharedGroupIds: string[];
-  activeCandidates: { groupId: string; userId: string }[];
+  activeCandidates: { groupId: string; userId: string; joinedAt: number }[];
   transfers: { groupId: string; nextOwnerUserId: string }[];
   closingGroupIds: string[];
 };
@@ -307,10 +307,10 @@ export function groupManagement({ db, now: clock }: { db: GroupDatabase; now?: (
     const successorRows = activeSharedIds.length === 0 ? [] : (await query(
       `SELECT m.group_id AS groupId, m.user_id AS userId, m.joined_at AS joinedAt
       FROM groups_members m JOIN groups_users u ON u.id = m.user_id
-      WHERE m.group_id IN (${activeSharedIds.map(() => "?").join(", ")})
+      WHERE m.group_id IN (SELECT value FROM json_each(?))
         AND m.user_id <> ? AND m.status = 'active' AND u.status = 'active'
       ORDER BY m.group_id, m.joined_at, m.user_id`,
-      ...activeSharedIds,
+      JSON.stringify(activeSharedIds),
       actor.id,
     ).all<{ groupId: string; userId: string; joinedAt: number }>()).results;
     const successors = new Map<string, string>();
@@ -332,7 +332,7 @@ export function groupManagement({ db, now: clock }: { db: GroupDatabase; now?: (
       memberships,
       ownedGroups,
       activeSharedGroupIds: activeSharedIds,
-      activeCandidates: successorRows.map((row) => ({ groupId: row.groupId, userId: row.userId })),
+      activeCandidates: successorRows.map((row) => ({ groupId: row.groupId, userId: row.userId, joinedAt: row.joinedAt })),
       transfers,
       closingGroupIds,
     };
@@ -358,11 +358,6 @@ export function groupManagement({ db, now: clock }: { db: GroupDatabase; now?: (
     };
   }
 
-  function tupleIn(rowCount: number, columnCount: number): string {
-    const tuple = `(${Array.from({ length: columnCount }, () => "?").join(", ")})`;
-    return `IN (${Array.from({ length: rowCount }, () => tuple).join(", ")})`;
-  }
-
   function withdrawalGuards(context: WithdrawalContext, jobId: WithdrawErasureJobId, childJobIds: DisbandErasureJobId[]) {
     const statements = [
       guard("SELECT 1 FROM groups_users WHERE id = ? AND status = 'active'", context.actorId),
@@ -371,46 +366,55 @@ export function groupManagement({ db, now: clock }: { db: GroupDatabase; now?: (
     ];
     if (context.memberships.length > 0) {
       statements.push(guard(
-        `SELECT 1 WHERE (SELECT count(*) FROM groups_members
-          WHERE user_id = ? AND (group_id, joined_at) ${tupleIn(context.memberships.length, 2)}) = ?`,
+        `SELECT 1 WHERE (SELECT count(*) FROM groups_members m
+          WHERE m.user_id = ? AND EXISTS (
+            SELECT 1 FROM json_each(?) je
+            WHERE json_extract(je.value, '$[0]') = m.group_id AND json_extract(je.value, '$[1]') = m.joined_at
+          )) = ?`,
         context.actorId,
-        ...context.memberships.flatMap((member) => [member.groupId, member.joinedAt]),
+        JSON.stringify(context.memberships.map((member) => [member.groupId, member.joinedAt])),
         context.memberships.length,
       ));
     }
     if (context.ownedGroups.length > 0) {
       statements.push(guard(
-        `SELECT 1 WHERE (SELECT count(*) FROM groups_groups
-          WHERE owner_user_id = ? AND (id, kind, status) ${tupleIn(context.ownedGroups.length, 3)}) = ?`,
+        `SELECT 1 WHERE (SELECT count(*) FROM groups_groups g
+          WHERE g.owner_user_id = ? AND EXISTS (
+            SELECT 1 FROM json_each(?) je
+            WHERE json_extract(je.value, '$[0]') = g.id AND json_extract(je.value, '$[1]') = g.kind AND json_extract(je.value, '$[2]') = g.status
+          )) = ?`,
         context.actorId,
-        ...context.ownedGroups.flatMap((group) => [group.groupId, group.kind, group.status]),
+        JSON.stringify(context.ownedGroups.map((group) => [group.groupId, group.kind, group.status])),
         context.ownedGroups.length,
       ));
     }
     if (context.activeSharedGroupIds.length > 0) {
-      const groupIds = context.activeSharedGroupIds.map(() => "?").join(", ");
       statements.push(guard(
         `SELECT 1 WHERE (SELECT count(*) FROM groups_members m JOIN groups_users u ON u.id = m.user_id
-          WHERE m.group_id IN (${groupIds}) AND m.user_id <> ? AND m.status = 'active' AND u.status = 'active') = ?`,
-        ...context.activeSharedGroupIds,
+          WHERE m.group_id IN (SELECT value FROM json_each(?))
+            AND m.user_id <> ? AND m.status = 'active' AND u.status = 'active') = ?`,
+        JSON.stringify(context.activeSharedGroupIds),
         context.actorId,
         context.activeCandidates.length,
       ));
       if (context.activeCandidates.length > 0) {
         statements.push(guard(
           `SELECT 1 WHERE (SELECT count(*) FROM groups_members m JOIN groups_users u ON u.id = m.user_id
-            WHERE (m.group_id, m.user_id) ${tupleIn(context.activeCandidates.length, 2)}
-              AND m.user_id <> ? AND m.status = 'active' AND u.status = 'active') = ?`,
-          ...context.activeCandidates.flatMap((member) => [member.groupId, member.userId]),
+            WHERE m.user_id <> ? AND m.status = 'active' AND u.status = 'active' AND EXISTS (
+              SELECT 1 FROM json_each(?) je
+              WHERE json_extract(je.value, '$[0]') = m.group_id AND json_extract(je.value, '$[1]') = m.user_id
+                AND json_extract(je.value, '$[2]') = m.joined_at
+            )) = ?`,
           context.actorId,
+          JSON.stringify(context.activeCandidates.map((member) => [member.groupId, member.userId, member.joinedAt])),
           context.activeCandidates.length,
         ));
       }
     }
     const jobIds = [jobId, ...childJobIds];
     statements.push(guard(
-      `SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM groups_erasure_jobs WHERE id IN (${jobIds.map(() => "?").join(", ")}))`,
-      ...jobIds,
+      "SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM groups_erasure_jobs WHERE id IN (SELECT value FROM json_each(?)))",
+      JSON.stringify(jobIds),
     ));
     return statements;
   }
@@ -424,34 +428,43 @@ export function groupManagement({ db, now: clock }: { db: GroupDatabase; now?: (
   ) {
     const statements: GroupStatement[] = [];
     if (context.transfers.length > 0) {
-      const cases = context.transfers.map(() => "WHEN id = ? THEN ?").join(" ");
-      const ids = context.transfers.map(() => "?").join(", ");
+      const transfers = JSON.stringify(context.transfers.map((transfer) => [transfer.groupId, transfer.nextOwnerUserId]));
       statements.push(query(
-        `UPDATE groups_groups SET owner_user_id = CASE ${cases} ELSE owner_user_id END WHERE id IN (${ids})`,
-        ...context.transfers.flatMap((transfer) => [transfer.groupId, transfer.nextOwnerUserId]),
-        ...context.transfers.map((transfer) => transfer.groupId),
+        `UPDATE groups_groups SET owner_user_id = (
+          SELECT json_extract(je.value, '$[1]') FROM json_each(?) je
+          WHERE json_extract(je.value, '$[0]') = groups_groups.id
+        )
+        WHERE id IN (SELECT json_extract(je.value, '$[0]') FROM json_each(?) je)`,
+        transfers,
+        transfers,
       ));
     }
     if (context.closingGroupIds.length > 0) {
-      const ids = context.closingGroupIds.map(() => "?").join(", ");
+      const closingIds = JSON.stringify(context.closingGroupIds);
+      const childRows = JSON.stringify(context.closingGroupIds.map((groupId, index) => [childJobIds[index], groupId]));
       statements.push(
-        query(`UPDATE groups_groups SET status = 'disbanding' WHERE id IN (${ids})`, ...context.closingGroupIds),
+        query("UPDATE groups_groups SET status = 'disbanding' WHERE id IN (SELECT value FROM json_each(?))", closingIds),
         query(
-          `UPDATE groups_invite_links SET revoked_at = ? WHERE revoked_at IS NULL AND group_id IN (${ids})`,
+          "UPDATE groups_invite_links SET revoked_at = ? WHERE revoked_at IS NULL AND group_id IN (SELECT value FROM json_each(?))",
           timestamp,
-          ...context.closingGroupIds,
+          closingIds,
         ),
         query(
           `UPDATE groups_recovery_links SET revoked_at = ?
-          WHERE group_id IN (${ids}) AND used_at IS NULL AND revoked_at IS NULL`,
+          WHERE group_id IN (SELECT value FROM json_each(?)) AND used_at IS NULL AND revoked_at IS NULL`,
           timestamp,
-          ...context.closingGroupIds,
+          closingIds,
         ),
         query(
           `INSERT INTO groups_erasure_jobs
           (id, kind, group_id, user_id, drafts_prefixes, step, status, attempts, last_error, created_at, updated_at, queued_at)
-          VALUES ${context.closingGroupIds.map(() => "(?, 'disband', ?, NULL, NULL, 'attendance', 'running', 0, NULL, ?, ?, ?)").join(", ")}`,
-          ...context.closingGroupIds.flatMap((groupId, index) => [childJobIds[index], groupId, timestamp, timestamp, timestamp]),
+          SELECT json_extract(je.value, '$[0]'), 'disband', json_extract(je.value, '$[1]'), NULL, NULL,
+            'attendance', 'running', 0, NULL, ?, ?, ?
+          FROM json_each(?) je`,
+          timestamp,
+          timestamp,
+          timestamp,
+          childRows,
         ),
       );
     }
