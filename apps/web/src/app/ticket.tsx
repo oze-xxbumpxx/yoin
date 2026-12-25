@@ -277,7 +277,7 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
             </fieldset>}
           </section>}
           {step === 1 && <section aria-labelledby="ticket-form-dates" className="space-y-3 rounded-2xl bg-card p-4">
-            <div><h2 ref={stepHeadingRef} tabIndex={-1} id="ticket-form-dates" className="text-[15px] font-bold focus-visible:outline-2 focus-visible:outline-ring">日付</h2><p className="mt-1 text-[13px] text-muted-foreground">分かるものだけ入れます。入れた日時は通知します。</p></div>
+            <div><h2 ref={stepHeadingRef} tabIndex={-1} id="ticket-form-dates" className="text-[15px] font-bold focus-visible:outline-2 focus-visible:outline-ring">日付</h2><p className="mt-1 text-[13px] text-muted-foreground">分かるものだけ入れます。申込の状態に合わせて通知します。</p></div>
             <label className={ticketLabelClass}>結果発表日時<input className={ticketFieldClass} type="datetime-local" value={resultAnnouncedAt} onChange={(event) => setResultAnnouncedAt(event.currentTarget.value)} /></label>
             <label className={ticketLabelClass}>入金期限<input className={ticketFieldClass} type="datetime-local" value={paymentDeadline} onChange={(event) => setPaymentDeadline(event.currentTarget.value)} /></label>
             <label className={ticketLabelClass}>受取開始日時<input className={ticketFieldClass} type="datetime-local" value={pickupStartsAt} onChange={(event) => setPickupStartsAt(event.currentTarget.value)} /></label>

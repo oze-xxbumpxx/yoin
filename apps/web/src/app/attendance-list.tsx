@@ -430,7 +430,7 @@ function AttendanceRow({
           {attendance.title}
         </span>
         <span className={`${detailClass} mt-1 block wrap-anywhere`}>{attendance.venueName}</span>
-        {attendance.groupName !== null && <span className={`${detailClass} block truncate`}>{attendance.groupName}</span>}
+        {attendance.groupName !== null && <span className={`${detailClass} block wrap-anywhere`}>{attendance.groupName}</span>}
         <span className="mt-1 flex flex-wrap gap-1.5">
           {attendance.snapshot && <StatusBadge tone="neutral">以前のグループ</StatusBadge>}
           <StatusBadge tone="neutral">{attendance.hasRecord ? "記録あり" : "記録なし"}</StatusBadge>
