@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
+import { AutoGrowTextarea } from "../components/ui/auto-grow-textarea";
 import { Button } from "../components/ui/button";
 import { InlineConfirm } from "../components/ui/inline-confirm";
 import { ConcertArt } from "../components/ui/concert-art";
@@ -448,9 +449,9 @@ function AttendanceRecordForm({ groupId, attendance, concert, members, companion
 
         <div>
           <label className={recordLabelClass}>ひとこと
-            <textarea
+            <AutoGrowTextarea
               className={`${inputClass} py-3`}
-              rows={1}
+              rows={4}
               value={comment}
               disabled={action.pending}
               aria-invalid={fieldErrors.comment !== undefined}

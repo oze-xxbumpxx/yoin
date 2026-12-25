@@ -309,7 +309,7 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
         event.preventDefault();
         if (!inputLocked) void action.run(saveAndNavigate, "save", concertErrorText);
       }}>
-        <fieldset disabled={inputLocked} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
+        <fieldset disabled={inputLocked} className="mx-0 flex min-w-0 flex-col gap-4 border-0 p-0">
           <legend className="sr-only">公演の入力</legend>
         {data.toursAvailable && <section aria-labelledby="concert-kind-heading" className="space-y-4 rounded-2xl bg-card p-4">
           <h2 id="concert-kind-heading" className="text-xl font-bold">公演の種類</h2>

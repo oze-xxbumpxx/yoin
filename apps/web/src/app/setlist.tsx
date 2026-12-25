@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
+import { AutoGrowTextarea } from "../components/ui/auto-grow-textarea";
 import { Button } from "../components/ui/button";
 import { concertErrorText, useCatalogApi } from "./concert-screen-utils";
 import { NavigationBlocker } from "./navigation-blocker";
@@ -222,12 +223,14 @@ function SetlistForm({ groupId, concertId, data, api }: {
               {rows.map((row, index) => <li key={row.key} className="py-1.5">
                 <div className="flex items-center gap-4">
                   <span aria-hidden="true" className="w-7 shrink-0 font-latin text-lg font-bold text-muted-foreground">{String(index + 1).padStart(2, "0")}</span>
-                  <input
+                  <AutoGrowTextarea
                     aria-label={`${index + 1}曲目の曲名`}
-                    className="min-h-11 min-w-0 flex-1 border-b border-border bg-transparent text-lg font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                    className="min-h-11 min-w-0 flex-1 resize-none overflow-hidden border-b border-border bg-transparent py-2 text-lg font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                    rows={1}
                     value={row.title}
                     disabled={action.pending}
-                    onChange={(event) => updateRow(row.key, { title: event.currentTarget.value })}
+                    onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }}
+                    onChange={(event) => updateRow(row.key, { title: event.currentTarget.value.replace(/[\r\n]+/gu, " ") })}
                   />
                 </div>
                 <details className="ml-11">

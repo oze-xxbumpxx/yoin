@@ -77,7 +77,7 @@ function Welcome() {
   if (destination === undefined && account?.account?.kind === "registered") return null;
   return (
     <>
-      <h1 tabIndex={-1} className="mb-2 text-2xl font-bold">ライブの予定を、仲間と。</h1>
+      <h1 tabIndex={-1} className="mb-2 text-2xl font-bold focus-visible:outline-none">ライブの予定を、仲間と。</h1>
       <p className="mb-6 text-[13px] text-muted-foreground">公演やチケットの予定を共有できます。</p>
       <Button asChild className="w-full"><Link to="/login">ログインへ</Link></Button>
     </>
@@ -116,7 +116,7 @@ function RequireSession() {
 function NotFound() {
   return (
     <>
-      <h1 tabIndex={-1} className="mb-2 text-2xl font-bold">ページが見つかりません</h1>
+      <h1 tabIndex={-1} className="mb-2 text-2xl font-bold focus-visible:outline-none">ページが見つかりません</h1>
       <Button asChild variant="outline" className="mt-4"><Link to="/">トップへ戻る</Link></Button>
     </>
   );

@@ -425,25 +425,23 @@ function AttendanceRow({
         </time>
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate font-bold wrap-anywhere">
+        <span className="line-clamp-2 font-bold wrap-anywhere">
           {attendance.title}
         </span>
-        <span className={`${detailClass} mt-1 flex min-w-0 items-center`}>
-          <span className="min-w-0 truncate">
-            <span>{attendance.venueName}</span>
-            {attendance.groupName !== null && (
-              <>
-                ・<span>{attendance.groupName}</span>
-              </>
-            )}
-          </span>
-          {attendance.snapshot && (
+        <span className={`${detailClass} mt-1 block wrap-anywhere`}>{attendance.venueName}</span>
+        <span className={`${detailClass} flex min-w-0 flex-wrap items-center`}>
+          {attendance.groupName !== null && (
             <>
+              <span className="min-w-0 wrap-anywhere">{attendance.groupName}</span>
               <span aria-hidden="true" className="shrink-0 px-0.5">・</span>
-              <span className="shrink-0 whitespace-nowrap">写し</span>
             </>
           )}
-          <span aria-hidden="true" className="shrink-0 px-0.5">・</span>
+          {attendance.snapshot && (
+            <>
+              <span className="shrink-0 whitespace-nowrap">写し</span>
+              <span aria-hidden="true" className="shrink-0 px-0.5">・</span>
+            </>
+          )}
           <span className="shrink-0 whitespace-nowrap">
             {attendance.hasRecord ? "記録あり" : "記録なし"}
           </span>

@@ -457,11 +457,6 @@ function TicketApplicationDetail({ data, reload }: { data: DetailData; reload: (
     <RegistrationScreen title="チケット申込" group header={<TicketDetailHeader applicant={applicant} />}>
       <ConcertLine concert={concert} />
       <ApplicationTicket application={application} />
-      {canRecordDistributions(application) && <TicketDistributionEntry application={application} currentUserId={currentUserId} onOpen={() => {
-        setDistributionNotice(null);
-        setDistributionSheetOpen(true);
-      }} />}
-      {!distributionSheetVisible && <Notice message={distributionNotice} />}
       {application.displayStatus !== "lost" && application.displayStatus !== "expired" && <Progress status={application.status} />}
       {next !== null && next.kind !== "pickup" && application.displayStatus !== "expired" && <NextActionPanel
         next={next}
@@ -478,6 +473,11 @@ function TicketApplicationDetail({ data, reload }: { data: DetailData; reload: (
       {applicant && application.status === "paid" && <Button className="w-full" disabled={action.pending} onClick={() => void action.run(() => changeStatus("picked_up"), "status", ticketError)}>受取済みにする</Button>}
       {applicant && application.status === "won" && !paidActionInPanel && <Button className="w-full" disabled={action.pending} onClick={() => void action.run(() => changeStatus("paid"), "status", ticketError)}>入金済みにする</Button>}
       <DeadlineAndReminders application={application} pushSubscriptions={data.pushSubscriptions} />
+      {canRecordDistributions(application) && <TicketDistributionEntry application={application} currentUserId={currentUserId} onOpen={() => {
+        setDistributionNotice(null);
+        setDistributionSheetOpen(true);
+      }} />}
+      {!distributionSheetVisible && <Notice message={distributionNotice} />}
       <TicketDistributionSheet
         key={`${application.id}:${distributionSheetResetKey}`}
         open={distributionSheetVisible}

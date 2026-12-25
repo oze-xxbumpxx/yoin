@@ -249,17 +249,17 @@ function MerchItemRow({ item, imagesPaused, onOpen }: {
       <button type="button" onClick={onOpen} className="flex min-h-20 w-full items-center gap-3 px-4 py-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
         <MerchThumbnail name={item.name} imageUrl={item.imageUrl} imagesPaused={imagesPaused} />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[15px] font-bold">{item.name}</span>
-          <span className="mt-1 block truncate text-[13px] text-muted-foreground">
+          <span className="line-clamp-2 text-[15px] font-bold wrap-anywhere">{item.name}</span>
+          <span className="mt-1 block text-[13px] text-muted-foreground">
             {formatMerchAmount(item.price)}・{formatMerchTotalQuantity(item.totalQuantity)}
           </span>
+          <span className="mt-1.5 flex min-w-0 flex-wrap items-center gap-2">
+            {item.buyer === null
+              ? <StatusBadge tone="accent">担当未定</StatusBadge>
+              : <span className="min-w-0 text-[13px] font-bold wrap-anywhere">担当 {item.buyer.displayName}</span>}
+          </span>
         </span>
-        <span className="flex shrink-0 items-center gap-2">
-          {item.buyer === null
-            ? <StatusBadge tone="accent">担当未定</StatusBadge>
-            : <span className="max-w-32 truncate text-[15px] font-bold">担当 {item.buyer.displayName}</span>}
-          <span aria-hidden="true" className="text-xl leading-none text-muted-foreground">›</span>
-        </span>
+        <span aria-hidden="true" className="shrink-0 text-xl leading-none text-muted-foreground">›</span>
       </button>
     </li>
   );
@@ -871,7 +871,7 @@ export function MerchList() {
                   <li key={draft.id} className="flex flex-wrap items-center gap-3 rounded-2xl bg-card p-3">
                     <MerchThumbnail name={draft.name} imageUrl={draft.imageUrl} imagesPaused={data.list.imagesPaused} />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[15px] font-bold">{draft.name}</p>
+                      <p className="line-clamp-2 text-[15px] font-bold wrap-anywhere">{draft.name}</p>
                       <p className="mt-1 text-[12px] text-muted-foreground">
                         {formatMerchAmount(draft.price)}・{draft.owner.kind === "tour" ? "ツアー" : "この公演"}
                       </p>

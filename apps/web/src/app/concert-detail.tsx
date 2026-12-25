@@ -358,35 +358,38 @@ function ConcertOverview({ concert, daysRemaining, seat }: { concert: ConcertDet
   const hasTourInformation = tour !== null && (merchSalesInfo !== null || tourOfficialUrl !== null);
   const eyebrow = daysRemaining === 0 ? "TODAY" : daysRemaining !== null && daysRemaining > 0 ? "NEXT LIVE" : null;
   const remainingText = daysRemaining === 0 ? "本日" : daysRemaining !== null && daysRemaining > 0 ? `あと${daysRemaining}日` : null;
-  const hasTimeOrSeat = concert.doorsOpenAt !== null || concert.startsAt !== null || seat !== null;
+  const hasTime = concert.doorsOpenAt !== null || concert.startsAt !== null;
   return (
     <section aria-label="公演の概要" className="overflow-hidden rounded-2xl bg-card">
       <ConcertArt shape="banner" artistColor={concertColor(concert)} overlay className="h-auto rounded-b-none">
         <div className="flex min-h-[140px] flex-col justify-between gap-5 p-4">
-          <p className="flex min-h-5 items-center gap-2 font-latin text-[13px] font-extrabold tracking-[0.14em] text-white/90">
-            {eyebrow !== null && <><SmallWaveformIcon />{eyebrow}</>}
-          </p>
-          <div className="flex items-end justify-between gap-3">
-            <h1 className="min-w-0 text-[28px] leading-none font-extrabold tracking-tight text-balance text-white wrap-anywhere">{concert.title}</h1>
-            {remainingText !== null && <StatusBadge tone="accent" className="mb-0.5 shrink-0 bg-black/60 text-white">{remainingText}</StatusBadge>}
+          <div className="flex min-h-6 items-center justify-between gap-3">
+            <p className="flex items-center gap-2 font-latin text-[13px] font-extrabold tracking-[0.14em] text-white/90">
+              {eyebrow !== null && <><SmallWaveformIcon />{eyebrow}</>}
+            </p>
+            {remainingText !== null && <StatusBadge tone="accent" className="shrink-0 bg-black/60 text-white">{remainingText}</StatusBadge>}
           </div>
+          <h1 className="text-[26px] leading-tight font-extrabold tracking-tight text-balance text-white wrap-anywhere [word-break:auto-phrase]">{concert.title}</h1>
         </div>
       </ConcertArt>
       <div className="space-y-4 p-4">
-        <div className="flex items-start justify-between gap-4">
+        <div className="space-y-2">
+          <time dateTime={concert.date} className="block text-[15px] font-bold">{japaneseConcertDate(concert.date)}</time>
           <div className="flex min-w-0 items-start gap-2">
             <LocationIcon className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
             <div className="min-w-0">
-              <p className="font-bold wrap-anywhere">{concert.venue.name}</p>
+              <p className="font-bold wrap-anywhere text-pretty [word-break:auto-phrase]">{concert.venue.name}</p>
               {concert.venue.nearestStation !== null && <p className={`${detailClass} mt-0.5`}>{concert.venue.nearestStation}</p>}
             </div>
           </div>
-          <time dateTime={concert.date} className="shrink-0 pt-0.5 text-[15px] font-bold">{japaneseConcertDate(concert.date)}</time>
         </div>
-        {hasTimeOrSeat && <dl className="grid auto-cols-fr grid-flow-col divide-x divide-border border-t border-border py-2">
-          {concert.doorsOpenAt !== null && <OverviewFact label="開場" value={concert.doorsOpenAt} latin stacked={seat !== null} />}
-          {concert.startsAt !== null && <OverviewFact label="開演" value={concert.startsAt} latin stacked={seat !== null} />}
-          {seat !== null && <OverviewFact label="座席・整理番号" value={seat} stacked />}
+        {hasTime && <dl className="grid auto-cols-fr grid-flow-col divide-x divide-border border-t border-border py-2">
+          {concert.doorsOpenAt !== null && <OverviewFact label="開場" value={concert.doorsOpenAt} />}
+          {concert.startsAt !== null && <OverviewFact label="開演" value={concert.startsAt} />}
+        </dl>}
+        {seat !== null && <dl className="border-t border-border pt-3">
+          <dt className="text-[13px] font-bold text-muted-foreground">座席・整理番号</dt>
+          <dd className="mt-0.5 text-lg font-bold wrap-anywhere">{seat}</dd>
         </dl>}
         {concert.artists.length > 0 && <ul aria-label="出演者" className="flex flex-wrap gap-2 border-t border-border pt-3">
           {concert.artists.map((artist) => <li key={artist.id} className="flex items-center gap-2 rounded-full bg-secondary px-3 py-2 text-[13px] font-bold">
@@ -406,11 +409,11 @@ function ConcertOverview({ concert, daysRemaining, seat }: { concert: ConcertDet
   );
 }
 
-function OverviewFact({ label, value, latin = false, stacked = false }: { label: string; value: string; latin?: boolean; stacked?: boolean }) {
+function OverviewFact({ label, value }: { label: string; value: string }) {
   return (
-    <div className={`flex min-w-0 px-2 ${stacked ? "flex-col items-center gap-0.5 text-center" : "items-baseline justify-center gap-2"}`}>
+    <div className="flex min-w-0 items-baseline justify-center gap-2 px-2">
       <dt className="shrink-0 text-[13px] font-bold text-muted-foreground">{label}</dt>
-      <dd className={`min-w-0 text-xl font-bold wrap-anywhere ${latin ? "font-latin tabular-nums" : ""}`}>{value}</dd>
+      <dd className="min-w-0 font-latin text-xl font-bold wrap-anywhere tabular-nums">{value}</dd>
     </div>
   );
 }

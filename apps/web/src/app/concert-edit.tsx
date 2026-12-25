@@ -323,8 +323,8 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
               <div className="flex items-center justify-between gap-2">
                 <p className="text-[13px] font-bold">{index + 1} 番目</p>
                 <div className="flex gap-1">
-                  <button type="button" aria-label={`${index + 1}番目を上へ`} className="min-h-11 rounded-full px-2 text-[13px] text-muted-foreground disabled:opacity-40" disabled={index === 0} onClick={() => moveArtistEntry(entry.key, -1)}>↑</button>
-                  <button type="button" aria-label={`${index + 1}番目を下へ`} className="min-h-11 rounded-full px-2 text-[13px] text-muted-foreground disabled:opacity-40" disabled={index === artistEntries.length - 1} onClick={() => moveArtistEntry(entry.key, 1)}>↓</button>
+                  <button type="button" aria-label={`${index + 1}番目を上へ`} className="min-h-11 min-w-11 rounded-full px-2 text-base text-muted-foreground disabled:opacity-40" disabled={index === 0} onClick={() => moveArtistEntry(entry.key, -1)}>↑</button>
+                  <button type="button" aria-label={`${index + 1}番目を下へ`} className="min-h-11 min-w-11 rounded-full px-2 text-base text-muted-foreground disabled:opacity-40" disabled={index === artistEntries.length - 1} onClick={() => moveArtistEntry(entry.key, 1)}>↓</button>
                   <button type="button" className="min-h-11 rounded-full px-3 text-[13px] text-muted-foreground" onClick={() => setArtistEntries((entries) => entries.filter((item) => item.key !== entry.key))}>外す</button>
                 </div>
               </div>
