@@ -125,6 +125,7 @@ async function api(operation: Operation, options: {
   resourceId?: string;
   method?: Method;
   input?: unknown;
+  rawBody?: string;
   cookie?: string;
   database?: GroupDatabase;
   session?: RegistrationSession;
@@ -134,14 +135,14 @@ async function api(operation: Operation, options: {
     operation === "myAttendance";
   const method = options.method ?? (options.input === undefined ? "GET" : "POST");
   const headers = new Headers({ Origin: origin });
-  if (options.input !== undefined) headers.set("Content-Type", "application/json");
+  if (options.input !== undefined || options.rawBody !== undefined) headers.set("Content-Type", "application/json");
   if (options.cookie !== undefined) headers.set("Cookie", options.cookie);
   const response = await groupRequest(
     operation,
     new Request(`${origin}/api/test`, {
       method,
       headers,
-      ...(options.input === undefined ? {} : { body: JSON.stringify(options.input) }),
+      ...(options.rawBody !== undefined ? { body: options.rawBody } : options.input === undefined ? {} : { body: JSON.stringify(options.input) }),
     }),
     env(options.database, options.queue),
     options.session ?? (options.as === null ? null : session(options.as ?? "a")),
@@ -791,19 +792,26 @@ describe("GAPI member removal", () => {
     expect(otherWrite.status).toBe(201);
   });
 
-  it("rejects malformed removal input without changing members or jobs", async () => {
+  it("GAPI-30 rejects malformed removal input without changing members or jobs", async () => {
     const groupId = fixture.catalog.groupId;
     const target = fixture.catalog.users.b.user;
     for (const input of [
       { nextOwnerUserId: fixture.catalog.users.c.user },
       { unknown: true },
       [],
+      null,
       { nextOwnerUserId: 42 },
     ]) {
       const response = await removeMember("a", groupId, target, input, { queue: recordingQueue().queue });
       expect(response.status).toBe(422);
       expect(response.body).toMatchObject({ code: "invalid_input" });
     }
+
+    const broken = await api("removeMember", {
+      as: "a", id: groupId, resourceId: target, method: "DELETE", rawBody: "not-json", queue: recordingQueue().queue,
+    });
+    expect(broken.status).toBe(422);
+    expect(broken.body).toMatchObject({ code: "invalid_input" });
     expect(storedMember(groupId, target)?.status).toBe("active");
     expect(jobCount()).toBe(0);
   });
