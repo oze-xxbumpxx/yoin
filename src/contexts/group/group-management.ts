@@ -1,5 +1,5 @@
-import { leaveErasureJobId } from "../../erasure-types.ts";
-import type { ErasureTarget, LeaveErasureJobId } from "../../erasure-types.ts";
+import { disbandErasureJobId, leaveErasureJobId } from "../../erasure-types.ts";
+import type { DisbandErasureJobId, ErasureTarget, LeaveErasureJobId } from "../../erasure-types.ts";
 import { GroupError, groupAccess } from "./group-access.ts";
 import { normalizedGroupName } from "./group-name.ts";
 import { groupQueries, isGuardFailure } from "./infrastructure/queries.ts";
@@ -33,6 +33,10 @@ type RemovalContext = {
 
 export type RemoveMemberResult = {
   jobId: LeaveErasureJobId;
+};
+
+export type DisbandGroupResult = {
+  jobId: DisbandErasureJobId;
 };
 
 function linkScope(target: ErasureTarget): { sql: string; values: (string | number | null)[] } {
@@ -259,6 +263,86 @@ export function groupManagement({ db, now: clock }: { db: GroupDatabase; now?: (
     return { jobId };
   }
 
+  function disbandInputName(input: unknown): string {
+    if (input === null || typeof input !== "object" || Array.isArray(input) ||
+      Object.keys(input).some((key) => key !== "name")) throw new GroupError("invalid_input");
+    const value = (input as { name?: unknown }).name;
+    if (typeof value !== "string") {
+      throw new GroupError("invalid_input", { errors: [{ path: "name", code: "invalid_type" }] });
+    }
+    return value.trim();
+  }
+
+  async function readDisband(authUserId: string | null, groupId: string, input: unknown) {
+    const { actor, group } = await access.requireGroup(authUserId, groupId);
+    if (group.kind !== "shared" || !group.isOwner) throw new GroupError("forbidden");
+    if (group.status !== "active") throw new GroupError("group_closing");
+    const name = disbandInputName(input);
+    if (name !== group.name) throw new GroupError("stale_version");
+    return { actorId: actor.id, groupId, name };
+  }
+
+  async function acceptedDisbandReplay(authUserId: string | null, groupId: string) {
+    if (authUserId === null) return false;
+    const jobId = disbandErasureJobId(groupId);
+    const job = await query("SELECT id FROM groups_erasure_jobs WHERE id = ?", jobId).first<{ id: string }>();
+    if (job === null) return false;
+    const actor = await query("SELECT id FROM groups_users WHERE auth_user_id = ?", authUserId).first<{ id: string }>();
+    if (actor === null) return false;
+    const owner = await query(
+      "SELECT owner_user_id AS ownerUserId FROM groups_groups WHERE id = ? AND kind = 'shared'",
+      groupId,
+    ).first<{ ownerUserId: string }>();
+    return owner?.ownerUserId === actor.id;
+  }
+
+  /** 解散の受け付けだけを行う。Queuesへの送信は呼び出し側が行い、送れなくてもジョブは残る。 */
+  async function disbandGroup(authUserId: string | null, groupId: string, input: unknown): Promise<DisbandGroupResult> {
+    const jobId = disbandErasureJobId(groupId);
+    if (await acceptedDisbandReplay(authUserId, groupId)) return { jobId };
+    let context: Awaited<ReturnType<typeof readDisband>>;
+    try {
+      context = await readDisband(authUserId, groupId, input);
+    } catch (error) {
+      if (error instanceof GroupError && error.code === "group_closing" &&
+        await acceptedDisbandReplay(authUserId, groupId)) return { jobId };
+      throw error;
+    }
+    const timestamp = now();
+    try {
+      await db.batch([
+        guard(`SELECT 1 FROM groups_groups g
+          WHERE g.id = ? AND g.kind = 'shared' AND g.status = 'active' AND g.owner_user_id = ? AND g.name = ?
+          AND EXISTS (
+            SELECT 1 FROM groups_members am JOIN groups_users au ON au.id = am.user_id
+            WHERE am.group_id = g.id AND am.user_id = ? AND am.status = 'active' AND au.status = 'active'
+          )`,
+          context.groupId,
+          context.actorId,
+          context.name,
+          context.actorId),
+        query("UPDATE groups_groups SET status = 'disbanding' WHERE id = ?", groupId),
+        query("UPDATE groups_invite_links SET revoked_at = ? WHERE group_id = ? AND revoked_at IS NULL", timestamp, groupId),
+        query(`UPDATE groups_recovery_links SET revoked_at = ?
+          WHERE group_id = ? AND used_at IS NULL AND revoked_at IS NULL`, timestamp, groupId),
+        query(`INSERT INTO groups_erasure_jobs
+          (id, kind, group_id, user_id, drafts_prefixes, step, status, attempts, last_error, created_at, updated_at, queued_at)
+          VALUES (?, 'disband', ?, NULL, NULL, 'attendance', 'running', 0, NULL, ?, ?, ?)`,
+          jobId,
+          groupId,
+          timestamp,
+          timestamp,
+          timestamp),
+      ]);
+    } catch (error) {
+      if (await acceptedDisbandReplay(authUserId, groupId)) return { jobId };
+      if (!isGuardFailure(error)) throw error;
+      await readDisband(authUserId, groupId, input);
+      throw new GroupError("invalid_transition");
+    }
+    return { jobId };
+  }
+
   /** 本体を消す文と12時間後のR2確認を返す。ジョブ行の削除は呼び出し側が同じbatchへ足す。 */
   function groupErasureFinalStatements(target: ErasureTarget, prefixes: readonly string[], sweepAt: number): GroupStatement[] {
     const statements: GroupStatement[] = [];
@@ -288,5 +372,5 @@ export function groupManagement({ db, now: clock }: { db: GroupDatabase; now?: (
     return statements;
   }
 
-  return { groupErasureReadiness, groupErasureFinalStatements, renameGroup, removeMember };
+  return { groupErasureReadiness, groupErasureFinalStatements, renameGroup, removeMember, disbandGroup };
 }
