@@ -33,7 +33,6 @@ type RemovalContext = {
 
 export type RemoveMemberResult = {
   jobId: LeaveErasureJobId;
-  replay: boolean;
 };
 
 function linkScope(target: ErasureTarget): { sql: string; values: (string | number | null)[] } {
@@ -222,7 +221,7 @@ export function groupManagement({ db, now: clock }: { db: GroupDatabase; now?: (
     draftsPrefix: (joinedAt: number) => string,
   ): Promise<RemoveMemberResult> {
     const jobId = leaveErasureJobId(groupId, targetUserId);
-    if (await acceptedRemovalReplay(authUserId, groupId, targetUserId)) return { jobId, replay: true };
+    if (await acceptedRemovalReplay(authUserId, groupId, targetUserId)) return { jobId };
     const context = await readRemoval(authUserId, groupId, targetUserId, input);
     const timestamp = now();
     const statements = removalGuards(context);
@@ -252,12 +251,12 @@ export function groupManagement({ db, now: clock }: { db: GroupDatabase; now?: (
     try {
       await db.batch(statements);
     } catch (error) {
-      if (await acceptedRemovalReplay(authUserId, groupId, targetUserId)) return { jobId, replay: true };
+      if (await acceptedRemovalReplay(authUserId, groupId, targetUserId)) return { jobId };
       if (!isGuardFailure(error)) throw error;
       await readRemoval(authUserId, groupId, targetUserId, input);
       throw new GroupError("invalid_transition");
     }
-    return { jobId, replay: false };
+    return { jobId };
   }
 
   /** 本体を消す文と12時間後のR2確認を返す。ジョブ行の削除は呼び出し側が同じbatchへ足す。 */

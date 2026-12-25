@@ -639,7 +639,7 @@ describe("GAPI member removal", () => {
     expect(retry.status).toBe(202);
     expect(retry.body).toEqual({ accepted: true });
     expect(jobCount()).toBe(1);
-    expect(producer.sent).toEqual([{ jobId: leaveErasureJobId(groupId, target) }]);
+    expect(producer.sent).toEqual([{ jobId: leaveErasureJobId(groupId, target) }, { jobId: leaveErasureJobId(groupId, target) }]);
 
     const outsider = await removeMember("c", groupId, target, undefined, { queue: recordingQueue().queue });
     expect(outsider.status).toBe(404);
@@ -660,7 +660,7 @@ describe("GAPI member removal", () => {
 
     expect(retry.status).toBe(202);
     expect(jobCount()).toBe(1);
-    expect(producer.sent).toEqual([{ jobId: leaveErasureJobId(groupId, target) }]);
+    expect(producer.sent).toEqual([{ jobId: leaveErasureJobId(groupId, target) }, { jobId: leaveErasureJobId(groupId, target) }]);
     const outsider = await removeMember("c", groupId, target, undefined, { queue: recordingQueue().queue });
     expect(outsider.status).toBe(404);
   });

@@ -404,13 +404,11 @@ export async function groupRequest(
           await optionalObjectBody(request),
           (joinedAt) => merchDraftObjectsPrefix(id, resourceId, joinedAt),
         );
-        if (!result.replay) {
-          try {
-            if (env.QUEUE_ERASURE === undefined) throw new Error("queue binding missing");
-            await env.QUEUE_ERASURE.send({ jobId: result.jobId });
-          } catch {
-            console.error("erasure_queue_send_failed");
-          }
+        try {
+          if (env.QUEUE_ERASURE === undefined) throw new Error("queue binding missing");
+          await env.QUEUE_ERASURE.send({ jobId: result.jobId });
+        } catch {
+          console.error("erasure_queue_send_failed");
         }
         return json({ accepted: true }, 202);
       }
