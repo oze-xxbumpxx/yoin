@@ -99,11 +99,14 @@
 @layer base {
   html {
     background: var(--bg);
+    /* iPhoneで端まで送ったときに画面全体が弾むのを止める */
+    overscroll-behavior: none;
   }
 
   body {
     @apply bg-background font-sans text-[15px] text-foreground;
     min-height: 100dvh;
+    overscroll-behavior: none;
   }
 
   ::selection {

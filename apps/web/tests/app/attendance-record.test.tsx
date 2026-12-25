@@ -358,6 +358,11 @@ describe("AW-11 delete attendance record", () => {
     expect(screen.getByRole("listitem", { name: "母" })).toBeTruthy();
     expect(screen.getByText("記録だけが消えます。参戦は残ります。")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "記録を削除" }));
+    expect(deleteAttendanceRecord).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "やめる" }));
+    fireEvent.click(screen.getByRole("button", { name: "やめる" }));
+    fireEvent.click(screen.getByRole("button", { name: "記録を削除" }));
+    fireEvent.click(screen.getByRole("button", { name: "削除する" }));
 
     await waitFor(() => expect(deleteAttendanceRecord).toHaveBeenCalledTimes(1));
     expect(deleteAttendanceRecord).toHaveBeenCalledWith("band", attendanceId);

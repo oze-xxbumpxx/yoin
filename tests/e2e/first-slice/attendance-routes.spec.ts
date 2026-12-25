@@ -49,6 +49,16 @@ async function createPastConcert(page: Page, groupId: string, title: string): Pr
   await expect(page.getByRole("heading", { name: "公演", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "公演を追加" }).click();
   await expect(page.getByRole("heading", { name: "公演の下書き" })).toBeVisible();
+  // 保存した下書きを消す確かめを撮り、そのまま消して空の下書きから始め直す。
+  await page.getByRole("button", { name: "下書きを保存" }).click();
+  // 保存すると下書きのURLへ移って画面を作り直すので、移り終わるのを待つ。
+  await expect(page.getByRole("heading", { name: "公演の下書きを直す" })).toBeVisible();
+  await page.getByRole("button", { name: "下書きを消す" }).click();
+  await capturePrScreen(page, "concert-draft-delete-confirm");
+  await page.getByRole("button", { name: "消す", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "公演", exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "公演を追加" }).click();
+  await expect(page.getByRole("heading", { name: "公演の下書き" })).toBeVisible();
   const row = page.getByRole("region", { name: "1行目の公演" });
   await row.getByLabel("公演名").fill(title);
   await row.getByLabel("公演日").fill(japanDateInput(-1));
@@ -114,6 +124,10 @@ test("AT16: S-11、S-18、S-19をルートと画面のつながりで開く", as
   await expect(page.getByRole("button", { name: "記録を削除" })).toBeVisible();
   await page.getByRole("button", { name: "記録を削除" }).evaluate((element) => element.scrollIntoView({ block: "center" }));
   await capturePrScreen(page, "attendance-record-delete");
+  await page.getByRole("button", { name: "記録を削除" }).click();
+  await expect(page.getByRole("button", { name: "削除する" })).toBeVisible();
+  await capturePrScreen(page, "attendance-record-delete-confirm");
+  await page.getByRole("button", { name: "やめる" }).click();
 
   await page.goto(`${origin}/groups/${groupId}`);
   await expect(page.getByRole("heading", { name: seededGroupName })).toBeVisible();

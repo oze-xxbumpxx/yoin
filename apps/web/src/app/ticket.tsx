@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { Button } from "../components/ui/button";
+import { InlineConfirm } from "../components/ui/inline-confirm";
 import { ConcertArt } from "../components/ui/concert-art";
 import { StatusBadge } from "../components/ui/status-badge";
 import type { StatusBadgeTone } from "../components/ui/status-badge";
@@ -398,6 +399,7 @@ function TicketApplicationDetail({ data, reload }: { data: DetailData; reload: (
   const account = useAccount();
   const navigate = useNavigate();
   const action = useAction<"status" | "delete">();
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const { application, concert } = data;
   const applicant = account?.account?.kind === "registered" && account.account.user.userId === application.applicantUserId;
   const currentUserId = account?.account?.kind === "registered" ? account.account.user.userId : null;
@@ -499,7 +501,19 @@ function TicketApplicationDetail({ data, reload }: { data: DetailData; reload: (
           <Button variant="secondary" disabled={action.pending} onClick={() => void action.run(() => changeStatus("lost"), "status", ticketError)}>落選にする</Button>
         </div>}
         <div className="border-t border-border pt-3 text-center">
-          <Button variant="danger" disabled={action.pending} onClick={() => void action.run(remove, "delete", ticketError)}>申込を消す</Button>
+          {confirmingDelete ? (
+            <InlineConfirm
+              message="この申込と分配の記録が消え、まだ届いていない通知は取り消します。元に戻せません。"
+              confirmLabel="消す"
+              pending={action.pending && action.pendingAction === "delete"}
+              pendingLabel={<ActionProgress>消しています</ActionProgress>}
+              disabled={action.pending}
+              onCancel={() => setConfirmingDelete(false)}
+              onConfirm={() => void action.run(remove, "delete", ticketError)}
+            />
+          ) : (
+            <Button variant="danger" disabled={action.pending} onClick={() => setConfirmingDelete(true)}>申込を消す</Button>
+          )}
         </div>
       </div>}
     </RegistrationScreen>
@@ -863,7 +877,7 @@ function TicketDistributionSheet({ open, application, editable, currentUserId, n
     <dialog
       ref={dialogRef}
       aria-labelledby="ticket-distribution-sheet-title"
-      className="fixed inset-x-0 bottom-0 top-auto z-50 mx-auto max-h-[88dvh] w-full max-w-lg overflow-y-auto rounded-t-[28px] border-0 bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-foreground shadow-[0_-8px_32px_rgb(0_0_0/0.5)] backdrop:bg-black/60"
+      className="fixed inset-x-0 bottom-0 top-auto z-50 mx-auto max-h-[88dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-[28px] border-0 bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-foreground shadow-[0_-8px_32px_rgb(0_0_0/0.5)] backdrop:bg-black/60"
       onCancel={(event) => {
         event.preventDefault();
         if (!event.cancelable) return;

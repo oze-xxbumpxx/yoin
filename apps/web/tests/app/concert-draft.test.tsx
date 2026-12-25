@@ -394,6 +394,8 @@ describe("W03 concert draft", () => {
     expect(screen.queryByRole("link", { name: "下書きごと消す" })).toBeNull();
 
     fireEvent.click(await screen.findByRole("button", { name: "下書きごと消す" }));
+    expect(deleteConcertDraft).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "消す" }));
     await waitFor(() => expect(deleteConcertDraft).toHaveBeenCalledWith("band", "draft-created"));
     await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band/concerts"));
   });

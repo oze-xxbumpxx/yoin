@@ -378,7 +378,7 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
             <p className="text-[13px]">消えるのは公演1件、出演者の並び、「変更あり」の印だけです。ツアー、会場、アーティストは残ります。元に戻せません。</p>
             <div className="grid grid-cols-2 gap-3">
               <Button variant="outline" disabled={deleteAction.pending} onClick={() => setConfirmingConcertDelete(false)}>やめる</Button>
-              <Button className="text-destructive" aria-busy={deleteAction.pending} disabled={deleteAction.pending} onClick={() => void deleteAction.run(deleteConcert, "delete", editErrorText)}>
+              <Button className="bg-destructive text-background hover:brightness-105" aria-busy={deleteAction.pending} disabled={deleteAction.pending} onClick={() => void deleteAction.run(deleteConcert, "delete", editErrorText)}>
                 {deleteAction.pending ? <ActionProgress>消しています</ActionProgress> : "消す"}
               </Button>
             </div>
@@ -501,7 +501,7 @@ function VenueCard({ venue, onSave, onDelete }: {
       <p className="text-[13px]">この会場だけが消えます。公演は消えません。元に戻せません。</p>
       <div className="grid grid-cols-2 gap-3">
         <Button variant="outline" disabled={action.pending} onClick={() => setConfirming(false)}>やめる</Button>
-        <Button className="text-destructive" aria-busy={action.pending && action.pendingAction === "delete"} disabled={action.pending} onClick={() => void action.run(onDelete, "delete", registrationMessage)}>会場を消す</Button>
+        <Button className="bg-destructive text-background hover:brightness-105" aria-busy={action.pending && action.pendingAction === "delete"} disabled={action.pending} onClick={() => void action.run(onDelete, "delete", registrationMessage)}>会場を消す</Button>
       </div>
     </div>}
     <Notice message={action.message} />
@@ -556,7 +556,7 @@ function ArtistCard({ artist, onSave, onDelete }: {
       <p className="text-[13px]">このアーティストだけが消えます。公演は消えません。元に戻せません。</p>
       <div className="grid grid-cols-2 gap-3">
         <Button variant="outline" disabled={action.pending} onClick={() => setConfirming(false)}>やめる</Button>
-        <Button className="text-destructive" aria-busy={action.pending && action.pendingAction === "delete"} disabled={action.pending} onClick={() => void action.run(onDelete, "delete", registrationMessage)}>アーティストを消す</Button>
+        <Button className="bg-destructive text-background hover:brightness-105" aria-busy={action.pending && action.pendingAction === "delete"} disabled={action.pending} onClick={() => void action.run(onDelete, "delete", registrationMessage)}>アーティストを消す</Button>
       </div>
     </div>}
     <Notice message={action.message} />
