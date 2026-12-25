@@ -462,11 +462,12 @@ function TicketApplicationDetail({ data, reload }: { data: DetailData; reload: (
         next={next}
         now={now}
         applicant={applicant === true}
+        applicantName={application.applicantDisplayName}
         pending={action.pending}
         onPaid={() => void action.run(() => changeStatus("paid"), "status", ticketError)}
       />}
       {application.displayStatus === "expired" && <section role="alert" className="rounded-2xl border border-destructive/40 bg-danger-soft p-4">
-        <p className="font-bold text-destructive">入金期限を過ぎています。入金済みなら状態を進めてください。</p>
+        <p className="font-bold text-destructive">入金期限を過ぎています。{applicant ? "入金済みなら状態を進めてください。" : `${application.applicantDisplayName}さんが状態を進めます。`}</p>
         {applicant && <Button className="mt-4 w-full" disabled={action.pending} onClick={() => void action.run(() => changeStatus("paid"), "status", ticketError)}>入金済みにする</Button>}
       </section>}
       {application.status === "paid" && application.pickupStartsAt !== null && <PickupNotice application={application} />}
@@ -1142,8 +1143,8 @@ function bigDateTime(value: string) {
   return { date, weekday, time };
 }
 
-function NextActionPanel({ next, now, applicant, pending, onPaid }: {
-  next: NextTicketAction; now: number; applicant: boolean; pending: boolean; onPaid: () => void;
+function NextActionPanel({ next, now, applicant, applicantName, pending, onPaid }: {
+  next: NextTicketAction; now: number; applicant: boolean; applicantName: string; pending: boolean; onPaid: () => void;
 }) {
   const dateTime = bigDateTime(next.at);
   return (
@@ -1161,7 +1162,8 @@ function NextActionPanel({ next, now, applicant, pending, onPaid }: {
       </p>
       {next.kind === "payment" && applicant && <Button className="mt-4 w-full" disabled={pending} onClick={onPaid}><span aria-hidden="true">✓</span>入金済みにする</Button>}
       <p className="mt-3 text-[13px] text-muted-foreground">
-        {next.kind === "payment" ? "支払いを済ませたら、ここで記録してください。" : "結果を確かめたら、ここで状態を進めてください。"}
+        {!applicant ? `${applicantName}さんが状態を進めます。`
+          : next.kind === "payment" ? "支払いを済ませたら、ここで記録してください。" : "結果を確かめたら、ここで状態を進めてください。"}
       </p>
     </section>
   );
@@ -1207,9 +1209,9 @@ function DeadlineAndReminders({ application, pushSubscriptions }: {
 }) {
   const { groupId = "" } = useParams();
   const rows = [
-    { label: "結果発表", at: application.resultAnnouncedAt, kinds: ["result"], inactive: application.status !== "applied" },
-    { label: "入金期限", at: application.paymentDeadline, kinds: ["payment:eve", "payment:3h"], inactive: application.status !== "won" },
-    { label: "受取開始", at: application.pickupStartsAt, kinds: ["pickup"], inactive: application.status !== "paid" },
+    { label: "結果発表", at: application.resultAnnouncedAt, kinds: ["result"], inactive: application.status !== "applied", over: application.status !== "applied" },
+    { label: "入金期限", at: application.paymentDeadline, kinds: ["payment:eve", "payment:3h"], inactive: application.status !== "won", over: !["applied", "won"].includes(application.status) },
+    { label: "受取開始", at: application.pickupStartsAt, kinds: ["pickup"], inactive: application.status !== "paid", over: ["picked_up", "lost"].includes(application.status) },
   ];
   return <section className="space-y-3">
     <h2 className="text-[15px] font-bold">日程と通知</h2>
@@ -1230,7 +1232,7 @@ function DeadlineAndReminders({ application, pushSubscriptions }: {
         </>;
         let reminderText: ReactNode = null;
         if (application.reminders !== undefined) {
-          if (row.at === null) reminderText = "期限を入れると通知します。";
+          if (row.at === null) reminderText = row.over ? "未入力" : "期限を入れると通知します。";
           else if (row.label === "入金期限" && reminders.length > 0) {
             reminderText = reminders.every((reminder) => reminder.status === "scheduled") && reminders.length === 2
               ? <>

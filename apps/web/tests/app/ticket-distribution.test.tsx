@@ -104,6 +104,27 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("ticket detail text", () => {
+  it("names the applicant instead of asking a non-applicant to advance the status", async () => {
+    renderTicketDetail(ticketApplication({
+      applicantUserId: "other-user",
+      applicantDisplayName: "Aya",
+      status: "applied",
+      displayStatus: "applied",
+      resultAnnouncedAt: "2099-01-01T10:00:00.000+09:00",
+    }));
+    expect(await screen.findByText("Ayaさんが状態を進めます。")).toBeTruthy();
+    expect(screen.queryByText(/ここで状態を進めてください/u)).toBeNull();
+  });
+
+  it("does not promise a notification for dates that are already over", async () => {
+    renderTicketDetail(ticketApplication({ status: "picked_up", displayStatus: "picked_up", reminders: [] }));
+    expect(await screen.findByRole("heading", { name: "日程と通知" })).toBeTruthy();
+    expect(screen.queryByText("期限を入れると通知します。")).toBeNull();
+    expect(screen.getAllByText("未入力").length).toBeGreaterThanOrEqual(3);
+  });
+});
+
 describe("TW ticket distribution sheet", () => {
   it.each([
     ["won", "won"],

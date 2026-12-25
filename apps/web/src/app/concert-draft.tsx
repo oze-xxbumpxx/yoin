@@ -508,6 +508,7 @@ function VenueFields({ row, data, error, errorId, invalid, change }: {
         <option value="new">新しく入力する</option>
       </select>
     </label>
+    {row.venueMode === "none" && <p className={detailClass}>公演を確定するには会場が必要です。未定のあいだは下書きで保存します。</p>}
     {row.venueMode === "existing" && (data.venues.length === 0 ? <p className={detailClass}>登録済みの会場はありません。</p> : (
       <label className={labelClass}>登録済みの会場
         <select className={fieldClass} value={row.venueId} onChange={(event) => { const value = event.currentTarget.value; change((current) => ({ ...current, venueId: value })); }}>
