@@ -32,7 +32,7 @@ yoinは、いつもライブに一緒に行く仲間でグループを作り、�
 | ログイン | Better Authのパスキー |
 | 秘密の値 | Workersのsecret。リポジトリには書かない |
 
-ドメインは6つの文脈に分ける。参戦記録、グッズ、チケットがコアで、公演カタログとグループが支援、通知が汎用である。コードは`src/contexts/`に置き、文脈の外からは公開関数だけを呼ぶ。境目はeslint-plugin-boundariesで検査する。コアの3文脈はdomain・application・infrastructureの3層、ほかの3文脈はapplication・infrastructureの2層である。
+ドメインは6つの文脈に分ける。参戦記録、グッズ、チケットがコアで、公演カタログとグループが支援、通知が汎用である。コードは`src/contexts/`に置き、文脈の外からは`index.ts`の公開関数だけを呼ぶ。境目はeslint-plugin-boundariesで検査する。表の定義は各文脈の`infrastructure/`に置く。`domain/`があるのは、いまは`ticket`、`catalog`、`notification`である。層の分け方の設計は[ADR-0003](docs/decisions/ADR-0003-layers-in-contexts.md)にある。
 
 構成の図と処理の流れは[アーキテクチャ](docs/architecture.md)、文脈の分け方は[文脈マップ](docs/context-map.md)にある。画面とAPIの対応は[API設計](docs/api.md)にある。
 
