@@ -3,6 +3,7 @@ import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { Button } from "../components/ui/button";
 import { ConcertArtEntryHeader } from "../components/ui/concert-art";
 import { useAccount } from "./account-provider";
+import { writeLastGroup } from "./group-storage";
 import { pushPermission } from "./push-client";
 import { inviteNextStep, RegistrationError } from "./registration";
 import { ActionProgress, detailClass, fieldClass, labelClass, Notice, RegistrationScreen, registrationMessage, useAction } from "./registration-screen";
@@ -93,7 +94,9 @@ function InviteJoin({ token, search }: { token: string; search: string }) {
               throw error;
             }
             const firstRun = step === "enter_name" && needsFirstRun();
-            if (await account.refresh() === null) return;
+            const refreshed = await account.refresh();
+            if (refreshed === null) return;
+            if (refreshed.kind === "registered") writeLastGroup(refreshed.user.userId, groupId);
             await navigate(`/groups/${encodeURIComponent(groupId)}${firstRun ? "/first-run" : ""}`, { replace: true });
           }, "accept");
         }}>

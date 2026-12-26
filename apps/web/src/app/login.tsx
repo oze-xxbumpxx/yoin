@@ -5,6 +5,7 @@ import { ConcertArtEntryHeader } from "../components/ui/concert-art";
 import { InitialAvatar } from "../components/ui/initial-avatar";
 import { StatusBadge } from "../components/ui/status-badge";
 import { useAccount } from "./account-provider";
+import { readLastGroup, selectOpeningGroup, writeLastGroup } from "./group-storage";
 import { memberColor } from "./member-color";
 import { myGroupNavigationState } from "./my-navigation";
 import { RegistrationError } from "./registration";
@@ -28,17 +29,19 @@ export function Login() {
     ? new URL(returnTo, origin).pathname === "/join" ? new URL(returnTo, origin).searchParams.get("token") : null
     : null;
 
+  const userId = account?.account?.kind === "registered" ? account.account.user.userId : null;
   useEffect(() => {
-    if (session === null || returnTo !== null || api === undefined) return;
+    if (session === null || returnTo !== null || api === undefined || userId === null) return;
     let active = true;
     void api.groups().then((groups) => {
-      const group = groups.find((item) => item.kind === "shared");
-      if (active) setDestination(group ? `/groups/${encodeURIComponent(group.id)}` : "/");
+      const group = selectOpeningGroup(groups, readLastGroup(userId));
+      if (group !== null) writeLastGroup(userId, group.id);
+      if (active) setDestination(group === null ? "/" : `/groups/${encodeURIComponent(group.id)}`);
     }).catch((error: unknown) => {
       if (active) setDestinationError(registrationMessage(error));
     });
     return () => { active = false; };
-  }, [api, session, returnTo]);
+  }, [api, session, returnTo, userId]);
 
   if (session !== null && (returnTo !== null || destination !== undefined || api === undefined)) {
     return <Navigate replace to={returnTo ?? destination ?? "/"} />;

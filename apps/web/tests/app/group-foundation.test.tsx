@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRegistrationApi } from "../../src/app/registration";
 import type { ErasurePreview, MyGroup } from "../../src/app/registration";
@@ -44,12 +44,17 @@ function groupEntry(id: string, overrides: Partial<MyGroup> = {}): MyGroup {
   };
 }
 
-function renderWelcome(groups: MyGroup[], userId = "user") {
+function renderWelcome(
+  groups: MyGroup[],
+  userId = "user",
+  path = "/",
+  apiOverrides: Partial<ReturnType<typeof createRegistrationApi>> = {},
+) {
   const account = {
     ...concertAccount,
     user: { ...concertAccount.user, userId },
   };
-  return renderConcertApp("/", {
+  return renderConcertApp(path, {
     readAccount: async () => account,
     groups: async () => groups,
     group: async (id) => ({ id, name: `Group ${id}`, kind: "shared", status: "active", isOwner: false }),
@@ -58,6 +63,7 @@ function renderWelcome(groups: MyGroup[], userId = "user") {
     ticketApplications: async () => [],
     myAttendances: async () => [],
     pushSubscriptions: async () => [],
+    ...apiOverrides,
   });
 }
 
@@ -168,6 +174,58 @@ describe("GW-03〜GW-08 welcome group selection", () => {
     ]);
 
     await waitFor(() => expect(router.state.location.pathname).toBe("/groups/g2"));
+    expect(readLastGroup("user")).toBe("g2");
+  });
+
+  it("remembers an invited group after joining and uses it on the next launch", async () => {
+    writeLastGroup("user", "g1");
+    const token = "a".repeat(64);
+    const { router } = renderWelcome([
+      groupEntry("g1", { joinedAt: "2025-01-01T00:00:00+09:00" }),
+      groupEntry("g2", { joinedAt: "2026-01-01T00:00:00+09:00" }),
+    ], "user", `/join?token=${token}`, {
+      readInvite: async () => ({ groupName: "Group g2", usable: true, registered: true, member: false }),
+      acceptInvite: async () => ({ groupId: "g2" }),
+    });
+
+    fireEvent.click(await screen.findByRole("button", { name: "参加する" }));
+    await waitFor(() => expect(readLastGroup("user")).toBe("g2"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/groups/g2"));
+    await act(async () => { await router.navigate("/"); });
+    await waitFor(() => expect(router.state.location.pathname).toBe("/groups/g2"));
+  });
+
+  it("opens the remembered group after login when returnTo is absent", async () => {
+    writeLastGroup("user", "g2");
+    const { router } = renderWelcome([
+      groupEntry("g1", { joinedAt: "2025-01-01T00:00:00+09:00" }),
+      groupEntry("g2", { joinedAt: "2026-01-01T00:00:00+09:00" }),
+    ], "user", "/login");
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/groups/g2"));
+    expect(readLastGroup("user")).toBe("g2");
+  });
+
+  it("opens the earliest joined shared group after login when the remembered group is absent", async () => {
+    writeLastGroup("user", "missing");
+    const { router } = renderWelcome([
+      groupEntry("newer", { joinedAt: "2026-02-01T00:00:00+09:00" }),
+      groupEntry("older", { joinedAt: "2026-01-01T00:00:00+09:00" }),
+      groupEntry("personal", { kind: "personal", joinedAt: "2025-01-01T00:00:00+09:00" }),
+    ], "user", "/login");
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/groups/older"));
+    expect(readLastGroup("user")).toBe("older");
+  });
+
+  it("keeps returnTo after login", async () => {
+    writeLastGroup("user", "g2");
+    const { router } = renderWelcome([
+      groupEntry("g1", { joinedAt: "2025-01-01T00:00:00+09:00" }),
+      groupEntry("g2", { joinedAt: "2026-01-01T00:00:00+09:00" }),
+    ], "user", `/login?returnTo=${encodeURIComponent("/groups/g1")}`);
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/groups/g1"));
     expect(readLastGroup("user")).toBe("g2");
   });
 

@@ -23,7 +23,7 @@ import { MerchBuyListScreen } from "./merch-buy-list";
 import { MerchList } from "./merch-list";
 import { MerchRequestedListRoute } from "./merch-requested-list";
 import { HeldReminders } from "./held-reminders";
-import { readLastGroup, writeLastGroup } from "./group-storage";
+import { readLastGroup, selectOpeningGroup, writeLastGroup } from "./group-storage";
 import { myGroupNavigationState } from "./my-navigation";
 import { Recovery } from "./recovery";
 import { safeLoginReturnPath } from "./return-path";
@@ -72,18 +72,7 @@ function Welcome() {
     let active = true;
     const userId = account.account.user.userId;
     void account.api.groups().then((groups) => {
-      const activeGroups = groups.filter((group) => group.status === "active");
-      const rememberedId = readLastGroup(userId);
-      const remembered = rememberedId === null ? undefined : activeGroups.find((group) => group.id === rememberedId);
-      const byJoinedAt = (left: (typeof activeGroups)[number], right: (typeof activeGroups)[number]) => {
-        const leftJoinedAt = left.joinedAt ?? "\uffff";
-        const rightJoinedAt = right.joinedAt ?? "\uffff";
-        const joinedAt = leftJoinedAt.localeCompare(rightJoinedAt);
-        return joinedAt === 0 ? left.id.localeCompare(right.id) : joinedAt;
-      };
-      const shared = activeGroups.filter((group) => group.kind === "shared").sort(byJoinedAt)[0];
-      const personal = activeGroups.filter((group) => group.kind === "personal").sort(byJoinedAt)[0];
-      const selected = remembered ?? shared ?? personal ?? null;
+      const selected = selectOpeningGroup(groups, readLastGroup(userId));
       if (active) {
         if (selected !== null) writeLastGroup(userId, selected.id);
         setDestination(selected === null ? null : `/groups/${encodeURIComponent(selected.id)}`);
