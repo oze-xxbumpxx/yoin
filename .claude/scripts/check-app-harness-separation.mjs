@@ -16,6 +16,8 @@ const INSPECTION_FILES = new Set([
   "CLAUDE.md",
   "REVIEW.md",
   "docs/agents/review.md",
+  "tests/support/production-markers.json",
+  "vitest.integration.config.ts",
 ]);
 const INSPECTION_PREFIXES = [
   ".github/",
@@ -23,7 +25,6 @@ const INSPECTION_PREFIXES = [
   ".agents/",
   ".cursor/",
   "docs/tests/",
-  "tests/ci/",
 ];
 // 製品と試験が読み込む補助。CIの判定そのものではない。
 const APP_SUPPORT_SCRIPTS = new Set([
@@ -31,7 +32,6 @@ const APP_SUPPORT_SCRIPTS = new Set([
   "scripts/production-boundary.ts",
   "scripts/production-inputs.ts",
   "scripts/service-worker-output.ts",
-  "scripts/test-integration.ts",
 ]);
 const APP_FILES = new Set([
   "auth-registration-capture.ts",
@@ -45,7 +45,6 @@ const APP_FILES = new Set([
   "tsconfig.json",
   "vite.config.ts",
   "vitest.config.ts",
-  "vitest.integration.config.ts",
   "void.config.ts",
 ]);
 const APP_PREFIXES = [
@@ -59,7 +58,8 @@ const APP_PREFIXES = [
   "tests/",
 ];
 const NEUTRAL_FILES = new Set(["README.md", ".gitignore", ".prettierrc.json"]);
-const NEUTRAL_PREFIXES = ["docs/", "logs/"];
+// tests/ci/は製品設定の試験とworkflowの試験の両方に使う。
+const NEUTRAL_PREFIXES = ["docs/", "logs/", "tests/ci/"];
 
 function sortedUnique(paths) {
   return [...new Set(paths)].sort();
@@ -87,6 +87,7 @@ export function classifyPath(filePath) {
   if (path.startsWith("scripts/")) {
     return APP_SUPPORT_SCRIPTS.has(path) ? "app" : "inspection";
   }
+  if (path.startsWith("tests/ci/")) return "neutral";
   if (APP_FILES.has(path)) return "app";
   if (APP_PREFIXES.some((prefix) => path.startsWith(prefix))) return "app";
   if (NEUTRAL_FILES.has(path)) return "neutral";

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -48,9 +48,10 @@ function runCheck({ files, currentHead = HEAD }) {
         FAKE_HEAD_SHA: currentHead,
         FAKE_FILES_JSONL: files.map((path) => JSON.stringify(path)).join("\n"),
         GH_STATUS_FILE: statusFile,
+        GITHUB_STEP_SUMMARY: "",
       },
     });
-    return { result, status: statusFile };
+    return { result, status: readFileSync(statusFile, "utf8") };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -62,16 +63,19 @@ test("CLIは混在で失敗し、検査だけのPRでは成功する", () => {
   });
   assert.equal(mixed.result.status, 1);
   assert.match(mixed.result.stdout, /混ざっている/);
+  assert.match(mixed.status, /state=failure/);
 
   const harness = runCheck({
     files: [".claude/tests/check-app-harness-separation.test.mjs", "REVIEW.md"],
   });
   assert.equal(harness.result.status, 0);
   assert.match(harness.result.stdout, /検査・ハーネス・CIだけの変更/);
+  assert.match(harness.status, /state=success/);
 
   const app = runCheck({ files: ["routes/api/me/index.ts"] });
   assert.equal(app.result.status, 0);
   assert.match(app.result.stdout, /アプリだけの変更/);
+  assert.match(app.status, /state=success/);
 });
 
 test("CLIは現在headが違うと判定しない", () => {
@@ -81,6 +85,7 @@ test("CLIは現在headが違うと判定しない", () => {
   });
   assert.equal(mismatch.result.status, 1);
   assert.match(mismatch.result.stderr, /現在headとpayloadのheadが一致しません/);
+  assert.equal(mismatch.status, "");
 });
 
 test("statusのcontext名は固定する", () => {

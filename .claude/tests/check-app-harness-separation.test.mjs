@@ -96,13 +96,48 @@ test("製品が読むscriptsはアプリ側、秘密の検査は検査側", () =
   assert.equal(appSupport.ok, true);
 });
 
-test("試験の観点とtests/ciは検査側", () => {
+test("試験の観点は検査側、tests/ciはどちらとも混ぜられる", () => {
   assert.equal(classifyPath("docs/tests/first-slice.md"), "inspection");
-  assert.equal(classifyPath("tests/ci/production-boundary.test.ts"), "inspection");
+  assert.equal(classifyPath("tests/ci/production-boundary.test.ts"), "neutral");
+  assert.equal(classifyPath("tests/ci/void-d1-setup.test.ts"), "neutral");
   assert.equal(classifyPath("tests/e2e/first-slice.spec.ts"), "app");
   assert.equal(
     classifySeparation(["apps/web/src/App.tsx", "docs/tests/first-slice.md"]).ok,
     false,
+  );
+  assert.equal(
+    classifySeparation(["env.ts", "tests/ci/void-d1-setup.test.ts"]).ok,
+    true,
+  );
+  assert.equal(
+    classifySeparation([
+      ".github/workflows/deploy.yml",
+      "tests/ci/deploy-workflow.test.ts",
+    ]).ok,
+    true,
+  );
+});
+
+test("成果物検査と結合試験の設定だけのPRは通る", () => {
+  assert.equal(classifyPath("tests/support/production-markers.json"), "inspection");
+  assert.equal(classifyPath("vitest.integration.config.ts"), "inspection");
+  assert.equal(classifyPath("scripts/test-integration.ts"), "inspection");
+  assert.equal(classifyPath("tests/integration/d1.test.ts"), "app");
+  assert.equal(classifyPath("tests/contexts/group/group-management-api.test.ts"), "app");
+  assert.equal(
+    classifySeparation([
+      "scripts/check-production.ts",
+      "tests/support/production-markers.json",
+    ]).ok,
+    true,
+  );
+  assert.equal(
+    classifySeparation([
+      ".github/workflows/ci.yml",
+      "scripts/test-integration.ts",
+      "vitest.integration.config.ts",
+    ]).ok,
+    true,
   );
 });
 
@@ -142,6 +177,10 @@ test("workflowは既定ブランチの判定だけを実行し、PRのコード�
   assert.equal(/^\s+uses:/m.test(workflow), false);
   assert.equal(workflow.includes("actions/checkout"), false);
   assert.match(workflow, /statuses: write/);
+  assert.match(
+    workflow,
+    /concurrency:\n  group: app-harness-separation-\$\{\{ github\.event\.workflow_run\.pull_requests\[0\]\.number \|\| github\.event\.inputs\.pr_number \|\| github\.run_id \}\}-\$\{\{ github\.event\.workflow_run\.head_sha \|\| github\.event\.inputs\.head_sha \|\| github\.run_id \}\}/,
+  );
   assert.equal(STATUS_CONTEXT, "アプリと検査の分離");
 });
 
