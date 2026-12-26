@@ -7,6 +7,7 @@ import { StatusBadge } from "../components/ui/status-badge";
 import { useAccount } from "./account-provider";
 import { memberColor } from "./member-color";
 import { LinkActions, MemberManageSheet, MemberRemoveConfirmation } from "./member-manage-sheet";
+import type { RecoveryLinkState } from "./member-manage-sheet";
 import type { Member } from "./registration";
 import { createRegistrationApi, RegistrationError } from "./registration";
 import { ActionProgress, detailClass, fieldClass, labelClass, newRequestId, LoadError, Notice, RegistrationScreen, registrationMessage, useAction } from "./registration-screen";
@@ -16,14 +17,18 @@ function removalTitle(member: Member) {
   return `${member.displayName}を外す`;
 }
 
-function RemovalHeader({ member, onBack }: { member: Member; onBack: () => void }) {
+function recoveryLinkKey(groupId: string, userId: string) {
+  return JSON.stringify([groupId, userId]);
+}
+
+function RemovalHeader({ member, removePending, onBack }: { member: Member; removePending: boolean; onBack: () => void }) {
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   useEffect(() => {
     headingRef.current?.focus();
   }, []);
   return (
     <div className="flex items-center gap-4">
-      <BackButton onClick={onBack} />
+      <BackButton disabled={removePending} onClick={onBack} />
       <div className="min-w-0">
         <h1 ref={headingRef} tabIndex={-1} className="font-bold text-balance wrap-anywhere [line-break:strict] focus-visible:outline-none text-lg">{removalTitle(member)}</h1>
       </div>
@@ -49,15 +54,22 @@ export function MembersAndInvites() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [managedMember, setManagedMember] = useState<Member | null>(null);
   const [removalMember, setRemovalMember] = useState<Member | null>(null);
+  const [removePending, setRemovePending] = useState(false);
+  const [inviteUrls, setInviteUrls] = useState<Record<string, string>>({});
+  const [recoveryLinks, setRecoveryLinks] = useState<Record<string, RecoveryLinkState>>({});
+  const latestLoad = useRef(0);
 
   const load = useCallback(async () => {
     if (!api) return;
+    const seq = ++latestLoad.current;
     try {
       const [group, members] = await Promise.all([api.group(groupId), api.members(groupId)]);
       const held = group.isOwner ? await api.heldReminders(groupId).catch(() => []) : [];
+      if (seq !== latestLoad.current) return;
       setLoadError(null);
       setScreen({ groupId, group, members, heldCount: held.length });
     } catch (error) {
+      if (seq !== latestLoad.current) return;
       setLoadError(registrationMessage(error));
     }
   }, [api, groupId]);
@@ -65,6 +77,12 @@ export function MembersAndInvites() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    setManagedMember(null);
+    setRemovalMember(null);
+    setRemovePending(false);
+  }, [groupId]);
 
   const previewMember = useCallback(async (userId: string) => {
     if (!api) throw new RegistrationError(0, "internal");
@@ -79,15 +97,37 @@ export function MembersAndInvites() {
   const currentUser = account?.account?.kind === "registered" ? account.account.user : null;
   const removing = removalMember !== null && api !== null;
 
+  function closeRemoval(member: Member) {
+    setRemovalMember(null);
+    const freshMember = current?.members.find((item) => item.userId === member.userId) ?? null;
+    const canReopen = loadError === null && current !== undefined && current.group.kind === "shared" && current.group.isOwner &&
+      currentUser !== null && freshMember !== null && freshMember.userId !== currentUser.userId;
+    if (canReopen) setManagedMember(freshMember);
+  }
+
+  function finishRemoval(userId: string) {
+    setRemovalMember(null);
+    setInviteUrls((currentUrls) => {
+      if (!(groupId in currentUrls)) return currentUrls;
+      const next = { ...currentUrls };
+      delete next[groupId];
+      return next;
+    });
+    const linkKey = recoveryLinkKey(groupId, userId);
+    setRecoveryLinks((currentLinks) => {
+      if (!(linkKey in currentLinks)) return currentLinks;
+      const next = { ...currentLinks };
+      delete next[linkKey];
+      return next;
+    });
+  }
+
   return (
     <RegistrationScreen
       title={removing ? removalTitle(removalMember) : "メンバーと招待"}
       group
       back={!removing}
-      header={removing ? <RemovalHeader member={removalMember} onBack={() => {
-        setRemovalMember(null);
-        setManagedMember(removalMember);
-      }} /> : undefined}
+      header={removing ? <RemovalHeader member={removalMember} removePending={removePending} onBack={() => closeRemoval(removalMember)} /> : undefined}
     >
       {removing ? (
         <MemberRemoveConfirmation
@@ -95,11 +135,10 @@ export function MembersAndInvites() {
           previewMember={previewMember}
           removeMember={removeMember}
           reloadMembers={load}
-          onCancel={() => {
-            setRemovalMember(null);
-            setManagedMember(removalMember);
-          }}
-          onRemoved={() => setRemovalMember(null)}
+          removePending={removePending}
+          onRemovePendingChange={setRemovePending}
+          onCancel={() => closeRemoval(removalMember)}
+          onRemoved={finishRemoval}
         />
       ) : <>
         <LoadError message={loadError} />
@@ -139,7 +178,14 @@ export function MembersAndInvites() {
           {api && current.group.kind === "shared" && current.group.status === "active" && current.group.isOwner && (
             <section className="space-y-4" aria-labelledby="invite-heading">
               <h2 id="invite-heading" className="text-[15px] font-bold">招待リンク</h2>
-              <InviteForm key={groupId} issue={(data) => api.issueInvite(groupId, data)} />
+              <InviteForm key={groupId} issue={(data) => api.issueInvite(groupId, data)} issuedUrl={inviteUrls[groupId] ?? null} onIssuedUrlChange={(nextUrl) => {
+                setInviteUrls((currentUrls) => {
+                  const next = { ...currentUrls };
+                  if (nextUrl === null) delete next[groupId];
+                  else next[groupId] = nextUrl;
+                  return next;
+                });
+              }} />
             </section>
           )}
         </>}
@@ -150,6 +196,8 @@ export function MembersAndInvites() {
           member={managedMember}
           canIssueRecoveryLink={currentUser?.canIssueRecoveryLinks === true}
           issue={(data) => api.issueRecoveryLink(groupId, managedMember.userId, data)}
+          recoveryLink={recoveryLinks[recoveryLinkKey(groupId, managedMember.userId)] ?? { url: null, attemptId: null }}
+          onRecoveryLinkChange={(next) => setRecoveryLinks((currentLinks) => ({ ...currentLinks, [recoveryLinkKey(groupId, managedMember.userId)]: next }))}
           onRemove={() => {
             setRemovalMember(managedMember);
             setManagedMember(null);
@@ -178,11 +226,18 @@ function InviteSelect({ label, name, initial, max, unit }: {
   );
 }
 
-export function InviteForm({ issue }: {
+export function InviteForm({ issue, issuedUrl, onIssuedUrlChange }: {
   issue: (data: { id: string; expiresInDays: number; maxUses: number }) => Promise<{ url: string }>;
+  issuedUrl?: string | null;
+  onIssuedUrlChange?: (url: string | null) => void;
 }) {
   const attempt = useRef<Parameters<typeof issue>[0] | null>(null);
-  const [url, setUrl] = useState<string | null>(null);
+  const [uncontrolledUrl, setUncontrolledUrl] = useState<string | null>(null);
+  const url = issuedUrl !== undefined ? issuedUrl : uncontrolledUrl;
+  const setUrl = (next: string | null) => {
+    if (issuedUrl !== undefined) onIssuedUrlChange?.(next);
+    else setUncontrolledUrl(next);
+  };
   const action = useAction();
   return (
     <form method="post" className="space-y-4" onSubmit={(event) => {

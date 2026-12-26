@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Group, Member, MyGroup, RemovalPreview } from "../../src/app/registration";
 import { renderConcertApp } from "./concert-test-utils";
@@ -78,14 +78,18 @@ function requestFrom(input: Parameters<typeof fetch>[0], init?: Parameters<typeo
   return input instanceof Request ? input : new Request(input, init);
 }
 
-function membersFetch({ accountCanIssueRecoveryLinks = true, group = groupFixture(), initialMembers = [ownerMember, targetMember], preview = previewFixture(), remove = undefined }: {
+function membersFetch({ accountCanIssueRecoveryLinks = true, group = groupFixture(), initialMembers = [ownerMember, targetMember], preview = previewFixture(), recover = undefined, remove = undefined }: {
   accountCanIssueRecoveryLinks?: boolean;
   group?: Group;
   initialMembers?: Member[];
   preview?: RemovalPreview;
-  remove?: (() => Promise<Response> | Response) | undefined;
+  recover?: (() => Promise<Response> | Response) | undefined;
+  remove?: ((setMembers: (next: Member[]) => void) => Promise<Response> | Response) | undefined;
 } = {}) {
   let members = [...initialMembers];
+  const setMembers = (next: Member[]) => {
+    members = [...next];
+  };
   const counts = { members: 0, removalPreview: 0, remove: 0, recoveryLinks: 0 };
   const recoveryBodies: unknown[] = [];
   const fetcher = vi.fn(async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
@@ -104,11 +108,15 @@ function membersFetch({ accountCanIssueRecoveryLinks = true, group = groupFixtur
     if (url.pathname === `/api/groups/g/members/${targetMember.userId}/recovery-links` && request.method === "POST") {
       counts.recoveryLinks += 1;
       recoveryBodies.push(JSON.parse(await request.clone().text()));
+      if (recover !== undefined) return recover();
       return Response.json({ url: `https://yoin.example/recover/recovery-${counts.recoveryLinks}` });
+    }
+    if (url.pathname === "/api/groups/g/invite-links" && request.method === "POST") {
+      return Response.json({ url: "https://yoin.example/join/invite-token" }, { status: 201 });
     }
     if (url.pathname === `/api/groups/g/members/${targetMember.userId}` && request.method === "DELETE") {
       counts.remove += 1;
-      if (remove !== undefined) return remove();
+      if (remove !== undefined) return remove(setMembers);
       members = members.filter((member) => member.userId !== targetMember.userId);
       return Response.json({ accepted: true }, { status: 202 });
     }
@@ -119,9 +127,7 @@ function membersFetch({ accountCanIssueRecoveryLinks = true, group = groupFixtur
     counts,
     fetcher,
     recoveryBodies,
-    setMembers(next: Member[]) {
-      members = [...next];
-    },
+    setMembers,
     async account() {
       return ownerAccount(accountCanIssueRecoveryLinks);
     },
@@ -173,6 +179,45 @@ describe("GW-29 メンバー一覧の管理ボタン", () => {
     await screen.findByText(ownerMember.displayName);
     expect(screen.queryByRole("button", { name: `${ownerMember.displayName}の管理` })).not.toBeTruthy();
   });
+
+  it("別のグループへ移ったあとに届いた古い一覧は反映しない", async () => {
+    let resolveOldMembers: ((response: Response) => void) | undefined;
+    const oldMembers = new Promise<Response>((resolve) => {
+      resolveOldMembers = resolve;
+    });
+    const memberRequests: string[] = [];
+    const fetcher = vi.fn(async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+      const request = requestFrom(input, init);
+      const url = new URL(request.url);
+      if (url.pathname === "/api/groups/g" && request.method === "GET") return Response.json(groupFixture());
+      if (url.pathname === "/api/groups/h" && request.method === "GET") return Response.json(groupFixture({ id: "h", name: "ほかのグループ" }));
+      if (url.pathname === "/api/groups/g/members" && request.method === "GET") {
+        memberRequests.push("g");
+        return oldMembers;
+      }
+      if (url.pathname === "/api/groups/h/members" && request.method === "GET") {
+        memberRequests.push("h");
+        return Response.json([ownerMember]);
+      }
+      if ((url.pathname === "/api/groups/g/held-reminders" || url.pathname === "/api/groups/h/held-reminders") && request.method === "GET") return Response.json([]);
+      return Response.json({ code: "not_found" }, { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetcher);
+    const { router } = renderConcertApp("/groups/g/members", { readAccount: async () => ownerAccount() });
+
+    await waitFor(() => expect(memberRequests).toContain("g"));
+    await act(async () => { await router.navigate("/groups/h/members"); });
+    expect(await screen.findByRole("heading", { name: "ほかのグループ" })).toBeTruthy();
+
+    await act(async () => {
+      resolveOldMembers?.(Response.json([ownerMember, targetMember]));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(screen.getByRole("heading", { name: "ほかのグループ" })).toBeTruthy();
+    expect(screen.queryByText(targetMember.displayName)).not.toBeTruthy();
+  });
 });
 
 describe("GW-30 と GW-31 管理シートと再ログイン用リンク", () => {
@@ -190,6 +235,38 @@ describe("GW-30 と GW-31 管理シートと再ログイン用リンク", () => 
     expect(within(dialog).getByRole("button", { name: "コピー" })).toBeTruthy();
     expect(harness.counts.recoveryLinks).toBe(1);
     expect(harness.recoveryBodies[0]).toEqual({ id: expect.stringMatching(/^[0-9a-f-]{36}$/u) });
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "閉じる" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: `${targetMember.displayName}の管理` })).not.toBeTruthy());
+    const reopened = await openManagementSheet();
+    expect((within(reopened).getByRole("textbox", { name: "再ログイン用のリンク" }) as HTMLInputElement).value).toBe("https://yoin.example/recover/recovery-1");
+    expect(harness.counts.recoveryLinks).toBe(1);
+  });
+
+  it("シートを閉じても失敗した発行のrequest IDを保つ", async () => {
+    let failRecovery = true;
+    const harness = membersFetch({
+      recover: () => {
+        if (failRecovery) {
+          failRecovery = false;
+          return Response.json({ code: "internal" }, { status: 500 });
+        }
+        return Response.json({ url: "https://yoin.example/recover/recovery-after-retry" });
+      },
+    });
+    renderConcertApp("/groups/g/members", { readAccount: harness.account });
+
+    const dialog = await openManagementSheet();
+    fireEvent.click(within(dialog).getByRole("button", { name: /再ログイン用のリンクを発行/ }));
+    await within(dialog).findByRole("alert");
+    fireEvent.click(within(dialog).getByRole("button", { name: "閉じる" }));
+
+    const reopened = await openManagementSheet();
+    fireEvent.click(within(reopened).getByRole("button", { name: /再ログイン用のリンクを発行/ }));
+
+    expect((await within(reopened).findByRole<HTMLInputElement>("textbox", { name: "再ログイン用のリンク" })).value).toBe("https://yoin.example/recover/recovery-after-retry");
+    expect(harness.counts.recoveryLinks).toBe(2);
+    expect(harness.recoveryBodies[1]).toEqual(harness.recoveryBodies[0]);
   });
 
   it("復旧権限がないオーナーには再ログイン用リンクの操作を出さない", async () => {
@@ -199,6 +276,79 @@ describe("GW-30 と GW-31 管理シートと再ログイン用リンク", () => 
     const dialog = await openManagementSheet();
     expect(within(dialog).queryByRole("button", { name: /再ログイン用のリンクを発行/ })).not.toBeTruthy();
     expect(within(dialog).getByRole("button", { name: "グループから外す" })).toBeTruthy();
+  });
+});
+
+describe("管理シートへの移動中にリンクを保つ", () => {
+  it("外す確かめをやめても発行済みの招待リンクが残る", async () => {
+    membersFetch();
+    renderConcertApp("/groups/g/members", { readAccount: async () => ownerAccount() });
+
+    fireEvent.click(await screen.findByRole("button", { name: "招待リンクを発行" }));
+    const input = await screen.findByRole<HTMLInputElement>("textbox", { name: "招待リンク" });
+    expect(input.value).toBe("https://yoin.example/join/invite-token");
+
+    const dialog = await openManagementSheet();
+    fireEvent.click(within(dialog).getByRole("button", { name: "グループから外す" }));
+    fireEvent.click(await screen.findByRole("button", { name: "やめる" }));
+    const reopened = await screen.findByRole("dialog", { name: `${targetMember.displayName}の管理` });
+    fireEvent.click(within(reopened).getByRole("button", { name: "閉じる" }));
+
+    const preserved = await screen.findByRole<HTMLInputElement>("textbox", { name: "招待リンク" });
+    expect(preserved.value).toBe("https://yoin.example/join/invite-token");
+  });
+
+  it("発行中に別のグループへ移っても、招待リンクは発行したグループにだけ残る", async () => {
+    let resolveInvite: ((response: Response) => void) | undefined;
+    const inviteResponse = new Promise<Response>((resolve) => {
+      resolveInvite = resolve;
+    });
+    const inviteRequests: string[] = [];
+    const fetcher = vi.fn(async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+      const request = requestFrom(input, init);
+      const url = new URL(request.url);
+      if (url.pathname === "/api/groups/g" && request.method === "GET") return Response.json(groupFixture());
+      if (url.pathname === "/api/groups/h" && request.method === "GET") return Response.json(groupFixture({ id: "h", name: "ほかのグループ" }));
+      if (url.pathname === "/api/groups/g/members" && request.method === "GET") return Response.json([ownerMember, targetMember]);
+      if (url.pathname === "/api/groups/h/members" && request.method === "GET") return Response.json([ownerMember]);
+      if ((url.pathname === "/api/groups/g/held-reminders" || url.pathname === "/api/groups/h/held-reminders") && request.method === "GET") return Response.json([]);
+      if (url.pathname === "/api/groups/g/invite-links" && request.method === "POST") {
+        inviteRequests.push("g");
+        return inviteResponse;
+      }
+      return Response.json({ code: "not_found" }, { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetcher);
+    const { router } = renderConcertApp("/groups/g/members", { readAccount: async () => ownerAccount() });
+
+    fireEvent.click(await screen.findByRole("button", { name: "招待リンクを発行" }));
+    await waitFor(() => expect(inviteRequests).toContain("g"));
+    await act(async () => { await router.navigate("/groups/h/members"); });
+    expect(await screen.findByRole("heading", { name: "ほかのグループ" })).toBeTruthy();
+
+    await act(async () => {
+      resolveInvite?.(Response.json({ url: "https://yoin.example/join/g-invite" }, { status: 201 }));
+      await new Promise((resolve) => { setTimeout(resolve, 0); });
+    });
+    expect(screen.queryByRole("textbox", { name: "招待リンク" })).not.toBeTruthy();
+
+    await act(async () => { await router.navigate("/groups/g/members"); });
+    expect((await screen.findByRole<HTMLInputElement>("textbox", { name: "招待リンク" })).value).toBe("https://yoin.example/join/g-invite");
+  });
+
+  it("外せたら発行済みの招待リンクを消す", async () => {
+    membersFetch();
+    renderConcertApp("/groups/g/members", { readAccount: async () => ownerAccount() });
+
+    fireEvent.click(await screen.findByRole("button", { name: "招待リンクを発行" }));
+    expect((await screen.findByRole<HTMLInputElement>("textbox", { name: "招待リンク" })).value).toBe("https://yoin.example/join/invite-token");
+
+    const dialog = await openManagementSheet();
+    fireEvent.click(within(dialog).getByRole("button", { name: "グループから外す" }));
+    fireEvent.click(await screen.findByRole("button", { name: "グループから外す" }));
+
+    await waitFor(() => expect(screen.queryByRole("heading", { name: `${targetMember.displayName}を外す` })).not.toBeTruthy());
+    expect(screen.queryByRole("textbox", { name: "招待リンク" })).not.toBeTruthy();
   });
 });
 
@@ -248,6 +398,9 @@ describe("GW-33 メンバーを外す", () => {
     fireEvent.click(button);
     expect(harness.counts.remove).toBe(1);
     expect((button as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "戻る" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "戻る" }));
+    expect(screen.getByRole("heading", { name: `${targetMember.displayName}を外す` })).toBeTruthy();
 
     finishRemove?.();
     await waitFor(() => expect(screen.queryByRole("heading", { name: `${targetMember.displayName}を外す` })).not.toBeTruthy());
@@ -266,6 +419,26 @@ describe("GW-33 メンバーを外す", () => {
     await screen.findByText(code === "forbidden" ? "この操作はできません。" : "グループが見つかりません。");
     await waitFor(() => expect(harness.counts.members).toBeGreaterThanOrEqual(2));
     expect(screen.queryByText(/raw internal detail/u)).not.toBeTruthy();
+  });
+
+  it("not_foundで本人が一覧から消えたあとにやめると管理シートを開かない", async () => {
+    membersFetch({
+      remove: (setMembers) => {
+        setMembers([ownerMember]);
+        return Response.json({ code: "not_found" }, { status: 404 });
+      },
+    });
+    renderConcertApp("/groups/g/members", { readAccount: async () => ownerAccount() });
+
+    const dialog = await openManagementSheet();
+    fireEvent.click(within(dialog).getByRole("button", { name: "グループから外す" }));
+    fireEvent.click(await screen.findByRole("button", { name: "グループから外す" }));
+    await screen.findByText("グループが見つかりません。");
+
+    fireEvent.click(screen.getByRole("button", { name: "やめる" }));
+
+    expect(await screen.findByRole("heading", { name: "メンバーと招待" })).toBeTruthy();
+    expect(screen.queryByRole("dialog", { name: `${targetMember.displayName}の管理` })).not.toBeTruthy();
   });
 });
 

@@ -6,6 +6,8 @@ import { RegistrationError } from "./registration";
 import { memberColor } from "./member-color";
 import { ActionProgress, detailClass, Notice, newRequestId, registrationMessage, useAction } from "./registration-screen";
 
+export type RecoveryLinkState = { attemptId: string | null; url: string | null };
+
 export function LinkActions({ url }: { url: string }) {
   const [copied, setCopied] = useState<boolean | null>(null);
   const [shareable, setShareable] = useState(false);
@@ -28,10 +30,13 @@ export function LinkActions({ url }: { url: string }) {
   );
 }
 
-function RecoveryLinkIssuer({ issue }: { issue: (data: { id: string }) => Promise<{ url: string }> }) {
-  const attempt = useRef<string | null>(null);
-  const [url, setUrl] = useState<string | null>(null);
+function RecoveryLinkIssuer({ issue, link, onLinkChange }: {
+  issue: (data: { id: string }) => Promise<{ url: string }>;
+  link: RecoveryLinkState;
+  onLinkChange: (next: RecoveryLinkState) => void;
+}) {
   const action = useAction();
+  const inFlightRef = useRef(false);
   return (
     <div className="grid gap-3">
       <button
@@ -39,11 +44,17 @@ function RecoveryLinkIssuer({ issue }: { issue: (data: { id: string }) => Promis
         aria-busy={action.pending}
         disabled={action.pending}
         onClick={() => {
+          if (inFlightRef.current) return;
+          inFlightRef.current = true;
           void action.run(async () => {
-            attempt.current ??= newRequestId();
-            const result = await issue({ id: attempt.current });
-            setUrl(result.url);
-            attempt.current = null;
+            try {
+              const attemptId = link.attemptId ?? newRequestId();
+              if (link.attemptId === null) onLinkChange({ url: link.url, attemptId });
+              const result = await issue({ id: attemptId });
+              onLinkChange({ url: result.url, attemptId: null });
+            } finally {
+              inFlightRef.current = false;
+            }
           });
         }}
         className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60"
@@ -55,21 +66,23 @@ function RecoveryLinkIssuer({ issue }: { issue: (data: { id: string }) => Promis
         </span>
         {action.pending && <ActionProgress><span className="sr-only">発行しています</span></ActionProgress>}
       </button>
-      {url !== null && <div className="grid gap-2 px-4 pb-3">
+      {link.url !== null && <div className="grid gap-2 px-4 pb-3">
         <label className="grid gap-2 text-[13px] font-bold">再ログイン用のリンク
-          <input className="min-h-11 w-full min-w-0 rounded-xl border border-input bg-card px-3 text-base font-normal" value={url} readOnly onFocus={(event) => event.currentTarget.select()} />
+          <input className="min-h-11 w-full min-w-0 rounded-xl border border-input bg-card px-3 text-base font-normal" value={link.url} readOnly onFocus={(event) => event.currentTarget.select()} />
         </label>
-        <LinkActions url={url} />
+        <LinkActions url={link.url} />
       </div>}
       <div className="px-4 empty:hidden"><Notice message={action.message} /></div>
     </div>
   );
 }
 
-export function MemberManageSheet({ member, canIssueRecoveryLink, issue, onRemove, onClose }: {
+export function MemberManageSheet({ member, canIssueRecoveryLink, issue, recoveryLink, onRecoveryLinkChange, onRemove, onClose }: {
   member: Member;
   canIssueRecoveryLink: boolean;
   issue: (data: { id: string }) => Promise<{ url: string }>;
+  recoveryLink: RecoveryLinkState;
+  onRecoveryLinkChange: (next: RecoveryLinkState) => void;
   onRemove: () => void;
   onClose: () => void;
 }) {
@@ -114,7 +127,7 @@ export function MemberManageSheet({ member, canIssueRecoveryLink, issue, onRemov
           </div>
         </div>
         <div className="overflow-hidden rounded-2xl bg-secondary">
-          {canIssueRecoveryLink && <RecoveryLinkIssuer issue={issue} />}
+          {canIssueRecoveryLink && <RecoveryLinkIssuer issue={issue} link={recoveryLink} onLinkChange={onRecoveryLinkChange} />}
           <button
             type="button"
             onClick={() => {
@@ -205,18 +218,19 @@ function shouldReloadMembers(error: unknown) {
   return error instanceof RegistrationError && (error.code === "forbidden" || error.code === "not_found");
 }
 
-export function MemberRemoveConfirmation({ member, previewMember, removeMember, reloadMembers, onCancel, onRemoved }: {
+export function MemberRemoveConfirmation({ member, previewMember, removeMember, reloadMembers, removePending, onRemovePendingChange, onCancel, onRemoved }: {
   member: Member;
   previewMember: (userId: string) => Promise<RemovalPreview>;
   removeMember: (userId: string) => Promise<{ accepted: boolean }>;
   reloadMembers: () => Promise<void>;
+  removePending: boolean;
+  onRemovePendingChange: (pending: boolean) => void;
   onCancel: () => void;
-  onRemoved: () => void;
+  onRemoved: (userId: string) => void;
 }) {
   const [state, setState] = useState<
     { status: "loading" } | { status: "error"; message: string } | { status: "ready"; preview: RemovalPreview }
   >({ status: "loading" });
-  const [removePending, setRemovePending] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
   const removePendingRef = useRef(false);
 
@@ -233,20 +247,20 @@ export function MemberRemoveConfirmation({ member, previewMember, removeMember, 
   }, [member.userId, previewMember, reloadMembers]);
 
   async function confirmRemoval() {
-    if (removePendingRef.current) return;
+    if (removePendingRef.current || removePending) return;
     removePendingRef.current = true;
-    setRemovePending(true);
+    onRemovePendingChange(true);
     setRemoveError(null);
     try {
       await removeMember(member.userId);
       await reloadMembers();
-      setRemovePending(false);
+      onRemovePendingChange(false);
       removePendingRef.current = false;
-      onRemoved();
+      onRemoved(member.userId);
     } catch (error) {
       if (shouldReloadMembers(error)) await reloadMembers();
       setRemoveError(registrationMessage(error));
-      setRemovePending(false);
+      onRemovePendingChange(false);
       removePendingRef.current = false;
     }
   }
