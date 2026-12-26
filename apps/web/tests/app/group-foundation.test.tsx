@@ -195,6 +195,23 @@ describe("GW-03〜GW-08 welcome group selection", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/groups/g2"));
   });
 
+  it("remembers a group opened from an invite when already a member", async () => {
+    writeLastGroup("user", "g1");
+    const token = "b".repeat(64);
+    const { router } = renderWelcome([
+      groupEntry("g1", { joinedAt: "2025-01-01T00:00:00+09:00" }),
+      groupEntry("g2", { joinedAt: "2026-01-01T00:00:00+09:00" }),
+    ], "user", `/join?token=${token}`, {
+      readInvite: async () => ({ groupName: "Group g2", usable: true, registered: true, member: true }),
+      acceptInvite: async () => ({ groupId: "g2" }),
+    });
+
+    await waitFor(() => expect(readLastGroup("user")).toBe("g2"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/groups/g2"));
+    await act(async () => { await router.navigate("/"); });
+    await waitFor(() => expect(router.state.location.pathname).toBe("/groups/g2"));
+  });
+
   it("opens the remembered group after login when returnTo is absent", async () => {
     writeLastGroup("user", "g2");
     const { router } = renderWelcome([
