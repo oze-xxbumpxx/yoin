@@ -292,6 +292,82 @@ function totalChanges() {
   return row.count;
 }
 
+function seedPreviewRows() {
+  const sqlite = fixture.catalog.sqlite;
+  const groupId = fixture.catalog.groupId;
+  const owner = fixture.catalog.users.a.user;
+  const target = fixture.catalog.users.b.user;
+  const pastConcert = fixture.catalog.id();
+  const futureConcert = fixture.catalog.id();
+  sqlite.prepare(`INSERT INTO catalog_concerts (id, group_id, tour_id, venue_id, title, date)
+    VALUES (?, ?, NULL, ?, 'Past preview', '2000-01-10')`).run(pastConcert, groupId, fixture.catalog.venueId);
+  sqlite.prepare(`INSERT INTO catalog_concerts (id, group_id, tour_id, venue_id, title, date)
+    VALUES (?, ?, NULL, ?, 'Future preview', '2999-01-10')`).run(futureConcert, groupId, fixture.catalog.venueId);
+
+  const targetPastAttendance = fixture.catalog.id();
+  const targetFutureAttendance = fixture.catalog.id();
+  const ownerFutureAttendance = fixture.catalog.id();
+  sqlite.prepare("INSERT INTO attendance_attendances (id, user_id, group_id, concert_id, created_at) VALUES (?, ?, ?, ?, ?)")
+    .run(targetPastAttendance, target, groupId, pastConcert, start);
+  sqlite.prepare("INSERT INTO attendance_attendance_records (attendance_id, seat, comment, hidden_companion_count, recorded_at) VALUES (?, NULL, NULL, 0, ?)")
+    .run(targetPastAttendance, start);
+  sqlite.prepare("INSERT INTO attendance_companions (id, attendance_id, user_id, name) VALUES (?, ?, ?, NULL)")
+    .run(fixture.catalog.id(), targetPastAttendance, owner);
+  sqlite.prepare("INSERT INTO attendance_attendances (id, user_id, group_id, concert_id, created_at) VALUES (?, ?, ?, ?, ?)")
+    .run(targetFutureAttendance, target, groupId, futureConcert, start);
+  sqlite.prepare("INSERT INTO attendance_attendances (id, user_id, group_id, concert_id, created_at) VALUES (?, ?, ?, ?, ?)")
+    .run(ownerFutureAttendance, owner, groupId, futureConcert, start);
+  sqlite.prepare("INSERT INTO attendance_attendance_records (attendance_id, seat, comment, hidden_companion_count, recorded_at) VALUES (?, NULL, NULL, 0, ?)")
+    .run(ownerFutureAttendance, start);
+  sqlite.prepare("INSERT INTO attendance_companions (id, attendance_id, user_id, name) VALUES (?, ?, ?, NULL)")
+    .run(fixture.catalog.id(), ownerFutureAttendance, target);
+
+  const targetApplication = fixture.catalog.id();
+  const otherApplication = fixture.catalog.id();
+  for (const [applicationId, applicant, status] of [
+    [targetApplication, target, "won"],
+    [otherApplication, owner, "applied"],
+  ] as const) {
+    sqlite.prepare(`INSERT INTO ticket_ticket_applications
+      (id, group_id, concert_id, applicant_user_id, sale_name, quantity, pickup_method, status,
+        result_announced_at, payment_deadline, pickup_starts_at, seat_or_entry_number, created_at, updated_at)
+      VALUES (?, ?, ?, ?, NULL, 2, 'smart', ?, NULL, NULL, NULL, NULL, ?, ?)`)
+      .run(applicationId, groupId, futureConcert, applicant, status, start, start);
+  }
+  sqlite.prepare("INSERT INTO ticket_distributions (ticket_application_id, seq, user_id, guest_name, distributed_at) VALUES (?, 1, ?, NULL, NULL)")
+    .run(targetApplication, owner);
+  sqlite.prepare("INSERT INTO ticket_distributions (ticket_application_id, seq, user_id, guest_name, distributed_at) VALUES (?, 2, NULL, '母', NULL)")
+    .run(targetApplication);
+  sqlite.prepare("INSERT INTO ticket_distributions (ticket_application_id, seq, user_id, guest_name, distributed_at) VALUES (?, 1, ?, NULL, NULL)")
+    .run(otherApplication, target);
+  sqlite.prepare("INSERT INTO ticket_distributions (ticket_application_id, seq, user_id, guest_name, distributed_at) VALUES (?, 2, ?, NULL, ?)")
+    .run(otherApplication, target, start + 10_000);
+
+  const merchList = fixture.catalog.id();
+  const merchItem = fixture.catalog.id();
+  sqlite.prepare("INSERT INTO merch_lists (id, group_id, concert_id) VALUES (?, ?, ?)").run(merchList, groupId, futureConcert);
+  sqlite.prepare(`INSERT INTO merch_items (id, group_id, tour_id, concert_id, name, price, image_key, position)
+    VALUES (?, ?, NULL, ?, 'Towel', 1000, NULL, 1)`).run(merchItem, groupId, futureConcert);
+  sqlite.prepare("INSERT INTO merch_requests (id, merch_list_id, merch_item_id, requested_by, quantity) VALUES (?, ?, ?, ?, 1)")
+    .run(fixture.catalog.id(), merchList, merchItem, target);
+  sqlite.prepare("INSERT INTO merch_buyers (merch_list_id, merch_item_id, user_id, purchase_status) VALUES (?, ?, ?, NULL)")
+    .run(merchList, merchItem, target);
+  sqlite.prepare("INSERT INTO merch_drafts (id, group_id, created_by, source, payload, created_at) VALUES (?, ?, ?, 'manual', ?, ?)")
+    .run(fixture.catalog.id(), groupId, target, '{"name":"Draft goods"}', start);
+  sqlite.prepare("INSERT INTO catalog_drafts (id, group_id, created_by, source, payload, created_at) VALUES (?, ?, ?, 'manual', ?, ?)")
+    .run(fixture.catalog.id(), groupId, target, '{"title":"Draft concert"}', start);
+  sqlite.prepare("INSERT INTO catalog_concert_change_notices (concert_id, user_id, group_id, changed, changed_at) VALUES (?, ?, ?, 1, ?)")
+    .run(futureConcert, target, groupId, start);
+}
+
+function removalPreview(as: UserKey | null, groupId: string, targetUserId: string) {
+  return api("removalPreview", { as, id: groupId, resourceId: targetUserId, method: "GET" });
+}
+
+function disbandPreview(as: UserKey | null, groupId: string) {
+  return api("disbandPreview", { as, id: groupId, method: "GET" });
+}
+
 async function completeSetupWithName(groupName: string) {
   const setupSqlite = new DatabaseSync(":memory:");
   applyMigrations(setupSqlite, migrations);
@@ -518,6 +594,130 @@ describe("GAPI group rename and group list", () => {
     expect(concert.status).toBe(404);
     const attendance = await api("myAttendance", { as: "b", resourceId: fixture.ids.personalAttendance });
     expect(attendance.status).toBe(404);
+  });
+});
+
+describe("GAPI removal preview", () => {
+  it("GAPI-08 returns the same removal counts to the target and the owner without writing", async () => {
+    seedPreviewRows();
+    const beforeChanges = totalChanges();
+
+    const asTarget = await removalPreview("b", fixture.catalog.groupId, fixture.catalog.users.b.user);
+    const asOwner = await removalPreview("a", fixture.catalog.groupId, fixture.catalog.users.b.user);
+
+    const expected = {
+      lost: {
+        attendances: 1,
+        companions: 2,
+        ticketApplications: 1,
+        ticketDistributions: 2,
+        merchRequests: 1,
+        merchDrafts: 1,
+        merchBuyerAssignments: 1,
+        catalogDrafts: 1,
+        changeNotices: 1,
+        concerts: 0,
+        merchItems: 0,
+        members: 0,
+        reminders: 0,
+        pushSubscriptions: 0,
+      },
+      kept: { attendances: 1 },
+      activeTickets: [
+        {
+          concertName: "Future preview",
+          date: "2999-01-10",
+          quantity: 2,
+          recipientDisplayName: "Aya、母",
+        },
+      ],
+      nextOwnerCandidates: null,
+    };
+    expect(asTarget.status).toBe(200);
+    expect(asTarget.body).toEqual(expected);
+    expect(asOwner.status).toBe(200);
+    expect(asOwner.body).toEqual(expected);
+    expect(totalChanges()).toBe(beforeChanges);
+  });
+
+  it("GAPI-08 returns owner candidates in joined_at then user_id order", async () => {
+    const groupId = fixture.catalog.groupId;
+    fixture.catalog.addMember("c", groupId, start + 3_000);
+    fixture.catalog.sqlite.prepare("UPDATE groups_members SET status = 'active', joined_at = ? WHERE group_id = ? AND user_id = ?")
+      .run(start + 3_000, groupId, fixture.catalog.users.d.user);
+
+    const response = await removalPreview("a", groupId, fixture.catalog.users.a.user);
+    const tiedUsers = [
+      { userId: fixture.catalog.users.c.user, displayName: "Coco" },
+      { userId: fixture.catalog.users.d.user, displayName: "Dana" },
+    ].sort((left, right) => left.userId.localeCompare(right.userId));
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      nextOwnerCandidates: [
+        { userId: fixture.catalog.users.b.user, displayName: "Ben" },
+        tiedUsers[0],
+        tiedUsers[1],
+      ],
+    });
+  });
+
+  it("GAPI-08 returns an empty candidate array to the only owner", async () => {
+    const groupId = fixture.catalog.id();
+    const created = await api("createGroup", { as: "a", input: { id: groupId, name: "Only owner" }, method: "POST" });
+    expect(created.status).toBe(201);
+
+    const response = await removalPreview("a", groupId, fixture.catalog.users.a.user);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({ nextOwnerCandidates: [] });
+  });
+
+  it("returns removal contents only to the target or the owner", async () => {
+    seedPreviewRows();
+    const target = fixture.catalog.users.b.user;
+
+    const outsider = await removalPreview("c", fixture.catalog.groupId, target);
+    expect(outsider.status).toBe(404);
+    expect(outsider.body).toMatchObject({ code: "not_found" });
+
+    fixture.catalog.addMember("c");
+    const beforeChanges = totalChanges();
+    const nonOwner = await removalPreview("c", fixture.catalog.groupId, target);
+    expect(nonOwner.status).toBe(403);
+    expect(nonOwner.body).toMatchObject({ code: "forbidden" });
+
+    const targetResponse = await removalPreview("b", fixture.catalog.groupId, target);
+    expect(targetResponse.status).toBe(200);
+    const ownerResponse = await removalPreview("a", fixture.catalog.groupId, target);
+    expect(ownerResponse.status).toBe(200);
+
+    const personal = await removalPreview("a", fixture.ids.personalA, fixture.catalog.users.a.user);
+    expect(personal.status).toBe(403);
+    expect(personal.body).toMatchObject({ code: "forbidden" });
+    expect(totalChanges()).toBe(beforeChanges);
+  });
+
+  it("returns not_found for a missing or inactive removal target", async () => {
+    const groupId = fixture.catalog.groupId;
+    const target = fixture.catalog.users.b.user;
+
+    const missing = await removalPreview("a", groupId, fixture.catalog.id());
+    expect(missing.status).toBe(404);
+    expect(missing.body).toMatchObject({ code: "not_found" });
+
+    fixture.catalog.sqlite.prepare("UPDATE groups_members SET status = 'leaving' WHERE group_id = ? AND user_id = ?")
+      .run(groupId, target);
+    const leaving = await removalPreview("a", groupId, target);
+    expect(leaving.status).toBe(404);
+    expect(leaving.body).toMatchObject({ code: "not_found" });
+
+    fixture.catalog.sqlite.prepare("UPDATE groups_members SET status = 'active' WHERE group_id = ? AND user_id = ?")
+      .run(groupId, target);
+    fixture.catalog.sqlite.prepare("UPDATE groups_users SET status = 'withdrawing' WHERE id = ?").run(target);
+    const withdrawing = await removalPreview("a", groupId, target);
+    expect(withdrawing.status).toBe(404);
+    expect(withdrawing.body).toMatchObject({ code: "not_found" });
   });
 });
 
@@ -843,6 +1043,76 @@ describe("GAPI member removal", () => {
     expect(broken.body).toMatchObject({ code: "invalid_input" });
     expect(storedMember(groupId, target)?.status).toBe("active");
     expect(jobCount()).toBe(0);
+  });
+});
+
+describe("GAPI disband preview", () => {
+  it("GAPI-17 returns disband counts including concerts, items and members without writing", async () => {
+    seedPreviewRows();
+    const beforeChanges = totalChanges();
+
+    const response = await disbandPreview("a", fixture.catalog.groupId);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({
+      lost: {
+        attendances: 2,
+        companions: 1,
+        ticketApplications: 2,
+        ticketDistributions: 0,
+        merchRequests: 1,
+        merchDrafts: 1,
+        merchBuyerAssignments: 1,
+        catalogDrafts: 1,
+        changeNotices: 1,
+        concerts: 3,
+        merchItems: 1,
+        members: 3,
+        reminders: 0,
+        pushSubscriptions: 0,
+      },
+      kept: { attendances: 1 },
+      activeTickets: [
+        {
+          concertName: "Future preview",
+          date: "2999-01-10",
+          quantity: 2,
+          recipientDisplayName: "Aya、母",
+        },
+      ],
+    });
+    expect(totalChanges()).toBe(beforeChanges);
+  });
+
+  it("returns disband contents only to the owner", async () => {
+    seedPreviewRows();
+    const beforeChanges = totalChanges();
+
+    const nonOwner = await disbandPreview("b", fixture.catalog.groupId);
+    expect(nonOwner.status).toBe(403);
+    expect(nonOwner.body).toMatchObject({ code: "forbidden" });
+
+    const outsider = await disbandPreview("c", fixture.catalog.groupId);
+    expect(outsider.status).toBe(404);
+    expect(outsider.body).toMatchObject({ code: "not_found" });
+
+    const personal = await disbandPreview("a", fixture.ids.personalA);
+    expect(personal.status).toBe(403);
+    expect(personal.body).toMatchObject({ code: "forbidden" });
+
+    const owner = await disbandPreview("a", fixture.catalog.groupId);
+    expect(owner.status).toBe(200);
+    expect(totalChanges()).toBe(beforeChanges);
+  });
+
+  it("returns group_closing after the group starts closing", async () => {
+    const removal = await removalPreview("a", fixture.ids.disbandingGroup, fixture.catalog.users.b.user);
+    const disband = await disbandPreview("a", fixture.ids.disbandingGroup);
+
+    expect(removal.status).toBe(409);
+    expect(removal.body).toMatchObject({ code: "group_closing" });
+    expect(disband.status).toBe(409);
+    expect(disband.body).toMatchObject({ code: "group_closing" });
   });
 });
 
