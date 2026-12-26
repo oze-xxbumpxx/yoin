@@ -111,7 +111,9 @@ describe("GW-35 withdrawal confirmation", () => {
 
     await openWithdrawal();
 
-    expect(screen.getByText("これからの公演のチケット")).toBeTruthy();
+    const activeTickets = screen.getByText("これからの公演のチケット");
+    const erasure = screen.getByText("消えるもの");
+    expect(activeTickets.compareDocumentPosition(erasure) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByText("Spring Live")).toBeTruthy();
     expect(screen.getByText(/2枚/u)).toBeTruthy();
     expect(screen.getAllByText(/ゆう/u).length).toBeGreaterThan(0);
@@ -173,7 +175,7 @@ describe("GW-37 accepted withdrawal", () => {
     expect(withdraw).toHaveBeenCalledTimes(1);
     expect(readLastGroup(concertAccount.user.userId)).toBeNull();
     expect(currentPushEndpointMock).toHaveBeenCalledTimes(1);
-    expect(unsubscribeCurrentPushDeviceMock).toHaveBeenCalledWith(endpoint);
+    await waitFor(() => expect(unsubscribeCurrentPushDeviceMock).toHaveBeenCalledWith(endpoint));
     expect(session.queryClient.getQueryData(["withdrawal-test"])).toBeUndefined();
     expect(router.state.location.pathname).toBe("/login");
     await waitFor(() => expect(signOut).toHaveBeenCalledTimes(1));
@@ -209,7 +211,7 @@ describe("GW-38 unsubscribe failure", () => {
 
     expect(await screen.findByRole("heading", { name: "退会を受け付けました" })).toBeTruthy();
     expect(withdraw).toHaveBeenCalledTimes(1);
-    expect(unsubscribeCurrentPushDeviceMock).toHaveBeenCalledWith(endpoint);
+    await waitFor(() => expect(unsubscribeCurrentPushDeviceMock).toHaveBeenCalledWith(endpoint));
   });
 });
 

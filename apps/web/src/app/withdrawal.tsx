@@ -212,7 +212,8 @@ export function Withdrawal({ onBack }: { onBack: () => void }) {
     setPending(true);
     setMessage(null);
     void api.withdraw().then(() => {
-      void unsubscribeThisDevice().finally(finishAccepted);
+      void unsubscribeThisDevice();
+      finishAccepted();
     }).catch((error: unknown) => {
       setPending(false);
       if (unauthenticated(error)) {
