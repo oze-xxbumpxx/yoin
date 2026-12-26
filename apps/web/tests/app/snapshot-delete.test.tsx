@@ -224,11 +224,13 @@ describe("GW-41 写しを消す", () => {
     await waitFor(() => expect(deleteSnapshotAttendance).toHaveBeenCalledWith("snapshot-1"));
     await waitFor(() => expect(view.router.state.location.search).toBe("?tab=past"));
     await waitFor(() => expect(myAttendances).toHaveBeenCalledTimes(initialReads + 2));
-    await waitFor(() =>
-      expect(screen.queryByRole("link", { name: /解散前のライブ/u })).toBeNull(),
-    );
+    const artistSummaryLink = await screen.findByRole("link", {
+      name: "アーティストごとに見る",
+    });
+    expect(await screen.findByText("行った公演はありません。")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /解散前のライブ/u })).toBeNull();
 
-    fireEvent.click(screen.getByRole("link", { name: "アーティストごとに見る" }));
+    fireEvent.click(artistSummaryLink);
     expect(await screen.findByRole("heading", { name: "アーティストごと" }))
       .toBeTruthy();
     expect(artistSummary).toHaveBeenCalledTimes(1);
@@ -275,9 +277,9 @@ describe("GW-42 写しの削除失敗", () => {
     await waitFor(() => expect(deleteSnapshotAttendance).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(view.router.state.location.search).toBe("?tab=past"));
     await waitFor(() => expect(myAttendances).toHaveBeenCalledTimes(initialReads + 2));
-    await waitFor(() =>
-      expect(screen.queryByRole("link", { name: /解散前のライブ/u })).toBeNull(),
-    );
+    await screen.findByRole("link", { name: "アーティストごとに見る" });
+    expect(await screen.findByText("行った公演はありません。")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /解散前のライブ/u })).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
