@@ -59,7 +59,7 @@ export const problems = {
 } as const;
 
 type Operation = "verifySetup" | "completeSetup" | "readInvite" | "restartInvite" | "acceptInvite" | "issueInvite" |
-  "me" | "myGroups" | "group" | "members" | "createGroup" | "renameGroup" | "removalPreview" | "removeMember" | "disbandPreview" | "disbandGroup" | "withdraw" | "issueRecoveryLink" | "readRecovery" | "completeRecovery" |
+  "me" | "myGroups" | "group" | "members" | "createGroup" | "renameGroup" | "removalPreview" | "removeMember" | "disbandPreview" | "disbandGroup" | "withdrawalPreview" | "withdraw" | "issueRecoveryLink" | "readRecovery" | "completeRecovery" |
   "readOwnerRecovery" | "artists" | "createArtist" | "updateArtist" | "deleteArtist" | "venues" | "createVenue" | "updateVenue" |
   "deleteVenue" | "tours" | "updateTour" | "listConcertDrafts" | "createConcertDraft" | "updateConcertDraft" |
   "deleteConcertDraft" | "confirmConcertDraft" | "concerts" | "concert" | "updateConcert" | "deleteConcert" | "clearChangeNotice" |
@@ -72,7 +72,7 @@ type Operation = "verifySetup" | "completeSetup" | "readInvite" | "restartInvite
   "ticketApplications" | "createTicketApplication" | "ticketApplication" | "updateTicketApplication" |
   "changeTicketApplicationStatus" | "deleteTicketApplication" | "saveTicketDistributions" | "heldReminders" | "decideHeldReminder" |
   "concertAttendances" | "createAttendance" | "cancelAttendance" | "saveAttendanceRecord" | "deleteAttendanceRecord" |
-  "myAttendances" | "attendanceYears" | "myAttendance" | "artistSummary" | "companionNames";
+  "myAttendances" | "attendanceYears" | "myAttendance" | "deleteSnapshotAttendance" | "artistSummary" | "companionNames";
 type ErasureQueueProducer = {
   send(message: { jobId: ErasureJobId }): Promise<unknown>;
 };
@@ -410,6 +410,8 @@ export async function groupRequest(
         }
         return json({ accepted: true }, 202);
       }
+      case "withdrawalPreview":
+        return json(await previews.buildWithdrawalPreview(actor));
       case "withdraw": {
         await emptyBody(request);
         const result = await groupManagement({ db }).withdraw(actor, merchDraftObjectsPrefix);
@@ -576,6 +578,10 @@ export async function groupRequest(
         return json(await listAttendanceYears({ db }, actor));
       case "myAttendance":
         return json(await getMyAttendance({ db }, actor, resourceId));
+      case "deleteSnapshotAttendance":
+        await emptyBody(request);
+        await attendanceErasure({ db }).deleteSnapshotAttendance(actor, resourceId);
+        return empty(204);
       case "artistSummary":
         return json(await getArtistSummary({ db }, actor));
       case "companionNames":
