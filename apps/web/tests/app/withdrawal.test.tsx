@@ -281,6 +281,11 @@ describe("GW-39 retry after a lost response", () => {
 
     expect(await screen.findByText("もう一度ログインしてください。")).toBeTruthy();
     expect(screen.queryByText(/退会できたか確かめられません/u)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "退会する" }));
+    await waitFor(() => expect(withdraw).toHaveBeenCalledTimes(2));
+    expect(screen.getByText("もう一度ログインしてください。")).toBeTruthy();
+    expect(screen.queryByText(/退会できたか確かめられません/u)).toBeNull();
   });
 
   it("shows the server failure message when a failure response arrived", async () => {

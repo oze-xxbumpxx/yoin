@@ -224,7 +224,7 @@ export function Withdrawal({ onBack }: { onBack: () => void }) {
         setMessage(uncertainMessage);
         return;
       }
-      setRetry(true);
+      setRetry(!unauthenticated(error));
       setMessage(error instanceof RegistrationError ? registrationMessage(error) : retryMessage);
     });
   }
