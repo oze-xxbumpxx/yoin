@@ -691,7 +691,33 @@ describe("GAPI removal preview", () => {
     expect(targetResponse.status).toBe(200);
     const ownerResponse = await removalPreview("a", fixture.catalog.groupId, target);
     expect(ownerResponse.status).toBe(200);
+
+    const personal = await removalPreview("a", fixture.ids.personalA, fixture.catalog.users.a.user);
+    expect(personal.status).toBe(403);
+    expect(personal.body).toMatchObject({ code: "forbidden" });
     expect(totalChanges()).toBe(beforeChanges);
+  });
+
+  it("returns not_found for a missing or inactive removal target", async () => {
+    const groupId = fixture.catalog.groupId;
+    const target = fixture.catalog.users.b.user;
+
+    const missing = await removalPreview("a", groupId, fixture.catalog.id());
+    expect(missing.status).toBe(404);
+    expect(missing.body).toMatchObject({ code: "not_found" });
+
+    fixture.catalog.sqlite.prepare("UPDATE groups_members SET status = 'leaving' WHERE group_id = ? AND user_id = ?")
+      .run(groupId, target);
+    const leaving = await removalPreview("a", groupId, target);
+    expect(leaving.status).toBe(404);
+    expect(leaving.body).toMatchObject({ code: "not_found" });
+
+    fixture.catalog.sqlite.prepare("UPDATE groups_members SET status = 'active' WHERE group_id = ? AND user_id = ?")
+      .run(groupId, target);
+    fixture.catalog.sqlite.prepare("UPDATE groups_users SET status = 'withdrawing' WHERE id = ?").run(target);
+    const withdrawing = await removalPreview("a", groupId, target);
+    expect(withdrawing.status).toBe(404);
+    expect(withdrawing.body).toMatchObject({ code: "not_found" });
   });
 });
 
