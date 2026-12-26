@@ -1,13 +1,40 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
+import { BackButton } from "../components/ui/back-button";
 import { Button } from "../components/ui/button";
 import { InitialAvatar } from "../components/ui/initial-avatar";
 import { StatusBadge } from "../components/ui/status-badge";
 import { useAccount } from "./account-provider";
 import { memberColor } from "./member-color";
+import { LinkActions, MemberManageSheet, MemberRemoveConfirmation } from "./member-manage-sheet";
+import type { RecoveryLinkState } from "./member-manage-sheet";
+import type { Member } from "./registration";
 import { createRegistrationApi, RegistrationError } from "./registration";
 import { ActionProgress, detailClass, fieldClass, labelClass, newRequestId, LoadError, Notice, RegistrationScreen, registrationMessage, useAction } from "./registration-screen";
 import { useSession } from "./session-provider";
+
+function removalTitle(member: Member) {
+  return `${member.displayName}を外す`;
+}
+
+function recoveryLinkKey(groupId: string, userId: string) {
+  return JSON.stringify([groupId, userId]);
+}
+
+function RemovalHeader({ member, removePending, onBack }: { member: Member; removePending: boolean; onBack: () => void }) {
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
+  useEffect(() => {
+    headingRef.current?.focus();
+  }, []);
+  return (
+    <div className="flex items-center gap-4">
+      <BackButton disabled={removePending} onClick={onBack} />
+      <div className="min-w-0">
+        <h1 ref={headingRef} tabIndex={-1} className="font-bold text-balance wrap-anywhere [line-break:strict] focus-visible:outline-none text-lg">{removalTitle(member)}</h1>
+      </div>
+    </div>
+  );
+}
 
 export function MembersAndInvites() {
   const { groupId = "" } = useParams();
@@ -25,99 +52,160 @@ export function MembersAndInvites() {
     heldCount: number;
   }>();
   const [loadError, setLoadError] = useState<string | null>(null);
-  useEffect(() => {
+  const [managedMember, setManagedMember] = useState<Member | null>(null);
+  const [removalMember, setRemovalMember] = useState<Member | null>(null);
+  const [removePending, setRemovePending] = useState(false);
+  const [inviteUrls, setInviteUrls] = useState<Record<string, string>>({});
+  const [recoveryLinks, setRecoveryLinks] = useState<Record<string, RecoveryLinkState>>({});
+  const latestLoad = useRef(0);
+
+  const load = useCallback(async () => {
     if (!api) return;
-    let active = true;
-    void Promise.all([api.group(groupId), api.members(groupId)]).then(async ([group, members]) => {
+    const seq = ++latestLoad.current;
+    try {
+      const [group, members] = await Promise.all([api.group(groupId), api.members(groupId)]);
       const held = group.isOwner ? await api.heldReminders(groupId).catch(() => []) : [];
-      if (active) { setLoadError(null); setScreen({ groupId, group, members, heldCount: held.length }); }
-    }).catch((error: unknown) => {
-      if (active) setLoadError(registrationMessage(error));
-    });
-    return () => { active = false; };
+      if (seq !== latestLoad.current) return;
+      setLoadError(null);
+      setScreen({ groupId, group, members, heldCount: held.length });
+    } catch (error) {
+      if (seq !== latestLoad.current) return;
+      setLoadError(registrationMessage(error));
+    }
   }, [api, groupId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  useEffect(() => {
+    setManagedMember(null);
+    setRemovalMember(null);
+    setRemovePending(false);
+  }, [groupId]);
+
+  const previewMember = useCallback(async (userId: string) => {
+    if (!api) throw new RegistrationError(0, "internal");
+    return api.removalPreview(groupId, userId);
+  }, [api, groupId]);
+  const removeMember = useCallback(async (userId: string) => {
+    if (!api) throw new RegistrationError(0, "internal");
+    return api.removeMember(groupId, userId);
+  }, [api, groupId]);
+
   const current = screen?.groupId === groupId ? screen : undefined;
   const currentUser = account?.account?.kind === "registered" ? account.account.user : null;
+  const removing = removalMember !== null && api !== null;
+
+  function closeRemoval(member: Member) {
+    setRemovalMember(null);
+    const freshMember = current?.members.find((item) => item.userId === member.userId) ?? null;
+    const canReopen = loadError === null && current !== undefined && current.group.kind === "shared" && current.group.isOwner &&
+      currentUser !== null && freshMember !== null && freshMember.userId !== currentUser.userId;
+    if (canReopen) setManagedMember(freshMember);
+  }
+
+  function finishRemoval(userId: string) {
+    setRemovalMember(null);
+    setInviteUrls((currentUrls) => {
+      if (!(groupId in currentUrls)) return currentUrls;
+      const next = { ...currentUrls };
+      delete next[groupId];
+      return next;
+    });
+    const linkKey = recoveryLinkKey(groupId, userId);
+    setRecoveryLinks((currentLinks) => {
+      if (!(linkKey in currentLinks)) return currentLinks;
+      const next = { ...currentLinks };
+      delete next[linkKey];
+      return next;
+    });
+  }
+
   return (
-    <RegistrationScreen title="メンバーと招待" group back>
-      <LoadError message={loadError} />
-      {current && <>
-        {current.group.isOwner && current.heldCount > 0 && (
-          <Link to={`/groups/${groupId}/held-reminders`} aria-label="止めたリマインドを決める" className="flex min-h-11 items-center gap-3 rounded-lg px-1 focus-visible:outline-2 focus-visible:outline-ring">
-            <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5 shrink-0 text-muted-foreground" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" /><path d="M10 20a2 2 0 0 0 4 0" /></svg>
-            <span className="min-w-0 flex-1">停止中のリマインド <span className="font-latin font-bold">{current.heldCount}</span>件</span>
-            <span aria-hidden="true" className="shrink-0 text-muted-foreground">›</span>
-          </Link>
-        )}
-        <section className="space-y-3" aria-labelledby="members-heading">
-          <div className="flex items-baseline justify-between gap-2">
-            <h2 id="members-heading" className="min-w-0 text-2xl font-bold wrap-anywhere">{current.group.name}</h2><p className="shrink-0 font-latin text-[13px] tabular-nums text-muted-foreground">{current.members.length}人</p>
-          </div>
-          <ul className="overflow-hidden rounded-2xl bg-card">
-            {current.members.map((member) => <li key={member.userId} className="flex min-w-0 flex-wrap items-center gap-3 border-t border-border px-4 py-3 first:border-t-0">
-              <InitialAvatar name={member.displayName} color={memberColor(member.userId)} />
-              <div className="min-w-0 flex-1">
-                <p className="font-bold wrap-anywhere">{member.displayName}</p>
-                <p className={detailClass}><time className="font-latin" dateTime={member.joinedAt}>{member.joinedAt.slice(0, 10).replaceAll("-", ".")}</time> 参加</p>
-              </div>
-              {member.isOwner && <StatusBadge tone="neutral" className="shrink-0">オーナー</StatusBadge>}
-              {api && current.group.isOwner && currentUser?.canIssueRecoveryLinks === true && member.userId !== currentUser.userId && (
-                <MemberRecovery issue={(data) => api.issueRecoveryLink(groupId, member.userId, data)} />
-              )}
-            </li>)}
-          </ul>
-        </section>
-        {api && current.group.kind === "shared" && current.group.status === "active" && current.group.isOwner && (
-          <section className="space-y-4" aria-labelledby="invite-heading">
-            <h2 id="invite-heading" className="text-[15px] font-bold">招待リンク</h2>
-            <InviteForm key={groupId} issue={(data) => api.issueInvite(groupId, data)} />
+    <RegistrationScreen
+      title={removing ? removalTitle(removalMember) : "メンバーと招待"}
+      group
+      back={!removing}
+      header={removing ? <RemovalHeader member={removalMember} removePending={removePending} onBack={() => closeRemoval(removalMember)} /> : undefined}
+    >
+      {removing ? (
+        <MemberRemoveConfirmation
+          member={removalMember}
+          previewMember={previewMember}
+          removeMember={removeMember}
+          reloadMembers={load}
+          removePending={removePending}
+          onRemovePendingChange={setRemovePending}
+          onCancel={() => closeRemoval(removalMember)}
+          onRemoved={finishRemoval}
+        />
+      ) : <>
+        <LoadError message={loadError} />
+        {current && <>
+          {current.group.isOwner && current.heldCount > 0 && (
+            <Link to={`/groups/${groupId}/held-reminders`} aria-label="止めたリマインドを決める" className="flex min-h-11 items-center gap-3 rounded-lg px-1 focus-visible:outline-2 focus-visible:outline-ring">
+              <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5 shrink-0 text-muted-foreground" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" /><path d="M10 20a2 2 0 0 0 4 0" /></svg>
+              <span className="min-w-0 flex-1">停止中のリマインド <span className="font-latin font-bold">{current.heldCount}</span>件</span>
+              <span aria-hidden="true" className="shrink-0 text-muted-foreground">›</span>
+            </Link>
+          )}
+          <section className="space-y-3" aria-labelledby="members-heading">
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 id="members-heading" className="min-w-0 text-2xl font-bold wrap-anywhere">{current.group.name}</h2>
+            </div>
+            <ul className="overflow-hidden rounded-2xl bg-card">
+              {current.members.map((member) => <li key={member.userId} className="flex min-w-0 flex-wrap items-center gap-3 border-t border-border px-4 py-3 first:border-t-0">
+                <InitialAvatar name={member.displayName} color={memberColor(member.userId)} />
+                <div className="min-w-0 flex-1">
+                  <p className="font-bold wrap-anywhere">{member.displayName}</p>
+                </div>
+                {member.isOwner && <StatusBadge tone="neutral" className="shrink-0">オーナー</StatusBadge>}
+                {api && current.group.kind === "shared" && current.group.isOwner && currentUser !== null && member.userId !== currentUser.userId && (
+                  <button
+                    type="button"
+                    aria-label={`${member.displayName}の管理`}
+                    className="flex min-h-11 shrink-0 items-center gap-1 rounded-full px-3 text-[14px] font-bold text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                    onClick={() => setManagedMember(member)}
+                  >
+                    管理
+                    <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
+                  </button>
+                )}
+              </li>)}
+            </ul>
           </section>
-        )}
+          {api && current.group.kind === "shared" && current.group.status === "active" && current.group.isOwner && (
+            <section className="space-y-4" aria-labelledby="invite-heading">
+              <h2 id="invite-heading" className="text-[15px] font-bold">招待リンク</h2>
+              <InviteForm key={groupId} issue={(data) => api.issueInvite(groupId, data)} issuedUrl={inviteUrls[groupId] ?? null} onIssuedUrlChange={(nextUrl) => {
+                setInviteUrls((currentUrls) => {
+                  const next = { ...currentUrls };
+                  if (nextUrl === null) delete next[groupId];
+                  else next[groupId] = nextUrl;
+                  return next;
+                });
+              }} />
+            </section>
+          )}
+        </>}
       </>}
+      {api && managedMember !== null && removalMember === null && (
+        <MemberManageSheet
+          key={managedMember.userId}
+          member={managedMember}
+          canIssueRecoveryLink={currentUser?.canIssueRecoveryLinks === true}
+          issue={(data) => api.issueRecoveryLink(groupId, managedMember.userId, data)}
+          recoveryLink={recoveryLinks[recoveryLinkKey(groupId, managedMember.userId)] ?? { url: null, attemptId: null }}
+          onRecoveryLinkChange={(next) => setRecoveryLinks((currentLinks) => ({ ...currentLinks, [recoveryLinkKey(groupId, managedMember.userId)]: next }))}
+          onRemove={() => {
+            setRemovalMember(managedMember);
+            setManagedMember(null);
+          }}
+          onClose={() => setManagedMember(null)}
+        />
+      )}
     </RegistrationScreen>
-  );
-}
-
-function MemberRecovery({ issue }: { issue: (data: { id: string }) => Promise<{ url: string }> }) {
-  const attempt = useRef<string | null>(null);
-  const [url, setUrl] = useState<string | null>(null);
-  const action = useAction();
-  return (
-    <div className="grid shrink-0 gap-2">
-      <Button variant="outline" size="sm" className="min-h-11 px-3 text-[13px]" aria-busy={action.pending} disabled={action.pending} onClick={() => {
-        void action.run(async () => {
-          attempt.current ??= newRequestId();
-          const result = await issue({ id: attempt.current });
-          setUrl(result.url);
-          attempt.current = null;
-        });
-      }}>{action.pending ? <ActionProgress>発行中</ActionProgress> : "戻すリンク"}</Button>
-      {url !== null && <input aria-label="アカウントを戻すリンク" className="w-40 rounded-md border border-input bg-secondary px-2 py-1 text-base" value={url} readOnly onFocus={(event) => event.currentTarget.select()} />}
-      {url !== null && <LinkActions url={url} />}
-      <Notice message={action.message} />
-    </div>
-  );
-}
-
-function LinkActions({ url }: { url: string }) {
-  const [copied, setCopied] = useState<boolean | null>(null);
-  const [shareable, setShareable] = useState(false);
-  useEffect(() => {
-    setShareable(typeof navigator.share === "function");
-  }, []);
-  useEffect(() => {
-    setCopied(null);
-  }, [url]);
-  return (
-    <div className="grid gap-2">
-      <div className="flex gap-2">
-        <Button variant="outline" size="sm" className="min-h-11 flex-1" onClick={() => {
-          void Promise.resolve(navigator.clipboard?.writeText(url)).then(() => setCopied(navigator.clipboard !== undefined), () => setCopied(false));
-        }}>コピー</Button>
-        {shareable && <Button variant="outline" size="sm" className="min-h-11 flex-1" onClick={() => { void navigator.share({ url }).catch(() => undefined); }}>共有</Button>}
-      </div>
-      <p role="status" className="text-[13px] text-muted-foreground empty:hidden">{copied === null ? "" : copied ? "コピーしました。" : "コピーできませんでした。欄を長押ししてください。"}</p>
-    </div>
   );
 }
 
@@ -138,11 +226,18 @@ function InviteSelect({ label, name, initial, max, unit }: {
   );
 }
 
-export function InviteForm({ issue }: {
+export function InviteForm({ issue, issuedUrl, onIssuedUrlChange }: {
   issue: (data: { id: string; expiresInDays: number; maxUses: number }) => Promise<{ url: string }>;
+  issuedUrl?: string | null;
+  onIssuedUrlChange?: (url: string | null) => void;
 }) {
   const attempt = useRef<Parameters<typeof issue>[0] | null>(null);
-  const [url, setUrl] = useState<string | null>(null);
+  const [uncontrolledUrl, setUncontrolledUrl] = useState<string | null>(null);
+  const url = issuedUrl !== undefined ? issuedUrl : uncontrolledUrl;
+  const setUrl = (next: string | null) => {
+    if (issuedUrl !== undefined) onIssuedUrlChange?.(next);
+    else setUncontrolledUrl(next);
+  };
   const action = useAction();
   return (
     <form method="post" className="space-y-4" onSubmit={(event) => {

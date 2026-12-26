@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { Button } from "../components/ui/button";
 import { ConcertArtEntryHeader } from "../components/ui/concert-art";
 import { useAccount } from "./account-provider";
+import { readLastGroup, selectOpeningGroup, writeLastGroup } from "./group-storage";
 import { ActionProgress, Notice, PasskeyIcon, RegistrationScreen, registrationMessage, requirePasskeySupport, useAction } from "./registration-screen";
 
 type RecoveryState = { status: "loading" } | { status: "error"; message: string } | { status: "ready"; displayName: string };
@@ -30,7 +31,7 @@ export function Recovery() {
     ? `${state.displayName} さんのアカウントに、新しいパスキーを登録します。古いパスキーと他の端末のログインは使えなくなります。`
     : "新しいパスキーを登録すると、古いパスキーと他の端末のログインは使えなくなります。";
   return (
-    <RegistrationScreen title="アカウントを戻す" header={<ConcertArtEntryHeader artwork="jade" title="アカウントを戻す" description={description} />}>
+    <RegistrationScreen title="もう一度ログインする" header={<ConcertArtEntryHeader artwork="jade" title="もう一度ログインする" description={description} />}>
       {state.status === "loading" && <p className="text-[13px] text-muted-foreground">リンクを確かめています。</p>}
       {state.status === "error" && <>
         <Notice message={state.message} />
@@ -54,9 +55,11 @@ export function Recovery() {
                 const result = await account.api.completeRecovery(token).catch(() => ({ recovered: false }));
                 if (!result.recovered) throw error;
               }
-              if (await account.refresh() === null) return;
+              const refreshed = await account.refresh();
+              if (refreshed?.kind !== "registered") return;
               const groups = await account.api.groups();
-              const group = groups.find((item) => item.kind === "shared");
+              const group = selectOpeningGroup(groups, readLastGroup(refreshed.user.userId));
+              if (group !== null) writeLastGroup(refreshed.user.userId, group.id);
               await navigate(group ? `/groups/${encodeURIComponent(group.id)}` : "/login", { replace: true });
             });
           }}>{action.pending ? <ActionProgress>パスキーを登録しています</ActionProgress> : <><PasskeyIcon />パスキーを登録して戻る</>}</Button>

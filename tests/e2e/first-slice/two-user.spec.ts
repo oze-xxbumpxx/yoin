@@ -276,12 +276,17 @@ test("X01: オーナーと2人目が公演と申込を受取済みまで進め�
 
   await flow.owner.page.reload();
   await expect(flow.owner.page.getByText(flow.memberName, { exact: true })).toBeVisible();
-  await flow.owner.page.getByRole("button", { name: "戻すリンク" }).click();
-  const recoveryInput = flow.owner.page.getByLabel("アカウントを戻すリンク");
+  await flow.owner.page.getByRole("button", { name: `${flow.memberName}の管理` }).click();
+  const manageSheet = flow.owner.page.getByRole("dialog", { name: `${flow.memberName}の管理` });
+  await expect(manageSheet).toBeVisible();
+  await manageSheet.getByRole("button", { name: /再ログイン用のリンクを発行/u }).click();
+  const recoveryInput = manageSheet.getByLabel("再ログイン用のリンク");
   await expect(recoveryInput).toBeVisible();
   const recoveryUrl = await recoveryInput.inputValue();
+  await manageSheet.getByRole("button", { name: "閉じる" }).click();
+  await expect(manageSheet).toHaveCount(0);
   await flow.member.page.goto(recoveryUrl);
-  await expect(flow.member.page.getByRole("heading", { name: "アカウントを戻す" })).toBeVisible();
+  await expect(flow.member.page.getByRole("heading", { name: "もう一度ログインする" })).toBeVisible();
   await expect(flow.member.page.getByRole("button", { name: /パスキーを登録して戻る/u })).toBeVisible();
   await captureMobilePrScreen(flow.member.page, "recovery");
   await flow.member.page.goto(`${origin}/groups/${flow.groupId}`);
