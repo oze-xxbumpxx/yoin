@@ -32,8 +32,7 @@ export function Login() {
     : null;
 
   const userId = account?.account?.kind === "registered" ? account.account.user.userId : null;
-  const withdrawalAccepted = new URLSearchParams(search).get("withdrawal") === "accepted" ||
-    (location.state as { withdrawalAccepted?: boolean } | null)?.withdrawalAccepted === true;
+  const withdrawalAccepted = (location.state as { withdrawalAccepted?: boolean } | null)?.withdrawalAccepted === true;
   useEffect(() => {
     if (withdrawalAccepted || session === null || returnTo !== null || api === undefined || userId === null) return;
     let active = true;

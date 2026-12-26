@@ -94,16 +94,16 @@ describe("GW-35 withdrawal confirmation", () => {
       withdrawalPreview: async () => preview({
         lost: {
           attendances: 2,
-          companions: 1,
-          ticketApplications: 0,
+          companions: 0,
+          ticketApplications: 5,
           ticketDistributions: 0,
           merchRequests: 1,
           merchDrafts: 1,
           merchBuyerAssignments: 1,
           catalogDrafts: 1,
           changeNotices: 1,
-          reminders: 1,
-          pushSubscriptions: 1,
+          reminders: 2,
+          pushSubscriptions: 4,
         },
         activeTickets: [{ concertName: "Spring Live", date: "2027-01-10", quantity: 2, recipientDisplayName: "ゆう" }],
       }),
@@ -120,14 +120,17 @@ describe("GW-35 withdrawal confirmation", () => {
     expect(screen.getByText("消えるもの")).toBeTruthy();
     expect(screen.getByText("アカウントとパスキー")).toBeTruthy();
     expect(screen.getByText("参戦と記録")).toBeTruthy();
-    expect(screen.getByText("3件")).toBeTruthy();
-    expect(screen.queryByText("チケットの申込")).toBeNull();
+    expect(screen.getByText("2件")).toBeTruthy();
+    expect(screen.queryByText("同行者として入っている記録")).toBeNull();
+    expect(screen.getByText("チケットの申込")).toBeTruthy();
+    expect(screen.getByText("5件")).toBeTruthy();
+    expect(screen.queryByText("あなたに渡す予定のチケット")).toBeNull();
     expect(screen.getByText("頼んだグッズと下書き")).toBeTruthy();
     expect(screen.getByText("4件")).toBeTruthy();
     expect(screen.getByText("「変更あり」の印")).toBeTruthy();
     expect(screen.getByText("1件")).toBeTruthy();
     expect(screen.getByText("自分用グループと通知先")).toBeTruthy();
-    expect(screen.getByText("2件")).toBeTruthy();
+    expect(screen.getByText("6件")).toBeTruthy();
     expect(screen.getByText("残るもの")).toBeTruthy();
     expect(screen.getByText("グループの公演、セトリ、確定したグッズ")).toBeTruthy();
     expect(screen.getByText("オーナーのグループ")).toBeTruthy();
@@ -136,6 +139,23 @@ describe("GW-35 withdrawal confirmation", () => {
     expect(screen.getByText("遠征メモ")).toBeTruthy();
     expect(screen.getByText("ほかに人がいないので解散します")).toBeTruthy();
     expect(screen.queryByText(concertAccount.user.displayName)).toBeNull();
+  });
+
+  it("shows companion records and tickets for the user as separate rows", async () => {
+    renderWithdrawal({
+      withdrawalPreview: async () => preview({
+        lost: { attendances: 0, companions: 5, ticketApplications: 0, ticketDistributions: 2 },
+        ownerGroups: [],
+      }),
+    });
+    await openWithdrawal();
+
+    expect(screen.queryByText("参戦と記録")).toBeNull();
+    expect(screen.getByText("同行者として入っている記録")).toBeTruthy();
+    expect(screen.getByText("5件")).toBeTruthy();
+    expect(screen.queryByText("チケットの申込")).toBeNull();
+    expect(screen.getByText("あなたに渡す予定のチケット")).toBeTruthy();
+    expect(screen.getByText("2件")).toBeTruthy();
   });
 });
 
@@ -197,6 +217,18 @@ describe("GW-37 accepted withdrawal", () => {
     expect(await screen.findByRole("heading", { name: "退会を受け付けました" })).toBeTruthy();
     expect(withdraw).toHaveBeenCalledTimes(1);
   });
+
+  it("does not show the accepted screen or sign out when the accepted URL is opened directly", async () => {
+    const signOut = vi.fn(async () => {});
+    const { router } = renderConcertApp("/login?withdrawal=accepted", {
+      groups: async () => [],
+      signOut,
+    });
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+    expect(screen.queryByRole("heading", { name: "退会を受け付けました" })).toBeNull();
+    expect(signOut).not.toHaveBeenCalled();
+  });
 });
 
 describe("GW-38 unsubscribe failure", () => {
@@ -235,5 +267,34 @@ describe("GW-39 retry after a lost response", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
     expect(screen.queryByRole("heading", { name: "退会を受け付けました" })).toBeNull();
     await waitFor(() => expect(signOut).toHaveBeenCalledTimes(1));
+  });
+
+  it("shows the authentication message instead of uncertainty when the first response is 401", async () => {
+    const withdraw = vi.fn<Api["withdraw"]>(async () => {
+      throw new RegistrationError(401, "unauthenticated");
+    });
+    renderWithdrawal({ withdraw });
+    await openWithdrawal();
+
+    fireEvent.change(screen.getByLabelText("退会する"), { target: { value: "退会する" } });
+    fireEvent.click(screen.getByRole("button", { name: "退会する" }));
+
+    expect(await screen.findByText("もう一度ログインしてください。")).toBeTruthy();
+    expect(screen.queryByText(/退会できたか確かめられません/u)).toBeNull();
+  });
+
+  it("shows the server failure message when a failure response arrived", async () => {
+    const withdraw = vi.fn<Api["withdraw"]>(async () => {
+      throw new RegistrationError(500, "internal");
+    });
+    renderWithdrawal({ withdraw });
+    await openWithdrawal();
+
+    fireEvent.change(screen.getByLabelText("退会する"), { target: { value: "退会する" } });
+    fireEvent.click(screen.getByRole("button", { name: "退会する" }));
+
+    expect(await screen.findByText("処理できませんでした。時間をおいて、もう一度お試しください。")).toBeTruthy();
+    expect(screen.queryByText(/退会の応答が届きませんでした/u)).toBeNull();
+    expect(screen.getByRole("button", { name: "もう一度送る" })).toBeTruthy();
   });
 });

@@ -31,8 +31,10 @@ type CountRow = {
 
 function countRows(lost: ErasureLostCounts): CountRow[] {
   return [
-    { label: "参戦と記録", count: lost.attendances + lost.companions },
-    { label: "チケットの申込", count: lost.ticketApplications + lost.ticketDistributions },
+    { label: "参戦と記録", count: lost.attendances },
+    { label: "同行者として入っている記録", count: lost.companions },
+    { label: "チケットの申込", count: lost.ticketApplications },
+    { label: "あなたに渡す予定のチケット", count: lost.ticketDistributions },
     {
       label: "頼んだグッズと下書き",
       count: lost.merchRequests + lost.merchDrafts + lost.merchBuyerAssignments + lost.catalogDrafts,
@@ -198,7 +200,7 @@ export function Withdrawal({ onBack }: { onBack: () => void }) {
   function finishAccepted() {
     if (user !== null) clearLastGroup(user.userId);
     session?.queryClient.clear();
-    navigate("/login?withdrawal=accepted", { replace: true, state: { withdrawalAccepted: true } });
+    navigate("/login", { replace: true, state: { withdrawalAccepted: true } });
   }
 
   function proceedToLogin() {
@@ -216,14 +218,14 @@ export function Withdrawal({ onBack }: { onBack: () => void }) {
       finishAccepted();
     }).catch((error: unknown) => {
       setPending(false);
-      if (unauthenticated(error)) {
+      if (unauthenticated(error) && retry) {
         setUncertain(true);
         setRetry(false);
         setMessage(uncertainMessage);
         return;
       }
       setRetry(true);
-      setMessage(retryMessage);
+      setMessage(error instanceof RegistrationError ? registrationMessage(error) : retryMessage);
     });
   }
 
