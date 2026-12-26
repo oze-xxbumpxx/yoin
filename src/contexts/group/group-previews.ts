@@ -7,6 +7,10 @@ export type RemovalPreview = ErasurePreview & {
   nextOwnerCandidates: { userId: string; displayName: string }[] | null;
 };
 
+export type WithdrawalPreview = ErasurePreview & {
+  ownerGroups: { groupId: string; groupName: string; nextOwnerDisplayName: string | null }[];
+};
+
 type ErasureModule<Preview> = (options: { db: GroupDatabase }) => { preview: Preview };
 
 export type GroupPreviewErasures = {
@@ -24,6 +28,18 @@ type TargetMemberRow = {
   joinedAt: number;
   memberStatus: "active" | "leaving";
   userStatus: "active" | "withdrawing";
+};
+
+type WithdrawalOwnerGroupRow = {
+  groupId: string;
+  groupName: string;
+  kind: "shared" | "personal";
+  status: "active" | "disbanding";
+};
+
+type WithdrawalSuccessorRow = {
+  groupId: string;
+  displayName: string;
 };
 
 const lostCountKeys = [
@@ -161,5 +177,46 @@ export function groupPreviews({ db, now: clock, erasures }: {
     });
   }
 
-  return { buildRemovalPreview, buildDisbandPreview };
+  async function buildWithdrawalPreview(authUserId: string | null): Promise<WithdrawalPreview> {
+    const actor = await access.requireUser(authUserId);
+    const acceptedAt = now();
+    const preview = await buildBasePreview({
+      kind: "withdraw",
+      groupId: null,
+      userId: actor.id,
+      joinedAt: null,
+      acceptedAt,
+    });
+    const ownedGroups = (await query(
+      `SELECT id AS groupId, name AS groupName, kind, status FROM groups_groups
+      WHERE owner_user_id = ? ORDER BY id`,
+      actor.id,
+    ).all<WithdrawalOwnerGroupRow>()).results;
+    const activeSharedIds = ownedGroups
+      .filter((group) => group.kind === "shared" && group.status === "active")
+      .map((group) => group.groupId);
+    const successors = activeSharedIds.length === 0 ? [] : (await query(
+      `SELECT m.group_id AS groupId, u.display_name AS displayName
+      FROM groups_members m JOIN groups_users u ON u.id = m.user_id
+      WHERE m.group_id IN (SELECT value FROM json_each(?))
+        AND m.user_id <> ? AND m.status = 'active' AND u.status = 'active'
+      ORDER BY m.group_id, m.joined_at, m.user_id`,
+      JSON.stringify(activeSharedIds),
+      actor.id,
+    ).all<WithdrawalSuccessorRow>()).results;
+    const firstSuccessors = new Map<string, string>();
+    for (const successor of successors) {
+      if (!firstSuccessors.has(successor.groupId)) firstSuccessors.set(successor.groupId, successor.displayName);
+    }
+    return {
+      ...preview,
+      ownerGroups: ownedGroups.map((group) => ({
+        groupId: group.groupId,
+        groupName: group.groupName,
+        nextOwnerDisplayName: firstSuccessors.get(group.groupId) ?? null,
+      })),
+    };
+  }
+
+  return { buildRemovalPreview, buildDisbandPreview, buildWithdrawalPreview };
 }

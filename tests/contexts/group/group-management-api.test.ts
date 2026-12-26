@@ -134,7 +134,8 @@ async function api(operation: Operation, options: {
   queue?: TestQueue;
 } = {}) {
   const ungrouped = operation === "myGroups" || operation === "createGroup" || operation === "completeSetup" ||
-    operation === "myAttendance" || operation === "withdraw";
+    operation === "myAttendance" || operation === "withdrawalPreview" || operation === "withdraw" ||
+    operation === "deleteSnapshotAttendance";
   const method = options.method ?? (options.input === undefined ? "GET" : "POST");
   const headers = new Headers({ Origin: origin });
   if (options.input !== undefined || options.rawBody !== undefined) headers.set("Content-Type", "application/json");
@@ -358,6 +359,99 @@ function seedPreviewRows() {
     .run(fixture.catalog.id(), groupId, target, '{"title":"Draft concert"}', start);
   sqlite.prepare("INSERT INTO catalog_concert_change_notices (concert_id, user_id, group_id, changed, changed_at) VALUES (?, ?, ?, 1, ?)")
     .run(futureConcert, target, groupId, start);
+}
+
+function seedWithdrawalPreviewRows() {
+  const sqlite = fixture.catalog.sqlite;
+  const groupId = fixture.catalog.otherGroupId;
+  const actor = fixture.catalog.users.c.user;
+  const successor = fixture.catalog.users.b.user;
+  fixture.catalog.addMember("b", groupId, start + 1_000);
+
+  const concertId = fixture.catalog.id();
+  sqlite.prepare(`INSERT INTO catalog_concerts (id, group_id, tour_id, venue_id, title, date)
+    VALUES (?, ?, NULL, ?, 'Withdraw future', '2999-01-10')`).run(concertId, groupId, fixture.catalog.otherVenueId);
+
+  const actorAttendance = fixture.catalog.id();
+  const successorAttendance = fixture.catalog.id();
+  for (const [attendanceId, userId] of [
+    [actorAttendance, actor],
+    [successorAttendance, successor],
+  ] as const) {
+    sqlite.prepare("INSERT INTO attendance_attendances (id, user_id, group_id, concert_id, created_at) VALUES (?, ?, ?, ?, ?)")
+      .run(attendanceId, userId, groupId, concertId, start);
+    sqlite.prepare("INSERT INTO attendance_attendance_records (attendance_id, seat, comment, hidden_companion_count, recorded_at) VALUES (?, NULL, NULL, 0, ?)")
+      .run(attendanceId, start);
+  }
+  sqlite.prepare("INSERT INTO attendance_companions (id, attendance_id, user_id, name) VALUES (?, ?, ?, NULL)")
+    .run(fixture.catalog.id(), successorAttendance, actor);
+
+  const applicationId = fixture.catalog.id();
+  const successorApplicationId = fixture.catalog.id();
+  for (const [id, applicant, status] of [
+    [applicationId, actor, "won"],
+    [successorApplicationId, successor, "applied"],
+  ] as const) {
+    sqlite.prepare(`INSERT INTO ticket_ticket_applications
+      (id, group_id, concert_id, applicant_user_id, sale_name, quantity, pickup_method, status,
+        result_announced_at, payment_deadline, pickup_starts_at, seat_or_entry_number, created_at, updated_at)
+      VALUES (?, ?, ?, ?, NULL, 2, 'smart', ?, NULL, NULL, NULL, NULL, ?, ?)`)
+      .run(id, groupId, concertId, applicant, status, start, start);
+  }
+  sqlite.prepare("INSERT INTO ticket_distributions (ticket_application_id, seq, user_id, guest_name, distributed_at) VALUES (?, 1, ?, NULL, NULL)")
+    .run(applicationId, successor);
+  sqlite.prepare("INSERT INTO ticket_distributions (ticket_application_id, seq, user_id, guest_name, distributed_at) VALUES (?, 2, NULL, '母', NULL)")
+    .run(applicationId);
+  sqlite.prepare("INSERT INTO ticket_distributions (ticket_application_id, seq, user_id, guest_name, distributed_at) VALUES (?, 1, ?, NULL, NULL)")
+    .run(successorApplicationId, actor);
+  sqlite.prepare("INSERT INTO ticket_distributions (ticket_application_id, seq, user_id, guest_name, distributed_at) VALUES (?, 2, ?, NULL, ?)")
+    .run(successorApplicationId, actor, start + 10_000);
+
+  const merchList = fixture.catalog.id();
+  const merchItem = fixture.catalog.id();
+  sqlite.prepare("INSERT INTO merch_lists (id, group_id, concert_id) VALUES (?, ?, ?)").run(merchList, groupId, concertId);
+  sqlite.prepare(`INSERT INTO merch_items (id, group_id, tour_id, concert_id, name, price, image_key, position)
+    VALUES (?, ?, NULL, ?, 'Withdraw towel', 1000, NULL, 1)`).run(merchItem, groupId, concertId);
+  sqlite.prepare("INSERT INTO merch_requests (id, merch_list_id, merch_item_id, requested_by, quantity) VALUES (?, ?, ?, ?, 1)")
+    .run(fixture.catalog.id(), merchList, merchItem, actor);
+  sqlite.prepare("INSERT INTO merch_buyers (merch_list_id, merch_item_id, user_id, purchase_status) VALUES (?, ?, ?, NULL)")
+    .run(merchList, merchItem, actor);
+  sqlite.prepare("INSERT INTO merch_drafts (id, group_id, created_by, source, payload, created_at) VALUES (?, ?, ?, 'manual', ?, ?)")
+    .run(fixture.catalog.id(), groupId, actor, '{"name":"Withdraw draft goods"}', start);
+  sqlite.prepare("INSERT INTO catalog_drafts (id, group_id, created_by, source, payload, created_at) VALUES (?, ?, ?, 'manual', ?, ?)")
+    .run(fixture.catalog.id(), groupId, actor, '{"title":"Withdraw draft concert"}', start);
+  sqlite.prepare("INSERT INTO catalog_concert_change_notices (concert_id, user_id, group_id, changed, changed_at) VALUES (?, ?, ?, 1, ?)")
+    .run(concertId, actor, groupId, start);
+  sqlite.prepare(`INSERT INTO notification_reminders
+    (id, user_id, dedupe_key, send_at, recover_until, title, body, status)
+    VALUES (?, ?, ?, ?, ?, 'fixture title', 'fixture body', 'scheduled')`)
+    .run(fixture.catalog.id(), actor, `withdrawal-preview-${fixture.catalog.id()}`, start + 20_000, start + 30_000);
+  sqlite.prepare(`INSERT INTO notification_push_subscriptions
+    (id, user_id, endpoint, p256dh, auth, label, created_at)
+    VALUES (?, ?, ?, 'fixture-p256dh', 'fixture-auth', 'fixture label', ?)`)
+    .run(fixture.catalog.id(), actor, `https://push.example.invalid/${fixture.catalog.id()}`, start);
+}
+
+function insertSnapshotAttendance(user: UserKey) {
+  const sqlite = fixture.catalog.sqlite;
+  const attendanceId = fixture.catalog.id();
+  sqlite.prepare("INSERT INTO attendance_attendances (id, user_id, group_id, concert_id, created_at) VALUES (?, ?, NULL, NULL, ?)")
+    .run(attendanceId, fixture.catalog.users[user].user, start);
+  sqlite.prepare("INSERT INTO attendance_attendance_records (attendance_id, seat, comment, hidden_companion_count, recorded_at) VALUES (?, NULL, NULL, 1, ?)")
+    .run(attendanceId, start);
+  sqlite.prepare(`INSERT INTO attendance_concert_snapshots
+    (attendance_id, title, date, venue_name, artist_names, artist_name_keys, setlist, taken_at)
+    VALUES (?, 'Snapshot concert', '2027-01-10', 'Snapshot hall', '[]', '[]', '[]', ?)`)
+    .run(attendanceId, start);
+  return attendanceId;
+}
+
+function withdrawalPreview(as: UserKey | null) {
+  return api("withdrawalPreview", { as, method: "GET" });
+}
+
+function deleteSnapshot(as: UserKey | null, attendanceId: string) {
+  return api("deleteSnapshotAttendance", { as, resourceId: attendanceId, method: "DELETE" });
 }
 
 function removalPreview(as: UserKey | null, groupId: string, targetUserId: string) {
@@ -1113,6 +1207,135 @@ describe("GAPI disband preview", () => {
     expect(removal.body).toMatchObject({ code: "group_closing" });
     expect(disband.status).toBe(409);
     expect(disband.body).toMatchObject({ code: "group_closing" });
+  });
+});
+
+describe("GAPI withdrawal preview", () => {
+  it("GAPI-22 returns withdrawal counts and owner group outcomes without writing", async () => {
+    seedWithdrawalPreviewRows();
+    const beforeChanges = totalChanges();
+
+    const response = await withdrawalPreview("c");
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({
+      lost: {
+        attendances: 1,
+        companions: 1,
+        ticketApplications: 1,
+        ticketDistributions: 2,
+        merchRequests: 1,
+        merchDrafts: 1,
+        merchBuyerAssignments: 1,
+        catalogDrafts: 1,
+        changeNotices: 1,
+        concerts: 0,
+        merchItems: 0,
+        members: 0,
+        reminders: 1,
+        pushSubscriptions: 1,
+      },
+      kept: { attendances: 0 },
+      activeTickets: [
+        {
+          concertName: "Withdraw future",
+          date: "2999-01-10",
+          quantity: 2,
+          recipientDisplayName: "Ben、母",
+        },
+      ],
+      ownerGroups: [
+        {
+          groupId: fixture.catalog.otherGroupId,
+          groupName: "J",
+          nextOwnerDisplayName: "Ben",
+        },
+        {
+          groupId: fixture.ids.leavingGroup,
+          groupName: "Leaving",
+          nextOwnerDisplayName: null,
+        },
+      ],
+    });
+    expect(totalChanges()).toBe(beforeChanges);
+  });
+
+  it("GAPI-31 returns withdrawal contents only for the signed-in user", async () => {
+    seedWithdrawalPreviewRows();
+
+    const unauthenticated = await withdrawalPreview(null);
+    expect(unauthenticated.status).toBe(401);
+    expect(unauthenticated.body).toMatchObject({ code: "unauthenticated" });
+
+    fixture.catalog.sqlite.prepare("UPDATE groups_users SET status = 'withdrawing' WHERE id = ?")
+      .run(fixture.catalog.users.a.user);
+    const closing = await withdrawalPreview("a");
+    expect(closing.status).toBe(403);
+    expect(closing.body).toMatchObject({ code: "account_closing" });
+
+    const owner = await withdrawalPreview("c");
+    expect(owner.status).toBe(200);
+    const anotherUser = await withdrawalPreview("b");
+    expect(anotherUser.status).toBe(200);
+    expect(anotherUser.body).toMatchObject({
+      activeTickets: [],
+      ownerGroups: [
+        {
+          groupId: fixture.ids.personalB,
+          groupName: "Ben personal",
+          nextOwnerDisplayName: null,
+        },
+      ],
+    });
+  });
+});
+
+describe("GAPI snapshot attendance deletion", () => {
+  it("GAPI-28 deletes only the owner's snapshot attendance and keeps other rows unchanged", async () => {
+    const ownSnapshot = insertSnapshotAttendance("a");
+    const otherSnapshot = insertSnapshotAttendance("b");
+    const countRows = (table: "attendance_attendances" | "attendance_attendance_records" | "attendance_concert_snapshots", attendanceId: string) => {
+      const column = table === "attendance_attendances" ? "id" : "attendance_id";
+      return Number(fixture.catalog.sqlite.prepare(`SELECT count(*) AS count FROM ${table} WHERE ${column} = ?`)
+        .get(attendanceId)?.count);
+    };
+    const otherBefore = [
+      countRows("attendance_attendances", otherSnapshot),
+      countRows("attendance_attendance_records", otherSnapshot),
+      countRows("attendance_concert_snapshots", otherSnapshot),
+    ];
+
+    const unauthenticated = await deleteSnapshot(null, ownSnapshot);
+    expect(unauthenticated.status).toBe(401);
+    expect(unauthenticated.body).toMatchObject({ code: "unauthenticated" });
+
+    const closingSnapshot = insertSnapshotAttendance("c");
+    fixture.catalog.sqlite.prepare("UPDATE groups_users SET status = 'withdrawing' WHERE id = ?")
+      .run(fixture.catalog.users.c.user);
+    const closing = await deleteSnapshot("c", closingSnapshot);
+    expect(closing.status).toBe(403);
+    expect(closing.body).toMatchObject({ code: "account_closing" });
+    expect(countRows("attendance_attendances", closingSnapshot)).toBe(1);
+
+    const deleted = await deleteSnapshot("a", ownSnapshot);
+
+    expect(deleted.status).toBe(204);
+    expect(deleted.text).toBe("");
+    expect(countRows("attendance_attendances", ownSnapshot)).toBe(0);
+    expect(countRows("attendance_attendance_records", ownSnapshot)).toBe(0);
+    expect(countRows("attendance_concert_snapshots", ownSnapshot)).toBe(0);
+
+    for (const attendanceId of [fixture.ids.personalAttendance, otherSnapshot, fixture.catalog.id()]) {
+      const response = await deleteSnapshot("a", attendanceId);
+      expect(response.status).toBe(404);
+      expect(response.body).toMatchObject({ code: "not_found" });
+    }
+    expect([
+      countRows("attendance_attendances", otherSnapshot),
+      countRows("attendance_attendance_records", otherSnapshot),
+      countRows("attendance_concert_snapshots", otherSnapshot),
+    ]).toEqual(otherBefore);
+    expect(countRows("attendance_attendances", fixture.ids.personalAttendance)).toBe(1);
   });
 });
 

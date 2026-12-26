@@ -15,5 +15,5 @@ export { groupRecovery, recoveryRecordWindow } from "./recovery.ts";
 export { groupManagement } from "./group-management.ts";
 export type { GroupErasureReadiness } from "./group-management.ts";
 export { groupPreviews } from "./group-previews.ts";
-export type { GroupPreviewErasures, RemovalPreview } from "./group-previews.ts";
+export type { GroupPreviewErasures, RemovalPreview, WithdrawalPreview } from "./group-previews.ts";
 export { revocationReconciliationQueryCosts } from "./recovery-maintenance.ts";
