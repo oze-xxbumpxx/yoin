@@ -3,6 +3,7 @@ import type { FormEvent, MouseEvent } from "react";
 import { useParams } from "react-router";
 import { Button } from "../components/ui/button";
 import { useAccount } from "./account-provider";
+import { RegistrationError } from "./registration";
 import type { Group, Member } from "./registration";
 import {
   ActionProgress,
@@ -30,6 +31,7 @@ export function GroupSettings() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadCount, setReloadCount] = useState(0);
   const [renameOpen, setRenameOpen] = useState(false);
+  const [renameInitialName, setRenameInitialName] = useState<string | null>(null);
 
   useEffect(() => {
     if (api === null || groupId === "") return;
@@ -55,9 +57,18 @@ export function GroupSettings() {
     await api.renameGroup(groupId, { name });
   }
 
-  function renamed() {
-    setRenameOpen(false);
+  function reloadGroup() {
     setReloadCount((count) => count + 1);
+  }
+
+  function closeRename() {
+    setRenameOpen(false);
+    setRenameInitialName(null);
+  }
+
+  function renamed() {
+    closeRename();
+    reloadGroup();
   }
 
   return (
@@ -76,7 +87,10 @@ export function GroupSettings() {
                 <button
                   type="button"
                   aria-label="グループ名を変える"
-                  onClick={() => setRenameOpen(true)}
+                  onClick={() => {
+                    setRenameInitialName(current.group.name);
+                    setRenameOpen(true);
+                  }}
                   className="flex min-h-14 w-full min-w-0 items-center gap-3 border-b border-border px-4 text-left focus-visible:outline-2 focus-visible:outline-ring"
                 >
                   <span className="shrink-0 font-bold">グループ名</span>
@@ -121,11 +135,12 @@ export function GroupSettings() {
           )}
         </>
       )}
-      {renameOpen && current !== null && current.group.isOwner && shared && (
+      {renameOpen && renameInitialName !== null && (
         <RenameGroupSheet
-          initialName={current.group.name}
+          initialName={renameInitialName}
           rename={renameGroup}
-          onClose={() => setRenameOpen(false)}
+          onClose={closeRename}
+          onForbidden={reloadGroup}
           onSaved={renamed}
         />
       )}
@@ -133,10 +148,11 @@ export function GroupSettings() {
   );
 }
 
-function RenameGroupSheet({ initialName, rename, onClose, onSaved }: {
+function RenameGroupSheet({ initialName, rename, onClose, onForbidden, onSaved }: {
   initialName: string;
   rename: (name: string) => Promise<void>;
   onClose: () => void;
+  onForbidden: () => void;
   onSaved: () => void;
 }) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
@@ -179,21 +195,22 @@ function RenameGroupSheet({ initialName, rename, onClose, onSaved }: {
     event.preventDefault();
     if (pending) return;
     const nextName = name.trim();
+    if (nextName === initialName) {
+      onClose();
+      return;
+    }
     const length = [...nextName].length;
     if (length < 1 || length > 50) {
       setMessage(nameLengthMessage);
-      return;
-    }
-    if (nextName === initialName) {
-      onClose();
       return;
     }
     setPending(true);
     setMessage(null);
     void rename(nextName).then(() => {
       onSaved();
-    }).catch(() => {
+    }).catch((error: unknown) => {
       setMessage(renameFailureMessage);
+      if (error instanceof RegistrationError && error.code === "forbidden") onForbidden();
     }).finally(() => {
       setPending(false);
     });

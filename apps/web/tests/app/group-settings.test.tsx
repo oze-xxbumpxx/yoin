@@ -174,9 +174,44 @@ describe("GW-19 unchanged name", () => {
     expect(renameGroup).not.toHaveBeenCalled();
     expect(readGroup).not.toHaveBeenCalled();
   });
+
+  it("closes without calling the API when an unchanged existing name is over 50 code points", async () => {
+    const existing = `${"あ".repeat(50)}😊`;
+    const renameGroup = vi.fn<RegistrationApi["renameGroup"]>();
+    renderGroupSettings({ group: async () => group({ name: existing }), renameGroup });
+
+    const dialog = await openRenameSheet();
+    fireEvent.click(within(dialog).getByRole("button", { name: "保存する" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "グループ名を変える" })).toBeNull());
+    expect(renameGroup).not.toHaveBeenCalled();
+  });
 });
 
 describe("GW-20 rename failure", () => {
+  it("reloads the group after forbidden while keeping the sheet, error, and input", async () => {
+    let current = group();
+    const readGroup = vi.fn<RegistrationApi["group"]>(async () => current);
+    const renameGroup = vi.fn<RegistrationApi["renameGroup"]>(async () => {
+      current = group({ isOwner: false });
+      throw new RegistrationError(403, "forbidden");
+    });
+    renderGroupSettings({ group: readGroup, renameGroup });
+
+    expect(await screen.findByRole("button", { name: "グループ名を変える" })).toBeTruthy();
+    readGroup.mockClear();
+    const dialog = await openRenameSheet();
+    const input = within(dialog).getByLabelText("グループ名") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "別の名前" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "保存する" }));
+
+    expect((await within(dialog).findByRole("alert")).textContent).toBe("名前を変えられませんでした。時間をおいて、もう一度お試しください。");
+    await waitFor(() => expect(readGroup).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "グループ名を変える" })).toBeNull());
+    expect(input.value).toBe("別の名前");
+    expect(screen.getByRole("dialog", { name: "グループ名を変える" })).toBeTruthy();
+  });
+
   it.each([
     ["403", new RegistrationError(403, "forbidden")],
     ["404", new RegistrationError(404, "not_found")],
