@@ -13,9 +13,11 @@ import type { PushSubscription } from "./registration";
 import { ActionProgress, Notice, PasskeyIcon, RegistrationScreen, registrationMessage, requirePasskeySupport, useAction } from "./registration-screen";
 import { safeLoginReturnPath } from "./return-path";
 import { useSession } from "./session-provider";
+import { Withdrawal, WithdrawalAccepted } from "./withdrawal";
 
 export function Login() {
-  const { search } = useLocation();
+  const location = useLocation();
+  const { search } = location;
   const session = useSession();
   const account = useAccount();
   const api = account?.api;
@@ -30,8 +32,10 @@ export function Login() {
     : null;
 
   const userId = account?.account?.kind === "registered" ? account.account.user.userId : null;
+  const withdrawalAccepted = new URLSearchParams(search).get("withdrawal") === "accepted" ||
+    (location.state as { withdrawalAccepted?: boolean } | null)?.withdrawalAccepted === true;
   useEffect(() => {
-    if (session === null || returnTo !== null || api === undefined || userId === null) return;
+    if (withdrawalAccepted || session === null || returnTo !== null || api === undefined || userId === null) return;
     let active = true;
     void api.groups().then((groups) => {
       const group = selectOpeningGroup(groups, readLastGroup(userId));
@@ -41,8 +45,8 @@ export function Login() {
       if (active) setDestinationError(registrationMessage(error));
     });
     return () => { active = false; };
-  }, [api, session, returnTo, userId]);
-
+  }, [api, session, returnTo, userId, withdrawalAccepted]);
+  if (withdrawalAccepted) return <WithdrawalAccepted />;
   if (session !== null && (returnTo !== null || destination !== undefined || api === undefined)) {
     return <Navigate replace to={returnTo ?? destination ?? "/"} />;
   }
@@ -100,6 +104,7 @@ export function AccountSettings() {
   const user = account?.account?.kind === "registered" ? account.account.user : null;
   const [subscriptions, setSubscriptions] = useState<PushSubscription[] | null>(null);
   const [subscriptionLoadFailed, setSubscriptionLoadFailed] = useState(false);
+  const [withdrawalOpen, setWithdrawalOpen] = useState(false);
 
   useEffect(() => {
     const api = account?.api;
@@ -122,6 +127,8 @@ export function AccountSettings() {
     ? "通知先を読み込めませんでした"
     : subscriptions === null ? "読み込んでいます" : subscriptions.length === 0 ? "通知先はまだありません" : `${subscriptions.length}台を登録中`;
   const subscriptionStatus = failedCount === 0 ? subscriptionSummary : `${subscriptionSummary}、${failedCount}台に送れず`;
+
+  if (withdrawalOpen) return <Withdrawal onBack={() => setWithdrawalOpen(false)} />;
 
   return (
     <RegistrationScreen title="自分の設定" group>
@@ -159,12 +166,16 @@ export function AccountSettings() {
           </Link>
         </section>
         <Notice message={action.message} />
-        <div className="border-t border-border pt-2">
-          <Button variant="danger" className="w-full rounded-none hover:bg-transparent" aria-busy={action.pending} disabled={!account || action.pending} onClick={() => {
+        <section className="grid gap-3" aria-labelledby="account-actions">
+          <h2 id="account-actions" className="text-[15px] font-bold">アカウント</h2>
+          <Button variant="outline" className="w-full rounded-2xl bg-card" aria-busy={action.pending} disabled={!account || action.pending} onClick={() => {
             if (!account) return;
             void action.run(async () => { await account.signOut(); await navigate("/login", { replace: true }); });
           }}>{action.pending ? <ActionProgress>ログアウトしています</ActionProgress> : "ログアウト"}</Button>
-        </div>
+          <div className="border-t border-border pt-2 text-center">
+            <Button variant="danger" className="min-h-11 rounded-full px-5 text-[15px]" disabled={user === null || action.pending} onClick={() => setWithdrawalOpen(true)}>退会する</Button>
+          </div>
+        </section>
       </div>
     </RegistrationScreen>
   );
