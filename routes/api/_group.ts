@@ -1,18 +1,18 @@
 import { defineHandler } from "void";
 import { getSession } from "void/auth";
-import { catalogService } from "../../src/contexts/catalog/index.ts";
+import { catalogErasure, catalogService } from "../../src/contexts/catalog/index.ts";
 import {
-  attendanceAttendancesModule, countAttendancesByConcert, deleteAttendanceRecord, getArtistSummary, getMyAttendance,
-  listAttendanceYears, listCompanionNames, listConcertAttendances, listMyAttendances, saveAttendanceRecord,
+  attendanceAttendancesModule, attendanceErasure, countAttendancesByConcert, deleteAttendanceRecord, getArtistSummary, getMyAttendance,
+  japanToday, listAttendanceYears, listCompanionNames, listConcertAttendances, listMyAttendances, saveAttendanceRecord,
 } from "../../src/contexts/attendance/index.ts";
 import {
-  concertMerchDeletionStatements, confirmMerchDraft, countMerchByConcert, createImageUpload, createMerchDraft,
+  concertMerchDeletionStatements, confirmMerchDraft, countMerchByConcert, createImageUpload, createMerchDraft, merchErasure,
   deleteMerchBuyer, deleteMerchDraft, deleteMerchItem, deleteMerchRequest, getMerchItemDeletionImpact, getMerchSummary,
   listMerchDrafts, listMerchList, listMyPurchases, listMyRequests, merchDraftObjectsPrefix, putMerchBuyer,
   putMerchPurchaseStatus, putMerchRequest, readMerchImage, updateMerchDraft, updateMerchItem,
 } from "../../src/contexts/merch/index.ts";
-import { heldReminderService, pushSubscriptionService } from "../../src/contexts/notification/index.ts";
-import { countTicketApplicationsByConcert, ticketApplicationService } from "../../src/contexts/ticket/index.ts";
+import { heldReminderService, notificationErasure, pushSubscriptionService } from "../../src/contexts/notification/index.ts";
+import { countTicketApplicationsByConcert, ticketApplicationService, ticketErasure } from "../../src/contexts/ticket/index.ts";
 import type { ConcertDraft } from "../../src/contexts/catalog/index.ts";
 import type {
   MerchDraft, MerchImageContent, MerchItemResponse, MerchListItem, MerchPurchaseListItem, MerchRequestListItem,
@@ -22,7 +22,7 @@ import type { TicketApplicationDetail } from "../../src/contexts/ticket/index.ts
 import type { ErasureJobId } from "../../src/erasure-types.ts";
 import { isCrossOriginPost } from "../../src/http/cross-origin-post.ts";
 import {
-  expireRegistrationSessionCookie, GroupError, groupAccess, groupManagement, groupRecovery, groupRegistration, readRegistrationCookie,
+  expireRegistrationSessionCookie, GroupError, groupAccess, groupManagement, groupPreviews, groupRecovery, groupRegistration, readRegistrationCookie,
   registrationAuth, primaryDatabase, registrationCookie, ticketLifetime,
 } from "../../src/contexts/group/index.ts";
 import type { GroupDatabase, RegistrationSession } from "../../src/contexts/group/index.ts";
@@ -59,7 +59,7 @@ export const problems = {
 } as const;
 
 type Operation = "verifySetup" | "completeSetup" | "readInvite" | "restartInvite" | "acceptInvite" | "issueInvite" |
-  "me" | "myGroups" | "group" | "members" | "createGroup" | "renameGroup" | "removeMember" | "disbandGroup" | "withdraw" | "issueRecoveryLink" | "readRecovery" | "completeRecovery" |
+  "me" | "myGroups" | "group" | "members" | "createGroup" | "renameGroup" | "removalPreview" | "removeMember" | "disbandPreview" | "disbandGroup" | "withdraw" | "issueRecoveryLink" | "readRecovery" | "completeRecovery" |
   "readOwnerRecovery" | "artists" | "createArtist" | "updateArtist" | "deleteArtist" | "venues" | "createVenue" | "updateVenue" |
   "deleteVenue" | "tours" | "updateTour" | "listConcertDrafts" | "createConcertDraft" | "updateConcertDraft" |
   "deleteConcertDraft" | "confirmConcertDraft" | "concerts" | "concert" | "updateConcert" | "deleteConcert" | "clearChangeNotice" |
@@ -335,6 +335,10 @@ export async function groupRequest(
     const ticketApplications = ticketApplicationService({ db });
     const pushSubscriptions = pushSubscriptionService({ db });
     const heldReminders = heldReminderService({ db });
+    const previews = groupPreviews({
+      db,
+      erasures: { attendanceErasure, ticketErasure, merchErasure, catalogErasure, notificationErasure, japanToday },
+    });
     const actor = session?.authUserId ?? null;
     if (actor === null && operation !== "verifySetup" && operation !== "readInvite" && operation !== "readRecovery" &&
       operation !== "completeRecovery" && operation !== "readOwnerRecovery") return problem("unauthenticated");
@@ -394,6 +398,8 @@ export async function groupRequest(
         return json((await access.requireGroup(actor, id)).group);
       case "renameGroup":
         return json(await groupManagement({ db }).renameGroup(actor, id, await body(request)));
+      case "disbandPreview":
+        return json(await previews.buildDisbandPreview(actor, id));
       case "disbandGroup": {
         const result = await groupManagement({ db }).disbandGroup(actor, id, await optionalObjectBody(request));
         try {
@@ -421,6 +427,8 @@ export async function groupRequest(
       }
       case "members":
         return json((await access.members(actor, id)).map((row) => ({ ...row, joinedAt: japanTime(row.joinedAt) })));
+      case "removalPreview":
+        return json(await previews.buildRemovalPreview(actor, id, resourceId));
       case "removeMember": {
         const result = await groupManagement({ db }).removeMember(
           actor,
