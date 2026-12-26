@@ -3,6 +3,7 @@ import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { Button } from "../components/ui/button";
 import { ConcertArtEntryHeader } from "../components/ui/concert-art";
 import { useAccount } from "./account-provider";
+import { writeLastGroup } from "./group-storage";
 import { pushPermission } from "./push-client";
 import { inviteNextStep, RegistrationError } from "./registration";
 import { ActionProgress, detailClass, fieldClass, labelClass, Notice, RegistrationScreen, registrationMessage, useAction } from "./registration-screen";
@@ -41,7 +42,10 @@ function InviteJoin({ token, search }: { token: string; search: string }) {
       setRead({ invite });
       if (invite.member && state.kind === "registered") {
         void api.acceptInvite(token).then(({ groupId }) => {
-          if (active) void navigate(`/groups/${encodeURIComponent(groupId)}`, { replace: true });
+          if (active) {
+            writeLastGroup(state.user.userId, groupId);
+            void navigate(`/groups/${encodeURIComponent(groupId)}`, { replace: true });
+          }
         }).catch((error: unknown) => {
           if (active) setRead({ error: registrationMessage(error) });
         });
@@ -93,7 +97,9 @@ function InviteJoin({ token, search }: { token: string; search: string }) {
               throw error;
             }
             const firstRun = step === "enter_name" && needsFirstRun();
-            if (await account.refresh() === null) return;
+            const refreshed = await account.refresh();
+            if (refreshed === null) return;
+            if (refreshed.kind === "registered") writeLastGroup(refreshed.user.userId, groupId);
             await navigate(`/groups/${encodeURIComponent(groupId)}${firstRun ? "/first-run" : ""}`, { replace: true });
           }, "accept");
         }}>

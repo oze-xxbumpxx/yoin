@@ -23,6 +23,7 @@ import { MerchBuyListScreen } from "./merch-buy-list";
 import { MerchList } from "./merch-list";
 import { MerchRequestedListRoute } from "./merch-requested-list";
 import { HeldReminders } from "./held-reminders";
+import { readLastGroup, selectOpeningGroup, writeLastGroup } from "./group-storage";
 import { myGroupNavigationState } from "./my-navigation";
 import { Recovery } from "./recovery";
 import { safeLoginReturnPath } from "./return-path";
@@ -69,9 +70,13 @@ function Welcome() {
   useEffect(() => {
     if (!account || account.account?.kind !== "registered") return;
     let active = true;
+    const userId = account.account.user.userId;
     void account.api.groups().then((groups) => {
-      const shared = groups.find((group) => group.kind === "shared" && group.status === "active");
-      if (active) setDestination(shared === undefined ? null : `/groups/${encodeURIComponent(shared.id)}`);
+      const selected = selectOpeningGroup(groups, readLastGroup(userId));
+      if (active) {
+        if (selected !== null) writeLastGroup(userId, selected.id);
+        setDestination(selected === null ? null : `/groups/${encodeURIComponent(selected.id)}`);
+      }
     }).catch(() => { if (active) setDestination(null); });
     return () => { active = false; };
   }, [account]);

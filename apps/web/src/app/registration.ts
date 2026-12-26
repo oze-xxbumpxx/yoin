@@ -31,6 +31,25 @@ type CurrentUser = { userId: string; displayName: string; personalGroupId: strin
 type Invite = { groupName: string; usable: boolean; registered: boolean; member: boolean };
 export type Account = { kind: "anonymous" } | { kind: "provisional" } | { kind: "registered"; user: CurrentUser };
 export type Group = { id: string; name: string; kind: "shared" | "personal"; status: string; isOwner: boolean };
+export type MyGroup = Group & { joinedAt?: string; memberCount?: number };
+export type ErasureActiveTicket = { concertName: string; date: string; quantity: number; recipientDisplayName: string };
+export type ErasureLostCounts = {
+  attendances: number; companions: number; ticketApplications: number; ticketDistributions: number;
+  merchRequests: number; merchDrafts: number; merchBuyerAssignments: number; catalogDrafts: number;
+  changeNotices: number; concerts: number; merchItems: number; members: number; reminders: number; pushSubscriptions: number;
+};
+export type ErasurePreview = {
+  lost: ErasureLostCounts;
+  kept: { attendances: number };
+  activeTickets: ErasureActiveTicket[];
+};
+export type RemovalPreview = ErasurePreview & {
+  nextOwnerCandidates: { userId: string; displayName: string }[] | null;
+};
+export type DisbandPreview = ErasurePreview;
+export type WithdrawalPreview = ErasurePreview & {
+  ownerGroups: { groupId: string; groupName: string; nextOwnerDisplayName: string | null }[];
+};
 export type Member = { userId: string; displayName: string; joinedAt: string; isOwner: boolean };
 type Recovery = { displayName: string };
 type RecoveryResult = { recovered: boolean };
@@ -313,7 +332,24 @@ export function createRegistrationApi(baseUrl: string, fetcher: typeof fetch = f
 
   return {
     readAccount, registerPasskey, signIn, signOut,
-    groups: () => call<Group[]>("/api/me/groups", "GET"),
+    groups: () => call<MyGroup[]>("/api/me/groups", "GET"),
+    renameGroup: (id: string, data: { name: string }) =>
+      call<Group>(`/api/groups/${encodeURIComponent(id)}`, "PATCH", data),
+    removalPreview: (id: string, userId: string) =>
+      call<RemovalPreview>(`/api/groups/${encodeURIComponent(id)}/members/${encodeURIComponent(userId)}/removal-preview`, "GET"),
+    removeMember: (id: string, userId: string, data: { nextOwnerUserId: string } | null = null) => {
+      const path = `/api/groups/${encodeURIComponent(id)}/members/${encodeURIComponent(userId)}`;
+      return data === null
+        ? call<{ accepted: boolean }>(path, "DELETE")
+        : call<{ accepted: boolean }>(path, "DELETE", data);
+    },
+    disbandPreview: (id: string) => call<DisbandPreview>(`/api/groups/${encodeURIComponent(id)}/disband-preview`, "GET"),
+    disbandGroup: (id: string, data: { name: string }) =>
+      call<{ accepted: boolean }>(`/api/groups/${encodeURIComponent(id)}`, "DELETE", data),
+    withdrawalPreview: () => call<WithdrawalPreview>("/api/me/withdrawal-preview", "GET"),
+    withdraw: () => call<{ accepted: boolean }>("/api/me", "DELETE"),
+    deleteSnapshotAttendance: (attendanceId: string) =>
+      call<null>(`/api/me/attendances/${encodeURIComponent(attendanceId)}`, "DELETE"),
     heldReminders: (id: string) => call<HeldReminder[]>(`/api/groups/${encodeURIComponent(id)}/held-reminders`, "GET"),
     decideHeldReminder: (id: string, reminderId: string, decision: "send" | "cancel") =>
       call<HeldReminderDecision>(`/api/groups/${encodeURIComponent(id)}/held-reminders/${encodeURIComponent(reminderId)}`, "PUT", { decision }),
