@@ -544,7 +544,6 @@ function DisbandConfirmScreen({
   onGroupRead: () => void;
 }) {
   const navigate = useNavigate();
-  const inputRef = useRef<HTMLInputElement | null>(null);
   const submitting = useRef(false);
   const [preview, setPreview] = useState<DisbandPreview | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -577,10 +576,6 @@ function DisbandConfirmScreen({
       active = false;
     };
   }, [api, groupId, previewReloadCount]);
-
-  useEffect(() => {
-    if (preview !== null) inputRef.current?.focus();
-  }, [preview]);
 
   const trimmedName = name.trim();
   const nameMatches = trimmedName === expectedName;
@@ -699,7 +694,6 @@ function DisbandConfirmScreen({
               グループ名
             </label>
             <input
-              ref={inputRef}
               id="disband-group-name"
               value={name}
               placeholder="グループ名"
