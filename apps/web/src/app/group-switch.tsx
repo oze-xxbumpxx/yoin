@@ -11,7 +11,9 @@ import { ActionProgress, detailClass, fieldClass, labelClass, LoadError, Notice,
 
 const groupNameLimit = 50;
 
-type CreateGroup = (data: { id: string; name: string }) => Promise<{ id: string }>;
+type CreateGroupRequest = { id: string; name: string };
+type CreateGroup = (data: CreateGroupRequest) => Promise<{ id: string }>;
+type CreateGroupRequestRef = { current: CreateGroupRequest | null };
 
 export function GroupSwitch() {
   const { groupId = "" } = useParams();
@@ -22,6 +24,7 @@ export function GroupSwitch() {
   const [groups, setGroups] = useState<MyGroup[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
+  const createRequest = useRef<CreateGroupRequest | null>(null);
 
   useEffect(() => {
     if (api === null) return;
@@ -57,7 +60,7 @@ export function GroupSwitch() {
         <Button className="w-full" onClick={() => setCreateOpen(true)}><span aria-hidden="true">＋</span>グループを作る</Button>
       </>}
       {createOpen && api !== null && user !== null && (
-        <CreateGroupSheet createGroup={(data) => api.createGroup(data)} onClose={() => setCreateOpen(false)} onCreated={openGroup} />
+        <CreateGroupSheet createGroup={(data) => api.createGroup(data)} request={createRequest} onClose={() => setCreateOpen(false)} onCreated={openGroup} />
       )}
     </RegistrationScreen>
   );
@@ -101,14 +104,14 @@ function GroupRow({ group, selected, onOpen }: { group: MyGroup; selected: boole
   );
 }
 
-function CreateGroupSheet({ createGroup, onClose, onCreated }: {
+function CreateGroupSheet({ createGroup, request, onClose, onCreated }: {
   createGroup: CreateGroup;
+  request: CreateGroupRequestRef;
   onClose: () => void;
   onCreated: (groupId: string) => void;
 }) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const request = useRef<{ id: string; name: string } | null>(null);
   const submitting = useRef(false);
   const [name, setName] = useState("");
   const [invalidInput, setInvalidInput] = useState(false);
@@ -141,6 +144,7 @@ function CreateGroupSheet({ createGroup, onClose, onCreated }: {
       }
       if (request.current?.name !== trimmedName) request.current = { id: newRequestId(), name: trimmedName };
       const created = await createGroup({ id: request.current.id, name: trimmedName });
+      request.current = null;
       onCreated(created.id);
     }).finally(() => { submitting.current = false; });
   }

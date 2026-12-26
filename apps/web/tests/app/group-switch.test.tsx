@@ -260,6 +260,28 @@ describe("GW-14 group creation failure", () => {
     expect(createGroup).toHaveBeenCalledTimes(2);
     expect(createGroup.mock.calls[0][0].id).toBe(createGroup.mock.calls[1][0].id);
   });
+
+  it("uses the same request ID when the sheet is closed and reopened after a failure", async () => {
+    const createGroup = vi.fn<RegistrationApi["createGroup"]>()
+      .mockRejectedValueOnce(new Error("network"))
+      .mockRejectedValueOnce(new Error("network"));
+    const { initialAccountReady } = renderGroupSwitch({ createGroup });
+    await initialAccountReady;
+    const firstDialog = await openCreateSheet();
+    fireEvent.change(within(firstDialog).getByLabelText("グループの名前"), { target: { value: "大学の友だち" } });
+    fireEvent.click(within(firstDialog).getByRole("button", { name: "作る" }));
+    await within(firstDialog).findByRole("alert");
+    fireEvent.click(firstDialog, { clientX: -1, clientY: -1 });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "グループを作る" })).toBeNull());
+
+    const secondDialog = await openCreateSheet();
+    fireEvent.change(within(secondDialog).getByLabelText("グループの名前"), { target: { value: "大学の友だち" } });
+    fireEvent.click(within(secondDialog).getByRole("button", { name: "作る" }));
+    await within(secondDialog).findByRole("alert");
+
+    expect(createGroup).toHaveBeenCalledTimes(2);
+    expect(createGroup.mock.calls[0][0].id).toBe(createGroup.mock.calls[1][0].id);
+  });
 });
 
 describe("GW-15 duplicate group creation submit", () => {
