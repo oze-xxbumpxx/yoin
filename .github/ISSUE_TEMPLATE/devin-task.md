@@ -1,7 +1,7 @@
 ---
 name: Devinへの委譲
 about: Devinに実装を任せるIssueの定型（Claude Codeはgh issue create --body-fileでこの節の順に書く）
-title: '<feat|fix|test|docs>(<範囲>): <やること>'
+title: '【<実装|バグ修正|テスト|文書>・<Web|API|インフラ>】<やること>'
 labels: []
 ---
 

@@ -579,7 +579,7 @@ test('open-task: 承認済みの計画から区間を取り出し、印つきの
       shown.push(args[1]);
       return args[1] === 'origin/main:docs/implementation-plans/polish.md' ? plan : REGISTER;
     };
-    const issue = openTask({ planPath: 'docs/implementation-plans/polish.md', taskKey: 'polish:fix-date', title: 'fix(web): 日付', model: 'swe-2-medium' }, { dir, run, git, now: () => '2026-10-25T00:00:00Z' });
+    const issue = openTask({ planPath: 'docs/implementation-plans/polish.md', taskKey: 'polish:fix-date', title: '【バグ修正・Web】日付', model: 'swe-2-medium' }, { dir, run, git, now: () => '2026-10-25T00:00:00Z' });
     assert.equal(issue, 123);
     const record = readRecord(dir, 123);
     assert.equal(record.task_key, 'polish:fix-date');
@@ -634,7 +634,7 @@ test('新しい画面: 仮決定のまま、台帳に無い、画面の体験で
 test('新しい画面: 合意の無い新しい画面のタスクからはIssueを作らない', () => {
   const plan = '<!-- delegation-task:record -->\n- 新しい画面: 自分の参戦の画面。デザイン合意: attendance/screen-list\n<!-- /delegation-task -->\n';
   const git = (args) => (args[0] !== 'show' ? '' : args[1].endsWith('register.md') ? REGISTER : plan);
-  assert.throws(() => openTask({ planPath: 'docs/implementation-plans/attendance.md', taskKey: 'attendance:record', title: 't', model: 'swe-2-high' }, { run: () => assert.fail('Issueを作った'), git }), /大関さんの決定」にありません/);
+  assert.throws(() => openTask({ planPath: 'docs/implementation-plans/attendance.md', taskKey: 'attendance:record', title: '【実装・API】t', model: 'swe-2-high' }, { run: () => assert.fail('Issueを作った'), git }), /大関さんの決定」にありません/);
 });
 
 const HUMAN_TASK = [
@@ -765,4 +765,12 @@ test('open-task: 同じ印の開いたIssueがあれば作らず、本文が違�
   assert.throws(() => findTaskIssue([{ number: 7, body }, { number: 9, body }], 'polish:fix-date', digest), /2件/);
   assert.throws(() => extractPlanTask('<!-- delegation-task:x -->\nA\n<!-- /delegation-task -->\n<!-- delegation-task:x -->\nB\n<!-- /delegation-task -->', 'f:x'), /ちょうど1つ/);
   assert.throws(() => openTask({ planPath: '/etc/passwd', taskKey: 'f:x', title: 't', model: 'swe-2-high' }, { run: () => assert.fail(), git: () => assert.fail() }), UsageError);
+});
+
+test('open-taskは、種類と場所が無い題ではIssueを作らない', () => {
+  const stop = () => assert.fail('外を呼んだ');
+  const open = (title) => openTask({ planPath: 'docs/implementation-plans/polish.md', taskKey: 'polish:fix-date', title, model: 'swe-2-medium' }, { run: stop, git: stop });
+  for (const title of ['fix(web): 日付', '【実装】日付', '【Web】日付', '【実装・DB】日付', '【実装・Web】']) {
+    assert.throws(() => open(title), /【実装・Web】/, title);
+  }
 });

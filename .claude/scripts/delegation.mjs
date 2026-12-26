@@ -820,9 +820,13 @@ export function findTaskIssue(issues, taskKey, digest) {
   return same[0].number;
 }
 
+/** Issueの題の形。種類と場所は、直下のAGENTS.mdの「ブランチとPR」。 */
+const ISSUE_TITLE = /^【(?:(?:実装|バグ修正|テスト)・(?:Web|API|インフラ)(?:\+(?:Web|API|インフラ))*|文書(?:・(?:Web|API|インフラ)(?:\+(?:Web|API|インフラ))*)?)】\s*\S/;
+
 export function openTask({ planPath, taskKey, title, model, runner = 'local', level = null }, { dir = DEFAULT_DIR, mirrorDir = null, run = gh, git = (args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }), now = nowIso } = {}) {
   if (typeof planPath !== 'string' || !/^docs\/implementation-plans\/[a-z0-9-]+\.md$/.test(planPath)) throw new UsageError('計画は docs/implementation-plans/<機能名>.md を指定する');
   if (typeof title !== 'string' || title.trim() === '') throw new UsageError('--title が必要です');
+  if (!ISSUE_TITLE.test(title)) throw new UsageError('--title は「【実装・Web】やること」の形にする（種類は実装、バグ修正、テスト、文書。場所はWeb、API、インフラ）');
   if (!isModel(model ?? '') || model === 'unknown') throw new UsageError('--model は `devin models list`に出るSWEのモデル名（swe-で始まる）');
   // 承認済みの計画はmainにマージされたもの。手元の未マージの版からは作らない。
   git(['fetch', '--quiet', 'origin', 'main']);
