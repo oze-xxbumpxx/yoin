@@ -145,7 +145,7 @@ describe("GW-21 count rows", () => {
   it("shows only rows with one or more items", async () => {
     renderGroupSettings({
       removalPreview: async () => removalPreview({
-        lost: { attendances: 0, ticketApplications: 2, merchRequests: 3, merchDrafts: 1 },
+        lost: { attendances: 0, ticketApplications: 2, merchRequests: 3, merchDrafts: 1, catalogDrafts: 2 },
         keptAttendances: 0,
       }),
     });
@@ -155,7 +155,7 @@ describe("GW-21 count rows", () => {
     const ticketRow = (await screen.findByText("あなたのチケットの申込")).closest("li");
     expect(ticketRow?.textContent).toContain("2件");
     const merchRow = screen.getByText("頼んだグッズと下書き").closest("li");
-    expect(merchRow?.textContent).toContain("4件");
+    expect(merchRow?.textContent).toContain("6件");
     expect(screen.queryByText("これからの参戦")).toBeNull();
     expect(screen.queryByText("行った公演の参戦（自分だけが見られます）")).toBeNull();
   });
@@ -280,6 +280,7 @@ describe("GW-26 invalid next owner", () => {
       nextOwnerCandidates: [
         { userId: "user-b", displayName: "Ben" },
         { userId: "user-c", displayName: "Cloe" },
+        { userId: "user-d", displayName: "Dana" },
       ],
     });
     const latestPreview = removalPreview({
@@ -297,7 +298,8 @@ describe("GW-26 invalid next owner", () => {
     renderGroupSettings({ removalPreview: readPreview, removeMember });
 
     await openLeaveConfirm();
-    fireEvent.click(await screen.findByRole("button", { name: "Benに引き継いで抜ける" }));
+    fireEvent.click(await screen.findByRole("radio", { name: /Dana/u }));
+    fireEvent.click(screen.getByRole("button", { name: "Danaに引き継いで抜ける" }));
 
     expect((await screen.findByRole("alert")).textContent).toBe("次のオーナーの候補が変わりました。最新の候補を確かめてください。");
     await waitFor(() => expect(readPreview).toHaveBeenCalledTimes(2));
@@ -305,6 +307,7 @@ describe("GW-26 invalid next owner", () => {
     expect(screen.queryByRole("radio", { name: /Ben/u })).toBeNull();
     const latestFirst = screen.getByRole("radio", { name: /Cloe/u }) as HTMLInputElement;
     expect(latestFirst.checked).toBe(true);
+    expect((screen.getByRole("radio", { name: /Dana/u }) as HTMLInputElement).checked).toBe(false);
   });
 });
 

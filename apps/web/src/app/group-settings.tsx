@@ -269,6 +269,7 @@ function LeaveConfirmScreen({
     let active = true;
     setLoadError(null);
     setPreview(null);
+    setSelectedOwnerId(null);
     void api
       .removalPreview(groupId, userId)
       .then((result) => {
@@ -737,7 +738,7 @@ function impactLostRows(
   kind: "leave" | "disband",
 ): ImpactCountRow[] {
   const { lost } = preview;
-  const requestedAndDrafts = lost.merchRequests + lost.merchDrafts;
+  const requestedAndDrafts = lost.merchRequests + lost.merchDrafts + lost.catalogDrafts;
   if (kind === "leave") {
     return [
       { label: "あなたのチケットの申込", count: lost.ticketApplications },
@@ -746,7 +747,6 @@ function impactLostRows(
       { label: "同行者として入っている記録", count: lost.companions },
       { label: "頼んだグッズと下書き", count: requestedAndDrafts },
       { label: "購入担当のグッズ", count: lost.merchBuyerAssignments },
-      { label: "公演やセトリの下書き", count: lost.catalogDrafts },
     ].filter((row) => row.count > 0);
   }
   return [
@@ -758,7 +758,6 @@ function impactLostRows(
     { label: "購入担当のグッズ", count: lost.merchBuyerAssignments },
     { label: "これからの参戦", count: lost.attendances },
     { label: "同行者として入っている記録", count: lost.companions },
-    { label: "公演やセトリの下書き", count: lost.catalogDrafts },
     { label: "メンバーと招待リンク", count: lost.members, hideCount: true },
   ].filter((row) => row.count > 0);
 }
