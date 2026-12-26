@@ -13,6 +13,14 @@ const PRIVATE_KEY_KINDS = [
 const AWS_ACCESS_KEY_ID =
   /(?<![A-Za-z0-9])(?:AKIA|ASIA)[A-Z0-9]{16}(?![A-Za-z0-9])/;
 
+// テンプレートの.envは公開してよい。guard-dangerous.mjsと同じ除外にする。
+const ENV_TEMPLATE_NAMES = new Set([
+  ".env.example",
+  ".env.sample",
+  ".env.template",
+  ".env.dist",
+]);
+
 export function secretKinds(text) {
   const kinds = [];
   for (const kind of PRIVATE_KEY_KINDS) {
@@ -28,34 +36,56 @@ export function secretKinds(text) {
   return [...new Set(kinds)];
 }
 
+export function secretFileKinds(path) {
+  if (typeof path !== "string" || path === "") return [];
+  const base = path.replaceAll("\\", "/").split("/").pop() ?? "";
+  const name = base.toLowerCase();
+  if (ENV_TEMPLATE_NAMES.has(name)) return [];
+  if (name === ".env" || name.startsWith(".env.")) return ["secret-file"];
+  if (name.endsWith(".pem")) return ["secret-file"];
+  // denyはid_rsaだけだが、guard-dangerous.mjsは公開鍵も止める。
+  if (name === "id_rsa" || name === "id_rsa.pub") return ["secret-file"];
+  return [];
+}
+
 export function filesWithSecrets(files) {
   const hits = [];
   for (const file of files) {
-    const kinds = secretKinds(file.text);
-    if (kinds.length > 0) hits.push({ path: file.path, kinds });
+    const kinds = [
+      ...secretFileKinds(file.path),
+      ...secretKinds(typeof file.text === "string" ? file.text : ""),
+    ];
+    const unique = [...new Set(kinds)];
+    if (unique.length > 0) hits.push({ path: file.path, kinds: unique });
   }
   return hits;
 }
 
-function trackedTextFiles() {
+function trackedFiles() {
   const list = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" });
   const paths = list.split("\0").filter((path) => path !== "");
   const files = [];
   for (const path of paths) {
-    let text;
+    let buf;
     try {
-      text = readFileSync(path);
+      buf = readFileSync(path);
     } catch {
+      // 読めなくても、追跡されている名前は見る。
+      files.push({ path, text: "" });
       continue;
     }
-    if (text.includes(0)) continue;
-    files.push({ path, text: text.toString("utf8") });
+    // バイナリは中身を見ない。*.pem などは名前で落とす。
+    if (buf.includes(0)) {
+      files.push({ path, text: "" });
+      continue;
+    }
+    files.push({ path, text: buf.toString("utf8") });
   }
   return files;
 }
 
 function main() {
-  const hits = filesWithSecrets(trackedTextFiles());
+  const hits = filesWithSecrets(trackedFiles());
   if (hits.length === 0) {
     console.log("秘密の値の形は見つからなかった");
     return;
