@@ -8,7 +8,7 @@ import { useAccount } from "./account-provider";
 import { clearLastGroup, selectOpeningGroup, writeLastGroup } from "./group-storage";
 import { memberColor } from "./member-color";
 import { RegistrationError } from "./registration";
-import type { createRegistrationApi, DisbandPreview, ErasureActiveTicket, ErasurePreview, Group, Member, RemovalPreview } from "./registration";
+import type { createRegistrationApi, DisbandPreview, ErasureActiveTicket, ErasurePreview, Group, Member, MyGroup, RemovalPreview } from "./registration";
 import {
   ActionProgress,
   detailClass,
@@ -109,6 +109,7 @@ export function GroupSettings() {
         initialName={current.group.name}
         onBack={() => setConfirmScreen(null)}
         onForbidden={forbiddenInConfirm}
+        onGroupRead={reloadGroup}
       />
     );
   }
@@ -297,10 +298,10 @@ function LeaveConfirmScreen({
   const noOwnerCandidate = ownerLeaving && candidates.length === 0;
   const loading = loadError === null && preview === null;
 
-  async function openNextGroup() {
+  async function openNextGroup(knownGroups?: MyGroup[]) {
     clearLastGroup(userId);
     try {
-      const groups = await api.groups();
+      const groups = knownGroups ?? await api.groups();
       const opening = selectOpeningGroup(groups, null);
       if (opening !== null) {
         writeLastGroup(userId, opening.id);
@@ -313,6 +314,15 @@ function LeaveConfirmScreen({
     await navigate(`/groups/${encodeURIComponent(groupId)}/switch`, {
       replace: true,
     });
+  }
+
+  async function groupsWithoutCurrent() {
+    try {
+      const groups = await api.groups();
+      return groups.some((group) => group.id === groupId) ? null : groups;
+    } catch {
+      return null;
+    }
   }
 
   function submitLeave() {
@@ -329,12 +339,17 @@ function LeaveConfirmScreen({
         : api.removeMember(groupId, userId);
     void request
       .then(() => openNextGroup())
-      .catch((error: unknown) => {
+      .catch(async (error: unknown) => {
         if (error instanceof RegistrationError) {
           setRetrySubmit(false);
           if (error.code === "last_member") {
             setLastMember(true);
           } else if (error.code === "not_found") {
+            const groups = await groupsWithoutCurrent();
+            if (groups !== null) {
+              await openNextGroup(groups);
+              return;
+            }
             setSubmitMessage(ownerReloadMessage);
             setPreviewReloadCount((count) => count + 1);
           } else if (error.code === "forbidden") {
@@ -518,6 +533,7 @@ function DisbandConfirmScreen({
   initialName,
   onBack,
   onForbidden,
+  onGroupRead,
 }: {
   api: RegistrationApi;
   groupId: string;
@@ -525,6 +541,7 @@ function DisbandConfirmScreen({
   initialName: string;
   onBack: () => void;
   onForbidden: () => void;
+  onGroupRead: () => void;
 }) {
   const navigate = useNavigate();
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -562,8 +579,8 @@ function DisbandConfirmScreen({
   }, [api, groupId, previewReloadCount]);
 
   useEffect(() => {
-    inputRef.current?.focus();
-  }, []);
+    if (preview !== null) inputRef.current?.focus();
+  }, [preview]);
 
   const trimmedName = name.trim();
   const nameMatches = trimmedName === expectedName;
@@ -576,6 +593,15 @@ function DisbandConfirmScreen({
     });
   }
 
+  async function currentGroupIsMissing() {
+    try {
+      const groups = await api.groups();
+      return !groups.some((group) => group.id === groupId);
+    } catch {
+      return false;
+    }
+  }
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting.current || preview === null || !nameMatches) return;
@@ -585,16 +611,19 @@ function DisbandConfirmScreen({
     void api
       .disbandGroup(groupId, { name: trimmedName })
       .then(() => openSwitch())
-      .catch((error: unknown) => {
+      .catch(async (error: unknown) => {
         if (error instanceof RegistrationError) {
           setRetrySubmit(false);
           if (error.code === "stale_version") {
             setName("");
             setReloadingName(true);
+            setPreview(null);
+            setPreviewReloadCount((count) => count + 1);
             void api
               .group(groupId)
               .then((group) => {
                 setExpectedName(group.name);
+                onGroupRead();
                 setSubmitMessage(registrationMessage(error));
               })
               .catch((readError: unknown) => {
@@ -603,6 +632,12 @@ function DisbandConfirmScreen({
               .finally(() => {
                 setReloadingName(false);
               });
+          } else if (error.code === "not_found") {
+            if (await currentGroupIsMissing()) {
+              await openSwitch();
+              return;
+            }
+            setSubmitMessage(registrationMessage(error));
           } else if (error.code === "forbidden") {
             onForbidden();
           } else {
@@ -738,7 +773,8 @@ function impactLostRows(
   kind: "leave" | "disband",
 ): ImpactCountRow[] {
   const { lost } = preview;
-  const requestedAndDrafts = lost.merchRequests + lost.merchDrafts + lost.catalogDrafts;
+  const requestedAndDrafts =
+    lost.merchRequests + lost.merchDrafts;
   if (kind === "leave") {
     return [
       { label: "あなたのチケットの申込", count: lost.ticketApplications },
@@ -747,6 +783,7 @@ function impactLostRows(
       { label: "同行者として入っている記録", count: lost.companions },
       { label: "頼んだグッズと下書き", count: requestedAndDrafts },
       { label: "購入担当のグッズ", count: lost.merchBuyerAssignments },
+      { label: "公演やセトリの下書き", count: lost.catalogDrafts },
     ].filter((row) => row.count > 0);
   }
   return [
@@ -758,6 +795,7 @@ function impactLostRows(
     { label: "購入担当のグッズ", count: lost.merchBuyerAssignments },
     { label: "これからの参戦", count: lost.attendances },
     { label: "同行者として入っている記録", count: lost.companions },
+    { label: "公演やセトリの下書き", count: lost.catalogDrafts },
     { label: "メンバーと招待リンク", count: lost.members, hideCount: true },
   ].filter((row) => row.count > 0);
 }
@@ -779,12 +817,13 @@ function ErasureImpact({
     kind === "leave"
       ? "公演、セトリ、確定したグッズ"
       : "それぞれ本人だけが見られます";
+  const showKept = kind === "leave" || keptAttendances > 0;
   return (
     <section
       className="overflow-hidden rounded-2xl bg-card"
       aria-label="消えるものと残るもの"
     >
-      <div className="border-b border-border p-4">
+      <div className={showKept ? "border-b border-border p-4" : "p-4"}>
         <h2 className="font-bold text-destructive">消えるもの</h2>
         <ul className="mt-1">
           {lostRows.map((row) => (
@@ -806,10 +845,24 @@ function ErasureImpact({
           ))}
         </ul>
       </div>
-      <div className="p-4">
-        <h2 className="font-bold text-status-success">残るもの</h2>
-        <ul className="mt-1">
-          {keptAttendances > 0 && (
+      {showKept && (
+        <div className="p-4">
+          <h2 className="font-bold text-status-success">残るもの</h2>
+          <ul className="mt-1">
+            {keptAttendances > 0 && (
+              <li className="flex items-start gap-3 py-0.5">
+                <span
+                  aria-hidden="true"
+                  className="mt-0.5 w-4 shrink-0 text-status-success"
+                >
+                  ✓
+                </span>
+                <span className="min-w-0 flex-1">{keptLabel}</span>
+                <span className="shrink-0 pl-3 text-right font-latin text-muted-foreground">
+                  {keptAttendances}件
+                </span>
+              </li>
+            )}
             <li className="flex items-start gap-3 py-0.5">
               <span
                 aria-hidden="true"
@@ -817,23 +870,11 @@ function ErasureImpact({
               >
                 ✓
               </span>
-              <span className="min-w-0 flex-1">{keptLabel}</span>
-              <span className="shrink-0 pl-3 text-right font-latin text-muted-foreground">
-                {keptAttendances}件
-              </span>
+              <span className="min-w-0 flex-1">{keptNote}</span>
             </li>
-          )}
-          <li className="flex items-start gap-3 py-0.5">
-            <span
-              aria-hidden="true"
-              className="mt-0.5 w-4 shrink-0 text-status-success"
-            >
-              ✓
-            </span>
-            <span className="min-w-0 flex-1">{keptNote}</span>
-          </li>
-        </ul>
-      </div>
+          </ul>
+        </div>
+      )}
     </section>
   );
 }

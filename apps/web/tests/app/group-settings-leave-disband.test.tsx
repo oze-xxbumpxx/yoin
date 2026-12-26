@@ -80,6 +80,18 @@ function personalGroup(): MyGroup {
   };
 }
 
+function sharedMyGroup(): MyGroup {
+  return {
+    id: "band",
+    name: "いつもの4人",
+    kind: "shared",
+    status: "active",
+    isOwner: true,
+    joinedAt: "2027-01-01T00:00:00+09:00",
+    memberCount: 3,
+  };
+}
+
 function renderGroupSettings(overrides: Partial<RegistrationApi> = {}) {
   const router = createMemoryRouter([
     { path: "/groups/:groupId/settings", element: <GroupSettings /> },
@@ -155,9 +167,23 @@ describe("GW-21 count rows", () => {
     const ticketRow = (await screen.findByText("あなたのチケットの申込")).closest("li");
     expect(ticketRow?.textContent).toContain("2件");
     const merchRow = screen.getByText("頼んだグッズと下書き").closest("li");
-    expect(merchRow?.textContent).toContain("6件");
+    expect(merchRow?.textContent).toContain("4件");
+    const catalogRow = screen.getByText("公演やセトリの下書き").closest("li");
+    expect(catalogRow?.textContent).toContain("2件");
     expect(screen.queryByText("これからの参戦")).toBeNull();
     expect(screen.queryByText("行った公演の参戦（自分だけが見られます）")).toBeNull();
+  });
+
+  it("hides the disband kept note when there are no past attendances", async () => {
+    renderGroupSettings({
+      disbandPreview: async () => preview({ lost: { members: 1 }, keptAttendances: 0 }),
+    });
+
+    await openDisbandConfirm();
+
+    expect(await screen.findByText("消えるもの")).toBeTruthy();
+    expect(screen.queryByText("残るもの")).toBeNull();
+    expect(screen.queryByText("それぞれ本人だけが見られます")).toBeNull();
   });
 });
 
@@ -272,6 +298,26 @@ describe("GW-25 accepted leave", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/groups/personal"));
     expect(removeMember).toHaveBeenCalledTimes(2);
   });
+
+  it("opens the next group when a resent leave finished while the response was lost", async () => {
+    const removeMember = vi.fn<RegistrationApi["removeMember"]>()
+      .mockRejectedValueOnce(new Error("response lost"))
+      .mockRejectedValueOnce(new RegistrationError(404, "not_found"));
+    writeLastGroup("user", "band");
+    const { router } = renderGroupSettings({
+      group: async () => group({ isOwner: false }),
+      removalPreview: async () => removalPreview({ nextOwnerCandidates: null }),
+      removeMember,
+    });
+
+    await openLeaveConfirm();
+    fireEvent.click(await screen.findByRole("button", { name: "グループを抜ける" }));
+    fireEvent.click(await screen.findByRole("button", { name: "もう一度送る" }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/groups/personal"));
+    expect(readLastGroup("user")).toBe("personal");
+    expect(removeMember).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe("GW-26 invalid next owner", () => {
@@ -295,7 +341,11 @@ describe("GW-26 invalid next owner", () => {
     const removeMember = vi.fn<RegistrationApi["removeMember"]>(async () => {
       throw new RegistrationError(404, "not_found");
     });
-    renderGroupSettings({ removalPreview: readPreview, removeMember });
+    renderGroupSettings({
+      removalPreview: readPreview,
+      removeMember,
+      groups: async () => [sharedMyGroup(), personalGroup()],
+    });
 
     await openLeaveConfirm();
     fireEvent.click(await screen.findByRole("radio", { name: /Dana/u }));
@@ -334,12 +384,20 @@ describe("GW-28 disband stale_version", () => {
   it("reloads the group name, clears the input, prevents duplicate submits, and can be retried", async () => {
     let currentName = "いつもの4人";
     const readGroup = vi.fn<RegistrationApi["group"]>(async () => group({ name: currentName }));
+    const readPreview = vi.fn<RegistrationApi["disbandPreview"]>()
+      .mockResolvedValueOnce(preview())
+      .mockResolvedValueOnce(preview({
+        lost: { ticketApplications: 1 },
+        activeTickets: [
+          { concertName: "Spring Live", date: "2027-01-10", quantity: 2, recipientDisplayName: "Aya" },
+        ],
+      }));
     const firstSubmit = deferred<{ accepted: boolean }>();
     const disbandGroup = vi.fn<RegistrationApi["disbandGroup"]>()
       .mockImplementationOnce(() => firstSubmit.promise)
       .mockResolvedValueOnce({ accepted: true });
     writeLastGroup("user", "band");
-    const { router } = renderGroupSettings({ group: readGroup, disbandGroup });
+    const { router } = renderGroupSettings({ group: readGroup, disbandGroup, disbandPreview: readPreview });
 
     const input = await openDisbandConfirm();
     fireEvent.change(input, { target: { value: "いつもの4人" } });
@@ -351,7 +409,9 @@ describe("GW-28 disband stale_version", () => {
     currentName = "新しい名前";
     firstSubmit.reject(new RegistrationError(409, "stale_version"));
 
-    await waitFor(() => expect(readGroup).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(readGroup).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(readPreview).toHaveBeenCalledTimes(2));
+    expect((await screen.findByRole("region", { name: "これからの当選チケットがあります" })).textContent).toContain("1/10 Spring Liveのチケット2枚の記録が消えます。Ayaに渡す分を含みます。");
     await waitFor(() => expect((screen.getByLabelText("グループ名") as HTMLInputElement).value).toBe(""));
     expect(screen.getByText("確かめのため、グループ名「新しい名前」を入力してください。")).toBeTruthy();
 
@@ -362,5 +422,22 @@ describe("GW-28 disband stale_version", () => {
     expect(disbandGroup).toHaveBeenLastCalledWith("band", { name: "新しい名前" });
     await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band/switch"));
     expect(readLastGroup("user")).toBeNull();
+  });
+
+  it("opens the switcher when a resent disband finished while the response was lost", async () => {
+    const disbandGroup = vi.fn<RegistrationApi["disbandGroup"]>()
+      .mockRejectedValueOnce(new Error("response lost"))
+      .mockRejectedValueOnce(new RegistrationError(404, "not_found"));
+    writeLastGroup("user", "band");
+    const { router } = renderGroupSettings({ disbandGroup });
+
+    const input = await openDisbandConfirm();
+    fireEvent.change(input, { target: { value: "いつもの4人" } });
+    fireEvent.click(screen.getByRole("button", { name: "解散する" }));
+    fireEvent.click(await screen.findByRole("button", { name: "もう一度送る" }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band/switch"));
+    expect(readLastGroup("user")).toBeNull();
+    expect(disbandGroup).toHaveBeenCalledTimes(2);
   });
 });
