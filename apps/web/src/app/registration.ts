@@ -333,6 +333,8 @@ export function createRegistrationApi(baseUrl: string, fetcher: typeof fetch = f
   return {
     readAccount, registerPasskey, signIn, signOut,
     groups: () => call<MyGroup[]>("/api/me/groups", "GET"),
+    createGroup: (data: { id: string; name: string }) =>
+      call<{ id: string }>("/api/groups", "POST", data),
     renameGroup: (id: string, data: { name: string }) =>
       call<Group>(`/api/groups/${encodeURIComponent(id)}`, "PATCH", data),
     removalPreview: (id: string, userId: string) =>

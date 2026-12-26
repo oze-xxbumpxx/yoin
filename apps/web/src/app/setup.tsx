@@ -6,6 +6,10 @@ import { useAccount } from "./account-provider";
 import { RegistrationError } from "./registration";
 import { ActionProgress, detailClass, fieldClass, labelClass, newRequestId, Notice, PasskeyIcon, RegistrationScreen, requirePasskeySupport, useAction } from "./registration-screen";
 
+function groupNameTooLong(value: string) {
+  return Array.from(value).length > 50;
+}
+
 export function Setup() {
   const account = useAccount();
   const navigate = useNavigate();
@@ -53,7 +57,7 @@ export function Setup() {
           void action.run(async () => {
             const groupName = String(form.get("groupName") ?? "").trim();
             const displayName = String(form.get("displayName") ?? "").trim();
-            if (!groupName || !displayName) throw new RegistrationError(422, "invalid_input");
+            if (!groupName || !displayName || groupNameTooLong(groupName)) throw new RegistrationError(422, "invalid_input");
             id.current ??= newRequestId();
             let groupId: string;
             let created = passkeyCreated;
