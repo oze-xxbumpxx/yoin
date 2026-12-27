@@ -342,6 +342,7 @@ describe("concert edit screen", () => {
     });
     await screen.findByLabelText("公演名");
     fireEvent.click(screen.getByRole("button", { name: "アーティストを追加" }));
+    expect(document.activeElement?.closest("section")?.getAttribute("aria-label")).toBe("1番目のアーティスト");
     fireEvent.click(screen.getByRole("button", { name: "Unused Actを削除" }));
     fireEvent.click(screen.getByRole("button", { name: "アーティストを削除" }));
     await waitFor(() => expect(deleteArtist).toHaveBeenCalledExactlyOnceWith("band", "unused-artist"));

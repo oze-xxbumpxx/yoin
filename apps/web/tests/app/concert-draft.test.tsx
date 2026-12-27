@@ -55,6 +55,7 @@ describe("W03 concert draft", () => {
     fireEvent.change(screen.getByLabelText("会場名"), { target: { value: "New Hall" } });
     fireEvent.change(screen.getByLabelText("メモ"), { target: { value: "1階" } });
     fireEvent.click(screen.getByRole("button", { name: "アーティストを追加" }));
+    expect(document.activeElement).toBe(screen.getByLabelText("入力方法"));
     fireEvent.change(screen.getByLabelText("入力方法"), { target: { value: "new" } });
     fireEvent.change(screen.getByLabelText("アーティスト名"), { target: { value: "New Act" } });
     const review = screen.getByRole("region", { name: "確認" });
@@ -356,6 +357,7 @@ describe("W03 concert draft", () => {
     fireEvent.change(within(firstRow).getByLabelText("会場名"), { target: { value: "First Hall" } });
     fireEvent.click(screen.getByRole("button", { name: "公演をもう1件追加" }));
     const secondRow = await screen.findByRole("region", { name: "公演2" });
+    expect(document.activeElement).toBe(within(secondRow).getByLabelText("公演名"));
     fireEvent.change(within(secondRow).getByLabelText("公演名"), { target: { value: "Second Live" } });
     fireEvent.change(within(secondRow).getByLabelText("公演日"), { target: { value: "2027-01-11" } });
 

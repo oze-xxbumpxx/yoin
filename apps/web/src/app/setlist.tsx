@@ -169,7 +169,8 @@ function SetlistForm({ groupId, concertId, data, api }: {
 
   async function save() {
     const saved = await api.saveSetlist(groupId, concertId, { version, items: normalizedItems(rows) });
-    setRows(editableItems(saved.items));
+    // 行のkeyを保つ。作り直すと開いていた詳細が閉じて、画面が上へずれる。
+    setRows(editableItems(saved.items).map((item, index) => ({ ...item, key: rows[index]?.key ?? item.key })));
     setSavedItems(saved.items.map(inputItem));
     setVersion(saved.version);
     setMeta({ updatedBy: saved.updatedBy, updatedAt: saved.updatedAt });

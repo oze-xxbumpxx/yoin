@@ -56,6 +56,19 @@ function renderSetlistScreen(overrides: Partial<ReturnType<typeof createRegistra
 }
 
 describe("CC13 setlist screen", () => {
+  it("keeps opened song details open after saving", async () => {
+    const saveSetlist = vi.fn(async (_group: string, _concert: string, input: { version: number; items: SetlistItemInput[] }) => ({
+      ...setlist(input.items, { version: input.version + 1 }),
+      items: input.items.map((item, index) => ({ id: `saved-${index + 1}`, position: index + 1, ...item })),
+    }));
+    renderSetlistScreen({ setlist: async () => setlist([{ title: "First song", note: null, artistId: null }]), saveSetlist });
+    fireEvent.click(await screen.findByRole("button", { name: "1曲目の詳細と並べ替え" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(saveSetlist).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect((screen.getByRole("button", { name: "保存" }) as HTMLButtonElement).disabled).toBe(false));
+    expect(screen.getByRole("button", { name: "1曲目の詳細と並べ替え" }).getAttribute("aria-expanded")).toBe("true");
+  });
+
   it("shows the paste textarea and save button, edits and reorders rows, and saves them with the version", async () => {
     const saveSetlist = vi.fn(async (_group: string, _concert: string, input: { version: number; items: SetlistItemInput[] }) => setlist(input.items, {
       version: input.version + 1,
