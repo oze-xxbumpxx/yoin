@@ -1,6 +1,7 @@
 import { useRef, useState, useEffect } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Button } from "../components/ui/button";
+import { addAndFocus } from "../components/ui/focus-added";
 import { InlineConfirm } from "../components/ui/inline-confirm";
 import { SegmentedControl } from "../components/ui/segmented-control";
 import { RegistrationError } from "./registration";
@@ -197,12 +198,9 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
   }
 
   function addRow() {
-    if (inputLocked) return;
-    setRows((current) => {
-      if (current.length >= concertLimit) return current;
-      const previous = orderedRows(current).at(-1) ?? null;
-      return [...current, copiedRow(previous, data)];
-    });
+    if (inputLocked || rows.length >= concertLimit) return;
+    const added = copiedRow(orderedRows(rows).at(-1) ?? null, data);
+    addAndFocus(added.key, () => setRows((current) => [...current, added]));
   }
 
   function removeRow(key: string) {
@@ -356,7 +354,7 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
           const errorFor = (field: ConcertRowField) => rowErrors[row.key]?.[field] === true;
           const fieldError = (field: ConcertRowField) => errorFor(field) ? (missingField(row, field) ? `公演${position}の${concertRowFieldLabel(field)}を入れてください。` : `公演${position}の${concertRowFieldLabel(field)}を確かめてください。`) : null;
           const describedBy = (field: ConcertRowField) => errorFor(field) ? `${row.key}-${field}-error` : undefined;
-          return <section aria-label={`公演${position}`} key={row.key} className="space-y-3 rounded-2xl bg-card p-4">
+          return <section aria-label={`公演${position}`} key={row.key} data-added-key={row.key} className="space-y-3 rounded-2xl bg-card p-4">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-[13px] font-bold">公演{position}</h2>
               {rows.length > 1 && <button type="button" className="min-h-11 rounded-full px-3 text-[13px] text-muted-foreground" onClick={() => removeRow(row.key)}>この公演を削除</button>}
@@ -544,13 +542,16 @@ function ArtistFields({ row, data, error, change }: {
   return <section className="space-y-3 rounded-2xl border border-border/20 p-3" aria-label="アーティスト">
     <div className="flex items-center justify-between gap-2">
       <h3 className="text-[13px] font-bold">アーティスト</h3>
-      <Button variant="outline" className="min-h-11 px-3 text-[13px]" onClick={() => updateEntries((entries) => [...entries, {
-        key: newRequestId(), existing: data.artists.length > 0, artistId: data.artists[0]?.id ?? "", name: "",
-      }])}>アーティストを追加</Button>
+      <Button variant="outline" className="min-h-11 px-3 text-[13px]" onClick={() => {
+        const key = newRequestId();
+        addAndFocus(key, () => updateEntries((entries) => [...entries, {
+          key, existing: data.artists.length > 0, artistId: data.artists[0]?.id ?? "", name: "",
+        }]));
+      }}>アーティストを追加</Button>
     </div>
     <FieldError id={`${row.key}-artists-error`} message={error} />
     {row.artistEntries.length === 0 && <p className={detailClass}>アーティストはあとで入力できます。</p>}
-    {row.artistEntries.map((entry, index) => <div key={entry.key} className="space-y-2 border-t border-border/20 pt-3">
+    {row.artistEntries.map((entry, index) => <div key={entry.key} data-added-key={entry.key} className="space-y-2 border-t border-border/20 pt-3">
       <div className="flex items-center justify-between gap-2">
         <p className="text-[13px] font-bold">{index + 1} 番目</p>
         <button type="button" className="min-h-11 rounded-full px-3 text-[13px] text-muted-foreground" onClick={() => updateEntries((entries) => entries.filter((item) => item.key !== entry.key))}>外す</button>

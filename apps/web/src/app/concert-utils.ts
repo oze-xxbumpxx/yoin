@@ -56,11 +56,21 @@ export function artistBarColor(color: string) {
   return contrastRatio(color, "#0D0E14") >= 3 ? color : mixHexColors(color, "#FFFFFF", 0.35);
 }
 
+function utcDayNumber(date: string) {
+  return Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10))) / day;
+}
+
 function japanDateString(now: number) {
   const shifted = new Date(now + 9 * hour);
   const month = String(shifted.getUTCMonth() + 1).padStart(2, "0");
   const date = String(shifted.getUTCDate()).padStart(2, "0");
   return `${shifted.getUTCFullYear()}-${month}-${date}`;
+}
+
+/** 公演日から日本時間で数えた日数で、1年かけて0.7まで薄める（F-18） */
+export function pastConcertFade(date: string, now = Date.now()) {
+  const days = (utcDayNumber(japanDateString(now)) - utcDayNumber(date));
+  return Math.min(Math.max(0, days) / 365, 0.7);
 }
 
 export function formatConcertDate(date: string) {

@@ -56,6 +56,19 @@ function renderSetlistScreen(overrides: Partial<ReturnType<typeof createRegistra
 }
 
 describe("CC13 setlist screen", () => {
+  it("keeps opened song details open after saving", async () => {
+    const saveSetlist = vi.fn(async (_group: string, _concert: string, input: { version: number; items: SetlistItemInput[] }) => ({
+      ...setlist(input.items, { version: input.version + 1 }),
+      items: input.items.map((item, index) => ({ id: `saved-${index + 1}`, position: index + 1, ...item })),
+    }));
+    renderSetlistScreen({ setlist: async () => setlist([{ title: "First song", note: null, artistId: null }]), saveSetlist });
+    fireEvent.click(await screen.findByRole("button", { name: "1曲目の詳細と並べ替え" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(saveSetlist).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect((screen.getByRole("button", { name: "保存" }) as HTMLButtonElement).disabled).toBe(false));
+    expect(screen.getByRole("button", { name: "1曲目の詳細と並べ替え" }).getAttribute("aria-expanded")).toBe("true");
+  });
+
   it("shows the paste textarea and save button, edits and reorders rows, and saves them with the version", async () => {
     const saveSetlist = vi.fn(async (_group: string, _concert: string, input: { version: number; items: SetlistItemInput[] }) => setlist(input.items, {
       version: input.version + 1,
@@ -166,6 +179,7 @@ describe("CC13 setlist screen", () => {
     });
 
     fireEvent.click(await screen.findByRole("button", { name: "曲を追加" }));
+    expect(document.activeElement).toBe(screen.getByLabelText("2曲目の曲名"));
     fireEvent.change(screen.getByLabelText("2曲目の曲名"), { target: { value: "Added song" } });
     expect((screen.getByLabelText("2曲目の曲名") as HTMLInputElement).value).toBe("Added song");
     openRowDetails();
@@ -296,6 +310,8 @@ describe("CC13 setlist screen", () => {
     const { router } = renderSetlistScreen({});
     fireEvent.click(await screen.findByRole("button", { name: "曲を追加" }));
     fireEvent.change(screen.getByLabelText("1曲目の曲名"), { target: { value: "Unsaved song" } });
+    // 足した行に焦点が移るので、本体に焦点がある状態を作り直す。
+    act(() => (document.activeElement as HTMLElement).blur());
     expect(document.activeElement).toBe(document.body);
 
     await act(async () => { await router.navigate("/groups/band/concerts/concert"); });
