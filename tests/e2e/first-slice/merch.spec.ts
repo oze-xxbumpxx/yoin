@@ -229,7 +229,6 @@ async function cropCurrentImage(page: Page, dx: number, dy: number): Promise<str
   await expect(editor).toBeVisible();
   await shiftCropFrame(page, dx, dy);
   await page.getByRole("button", { name: "切り抜く", exact: true }).click();
-  await editor.getByRole("button", { name: "閉じる" }).click();
   await expect(editor).toBeHidden();
   const preview = page.getByRole("img", { name: "品目の写真" });
   await expect(preview).toBeVisible();
