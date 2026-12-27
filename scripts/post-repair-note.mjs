@@ -34,23 +34,43 @@ function diffLines(baseRef) {
   return changedLines({ numstatZ: readPullRequestNumstat(baseRef) });
 }
 
+// Qualityは結果をまとめるだけなので、落ちた中身はchecksとe2eのログにある。
+const sourceJobs = /^(?:checks|e2e(?: \(\d+\))?)$/;
+
+export function failedJobIds(jobs) {
+  const failed = jobs.filter(
+    (job) => job.conclusion !== null && job.conclusion !== "success",
+  );
+  const sources = failed.filter((job) => sourceJobs.test(job.name));
+  const chosen =
+    sources.length > 0
+      ? sources
+      : failed.filter((job) => job.name === "Quality");
+  return chosen.map((job) => job.id);
+}
+
 async function failedLog() {
   const repo = process.env.REPO || process.env.GITHUB_REPOSITORY;
   const runId = process.env.GITHUB_RUN_ID;
-  let jobId = "";
+  let ids = [];
   try {
-    jobId = run("gh", [
-      "api",
-      `repos/${repo}/actions/runs/${runId}/jobs`,
-      "--jq",
-      '.jobs[] | select(.name == "Quality") | .id',
-    ])
-      .trim()
-      .split("\n")[0];
+    ids = failedJobIds(
+      JSON.parse(
+        run("gh", [
+          "api",
+          `repos/${repo}/actions/runs/${runId}/jobs?per_page=100`,
+        ]),
+      ).jobs,
+    );
   } catch {
     return "";
   }
-  if (!jobId) return "";
+  const logs = [];
+  for (const id of ids) logs.push(await jobLog(repo, id));
+  return logs.join("\n");
+}
+
+async function jobLog(repo, jobId) {
   const endpoint = `repos/${repo}/actions/jobs/${jobId}/logs`;
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const text = readJobLog(endpoint);

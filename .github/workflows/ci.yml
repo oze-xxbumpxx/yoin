@@ -12,17 +12,29 @@ permissions:
   contents: read
 
 jobs:
-  quality:
-    name: Quality
+  # checksとe2eを並べて動かし、必須チェックのQualityが両方の結果をまとめる。
+  checks:
+    name: checks
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Record pull request check provenance
-        if: github.event_name == 'pull_request'
-        run: echo "yoin-check-provenance pr=${{ github.event.pull_request.number }} head=${{ github.event.pull_request.head.sha }} base=${{ github.event.pull_request.base.sha }} merge=${{ github.sha }}"
+          fetch-depth: 2
+      - name: Decide whether product tests can be skipped
+        id: scope
+        run: &scope |
+          # 文書だけのPRかを、ベースブランチの判定で見る。判定できないときは全部動かす。
+          docs=false
+          if test "$GITHUB_EVENT_NAME" = pull_request &&
+            git show HEAD^1:.claude/scripts/skip-claude-review-docs.mjs > "$RUNNER_TEMP/docs-only.mjs" &&
+            git -c core.quotePath=false diff --no-renames --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed.txt" &&
+            node "$RUNNER_TEMP/docs-only.mjs" "$RUNNER_TEMP/changed.txt"; then
+            docs=true
+            echo "- 文書だけのPRなので、D1の結合試験とE2Eを省いた" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "docs=$docs" >> "$GITHUB_OUTPUT"
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v6
         with:
@@ -80,7 +92,7 @@ jobs:
 
       # データベースはCloudflare D1。PostgreSQLの使い捨てコンテナは使わない。
       - name: D1 integration tests
-        if: steps.available.outputs.integration == 'true'
+        if: steps.available.outputs.integration == 'true' && steps.scope.outputs.docs != 'true'
         run: pnpm test:integration
 
       - name: Build the environment-independent PWA
@@ -96,68 +108,6 @@ jobs:
           CLOUDFLARE_CF_FETCH_ENABLED: "false"
           VOID_REMOTE: "0"
         run: pnpm build:void
-
-      - name: Discover and run Playwright tests
-        id: e2e
-        if: steps.available.outputs.playwright == 'true'
-        env:
-          # PRのときだけ、画面の画像と動画を撮る。PR mediaのworkflowがPRに貼る。
-          YOIN_PR_MEDIA_DIR: ${{ github.event_name == 'pull_request' && format('{0}/pr-media-raw', runner.temp) || '' }}
-        run: |
-          pnpm exec playwright test --list
-          pnpm exec playwright install --with-deps chromium
-          # WebKitは same-origin POST の Origin を見る試験があるときだけ入れる。
-          if pnpm exec playwright test --list --project=webkit >/dev/null; then
-            pnpm exec playwright install --with-deps webkit
-          fi
-          pnpm exec playwright test
-
-      # 変わった画面だけをPRに貼るため、mainのコードでも同じE2Eを動かして撮る。
-      - name: Capture the base screens for the pull request
-        id: pr-media-base
-        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.e2e.outcome == 'success' }}
-        continue-on-error: true
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          YOIN_PR_MEDIA_DIR: ${{ runner.temp }}/pr-media-base
-        run: |
-          git fetch --quiet --no-tags --depth=1 origin "$BASE_SHA"
-          if ! git diff --name-only FETCH_HEAD HEAD | grep -qE '^(apps/web|pages|tests/e2e|tests/support)/'; then
-            echo "The pull request does not touch screens or E2E."
-            exit 0
-          fi
-          git worktree add --detach "$RUNNER_TEMP/base-tree" FETCH_HEAD
-          cd "$RUNNER_TEMP/base-tree"
-          pnpm install --frozen-lockfile
-          pnpm exec playwright test
-
-      - name: Prepare screens and videos for the pull request
-        id: pr-media
-        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.available.outputs.playwright == 'true' }}
-        # 画像と動画はPRの説明を助けるだけなので、ここが失敗してもQualityは落とさない。
-        continue-on-error: true
-        env:
-          BASE_CAPTURED: ${{ steps.pr-media-base.outcome }}
-        run: |
-          if ! command -v ffmpeg >/dev/null; then
-            sudo apt-get update -q
-            sudo apt-get install -y -q --no-install-recommends ffmpeg
-          fi
-          # mainの撮影が失敗したときは比べず、撮った画面をすべて貼る。
-          if test "$BASE_CAPTURED" = success; then
-            node scripts/pr-media.mjs prepare "$RUNNER_TEMP/pr-media-raw" "$RUNNER_TEMP/pr-media" "$RUNNER_TEMP/pr-media-base"
-          else
-            node scripts/pr-media.mjs prepare "$RUNNER_TEMP/pr-media-raw" "$RUNNER_TEMP/pr-media"
-          fi
-
-      - name: Upload screens and videos for the pull request
-        if: ${{ !cancelled() && steps.pr-media.outcome == 'success' }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: pr-media
-          path: ${{ runner.temp }}/pr-media/
-          if-no-files-found: ignore
-          retention-days: 3
 
       - name: Scan tracked files for secret shapes
         run: node scripts/check-secrets.mjs
@@ -179,6 +129,193 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/review-new-dependencies.mjs
+
+  # E2Eはファイルの単位で3つに分け、それぞれ別のサーバーとDBで動かす。
+  e2e:
+    name: e2e
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Decide whether product tests can be skipped
+        id: scope
+        run: *scope
+      - uses: pnpm/action-setup@v6
+        if: steps.scope.outputs.docs != 'true'
+      - uses: actions/setup-node@v6
+        if: steps.scope.outputs.docs != 'true'
+        with:
+          node-version: "24"
+          cache: pnpm
+      - name: Discover and run Playwright tests
+        if: steps.scope.outputs.docs != 'true'
+        env:
+          SHARD: ${{ matrix.shard }}/3
+          # PRのときだけ、画面の画像と動画を撮る。PR mediaのworkflowがPRに貼る。
+          YOIN_PR_MEDIA_DIR: ${{ github.event_name == 'pull_request' && format('{0}/pr-media-raw', runner.temp) || '' }}
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec playwright test --list --shard="$SHARD" | tee "$RUNNER_TEMP/e2e-list.txt"
+          pnpm exec playwright install --with-deps chromium
+          # WebKitは same-origin POST の Origin を見る試験があるときだけ入れる。
+          if grep -qF '[webkit]' "$RUNNER_TEMP/e2e-list.txt"; then
+            pnpm exec playwright install --with-deps webkit
+          fi
+          pnpm exec playwright test --shard="$SHARD"
+      # 画面の比べとGIF作りはpr-screensのジョブで行う。ここが失敗しても落とさない。
+      - name: Upload the captured screens and videos
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.scope.outputs.docs != 'true' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: pr-media-raw-${{ matrix.shard }}
+          path: ${{ runner.temp }}/pr-media-raw/
+          if-no-files-found: ignore
+          retention-days: 1
+
+  quality:
+    name: Quality
+    needs: [checks, e2e]
+    # 前のジョブが落ちたときも動かし、skippedを成功と数えさせない。
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Record pull request check provenance
+        if: github.event_name == 'pull_request'
+        run: echo "yoin-check-provenance pr=${{ github.event.pull_request.number }} head=${{ github.event.pull_request.head.sha }} base=${{ github.event.pull_request.base.sha }} merge=${{ github.sha }}"
+      - name: Require every check to succeed
+        env:
+          CHECKS: ${{ needs.checks.result }}
+          E2E: ${{ needs.e2e.result }}
+        run: |
+          echo "checks=$CHECKS e2e=$E2E"
+          test "$CHECKS" = success && test "$E2E" = success
+
+  # 変わった画面だけをPRに貼るため、mainのコードでも同じE2Eを動かして撮る。
+  # Qualityと並べて動かし、Qualityの時間に含めない。
+  base-screens:
+    name: base-screens
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # 画像と動画はPRの説明を助けるだけなので、失敗してもCIは落とさない。
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Switch to the base when the pull request touches screens
+        id: touches
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --quiet --no-tags --depth=1 origin "$BASE_SHA"
+          if ! git diff --name-only FETCH_HEAD HEAD | grep -qE '^(apps/web|pages|tests/e2e|tests/support)/'; then
+            echo "The pull request does not touch screens or E2E."
+            exit 0
+          fi
+          git checkout --quiet --detach FETCH_HEAD
+          echo "screens=true" >> "$GITHUB_OUTPUT"
+      - uses: pnpm/action-setup@v6
+        if: steps.touches.outputs.screens == 'true'
+      - uses: actions/setup-node@v6
+        if: steps.touches.outputs.screens == 'true'
+        with:
+          node-version: "24"
+          cache: pnpm
+      # 画面を撮る試験はChromiumだけで動く。最後まで通ったときだけcompleteを残す。
+      - name: Capture the base screens for the pull request
+        if: steps.touches.outputs.screens == 'true'
+        env:
+          SHARD: ${{ matrix.shard }}/3
+          YOIN_PR_MEDIA_DIR: ${{ runner.temp }}/pr-media-base
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium
+          pnpm exec playwright test --project=chromium --shard="$SHARD"
+          mkdir -p "$YOIN_PR_MEDIA_DIR"
+          touch "$YOIN_PR_MEDIA_DIR/complete"
+      - name: Upload the base screens
+        if: steps.touches.outputs.screens == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: pr-media-base-${{ matrix.shard }}
+          # 比べるのに使うのは画像と撮影の記録だけ。動画は送らない。
+          path: |
+            ${{ runner.temp }}/pr-media-base/complete
+            ${{ runner.temp }}/pr-media-base/captures.jsonl
+            ${{ runner.temp }}/pr-media-base/screens/
+          retention-days: 1
+
+  pr-screens:
+    name: pr-screens
+    needs: [e2e, base-screens]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - name: Download the captured screens and videos
+        uses: actions/download-artifact@v8
+        with:
+          pattern: pr-media-raw-*
+          path: ${{ runner.temp }}/raw
+      - name: Download the base screens
+        uses: actions/download-artifact@v8
+        with:
+          pattern: pr-media-base-*
+          path: ${{ runner.temp }}/base
+      - name: Prepare screens and videos for the pull request
+        id: prepare
+        env:
+          E2E: ${{ needs.e2e.result }}
+        run: |
+          shopt -s nullglob
+          raw=("$RUNNER_TEMP"/raw/pr-media-raw-*)
+          complete=("$RUNNER_TEMP"/base/pr-media-base-*/complete)
+          if test "${#raw[@]}" -eq 0; then
+            echo "撮った画面が無い。"
+            exit 0
+          fi
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -q
+            sudo apt-get install -y -q --no-install-recommends ffmpeg
+          fi
+          node scripts/pr-media.mjs merge "$RUNNER_TEMP/pr-media-raw" "${raw[@]}"
+          # E2Eかmainの撮影が途中で落ちたときは比べず、撮れた画面をすべて貼る。
+          if test "$E2E" = success && test "${#complete[@]}" -eq 3; then
+            node scripts/pr-media.mjs merge "$RUNNER_TEMP/pr-media-base" "$RUNNER_TEMP"/base/pr-media-base-*
+            node scripts/pr-media.mjs prepare "$RUNNER_TEMP/pr-media-raw" "$RUNNER_TEMP/pr-media" "$RUNNER_TEMP/pr-media-base"
+          else
+            node scripts/pr-media.mjs prepare "$RUNNER_TEMP/pr-media-raw" "$RUNNER_TEMP/pr-media"
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - name: Upload screens and videos for the pull request
+        if: steps.prepare.outputs.ready == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: pr-media
+          path: ${{ runner.temp }}/pr-media/
+          if-no-files-found: ignore
+          retention-days: 3
 
   repair-note:
     name: repair-note
