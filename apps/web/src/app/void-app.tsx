@@ -116,6 +116,8 @@ export function VoidApp() {
   const state = typeof window === "undefined" ? null : window.history.state?.yoinRouteState;
   return (
     <NavigationBlockerProvider registry={navigationBlockers}>
+      {/* 本番のHTMLはVoidが作り、apps/web/index.htmlを使わない。最初の描画に要るのでここに置く */}
+      <div className="status-bar-cover" aria-hidden="true" />
       <AccountProvider store={store}>
         <SessionProvider store={store}>
           <Router location={{ pathname, search, hash, state }} navigator={navigator} static={typeof window === "undefined"}>
