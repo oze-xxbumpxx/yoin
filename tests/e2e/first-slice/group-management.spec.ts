@@ -36,8 +36,6 @@ type RemovalScenario = {
   futureConcert: SeededConcertAttendances;
 };
 
-test.describe.configure({ mode: "serial" });
-
 async function createOwnerResources(browser: Browser, label: string, displayName: string, groupName: string): Promise<OwnerResources> {
   const session = await createUserSession(browser, desktopUserAgent, await createTestPushDevice(label));
   const seeded = await seedFirstSliceOwner(session.context, { displayName, groupName });
@@ -57,6 +55,8 @@ async function closeResources(resources: OwnerResources | MemberResources | null
 }
 
 test.describe("外す結果と残った写し", () => {
+  test.describe.configure({ mode: "serial" });
+
   let removalScenario: RemovalScenario | null = null;
 
   function requireRemovalScenario(): RemovalScenario {
@@ -269,8 +269,11 @@ test("GX-05: 解散すると、全員の行った公演が写しで残り、切�
     await waitForErasureJobs([disbandErasureJobId(groupId)]);
 
     expect(rows(executeD1("DB", `SELECT id FROM groups_groups WHERE id = ${sqlText(groupId)}`))).toEqual([]);
-    await expect(ownerPage.getByRole("button", { name: "グループを作る" })).toBeVisible();
-    await expect(ownerPage.getByRole("button", { name: new RegExp(groupName, "u") })).toHaveCount(0);
+    for (const page of [ownerPage, member.session.page]) {
+      await page.goto(`${origin}/groups/${groupId}/switch`);
+      await expect(page.getByRole("button", { name: "グループを作る" })).toBeVisible();
+      await expect(page.getByRole("button", { name: new RegExp(groupName, "u") })).toHaveCount(0);
+    }
     for (const page of [ownerPage, member.session.page]) {
       await page.goto(`${origin}/me/attendances?tab=past`);
       await expect(page.getByRole("link", { name: new RegExp(concert.title, "u") })).toBeVisible();
