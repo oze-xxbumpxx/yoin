@@ -1,10 +1,11 @@
+import { concertArtworkForColor } from "../src/components/ui/concert-art";
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryRouter, MemoryRouter, Route, RouterProvider, Routes } from "react-router";
 import { AccountProvider } from "../src/app/account-provider";
 import { ConcertTicket } from "../src/app/concert-ticket";
-import { contrastRatio, defaultConcertColor, fadedTicketColors, japanDaysSince, shade, ticketTextColor } from "../src/app/concert-utils";
+import { contrastRatio, defaultConcertColor, formatShelfDate, pastConcertFade, shade, ticketTextColor } from "../src/app/concert-utils";
 import { GroupHome } from "../src/app/home";
 import { memberColor, memberRingGradient } from "../src/app/member-color";
 import type { Concert, ConcertDetail, ConcertListItem, MyAttendanceListItem, PushSubscription, TicketApplication } from "../src/app/registration";
@@ -499,11 +500,8 @@ describe("W05 home next concerts, next actions and empty states", () => {
     expect(actionLinks[1].querySelector("time")?.className).not.toContain("text-accent-ink");
     expect(screen.queryByText("1/1 21:00")).toBeNull();
 
-    const pastTicket = screen.getByText("HAZE ワンマン").closest("[data-past-concert-ticket]");
-    expect(pastTicket).not.toBeNull();
-    const faded = fadedTicketColors("#1565C0", "2026-11-19", true, Date.parse("2027-01-01T00:00:00+09:00"));
-    expect((pastTicket as HTMLElement).style.getPropertyValue("--past-ticket-color")).toBe(faded.background);
-    expect((pastTicket as HTMLElement).style.getPropertyValue("--past-ticket-ink")).toBe(faded.ink);
+    const pastCard = screen.getByText("HAZE ワンマン").closest("[data-past-concert-card]");
+    expect(pastCard?.querySelector('[data-slot="concert-art"]')?.getAttribute("data-artwork")).toBe(concertArtworkForColor("#1565C0", "card"));
     vi.useRealTimers();
   });
 
@@ -670,20 +668,17 @@ describe("行った公演の半券", () => {
     expect((newest.compareDocumentPosition(oldest) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0).toBe(true);
   });
 
-  it("AW-13 uses the API artist color even when the concert is missing from the past list, and falls back for null", async () => {
-    const now = Date.parse("2027-01-01T00:00:00+09:00");
-    vi.setSystemTime(new Date(now));
+  it("AW-13 picks the shelf artwork from the API artist color even when the concert is missing from the past list, and falls back for null", async () => {
+    vi.setSystemTime(new Date("2027-01-01T00:00:00+09:00"));
     renderHomeWithAttendances([
       attendance({ attendanceId: "attendance-colored", title: "色つきの公演", concertId: "concert-not-in-past-list", artistColor: "#E65100" }),
       attendance({ attendanceId: "attendance-missing", title: "色不明の公演", concertId: "missing-concert", artistColor: null }),
     ]);
-    expect(await screen.findByText("色つきの公演")).toBeTruthy();
-    const colored = screen.getByText("色つきの公演").closest("[data-past-concert-ticket]");
-    const missing = screen.getByText("色不明の公演").closest("[data-past-concert-ticket]");
-    const artistColor = fadedTicketColors("#E65100", "2026-11-19", true, now);
-    const fallback = fadedTicketColors(defaultConcertColor, "2026-11-19", true, now);
-    expect((colored as HTMLElement | null)?.style.getPropertyValue("--past-ticket-color")).toBe(artistColor.background);
-    expect((missing as HTMLElement | null)?.style.getPropertyValue("--past-ticket-color")).toBe(fallback.background);
+    const artwork = async (title: string) => (await screen.findByText(title)).closest('[data-slot="concert-art"]')?.getAttribute("data-artwork");
+    expect(await artwork("色つきの公演")).toBe(concertArtworkForColor("#E65100", "card"));
+    expect(await artwork("色不明の公演")).toBe(concertArtworkForColor(defaultConcertColor, "card"));
+    const fadeLayer = screen.getByText("色つきの公演").closest('[data-slot="concert-art"]')?.querySelector('[data-slot="concert-art-fade"]');
+    expect((fadeLayer as HTMLElement | null)?.style.opacity).toBe(String(pastConcertFade("2026-11-19")));
     vi.useRealTimers();
   });
 
@@ -829,37 +824,21 @@ describe("H11 ticket color contrast", () => {
     for (const color of colors) expect(contrast(ticketTextColor(color, false), color)).toBeGreaterThanOrEqual(4.5);
   });
 
-  it("AW-13 fades attendance tickets toward the scheme color and chooses text by contrast", () => {
+  it("AW-13 fades older shelf art over a year in Japan time, up to 0.7", () => {
     const now = Date.parse("2027-01-02T12:00:00+09:00");
-    const base = "#1565C0";
-    const cases = [
-      { date: "2027-01-01", light: "#1665c0", dark: "#1565c0", lightInk: "#FFFFFF", darkInk: "#FFFFFF" },
-      { date: "2026-07-06", light: "#7fa6d1", dark: "#18416f", lightInk: "#000000", darkInk: "#FFFFFF" },
-      { date: "2026-01-02", light: "#acc1d9", dark: "#1a324d", lightInk: "#000000", darkInk: "#FFFFFF" },
-      { date: "2025-01-02", light: "#acc1d9", dark: "#1a324d", lightInk: "#000000", darkInk: "#FFFFFF" },
-    ];
-    for (const entry of cases) {
-      expect(fadedTicketColors(base, entry.date, false, now)).toEqual({ background: entry.light, ink: entry.lightInk });
-      expect(fadedTicketColors(base, entry.date, true, now)).toEqual({ background: entry.dark, ink: entry.darkInk });
-    }
+    expect(pastConcertFade("2027-01-02", now)).toBe(0);
+    expect(pastConcertFade("2027-01-03", now)).toBe(0);
+    expect(pastConcertFade("2026-07-06", now)).toBeCloseTo(180 / 365);
+    expect(pastConcertFade("2025-01-02", now)).toBe(0.7);
+    expect(pastConcertFade("2027-01-01", Date.parse("2027-01-01T14:59:59.000Z"))).toBe(0);
+    expect(pastConcertFade("2027-01-01", Date.parse("2027-01-01T15:00:00.000Z"))).toBeCloseTo(1 / 365);
   });
 
-  it("AW-13 counts the fading days in Japan time", () => {
-    expect(japanDaysSince("2027-01-01", Date.parse("2027-01-01T14:59:59.000Z"))).toBe(0);
-    expect(japanDaysSince("2027-01-01", Date.parse("2027-01-01T15:00:00.000Z"))).toBe(1);
-  });
-
-  it("AW-13 keeps attendance ticket text contrast for all artist colors at the tested ages", () => {
-    const now = Date.parse("2027-01-02T12:00:00+09:00");
-    const colors = ["#C2185B", "#1565C0", "#2E7D32", "#6A1B9A", "#E65100", "#00838F", "#AD1457", "#283593", "#558B2F", "#4527A0", "#BF360C", "#00695C"];
-    for (const color of colors) {
-      for (const date of ["2027-01-01", "2026-07-06", "2026-01-02", "2025-01-02"]) {
-        for (const dark of [false, true]) {
-          const ticket = fadedTicketColors(color, date, dark, now);
-          expect(contrastRatio(ticket.ink, ticket.background)).toBeGreaterThanOrEqual(4.5);
-        }
-      }
-    }
+  it("shows the year on shelf dates only for other years in Japan time", () => {
+    const beforeNewYear = Date.parse("2026-12-31T14:59:59.000Z");
+    const afterNewYear = Date.parse("2026-12-31T15:00:00.000Z");
+    expect(formatShelfDate("2026-12-24", beforeNewYear)).toBe("12.24");
+    expect(formatShelfDate("2026-12-24", afterNewYear)).toBe("2026.12.24");
   });
 
   it("uses the dark-scheme stub color when the device is dark and the original color when light", async () => {

@@ -1,4 +1,5 @@
 import "../styles/app.css";
+import "../styles/press-feedback.css";
 import { useRouter } from "@void/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Router, createPath } from "react-router";
@@ -7,6 +8,7 @@ import { AccountProvider } from "./account-provider";
 import { NavigationBlockerProvider, createNavigationBlockerRegistry } from "./navigation-blocker";
 import { AppRoutes } from "./routes";
 import { createSessionStore } from "./session";
+import { installPressFeedback } from "../press-feedback";
 import { registerServiceWorker } from "../service-worker-registration";
 import { SessionProvider } from "./session-provider";
 
@@ -88,6 +90,7 @@ export function VoidApp() {
   }, [router, navigationBlockers, ensureHistoryIndex, goHistory]);
   const { pathname, search, hash } = router.url;
   useEffect(registerServiceWorker, []);
+  useEffect(() => installPressFeedback(document), []);
   useEffect(() => {
     ensureHistoryIndex();
     function onPopState() {
@@ -116,6 +119,8 @@ export function VoidApp() {
   const state = typeof window === "undefined" ? null : window.history.state?.yoinRouteState;
   return (
     <NavigationBlockerProvider registry={navigationBlockers}>
+      {/* 本番のHTMLはVoidが作り、apps/web/index.htmlを使わない。最初の描画に要るのでここに置く */}
+      <div className="status-bar-cover" aria-hidden="true" />
       <AccountProvider store={store}>
         <SessionProvider store={store}>
           <Router location={{ pathname, search, hash, state }} navigator={navigator} static={typeof window === "undefined"}>
