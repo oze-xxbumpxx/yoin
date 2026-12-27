@@ -166,6 +166,7 @@ describe("CC13 setlist screen", () => {
     });
 
     fireEvent.click(await screen.findByRole("button", { name: "曲を追加" }));
+    expect(document.activeElement).toBe(screen.getByLabelText("2曲目の曲名"));
     fireEvent.change(screen.getByLabelText("2曲目の曲名"), { target: { value: "Added song" } });
     expect((screen.getByLabelText("2曲目の曲名") as HTMLInputElement).value).toBe("Added song");
     openRowDetails();
@@ -296,6 +297,8 @@ describe("CC13 setlist screen", () => {
     const { router } = renderSetlistScreen({});
     fireEvent.click(await screen.findByRole("button", { name: "曲を追加" }));
     fireEvent.change(screen.getByLabelText("1曲目の曲名"), { target: { value: "Unsaved song" } });
+    // 足した行に焦点が移るので、本体に焦点がある状態を作り直す。
+    act(() => (document.activeElement as HTMLElement).blur());
     expect(document.activeElement).toBe(document.body);
 
     await act(async () => { await router.navigate("/groups/band/concerts/concert"); });
