@@ -9,14 +9,18 @@ import { SegmentedControl } from "../components/ui/segmented-control";
 import { useCatalogApi } from "./concert-screen-utils";
 import { merchInvalidationKeys, merchQueryKeys } from "./merch-api";
 import type { MerchDraft, MerchDraftPatchInput, MerchOwner } from "./merch-api";
+import {
+  createMerchPreviewUrl,
+  merchDraftMatchesConcert,
+  merchImageLimitError,
+  parseMerchPrice,
+} from "./merch-utils";
 import { RegistrationError } from "./registration";
 import type { ConcertDetail } from "./registration";
 import { ActionProgress, fieldClass, labelClass, newRequestId, Notice, RegistrationScreen, registrationMessage, useAction } from "./registration-screen";
 
 const merchNameMax = 200;
-const priceMax = 999_999;
 const nameTooLongError = "品名は200字までです。";
-const emptyPriceError = "価格は0〜999,999円で入力してください。";
 const ownerCapacityMessage = "この登録先はこれ以上増やせません。";
 const photoLimitMessage = "今は写真を追加できません";
 const draftChangedMessage = "ほかの画面で下書きが変わりました。最新の内容を確かめてから、もう一度確定してください。";
@@ -99,40 +103,14 @@ function serverDraftMatches(
   return draft.imageUrl === baselineImageUrl;
 }
 
-function parsePrice(value: string): { price: number | null; error: string | null } {
-  const trimmed = value.trim();
-  if (trimmed === "") return { price: null, error: null };
-  if (!/^\d+$/u.test(trimmed)) return { price: null, error: emptyPriceError };
-  const price = Number(trimmed);
-  if (!Number.isSafeInteger(price) || price > priceMax) return { price: null, error: emptyPriceError };
-  return { price, error: null };
-}
-
 function ownerCapacityError(error: unknown) {
   return error instanceof RegistrationError && error.code === "invalid_input" &&
     error.errors.some((entry) => entry.path === "owner" && entry.code === "too_big");
 }
 
-function imageLimitError(error: unknown) {
-  return error instanceof RegistrationError && error.code === "limit_reached";
-}
-
 function screenErrorMessage(error: unknown) {
   if (error instanceof RegistrationError && error.code === "not_found") return "下書きか公演が見つかりません。";
   return registrationMessage(error);
-}
-
-function draftMatchesConcert(draft: MerchDraft, concert: ConcertDetail) {
-  if (draft.owner.kind === "concert") return draft.owner.id === concert.id;
-  return concert.tour?.id === draft.owner.id;
-}
-
-function createPreviewUrl(blob: Blob) {
-  try {
-    return typeof URL.createObjectURL === "function" ? URL.createObjectURL(blob) : null;
-  } catch {
-    return null;
-  }
 }
 
 function FieldError({ id, children }: { id: string; children: string }) {
@@ -228,7 +206,7 @@ function MerchDraftScreen() {
     void Promise.all([api.concert(groupId, concertId), draftsRequest]).then(([concert, drafts]) => {
       if (!active) return;
       const draft = draftId === undefined ? null : drafts.find((entry) => entry.id === draftId) ?? null;
-      if (draftId !== undefined && (draft === null || !draftMatchesConcert(draft, concert))) {
+      if (draftId !== undefined && (draft === null || !merchDraftMatchesConcert(draft, concert))) {
         setLoadState({ kind: "missing", missing: "draft" });
         return;
       }
@@ -276,7 +254,7 @@ function MerchDraftScreen() {
       URL.revokeObjectURL(cropPreviewUrlRef.current);
       cropPreviewUrlRef.current = null;
     }
-    const nextUrl = next === null ? null : createPreviewUrl(next.blob);
+    const nextUrl = next === null ? null : createMerchPreviewUrl(next.blob);
     cropPreviewUrlRef.current = nextUrl;
     setCropPreviewUrl(nextUrl);
     setCrop(next);
@@ -304,7 +282,7 @@ function MerchDraftScreen() {
       : { kind: "concert", id: concert.id };
     return {
       name: name.trim(),
-      price: parsePrice(priceInput).price,
+      price: parseMerchPrice(priceInput).price,
       owner,
       crop: effectiveCrop,
       clearImage: skipPhotoUpload && effectiveCrop === null,
@@ -329,7 +307,7 @@ function MerchDraftScreen() {
     try {
       uploadKey = desired.crop === null || !imageChanged(desired, attempt.saved) ? undefined : await uploadKeyFor(desired.crop);
     } catch (error) {
-      if (imageLimitError(error)) {
+      if (merchImageLimitError(error)) {
         setPhotoError(photoLimitMessage);
         setSkipPhotoUpload(true);
         return { kind: "image_limit" };
@@ -357,7 +335,7 @@ function MerchDraftScreen() {
         writtenDraft = await api.updateMerchDraft(groupId, attempt.draftId, patchInput);
       }
     } catch (error) {
-      if (imageLimitError(error)) {
+      if (merchImageLimitError(error)) {
         setPhotoError(photoLimitMessage);
         setSkipPhotoUpload(true);
         return { kind: "image_limit" };
@@ -385,7 +363,7 @@ function MerchDraftScreen() {
         setOwnerError(ownerCapacityMessage);
         return false;
       }
-      if (imageLimitError(error)) {
+      if (merchImageLimitError(error)) {
         attempt.confirmUncertain = false;
         setPhotoError(photoLimitMessage);
         setSkipPhotoUpload(true);
@@ -458,7 +436,7 @@ function MerchDraftScreen() {
 
   function validate(concert: ConcertDetail): boolean {
     const trimmedName = name.trim();
-    const parsedPrice = parsePrice(priceInput);
+    const parsedPrice = parseMerchPrice(priceInput);
     const nextNameError = trimmedName === "" ? "品名を入力してください。"
       : Array.from(trimmedName).length > merchNameMax ? nameTooLongError : null;
     setNameError(nextNameError);
