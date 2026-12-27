@@ -1,44 +1,32 @@
-import type { CSSProperties } from "react";
 import { Link } from "react-router";
-import { usePrefersDark } from "./concert-ticket";
-import { defaultConcertColor, fadedTicketColors, formatTicketDate } from "./concert-utils";
+import { ConcertArt } from "../components/ui/concert-art";
+import { defaultConcertColor, formatShelfDate } from "./concert-utils";
 import { myGroupNavigationState } from "./my-navigation";
 import type { MyAttendanceListItem } from "./registration";
 import { detailClass, Notice } from "./registration-screen";
 
 type ShelfAttendance = Pick<MyAttendanceListItem, "attendanceId" | "title" | "date" | "concertId" | "hasRecord" | "artistColor">;
 
-function AttendanceTickets({ attendances, groupId }: {
+function AttendanceCards({ attendances, groupId }: {
   attendances: ShelfAttendance[];
   groupId: string;
 }) {
-  const dark = usePrefersDark();
   return <ul className="-mr-4 flex snap-x snap-mandatory gap-3 overflow-x-auto pr-4 [scrollbar-width:none]">
     {attendances.flatMap((attendance) => {
       if (attendance.concertId === null) return [];
-      const baseColor = attendance.artistColor ?? defaultConcertColor;
-      const colors = fadedTicketColors(baseColor, attendance.date, dark);
-      const style = {
-        "--past-ticket-color": colors.background,
-        "--past-ticket-ink": colors.ink,
-      } as CSSProperties;
-      return [<li key={attendance.attendanceId} data-past-concert-ticket="" style={style} className="w-[45%] shrink-0 snap-start">
+      return [<li key={attendance.attendanceId} data-past-concert-card="" className="w-[45%] shrink-0 snap-start">
         <Link to={`/groups/${encodeURIComponent(groupId)}/concerts/${encodeURIComponent(attendance.concertId)}`}
-          className="block rounded-xl focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
-          <div className="past-concert-ticket ticket-preview">
-            <div className="ticket-scene relative flex flex-col px-3 py-2">
-              <div className="flex items-center justify-between gap-2">
-                <time dateTime={attendance.date} style={{ height: "auto", color: "var(--past-ticket-ink)", background: "none", textShadow: "none" }}
-                  className="block font-latin text-[13px] font-bold tracking-wide">
-                  {formatTicketDate(attendance.date)}
-                </time>
-                <span aria-label="入場済み" className="grid size-7 shrink-0 place-items-center rounded-full border border-current text-xs font-bold">済</span>
-              </div>
-              {!attendance.hasRecord && <span className="mt-1 text-xs font-bold">
-                記録を書く
-              </span>}
-              <p className="mt-auto truncate font-latin text-sm font-bold">{attendance.title}</p>
+          className="block overflow-hidden rounded-[14px] bg-card focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+          <ConcertArt artistColor={attendance.artistColor ?? defaultConcertColor} shape="card" overlay className="aspect-auto h-16">
+            <div className="flex size-full items-end px-3 pb-2">
+              <p className="min-w-0 truncate font-latin text-sm font-bold text-white">{attendance.title}</p>
             </div>
+          </ConcertArt>
+          <div className="flex min-h-9 items-center justify-between gap-2 px-3 text-xs font-bold">
+            <time dateTime={attendance.date} className="font-latin">{formatShelfDate(attendance.date)}</time>
+            {attendance.hasRecord
+              ? <span className="text-muted-foreground">行った</span>
+              : <span className="text-accent-ink">記録を書く</span>}
           </div>
         </Link>
       </li>];
@@ -65,7 +53,7 @@ export function ConcertShelf({ attendances, groupId, loading = false, loadError 
       : loadError
         ? <Notice message="行った公演を読み込めませんでした。時間をおいてやり直してください。" />
         : linkedAttendances.length > 0
-          ? <AttendanceTickets attendances={linkedAttendances} groupId={groupId} />
+          ? <AttendanceCards attendances={linkedAttendances} groupId={groupId} />
           : <p className={detailClass}>行った公演がここに並びます。</p>}
   </section>;
 }

@@ -202,6 +202,8 @@ test("AX-01: 2人で参戦と同行者の知らせを通し、参戦の画面を
   const shelf = ownerPage.getByRole("region", { name: "行った公演" });
   await expect(shelf.getByText(yesterdayTitle)).toBeVisible();
   await expect(shelf.getByText("記録を書く")).toBeVisible();
+  // iPhoneの上端のぼやけを隠す帯が、本番と同じVoidの画面に出ている
+  await expect(ownerPage.locator(".status-bar-cover")).toHaveCount(1);
   await capturePrScreen(ownerPage, "attendance-e2e-shelf-ticket");
 
   await shelf.getByRole("link", { name: "すべて見る（1）" }).click();
