@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 import { ConcertArt } from "../components/ui/concert-art";
-import { defaultConcertColor, formatShelfDate } from "./concert-utils";
+import { defaultConcertColor, formatShelfDate, pastConcertFade } from "./concert-utils";
 import { myGroupNavigationState } from "./my-navigation";
 import type { MyAttendanceListItem } from "./registration";
 import { detailClass, Notice } from "./registration-screen";
@@ -17,7 +17,7 @@ function AttendanceCards({ attendances, groupId }: {
       return [<li key={attendance.attendanceId} data-past-concert-card="" className="w-[45%] shrink-0 snap-start">
         <Link to={`/groups/${encodeURIComponent(groupId)}/concerts/${encodeURIComponent(attendance.concertId)}`}
           className="block overflow-hidden rounded-[14px] bg-card focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
-          <ConcertArt artistColor={attendance.artistColor ?? defaultConcertColor} shape="card" overlay className="aspect-auto h-16">
+          <ConcertArt artistColor={attendance.artistColor ?? defaultConcertColor} shape="card" overlay fade={pastConcertFade(attendance.date)} className="aspect-auto h-16">
             <div className="flex size-full items-end px-3 pb-2">
               <p className="min-w-0 truncate font-latin text-sm font-bold text-white">{attendance.title}</p>
             </div>

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryRouter, MemoryRouter, Route, RouterProvider, Routes } from "react-router";
 import { AccountProvider } from "../src/app/account-provider";
 import { ConcertTicket } from "../src/app/concert-ticket";
-import { contrastRatio, defaultConcertColor, formatShelfDate, shade, ticketTextColor } from "../src/app/concert-utils";
+import { contrastRatio, defaultConcertColor, formatShelfDate, pastConcertFade, shade, ticketTextColor } from "../src/app/concert-utils";
 import { GroupHome } from "../src/app/home";
 import { memberColor, memberRingGradient } from "../src/app/member-color";
 import type { Concert, ConcertDetail, ConcertListItem, MyAttendanceListItem, PushSubscription, TicketApplication } from "../src/app/registration";
@@ -669,6 +669,7 @@ describe("行った公演の半券", () => {
   });
 
   it("AW-13 picks the shelf artwork from the API artist color even when the concert is missing from the past list, and falls back for null", async () => {
+    vi.setSystemTime(new Date("2027-01-01T00:00:00+09:00"));
     renderHomeWithAttendances([
       attendance({ attendanceId: "attendance-colored", title: "色つきの公演", concertId: "concert-not-in-past-list", artistColor: "#E65100" }),
       attendance({ attendanceId: "attendance-missing", title: "色不明の公演", concertId: "missing-concert", artistColor: null }),
@@ -676,6 +677,9 @@ describe("行った公演の半券", () => {
     const artwork = async (title: string) => (await screen.findByText(title)).closest('[data-slot="concert-art"]')?.getAttribute("data-artwork");
     expect(await artwork("色つきの公演")).toBe(concertArtworkForColor("#E65100", "card"));
     expect(await artwork("色不明の公演")).toBe(concertArtworkForColor(defaultConcertColor, "card"));
+    const fadeLayer = screen.getByText("色つきの公演").closest('[data-slot="concert-art"]')?.querySelector('[data-slot="concert-art-fade"]');
+    expect((fadeLayer as HTMLElement | null)?.style.opacity).toBe(String(pastConcertFade("2026-11-19")));
+    vi.useRealTimers();
   });
 
   it("AW-14 marks attendances without a record and links tickets to their concerts", async () => {
@@ -818,6 +822,16 @@ describe("H11 ticket color contrast", () => {
   it("keeps text on original artist colors at least 4.5:1", () => {
     const colors = ["#C2185B", "#1565C0", "#2E7D32", "#6A1B9A", "#E65100", "#00838F", "#AD1457", "#283593", "#558B2F", "#4527A0", "#BF360C", "#00695C"];
     for (const color of colors) expect(contrast(ticketTextColor(color, false), color)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("AW-13 fades older shelf art over a year in Japan time, up to 0.7", () => {
+    const now = Date.parse("2027-01-02T12:00:00+09:00");
+    expect(pastConcertFade("2027-01-02", now)).toBe(0);
+    expect(pastConcertFade("2027-01-03", now)).toBe(0);
+    expect(pastConcertFade("2026-07-06", now)).toBeCloseTo(180 / 365);
+    expect(pastConcertFade("2025-01-02", now)).toBe(0.7);
+    expect(pastConcertFade("2027-01-01", Date.parse("2027-01-01T14:59:59.000Z"))).toBe(0);
+    expect(pastConcertFade("2027-01-01", Date.parse("2027-01-01T15:00:00.000Z"))).toBeCloseTo(1 / 365);
   });
 
   it("shows the year on shelf dates only for other years in Japan time", () => {
