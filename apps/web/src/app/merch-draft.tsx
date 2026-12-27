@@ -18,6 +18,7 @@ import {
 import { RegistrationError } from "./registration";
 import type { ConcertDetail } from "./registration";
 import { ActionProgress, fieldClass, labelClass, newRequestId, Notice, RegistrationScreen, registrationMessage, useAction } from "./registration-screen";
+import { useModalDialog } from "./use-modal-dialog";
 
 const merchNameMax = 200;
 const nameTooLongError = "品名は200字までです。";
@@ -127,30 +128,8 @@ function ContinueCropDialog({ open, onContinue, onFinish }: {
   onContinue: () => void;
   onFinish: () => void;
 }) {
-  const dialogRef = useRef<HTMLDialogElement | null>(null);
   const continueButtonRef = useRef<HTMLButtonElement | null>(null);
-  const restoreFocusRef = useRef<HTMLElement | null>(null);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (dialog === null) return;
-    if (open) {
-      if (!dialog.open) {
-        const active = document.activeElement;
-        restoreFocusRef.current = active instanceof HTMLElement && active !== document.body ? active : null;
-        if (typeof dialog.showModal === "function") dialog.showModal();
-        else dialog.setAttribute("open", "");
-      }
-      continueButtonRef.current?.focus();
-      return;
-    }
-    if (!dialog.open) return;
-    if (typeof dialog.close === "function") dialog.close();
-    else dialog.removeAttribute("open");
-    const restoreFocus = restoreFocusRef.current;
-    restoreFocusRef.current = null;
-    if (restoreFocus?.isConnected) restoreFocus.focus();
-  }, [open]);
+  const dialogRef = useModalDialog(open, continueButtonRef);
 
   return (
     <dialog
