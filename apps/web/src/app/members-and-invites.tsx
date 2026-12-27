@@ -151,8 +151,14 @@ export function MembersAndInvites() {
             </Link>
           )}
           <section className="space-y-3" aria-labelledby="members-heading">
-            <div className="flex items-baseline justify-between gap-2">
+            <div className="flex items-center justify-between gap-2">
               <h2 id="members-heading" className="min-w-0 text-2xl font-bold wrap-anywhere">{current.group.name}</h2>
+              {current.group.kind === "shared" && (
+                <Link to={`/groups/${encodeURIComponent(groupId)}/settings`} aria-label="グループの設定" className="flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-[14px] font-bold text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring">
+                  設定
+                  <span aria-hidden="true">›</span>
+                </Link>
+              )}
             </div>
             <ul className="overflow-hidden rounded-2xl bg-card">
               {current.members.map((member) => <li key={member.userId} className="flex min-w-0 flex-wrap items-center gap-3 border-t border-border px-4 py-3 first:border-t-0">
