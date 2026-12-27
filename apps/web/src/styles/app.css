@@ -156,12 +156,14 @@ select:not(.appearance-none) {
 
 @layer components {
   /* iOS 26以降は、ホーム画面に置いたアプリの上端をぼかす。上端に不透明な固定の帯があるとぼかさない。
-     backdrop-filterや透けた色を足すと、ぼかしが戻る */
+     backdrop-filterや透けた色を足すと、ぼかしが戻る。
+     yoinはステータスバーの指定が無いので、env(safe-area-inset-top)は0になる。
+     WebKitが帯と認めるには高さが10pxより要る（https://github.com/rexdotsh/ios-pwa-top-blur） */
   .status-bar-cover {
     position: fixed;
     inset: 0 0 auto;
     z-index: 30;
-    height: env(safe-area-inset-top);
+    height: max(env(safe-area-inset-top), 12px);
     background-color: var(--bg);
     pointer-events: none;
   }
