@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Link, useNavigate, useParams } from "react-router";
 import { AutoGrowTextarea } from "../components/ui/auto-grow-textarea";
 import { Button } from "../components/ui/button";
@@ -95,6 +96,8 @@ function SetlistForm({ groupId, concertId, data, api }: {
   const [pasteText, setPasteText] = useState("");
   const [openRows, setOpenRows] = useState<ReadonlySet<string>>(new Set());
   const [pasteMessage, setPasteMessage] = useState<string | null>(null);
+  const [addedKeys, setAddedKeys] = useState<ReadonlySet<string>>(new Set());
+  const list = useRef<HTMLOListElement>(null);
   const [conflict, setConflict] = useState<SetlistCurrent | null>(null);
   const action = useAction<"save">();
   const [heading, setHeading] = useState<HTMLHeadingElement | null>(null);
@@ -116,7 +119,13 @@ function SetlistForm({ groupId, concertId, data, api }: {
 
   function addRow() {
     if (rows.length >= itemLimit) return;
-    setRows((items) => [...items, { key: newRequestId(), title: "", note: "", artistId: null }]);
+    const key = newRequestId();
+    // iPhoneは押した処理の中で焦点を移さないとキーボードを出さないため、行をすぐ描く。
+    flushSync(() => {
+      setRows((items) => [...items, { key, title: "", note: "", artistId: null }]);
+      setAddedKeys(new Set([key]));
+    });
+    list.current?.querySelector<HTMLTextAreaElement>(`[data-row="${key}"] textarea`)?.focus();
   }
 
   function removeRow(key: string) {
@@ -146,7 +155,9 @@ function SetlistForm({ groupId, concertId, data, api }: {
     const accepted = parsed.items.slice(0, capacity);
     const omitted = parsed.truncatedCount + parsed.items.length - accepted.length;
     if (accepted.length > 0) {
-      setRows((items) => [...items, ...accepted.map((item) => ({ key: newRequestId(), title: item.title, note: item.note ?? "", artistId: null }))]);
+      const added = accepted.map((item) => ({ key: newRequestId(), title: item.title, note: item.note ?? "", artistId: null }));
+      setRows((items) => [...items, ...added]);
+      setAddedKeys(new Set(added.map((item) => item.key)));
     }
     if (accepted.length === 0) setPasteMessage("曲目は100曲までです。これ以上足せません。");
     else if (omitted > 0) setPasteMessage(`曲目は100曲までです。${omitted}件は足せませんでした。`);
@@ -221,13 +232,19 @@ function SetlistForm({ groupId, concertId, data, api }: {
           <h2 id="setlist-items" className="sr-only">曲目</h2>
           {rows.length >= itemLimit && <p className="rounded-xl bg-secondary px-3 py-2 text-[13px]">曲目は100曲までです。</p>}
           {rows.length === 0 ? <p className={detailClass}>曲目はまだありません。</p> : (
-            <ol>
-              {rows.map((row, index) => <li key={row.key} className="py-1.5">
+            <ol ref={list}>
+              {rows.map((row, index) => <li
+                key={row.key}
+                data-row={row.key}
+                className={addedKeys.has(row.key) ? "row-added py-1.5" : "py-1.5"}
+                // 並べ替えで行が動くと光り直すので、光り終えたら印を外す。
+                onAnimationEnd={() => setAddedKeys((current) => new Set([...current].filter((key) => key !== row.key)))}
+              >
                 <div className="flex items-center gap-4">
                   <span aria-hidden="true" className="w-7 shrink-0 font-latin text-lg font-bold text-muted-foreground">{String(index + 1).padStart(2, "0")}</span>
                   <AutoGrowTextarea
                     aria-label={`${index + 1}曲目の曲名`}
-                    className="min-h-11 min-w-0 flex-1 resize-none overflow-hidden border-b border-border bg-transparent py-2 text-lg font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                    className="min-h-11 min-w-0 flex-1 scroll-mb-28 resize-none overflow-hidden border-b border-border bg-transparent py-2 text-lg font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                     rows={1}
                     value={row.title}
                     disabled={action.pending}
