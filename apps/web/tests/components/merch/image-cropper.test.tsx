@@ -391,7 +391,7 @@ describe("ImageCropper", () => {
     expect(onCrop).not.toHaveBeenCalled();
   });
 
-  it("MW-06: 同じ写真を開いたまま2回続けて切り抜き、もとの画像を親へ返す", async () => {
+  it("MW-06: 写真を選び直さずに2回切り抜き、もとの画像を親へ返す", async () => {
     const { file, createImageBitmapMock, onCrop } = await openCropper(
       1600,
       800,
@@ -400,15 +400,24 @@ describe("ImageCropper", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "切り抜く" }));
     await waitFor(() => expect(onCrop).toHaveBeenCalledTimes(1));
+    fireEvent.click(await screen.findByRole("button", { name: "切り抜きに戻る" }));
     fireEvent.click(screen.getByRole("button", { name: "切り抜く" }));
     await waitFor(() => expect(onCrop).toHaveBeenCalledTimes(2));
-
-    expect(screen.getByRole("dialog", { name: "写真の切り抜き" })).toBeTruthy();
     expect(createImageBitmapMock).toHaveBeenCalledTimes(1);
     expect(onCrop.mock.calls[0]?.[0].source).toBe(file);
     expect(onCrop.mock.calls[1]?.[0].source).toBe(file);
   });
 
+
+  it("切り抜いたら切り抜きの画面を閉じて、結果が見える画面へ戻る", async () => {
+    const { onCrop } = await openCropper(1600, 800);
+    mockCanvas([100]);
+
+    fireEvent.click(screen.getByRole("button", { name: "切り抜く" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "写真の切り抜き" })).toBeNull());
+    expect(onCrop).toHaveBeenCalledTimes(1);
+  });
 
   it("閉じても同じ写真を保ち、「切り抜きに戻る」で同じ切り抜きへ戻れる", async () => {
     const { createImageBitmapMock } = await openCropper(1600, 800);

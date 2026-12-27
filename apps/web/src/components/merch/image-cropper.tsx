@@ -242,6 +242,7 @@ export function ImageCropper({ initialImage = null, onCrop, className }: ImageCr
         sourceHeight: image.height,
         crop: rendered.crop,
       });
+      setEditorOpen(false);
     } catch {
       setError("この写真は切り抜けません");
     } finally {

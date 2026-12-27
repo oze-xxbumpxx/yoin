@@ -86,7 +86,6 @@ async function cropLoadedImage(page: Page): Promise<void> {
   });
   await expect(page.getByRole("dialog", { name: "写真の切り抜き" })).toBeVisible();
   await page.getByRole("button", { name: "切り抜く", exact: true }).click();
-  await page.getByRole("button", { name: "閉じる" }).click();
   await expect(page.getByRole("dialog", { name: "写真の切り抜き" })).toBeHidden();
 }
 
