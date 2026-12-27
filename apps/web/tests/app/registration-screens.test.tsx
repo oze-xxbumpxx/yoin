@@ -483,12 +483,13 @@ describe("W02 registration screens", () => {
       },
     });
     renderApp("/groups/band/members", { readAccount: readMemberAccount });
-    const issue = await screen.findByRole("button", { name: "戻すリンク" });
-    expect(screen.getAllByRole("button", { name: "戻すリンク" })).toHaveLength(1);
+    fireEvent.click(await screen.findByRole("button", { name: "Memberの管理" }));
+    const sheet = await screen.findByRole("dialog", { name: "Memberの管理" });
+    const issue = await within(sheet).findByRole("button", { name: /再ログイン用のリンクを発行/u });
     fireEvent.click(issue);
-    expect((await screen.findByRole("alert")).textContent).toBe("通信を確かめて、時間をおいてもう一度お試しください。");
+    expect((await within(sheet).findByRole("alert")).textContent).toBe("通信を確かめて、時間をおいてもう一度お試しください。");
     fireEvent.click(issue);
-    const link = await screen.findByLabelText<HTMLInputElement>("アカウントを戻すリンク");
+    const link = await within(sheet).findByLabelText<HTMLInputElement>("再ログイン用のリンク");
     expect(link.value).toBe("https://yoin.example/recover/recovery-token");
     expect(link.readOnly).toBe(true);
     expect(requests.count).toBe(2);
@@ -496,14 +497,15 @@ describe("W02 registration screens", () => {
 
     firstOwner = false;
     renderApp("/groups/band/members", { readAccount: readMemberAccount });
-    await screen.findByText("Member");
-    expect(screen.queryByRole("button", { name: "戻すリンク" })).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "Memberの管理" }));
+    const sheetWithoutRecovery = await screen.findByRole("dialog", { name: "Memberの管理" });
+    expect(within(sheetWithoutRecovery).queryByRole("button", { name: /再ログイン用のリンクを発行/u })).toBeNull();
     cleanup();
 
     groupOwner = false;
     renderApp("/groups/band/members", { readAccount: readMemberAccount });
     await screen.findByText("Member");
-    expect(screen.queryByRole("button", { name: "戻すリンク" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Memberの管理" })).toBeNull();
   });
 
   it("shows the held-reminder entry only to an owner with held reminders and sends one missing device decision", async () => {
