@@ -63,28 +63,18 @@ function japanDateString(now: number) {
   return `${shifted.getUTCFullYear()}-${month}-${date}`;
 }
 
-function utcDayNumber(date: string) {
-  return Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10))) / day;
-}
-
-export function japanDaysSince(date: string, now: number) {
-  return Math.max(0, utcDayNumber(japanDateString(now)) - utcDayNumber(date));
-}
-
-export function fadedTicketColors(color: string, date: string, dark: boolean, now = Date.now()) {
-  const target = dark ? "#1c1c1c" : "#ece9e3";
-  const ratio = Math.min(japanDaysSince(date, now) / 365, 0.7);
-  const background = mixHexColors(color, target, ratio);
-  const ink = contrastRatio("#FFFFFF", background) >= 4.5 ? "#FFFFFF" : "#000000";
-  return { background, ink };
-}
-
 export function formatConcertDate(date: string) {
   return `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))} ${concertWeekday(date)}`;
 }
 
 export function formatTicketDate(date: string) {
   return date.replaceAll("-", ".");
+}
+
+/** 日本時間で今年の日付は月日だけ、ほかの年は年も付ける */
+export function formatShelfDate(date: string, now = Date.now()) {
+  const full = formatTicketDate(date);
+  return date.slice(0, 4) === japanDateString(now).slice(0, 4) ? full.slice(5) : full;
 }
 
 export function ticketSerial(id: string, date: string) {
