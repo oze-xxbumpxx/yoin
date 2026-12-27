@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent, MouseEvent } from "react";
-import { useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
+import { BackButton } from "../components/ui/back-button";
 import { Button } from "../components/ui/button";
+import { InitialAvatar } from "../components/ui/initial-avatar";
 import { useAccount } from "./account-provider";
+import { clearLastGroup, selectOpeningGroup, writeLastGroup } from "./group-storage";
+import { memberColor } from "./member-color";
 import { RegistrationError } from "./registration";
-import type { Group, Member } from "./registration";
+import type { createRegistrationApi, DisbandPreview, ErasureActiveTicket, ErasurePreview, Group, Member, MyGroup, RemovalPreview } from "./registration";
 import {
   ActionProgress,
   detailClass,
@@ -16,6 +20,11 @@ import {
 
 const renameFailureMessage = "名前を変えられませんでした。時間をおいて、もう一度お試しください。";
 const nameLengthMessage = "グループ名は1〜50字で入力してください。";
+const networkSubmitMessage = "送信できたか分かりません。受け付け済みなら、もう一度送ると先へ進めます。";
+const ownerReloadMessage = "次のオーナーの候補が変わりました。最新の候補を確かめてください。";
+
+type RegistrationApi = ReturnType<typeof createRegistrationApi>;
+type ConfirmScreen = "leave" | "disband";
 
 type GroupSettingsState = {
   groupId: string;
@@ -32,6 +41,7 @@ export function GroupSettings() {
   const [reloadCount, setReloadCount] = useState(0);
   const [renameOpen, setRenameOpen] = useState(false);
   const [renameInitialName, setRenameInitialName] = useState<string | null>(null);
+  const [confirmScreen, setConfirmScreen] = useState<ConfirmScreen | null>(null);
 
   useEffect(() => {
     if (api === null || groupId === "") return;
@@ -51,6 +61,7 @@ export function GroupSettings() {
   const current = screen?.groupId === groupId ? screen : null;
   const owner = current?.members.find((member) => member.isOwner) ?? null;
   const shared = current?.group.kind === "shared";
+  const user = account?.account?.kind === "registered" ? account.account.user : null;
 
   async function renameGroup(name: string) {
     if (api === null) throw new Error("missing api");
@@ -69,6 +80,38 @@ export function GroupSettings() {
   function renamed() {
     closeRename();
     reloadGroup();
+  }
+
+  function forbiddenInConfirm() {
+    setConfirmScreen(null);
+    reloadGroup();
+  }
+
+  if (api !== null && user !== null && current !== null && shared && confirmScreen === "leave") {
+    return (
+      <LeaveConfirmScreen
+        api={api}
+        groupId={groupId}
+        userId={user.userId}
+        onBack={() => setConfirmScreen(null)}
+        onOpenDisband={() => setConfirmScreen("disband")}
+        onForbidden={forbiddenInConfirm}
+      />
+    );
+  }
+
+  if (api !== null && user !== null && current !== null && shared && confirmScreen === "disband") {
+    return (
+      <DisbandConfirmScreen
+        api={api}
+        groupId={groupId}
+        userId={user.userId}
+        initialName={current.group.name}
+        onBack={() => setConfirmScreen(null)}
+        onForbidden={forbiddenInConfirm}
+        onGroupRead={reloadGroup}
+      />
+    );
   }
 
   return (
@@ -111,7 +154,12 @@ export function GroupSettings() {
           </section>
           <section className="space-y-3" aria-labelledby="group-settings-participation">
             <h2 id="group-settings-participation" className="text-[15px] font-bold">自分の参加</h2>
-            <div className="flex min-h-16 min-w-0 items-center gap-3 rounded-2xl bg-card px-4 py-3">
+            <button
+              type="button"
+              disabled={user === null}
+              onClick={() => setConfirmScreen("leave")}
+              className="flex min-h-16 w-full min-w-0 items-center gap-3 rounded-2xl bg-card px-4 py-3 text-left focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60"
+            >
               <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-secondary text-muted-foreground">
                 <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
                   <circle cx="12" cy="8" r="4" />
@@ -123,13 +171,20 @@ export function GroupSettings() {
                 <span className="mt-1 block text-[13px] text-muted-foreground">自分だけが抜けます</span>
               </span>
               <span aria-hidden="true" className="shrink-0 text-muted-foreground">›</span>
-            </div>
+            </button>
           </section>
           {current.group.isOwner && (
             <section className="space-y-3" aria-labelledby="group-settings-owner-actions">
               <h2 id="group-settings-owner-actions" className="text-[15px] font-bold">オーナーの操作</h2>
               <div className="border-t border-border pt-2">
-                <p className="flex min-h-11 items-center justify-center font-bold text-destructive">グループを解散する</p>
+                <button
+                  type="button"
+                  disabled={user === null}
+                  onClick={() => setConfirmScreen("disband")}
+                  className="flex min-h-11 w-full items-center justify-center rounded-lg font-bold text-destructive focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60"
+                >
+                  グループを解散する
+                </button>
               </div>
             </section>
           )}
@@ -145,6 +200,676 @@ export function GroupSettings() {
         />
       )}
     </RegistrationScreen>
+  );
+}
+
+function ConfirmHeader({
+  title,
+  onBack,
+  pending,
+}: {
+  title: string;
+  onBack: () => void;
+  pending: boolean;
+}) {
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
+  useEffect(() => {
+    headingRef.current?.focus();
+  }, []);
+  return (
+    <div className="flex items-center gap-4">
+      <BackButton
+        label="グループの設定へ戻る"
+        disabled={pending}
+        onClick={onBack}
+      >
+        <span aria-hidden="true" className="-mt-0.5 text-[26px] leading-none">
+          ‹
+        </span>
+      </BackButton>
+      <div className="min-w-0">
+        <h1
+          ref={headingRef}
+          tabIndex={-1}
+          className="text-lg font-bold text-balance wrap-anywhere [line-break:strict] focus-visible:outline-none"
+        >
+          {title}
+        </h1>
+      </div>
+    </div>
+  );
+}
+
+function LeaveConfirmScreen({
+  api,
+  groupId,
+  userId,
+  onBack,
+  onOpenDisband,
+  onForbidden,
+}: {
+  api: RegistrationApi;
+  groupId: string;
+  userId: string;
+  onBack: () => void;
+  onOpenDisband: () => void;
+  onForbidden: () => void;
+}) {
+  const navigate = useNavigate();
+  const submitting = useRef(false);
+  const [preview, setPreview] = useState<RemovalPreview | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [previewReloadCount, setPreviewReloadCount] = useState(0);
+  const [selectedOwnerId, setSelectedOwnerId] = useState<string | null>(null);
+  const [submitMessage, setSubmitMessage] = useState<string | null>(null);
+  const [retrySubmit, setRetrySubmit] = useState(false);
+  const [lastMember, setLastMember] = useState(false);
+  const [pending, setPending] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setLoadError(null);
+    setPreview(null);
+    setSelectedOwnerId(null);
+    void api
+      .removalPreview(groupId, userId)
+      .then((result) => {
+        if (active) {
+          setPreview(result);
+          setLoadError(null);
+        }
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        if (error instanceof RegistrationError && error.code === "forbidden") onForbidden();
+        else setLoadError(registrationMessage(error));
+      });
+    return () => {
+      active = false;
+    };
+  }, [api, groupId, userId, previewReloadCount]);
+
+  const candidates = preview?.nextOwnerCandidates ?? null;
+  const ownerLeaving = candidates !== null;
+  const selectedCandidate =
+    candidates?.find((candidate) => candidate.userId === selectedOwnerId) ??
+    candidates?.[0] ??
+    null;
+  const noOwnerCandidate = ownerLeaving && candidates.length === 0;
+  const loading = loadError === null && preview === null;
+
+  async function openNextGroup(knownGroups?: MyGroup[]) {
+    clearLastGroup(userId);
+    try {
+      const groups = knownGroups ?? await api.groups();
+      const opening = selectOpeningGroup(groups, null);
+      if (opening !== null) {
+        writeLastGroup(userId, opening.id);
+        await navigate(`/groups/${encodeURIComponent(opening.id)}`, {
+          replace: true,
+        });
+        return;
+      }
+    } catch {}
+    await navigate(`/groups/${encodeURIComponent(groupId)}/switch`, {
+      replace: true,
+    });
+  }
+
+  async function groupsWithoutCurrent() {
+    try {
+      const groups = await api.groups();
+      return groups.some((group) => group.id === groupId) ? null : groups;
+    } catch {
+      return null;
+    }
+  }
+
+  function submitLeave() {
+    if (submitting.current || preview === null || noOwnerCandidate) return;
+    if (ownerLeaving && selectedCandidate === null) return;
+    submitting.current = true;
+    setPending(true);
+    setSubmitMessage(null);
+    const request =
+      ownerLeaving && selectedCandidate !== null
+        ? api.removeMember(groupId, userId, {
+            nextOwnerUserId: selectedCandidate.userId,
+          })
+        : api.removeMember(groupId, userId);
+    void request
+      .then(() => openNextGroup())
+      .catch(async (error: unknown) => {
+        if (error instanceof RegistrationError) {
+          setRetrySubmit(false);
+          if (error.code === "last_member") {
+            setLastMember(true);
+          } else if (error.code === "not_found") {
+            const groups = await groupsWithoutCurrent();
+            if (groups !== null) {
+              await openNextGroup(groups);
+              return;
+            }
+            setSubmitMessage(ownerReloadMessage);
+            setPreviewReloadCount((count) => count + 1);
+          } else if (error.code === "forbidden") {
+            onForbidden();
+          } else {
+            setSubmitMessage(registrationMessage(error));
+          }
+        } else {
+          setSubmitMessage(networkSubmitMessage);
+          setRetrySubmit(true);
+        }
+      })
+      .finally(() => {
+        submitting.current = false;
+        setPending(false);
+      });
+  }
+
+  const leaveLabel =
+    ownerLeaving && selectedCandidate !== null
+      ? `${selectedCandidate.displayName}に引き継いで抜ける`
+      : "グループを抜ける";
+
+  return (
+    <RegistrationScreen
+      title="グループを抜ける"
+      group
+      header={
+        <ConfirmHeader
+          title="グループを抜ける"
+          pending={pending}
+          onBack={onBack}
+        />
+      }
+    >
+      {loadError !== null && (
+        <div className="space-y-3">
+          <Notice message={loadError} />
+          <Button
+            variant="outline"
+            className="w-full"
+            onClick={() => setPreviewReloadCount((count) => count + 1)}
+          >
+            もう一度読み込む
+          </Button>
+        </div>
+      )}
+      {loading && <p className={detailClass}>読み込んでいます。</p>}
+      {preview !== null &&
+        (lastMember || noOwnerCandidate ? (
+          <LastMemberGuidance onOpenDisband={onOpenDisband} onBack={onBack} />
+        ) : (
+          <>
+            {preview.activeTickets.length > 0 && (
+              <ActiveTickets tickets={preview.activeTickets} />
+            )}
+            {ownerLeaving && (
+              <section className="space-y-3" aria-labelledby="leave-next-owner">
+                <h2 id="leave-next-owner" className="text-[15px] font-bold">
+                  次のオーナー
+                </h2>
+                <div
+                  role="radiogroup"
+                  aria-labelledby="leave-next-owner"
+                  className="overflow-hidden rounded-2xl bg-card"
+                >
+                  {candidates.map((candidate, index) => {
+                    const checked = selectedCandidate?.userId === candidate.userId;
+                    return (
+                      <label
+                        key={candidate.userId}
+                        className="flex cursor-pointer items-center gap-3 border-t border-border px-4 py-3 first:border-t-0"
+                      >
+                        <InitialAvatar
+                          name={candidate.displayName}
+                          color={memberColor(candidate.userId)}
+                        />
+                        <span className="min-w-0 flex-1 truncate font-bold">
+                          {candidate.displayName}
+                        </span>
+                        {index === 0 && (
+                          <span className="shrink-0 text-[13px] text-muted-foreground">
+                            一番前から参加
+                          </span>
+                        )}
+                        <input
+                          type="radio"
+                          name="leave-next-owner-candidate"
+                          className="peer sr-only"
+                          checked={checked}
+                          disabled={pending}
+                          onChange={() => setSelectedOwnerId(candidate.userId)}
+                        />
+                        <span
+                          aria-hidden="true"
+                          className={`grid size-6 shrink-0 place-items-center rounded-full border-2 peer-focus-visible:outline-2 peer-focus-visible:outline-ring ${checked ? "border-accent" : "border-muted-foreground"}`}
+                        >
+                          {checked && <span className="size-2.5 rounded-full bg-accent" />}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+            <section className="space-y-3" aria-labelledby="leave-impact">
+              <h2 id="leave-impact" className="text-[15px] font-bold">
+                抜けるとどうなるか
+              </h2>
+              <ErasureImpact preview={preview} kind="leave" />
+            </section>
+            <Notice message={submitMessage} />
+            <Button
+              className="w-full bg-destructive text-background hover:brightness-105"
+              aria-busy={pending}
+              disabled={pending || (ownerLeaving && selectedCandidate === null)}
+              onClick={submitLeave}
+            >
+              {pending ? (
+                <ActionProgress>送っています</ActionProgress>
+              ) : retrySubmit ? (
+                "もう一度送る"
+              ) : (
+                leaveLabel
+              )}
+            </Button>
+          </>
+        ))}
+    </RegistrationScreen>
+  );
+}
+
+function LastMemberGuidance({
+  onOpenDisband,
+  onBack,
+}: {
+  onOpenDisband: () => void;
+  onBack: () => void;
+}) {
+  return (
+    <div className="flex min-h-[68dvh] flex-col items-center justify-center gap-8 text-center">
+      <span
+        aria-hidden="true"
+        className="grid size-20 place-items-center rounded-full bg-secondary text-muted-foreground"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          className="size-10"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.75"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <circle cx="12" cy="8" r="4" />
+          <path d="M5 20a7 7 0 0 1 14 0" />
+        </svg>
+      </span>
+      <div className="space-y-3">
+        <h2 className="text-xl font-bold">あなたが最後のメンバーです</h2>
+        <p className="text-muted-foreground">
+          引き継ぐ人がいないので、抜けるかわりにグループを解散します。何が消えるかは、次の画面で確かめられます。
+        </p>
+      </div>
+      <div className="mx-auto w-full max-w-68 space-y-3">
+        <Button className="w-full" onClick={onOpenDisband}>
+          解散の確かめへ
+        </Button>
+        <Button variant="outline" className="w-full" onClick={onBack}>
+          やめる
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function DisbandConfirmScreen({
+  api,
+  groupId,
+  userId,
+  initialName,
+  onBack,
+  onForbidden,
+  onGroupRead,
+}: {
+  api: RegistrationApi;
+  groupId: string;
+  userId: string;
+  initialName: string;
+  onBack: () => void;
+  onForbidden: () => void;
+  onGroupRead: () => void;
+}) {
+  const navigate = useNavigate();
+  const submitting = useRef(false);
+  const [preview, setPreview] = useState<DisbandPreview | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [previewReloadCount, setPreviewReloadCount] = useState(0);
+  const [expectedName, setExpectedName] = useState(initialName);
+  const [name, setName] = useState("");
+  const [submitMessage, setSubmitMessage] = useState<string | null>(null);
+  const [retrySubmit, setRetrySubmit] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [reloadingName, setReloadingName] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setLoadError(null);
+    setPreview(null);
+    void api
+      .disbandPreview(groupId)
+      .then((result) => {
+        if (active) {
+          setPreview(result);
+          setLoadError(null);
+        }
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        if (error instanceof RegistrationError && error.code === "forbidden") onForbidden();
+        else setLoadError(registrationMessage(error));
+      });
+    return () => {
+      active = false;
+    };
+  }, [api, groupId, previewReloadCount]);
+
+  const trimmedName = name.trim();
+  const nameMatches = trimmedName === expectedName;
+  const loading = loadError === null && preview === null;
+
+  async function openSwitch() {
+    clearLastGroup(userId);
+    await navigate(`/groups/${encodeURIComponent(groupId)}/switch`, {
+      replace: true,
+    });
+  }
+
+  async function currentGroupIsMissing() {
+    try {
+      const groups = await api.groups();
+      return !groups.some((group) => group.id === groupId);
+    } catch {
+      return false;
+    }
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (submitting.current || preview === null || !nameMatches) return;
+    submitting.current = true;
+    setPending(true);
+    setSubmitMessage(null);
+    void api
+      .disbandGroup(groupId, { name: trimmedName })
+      .then(() => openSwitch())
+      .catch(async (error: unknown) => {
+        if (error instanceof RegistrationError) {
+          setRetrySubmit(false);
+          if (error.code === "stale_version") {
+            setName("");
+            setReloadingName(true);
+            setPreview(null);
+            setPreviewReloadCount((count) => count + 1);
+            void api
+              .group(groupId)
+              .then((group) => {
+                setExpectedName(group.name);
+                onGroupRead();
+                setSubmitMessage(registrationMessage(error));
+              })
+              .catch((readError: unknown) => {
+                setSubmitMessage(registrationMessage(readError));
+              })
+              .finally(() => {
+                setReloadingName(false);
+              });
+          } else if (error.code === "not_found") {
+            if (await currentGroupIsMissing()) {
+              await openSwitch();
+              return;
+            }
+            setSubmitMessage(registrationMessage(error));
+          } else if (error.code === "forbidden") {
+            onForbidden();
+          } else {
+            setSubmitMessage(registrationMessage(error));
+          }
+        } else {
+          setSubmitMessage(networkSubmitMessage);
+          setRetrySubmit(true);
+        }
+      })
+      .finally(() => {
+        submitting.current = false;
+        setPending(false);
+      });
+  }
+
+  const canSubmit =
+    preview !== null && nameMatches && !pending && !reloadingName;
+
+  return (
+    <RegistrationScreen
+      title="グループを解散する"
+      group
+      header={
+        <ConfirmHeader
+          title="グループを解散する"
+          pending={pending}
+          onBack={onBack}
+        />
+      }
+    >
+      {loadError !== null && (
+        <div className="space-y-3">
+          <Notice message={loadError} />
+          <Button
+            variant="outline"
+            className="w-full"
+            onClick={() => setPreviewReloadCount((count) => count + 1)}
+          >
+            もう一度読み込む
+          </Button>
+        </div>
+      )}
+      {loading && <p className={detailClass}>読み込んでいます。</p>}
+      {preview !== null && (
+        <form className="space-y-6" onSubmit={submit}>
+          <p className="text-[15px]">
+            <strong className="font-bold">{expectedName}</strong>を、全員が使えなくなります。元には戻せません。
+          </p>
+          {preview.activeTickets.length > 0 && (
+            <ActiveTickets tickets={preview.activeTickets} />
+          )}
+          <ErasureImpact preview={preview} kind="disband" />
+          <div className="space-y-3">
+            <p className="text-[15px]">
+              確かめのため、グループ名「{expectedName}」を入力してください。
+            </p>
+            <label htmlFor="disband-group-name" className="sr-only">
+              グループ名
+            </label>
+            <input
+              id="disband-group-name"
+              value={name}
+              placeholder="グループ名"
+              disabled={pending || reloadingName}
+              onChange={(event) => {
+                setName(event.currentTarget.value);
+                setSubmitMessage(null);
+              }}
+              className="block min-h-12 w-full min-w-0 rounded-2xl border border-input bg-secondary px-4 text-base font-normal shadow-inner focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-60"
+            />
+          </div>
+          <Notice message={submitMessage} />
+          <Button
+            type="submit"
+            className={`w-full ${canSubmit ? "bg-destructive text-background hover:brightness-105" : "bg-secondary text-muted-foreground"}`}
+            aria-busy={pending}
+            disabled={!canSubmit}
+          >
+            {pending ? (
+              <ActionProgress>送っています</ActionProgress>
+            ) : retrySubmit ? (
+              "もう一度送る"
+            ) : (
+              "解散する"
+            )}
+          </Button>
+        </form>
+      )}
+    </RegistrationScreen>
+  );
+}
+
+function ActiveTickets({ tickets }: { tickets: ErasureActiveTicket[] }) {
+  return (
+    <section
+      aria-labelledby="active-tickets-heading"
+      className="rounded-2xl bg-danger-soft p-4"
+    >
+      <h2 id="active-tickets-heading" className="font-bold text-destructive">
+        これからの当選チケットがあります
+      </h2>
+      <ul className="mt-1 space-y-1 text-[15px]">
+        {tickets.map((ticket, index) => (
+          <li
+            key={`${ticket.date}-${ticket.concertName}-${ticket.quantity}-${ticket.recipientDisplayName}-${index}`}
+          >
+            <time dateTime={ticket.date}>{shortTicketDate(ticket.date)}</time>{" "}
+            {ticket.concertName}のチケット{ticket.quantity}枚の記録が消えます。
+            {ticket.recipientDisplayName !== "" && `${ticket.recipientDisplayName}に渡す分を含みます。`}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function shortTicketDate(date: string) {
+  const parts = date.split("-");
+  if (parts.length !== 3) return date;
+  const month = Number(parts[1]);
+  const day = Number(parts[2]);
+  return Number.isInteger(month) && Number.isInteger(day)
+    ? `${month}/${day}`
+    : date;
+}
+
+type ImpactCountRow = { label: string; count: number; unit?: string; hideCount?: boolean };
+
+function impactLostRows(
+  preview: ErasurePreview,
+  kind: "leave" | "disband",
+): ImpactCountRow[] {
+  const { lost } = preview;
+  const requestedAndDrafts =
+    lost.merchRequests + lost.merchDrafts;
+  if (kind === "leave") {
+    return [
+      { label: "あなたのチケットの申込", count: lost.ticketApplications },
+      { label: "あなたに渡す予定のチケット", count: lost.ticketDistributions },
+      { label: "これからの参戦", count: lost.attendances },
+      { label: "同行者として入っている記録", count: lost.companions },
+      { label: "頼んだグッズと下書き", count: requestedAndDrafts },
+      { label: "購入担当のグッズ", count: lost.merchBuyerAssignments },
+      { label: "公演やセトリの下書き", count: lost.catalogDrafts },
+    ].filter((row) => row.count > 0);
+  }
+  return [
+    { label: "公演とセトリ", count: lost.concerts },
+    { label: "チケットの申込", count: lost.ticketApplications },
+    { label: "チケットの分配", count: lost.ticketDistributions },
+    { label: "グッズと写真", count: lost.merchItems, unit: "品目" },
+    { label: "頼んだグッズと下書き", count: requestedAndDrafts },
+    { label: "購入担当のグッズ", count: lost.merchBuyerAssignments },
+    { label: "これからの参戦", count: lost.attendances },
+    { label: "同行者として入っている記録", count: lost.companions },
+    { label: "公演やセトリの下書き", count: lost.catalogDrafts },
+    { label: "メンバーと招待リンク", count: lost.members, hideCount: true },
+  ].filter((row) => row.count > 0);
+}
+
+function ErasureImpact({
+  preview,
+  kind,
+}: {
+  preview: ErasurePreview;
+  kind: "leave" | "disband";
+}) {
+  const lostRows = impactLostRows(preview, kind);
+  const keptAttendances = preview.kept.attendances;
+  const keptLabel =
+    kind === "leave"
+      ? "行った公演の参戦（自分だけが見られます）"
+      : "行った公演の参戦";
+  const keptNote =
+    kind === "leave"
+      ? "公演、セトリ、確定したグッズ"
+      : "それぞれ本人だけが見られます";
+  const showKept = kind === "leave" || keptAttendances > 0;
+  return (
+    <section
+      className="overflow-hidden rounded-2xl bg-card"
+      aria-label="消えるものと残るもの"
+    >
+      <div className={showKept ? "border-b border-border p-4" : "p-4"}>
+        <h2 className="font-bold text-destructive">消えるもの</h2>
+        <ul className="mt-1">
+          {lostRows.map((row) => (
+            <li key={row.label} className="flex items-start gap-3 py-0.5">
+              <span
+                aria-hidden="true"
+                className="mt-0.5 w-4 shrink-0 text-destructive"
+              >
+                −
+              </span>
+              <span className="min-w-0 flex-1">{row.label}</span>
+              {row.hideCount !== true && (
+                <span className="shrink-0 pl-3 text-right font-latin text-muted-foreground">
+                  {row.count}
+                  {row.unit ?? "件"}
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      </div>
+      {showKept && (
+        <div className="p-4">
+          <h2 className="font-bold text-status-success">残るもの</h2>
+          <ul className="mt-1">
+            {keptAttendances > 0 && (
+              <li className="flex items-start gap-3 py-0.5">
+                <span
+                  aria-hidden="true"
+                  className="mt-0.5 w-4 shrink-0 text-status-success"
+                >
+                  ✓
+                </span>
+                <span className="min-w-0 flex-1">{keptLabel}</span>
+                <span className="shrink-0 pl-3 text-right font-latin text-muted-foreground">
+                  {keptAttendances}件
+                </span>
+              </li>
+            )}
+            <li className="flex items-start gap-3 py-0.5">
+              <span
+                aria-hidden="true"
+                className="mt-0.5 w-4 shrink-0 text-status-success"
+              >
+                ✓
+              </span>
+              <span className="min-w-0 flex-1">{keptNote}</span>
+            </li>
+          </ul>
+        </div>
+      )}
+    </section>
   );
 }
 
