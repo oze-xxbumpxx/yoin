@@ -5,6 +5,48 @@ import { useAccount } from "./account-provider";
 import { writeLastGroup } from "./group-storage";
 import type { MyGroup } from "./registration";
 import { RegistrationScreen } from "./registration-screen";
+import { RegistrationError } from "./registration";
+
+type GroupNotFoundHandler = (groupId: string) => void;
+
+const wrappedGroupApis = new WeakSet<object>();
+const reportedGroupNotFoundErrors = new WeakSet<object>();
+let groupNotFoundHandler: GroupNotFoundHandler | null = null;
+
+export function isGroupNotFound(error: unknown): error is RegistrationError {
+  return error instanceof RegistrationError && error.status === 404 && error.code === "not_found";
+}
+
+export function notifyGroupNotFound(error: unknown, groupId: string) {
+  if (!isGroupNotFound(error) || reportedGroupNotFoundErrors.has(error)) return;
+  reportedGroupNotFoundErrors.add(error);
+  groupNotFoundHandler?.(groupId);
+}
+
+export function listenGroupNotFound(handler: GroupNotFoundHandler) {
+  groupNotFoundHandler = handler;
+  return () => {
+    if (groupNotFoundHandler === handler) groupNotFoundHandler = null;
+  };
+}
+
+export function wrapGroupNotFoundApi(api: object) {
+  if (wrappedGroupApis.has(api)) return;
+  const mutable = api as Record<string, unknown>;
+  for (const [key, value] of Object.entries(mutable)) {
+    if (typeof value !== "function") continue;
+    const original = value as (...args: unknown[]) => unknown;
+    mutable[key] = async (...args: unknown[]) => {
+      try {
+        return await original(...args);
+      } catch (error) {
+        if (typeof args[0] === "string") notifyGroupNotFound(error, args[0]);
+        throw error;
+      }
+    };
+  }
+  wrappedGroupApis.add(api);
+}
 
 export function GroupUnavailable({ groups }: { groups: MyGroup[] }) {
   const { groupId = "" } = useParams();

@@ -17,7 +17,7 @@ import { ConcertList } from "./concert-list";
 import { GroupHome } from "./home";
 import { GroupSettings } from "./group-settings";
 import { GroupSwitch } from "./group-switch";
-import { GroupUnavailable } from "./group-unavailable";
+import { GroupUnavailable, isGroupNotFound, listenGroupNotFound, notifyGroupNotFound, wrapGroupNotFoundApi } from "./group-unavailable";
 import { PushDevices } from "./push";
 import { NewTicketApplicationScreen, TicketApplicationScreen } from "./ticket";
 import { MembersAndInvites } from "./members-and-invites";
@@ -129,33 +129,6 @@ type GroupAvailability = {
   groups: MyGroup[];
 };
 
-const groupNotFoundHandlers = new WeakMap<object, (groupId: string) => void>();
-const originalGroupReads = new WeakMap<object, (groupId: string) => unknown>();
-const wrappedGroupApis = new WeakSet<object>();
-
-function isNotFound(error: unknown) {
-  return error instanceof RegistrationError && error.status === 404 && error.code === "not_found";
-}
-
-function wrapGroupNotFoundApi(api: object) {
-  if (wrappedGroupApis.has(api)) return;
-  const mutable = api as Record<string, unknown>;
-  if (typeof mutable.group === "function") originalGroupReads.set(api, mutable.group as (groupId: string) => unknown);
-  for (const [key, value] of Object.entries(mutable)) {
-    if (typeof value !== "function") continue;
-    const original = value as (...args: unknown[]) => unknown;
-    mutable[key] = async (...args: unknown[]) => {
-      try {
-        return await original(...args);
-      } catch (error) {
-        if (isNotFound(error) && typeof args[0] === "string") groupNotFoundHandlers.get(api)?.(args[0]);
-        throw error;
-      }
-    };
-  }
-  wrappedGroupApis.add(api);
-}
-
 function GroupAvailabilityGate() {
   const { groupId = "" } = useParams();
   const { pathname } = useLocation();
@@ -177,12 +150,8 @@ function GroupAvailabilityGate() {
     if (failedGroupId === groupId) requestListRecheck(failedGroupId);
   }, [groupId, requestListRecheck]);
   useLayoutEffect(() => {
-    if (api === null) return;
-    wrapGroupNotFoundApi(api);
-    groupNotFoundHandlers.set(api, notify);
-    return () => {
-      if (groupNotFoundHandlers.get(api) === notify) groupNotFoundHandlers.delete(api);
-    };
+    if (api !== null) wrapGroupNotFoundApi(api);
+    return listenGroupNotFound(notify);
   }, [api, notify]);
 
   useEffect(() => {
@@ -191,12 +160,11 @@ function GroupAvailabilityGate() {
     const version = ++checkVersion.current;
     const available = { groupId, status: "available" as const, groups: [] };
     setAvailability({ groupId, status: "checking", groups: [] });
-    const readGroup = originalGroupReads.get(api) ?? api.group;
-    void Promise.resolve().then(() => readGroup(groupId)).then(() => {
+    void Promise.resolve().then(() => api.group(groupId)).then(() => {
       if (active && version === checkVersion.current) setAvailability(available);
     }).catch((error: unknown) => {
       if (!active || version !== checkVersion.current) return;
-      if (isNotFound(error)) requestListRecheck(groupId);
+      if (isGroupNotFound(error)) notifyGroupNotFound(error, groupId);
       else setAvailability(available);
     });
     return () => {

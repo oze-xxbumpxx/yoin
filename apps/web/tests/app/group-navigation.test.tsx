@@ -146,6 +146,29 @@ describe("GW-43 group unavailable", () => {
     expect(await screen.findByText("グループを離れたあとの参戦なので、この画面では記録を書き換えられません。")).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "このグループは表示できません" })).toBeNull();
   });
+
+  it("shows the guidance when issuing an invite fails with not_found after membership is lost", async () => {
+    let removed = false;
+    const groups = vi.fn(async () => removed ? [personal] : [band, personal]);
+    vi.stubGlobal("fetch", vi.fn(async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+      const request = input instanceof Request ? input : new Request(input, init);
+      const url = new URL(request.url);
+      if (url.pathname === "/api/groups/band" && request.method === "GET") return Response.json(asGroup(band));
+      if (url.pathname === "/api/groups/band/members" && request.method === "GET") return Response.json([member()]);
+      if (url.pathname === "/api/groups/band/held-reminders" && request.method === "GET") return Response.json([]);
+      if (url.pathname === "/api/groups/band/invite-links" && request.method === "POST") {
+        return Response.json({ code: "not_found" }, { status: 404 });
+      }
+      return Response.json({ code: "not_found" }, { status: 404 });
+    }));
+    renderConcertApp("/groups/band/members", navigationApi({ groups }));
+
+    expect(await screen.findByRole("heading", { name: "メンバーと招待" })).toBeTruthy();
+    removed = true;
+    fireEvent.click(screen.getByRole("button", { name: "招待リンクを発行" }));
+
+    expect(await screen.findByRole("heading", { name: "このグループは表示できません" })).toBeTruthy();
+  });
 });
 
 describe("GW-45 opening the app after removal", () => {

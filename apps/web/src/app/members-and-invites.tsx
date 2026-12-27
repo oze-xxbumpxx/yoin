@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { BackButton } from "../components/ui/back-button";
 import { Button } from "../components/ui/button";
@@ -6,6 +6,7 @@ import { InitialAvatar } from "../components/ui/initial-avatar";
 import { StatusBadge } from "../components/ui/status-badge";
 import { useAccount } from "./account-provider";
 import { memberColor } from "./member-color";
+import { wrapGroupNotFoundApi } from "./group-unavailable";
 import { LinkActions, MemberManageSheet, MemberRemoveConfirmation } from "./member-manage-sheet";
 import type { RecoveryLinkState } from "./member-manage-sheet";
 import type { Member } from "./registration";
@@ -45,6 +46,9 @@ export function MembersAndInvites() {
     if (!client || !session || typeof window === "undefined") return null;
     return createRegistrationApi(window.location.origin, fetch, session.signal);
   }, [client, session]);
+  useLayoutEffect(() => {
+    if (api !== null) wrapGroupNotFoundApi(api);
+  }, [api]);
   const [screen, setScreen] = useState<{
     groupId: string;
     group: Awaited<ReturnType<NonNullable<typeof api>["group"]>>;
