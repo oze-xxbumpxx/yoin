@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { Link, Navigate, Outlet, useLocation, useParams, useRoutes, useSearchParams } from "react-router";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Link, Navigate, Outlet, useLocation, useMatch, useParams, useRoutes, useSearchParams } from "react-router";
 import type { RouteObject } from "react-router";
 import { Button } from "../components/ui/button";
 import { ConcertArtEntryHeader } from "../components/ui/concert-art";
@@ -129,35 +129,109 @@ type GroupAvailability = {
   groups: MyGroup[];
 };
 
+const groupNotFoundHandlers = new WeakMap<object, (groupId: string) => void>();
+const originalGroupReads = new WeakMap<object, (groupId: string) => unknown>();
+const wrappedGroupApis = new WeakSet<object>();
+
+function isNotFound(error: unknown) {
+  return error instanceof RegistrationError && error.status === 404 && error.code === "not_found";
+}
+
+function wrapGroupNotFoundApi(api: object) {
+  if (wrappedGroupApis.has(api)) return;
+  const mutable = api as Record<string, unknown>;
+  if (typeof mutable.group === "function") originalGroupReads.set(api, mutable.group as (groupId: string) => unknown);
+  for (const [key, value] of Object.entries(mutable)) {
+    if (typeof value !== "function") continue;
+    const original = value as (...args: unknown[]) => unknown;
+    mutable[key] = async (...args: unknown[]) => {
+      try {
+        return await original(...args);
+      } catch (error) {
+        if (isNotFound(error) && typeof args[0] === "string") groupNotFoundHandlers.get(api)?.(args[0]);
+        throw error;
+      }
+    };
+  }
+  wrappedGroupApis.add(api);
+}
+
 function GroupAvailabilityGate() {
   const { groupId = "" } = useParams();
+  const { pathname } = useLocation();
+  const attendanceRecordId = useMatch("/groups/:groupId/attendances/:attendanceId/record")?.params.attendanceId ?? null;
   const account = useAccount();
   const api = account?.api ?? null;
   const [availability, setAvailability] = useState<GroupAvailability | null>(null);
+  const [listRecheck, setListRecheck] = useState({ groupId: "", nonce: 0 });
+  const checkVersion = useRef(0);
+
+  const requestListRecheck = useCallback((targetGroupId: string) => {
+    setListRecheck((current) => ({
+      groupId: targetGroupId,
+      nonce: current.groupId === targetGroupId ? current.nonce + 1 : 1,
+    }));
+  }, []);
+
+  const notify = useCallback((failedGroupId: string) => {
+    if (failedGroupId === groupId) requestListRecheck(failedGroupId);
+  }, [groupId, requestListRecheck]);
+  useLayoutEffect(() => {
+    if (api === null) return;
+    wrapGroupNotFoundApi(api);
+    groupNotFoundHandlers.set(api, notify);
+    return () => {
+      if (groupNotFoundHandlers.get(api) === notify) groupNotFoundHandlers.delete(api);
+    };
+  }, [api, notify]);
 
   useEffect(() => {
     if (api === null || groupId === "") return;
     let active = true;
+    const version = ++checkVersion.current;
     const available = { groupId, status: "available" as const, groups: [] };
     setAvailability({ groupId, status: "checking", groups: [] });
-    void Promise.resolve().then(() => api.group(groupId)).then(() => {
-      if (active) setAvailability(available);
+    const readGroup = originalGroupReads.get(api) ?? api.group;
+    void Promise.resolve().then(() => readGroup(groupId)).then(() => {
+      if (active && version === checkVersion.current) setAvailability(available);
     }).catch((error: unknown) => {
-      if (!active) return;
-      if (!(error instanceof RegistrationError && error.status === 404 && error.code === "not_found")) {
-        setAvailability(available);
-        return;
-      }
-      void api.groups().then((groups) => {
-        if (!active) return;
-        const belongs = groups.some((group) => group.id === groupId && group.status === "active");
-        setAvailability(belongs ? available : { groupId, status: "unavailable", groups });
-      }).catch(() => {
-        if (active) setAvailability(available);
-      });
+      if (!active || version !== checkVersion.current) return;
+      if (isNotFound(error)) requestListRecheck(groupId);
+      else setAvailability(available);
     });
-    return () => { active = false; };
-  }, [api, groupId]);
+    return () => {
+      active = false;
+    };
+  }, [api, groupId, pathname, requestListRecheck]);
+
+  useEffect(() => {
+    if (api === null || groupId === "" || listRecheck.groupId !== groupId || listRecheck.nonce === 0) return;
+    let active = true;
+    const version = ++checkVersion.current;
+    const available = { groupId, status: "available" as const, groups: [] };
+    const finish = (next: GroupAvailability) => {
+      if (active && version === checkVersion.current) setAvailability(next);
+    };
+    void (async () => {
+      try {
+        const groups = await api.groups();
+        if (groups.length === 0) {
+          finish(available);
+          return;
+        }
+        const belongs = groups.some((group) => group.id === groupId && group.status === "active");
+        const snapshotRecord = belongs || attendanceRecordId === null
+          ? false
+          : await api.myAttendance(attendanceRecordId).then((attendance) => attendance.snapshot).catch(() => false);
+        finish(snapshotRecord || belongs ? available : { groupId, status: "unavailable", groups });
+      } catch {
+        finish(available);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [api, groupId, attendanceRecordId, listRecheck]);
 
   if (api === null) return <Outlet />;
   const current = availability?.groupId === groupId ? availability : null;

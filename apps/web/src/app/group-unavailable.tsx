@@ -20,7 +20,7 @@ export function GroupUnavailable({ groups }: { groups: MyGroup[] }) {
   }
 
   return (
-    <RegistrationScreen title="このグループは表示できません" group header={<></>}>
+    <RegistrationScreen title="このグループは表示できません" group={personalGroupId !== null} groupNavGroupId={personalGroupId ?? undefined} header={<></>}>
       <div className="my-auto flex w-full flex-col items-center gap-8 py-10 text-center">
         <span aria-hidden="true" className="grid size-24 place-items-center rounded-full bg-secondary text-muted-foreground">
           <svg viewBox="0 0 24 24" className="size-11" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">

@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { readLastGroup } from "../../src/app/group-storage";
+import { readLastGroup, writeLastGroup } from "../../src/app/group-storage";
 import { RegistrationError } from "../../src/app/registration";
-import type { Group, Member, MyGroup } from "../../src/app/registration";
+import type { Group, Member, MyAttendance, MyGroup } from "../../src/app/registration";
 import { concertDetail, renderConcertApp } from "./concert-test-utils";
 
 function groupEntry(id: string, overrides: Partial<MyGroup> = {}): MyGroup {
@@ -41,6 +41,24 @@ function asGroup(group: MyGroup): Group {
 
 const personal = groupEntry("personal", { name: "自分だけ", kind: "personal", memberCount: 1 });
 const band = groupEntry("band", { name: "いつもの4人", memberCount: 4 });
+
+function snapshotAttendance(): MyAttendance {
+  return {
+    attendanceId: "attendance-snapshot",
+    title: "Spring Live",
+    date: "2026-12-01",
+    venueName: "Hall",
+    artistColor: null,
+    concertId: null,
+    groupId: null,
+    groupName: null,
+    hasRecord: true,
+    snapshot: true,
+    artistNames: ["First Act"],
+    setlist: [],
+    record: { seat: "A-1", comment: null, hiddenCompanionCount: 0, companions: [], companionCount: 1 },
+  };
+}
 
 function navigationApi(overrides = {}) {
   return {
@@ -90,6 +108,58 @@ describe("GW-43 group unavailable", () => {
     expect((await screen.findAllByText("グループが見つかりません。")).length).toBeGreaterThan(0);
     expect(screen.queryByRole("heading", { name: "このグループは表示できません" })).toBeNull();
   });
+
+  it("shows the guidance after losing membership while moving inside the same group", async () => {
+    let removed = false;
+    const groups = vi.fn(async () => removed ? [personal] : [band, personal]);
+    const { router } = renderConcertApp("/groups/band", navigationApi({
+      groups,
+      group: async (id: string) => {
+        if (id === "band" && removed) throw new RegistrationError(404, "not_found");
+        return asGroup([band, personal].find((group) => group.id === id) ?? band);
+      },
+      concerts: async () => {
+        if (removed) throw new RegistrationError(404, "not_found");
+        return [];
+      },
+    }));
+
+    expect(await screen.findByRole("heading", { name: "いつもの4人" })).toBeTruthy();
+    removed = true;
+    fireEvent.click(within(screen.getByRole("navigation", { name: "グループのナビゲーション" })).getByRole("link", { name: "公演" }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band/concerts"));
+    expect(await screen.findByRole("heading", { name: "このグループは表示できません" })).toBeTruthy();
+    expect(groups).toHaveBeenCalled();
+  });
+
+  it("keeps a snapshot attendance record readable when its group cannot be opened", async () => {
+    renderConcertApp("/groups/missing/attendances/attendance-snapshot/record", navigationApi({
+      groups: async () => [personal],
+      group: async (id: string) => {
+        if (id === "missing") throw new RegistrationError(404, "not_found");
+        return asGroup(personal);
+      },
+      myAttendance: async () => snapshotAttendance(),
+    }));
+
+    expect(await screen.findByText("グループを離れたあとの参戦なので、この画面では記録を書き換えられません。")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "このグループは表示できません" })).toBeNull();
+  });
+});
+
+describe("GW-45 opening the app after removal", () => {
+  it("opens the personal group when the remembered shared group is absent", async () => {
+    writeLastGroup("user", "missing");
+    const { router } = renderConcertApp("/", navigationApi({
+      groups: async () => [personal],
+      group: async () => asGroup(personal),
+    }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/groups/personal"));
+    expect(readLastGroup("user")).toBe("personal");
+    expect(await screen.findByRole("heading", { name: "自分だけ" })).toBeTruthy();
+  });
 });
 
 describe("GW-44 missing content in an available group", () => {
@@ -102,7 +172,39 @@ describe("GW-44 missing content in an available group", () => {
 
     expect(await screen.findByText(/公演が見つかりません。すでに削除されている可能性があります。/u)).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "このグループは表示できません" })).toBeNull();
-    expect(groups).not.toHaveBeenCalled();
+    expect(groups).toHaveBeenCalled();
+  });
+
+  it("reloads the group list when a group-scoped API returns not_found after the screen loaded", async () => {
+    const groups = vi.fn(async () => [band, personal]);
+    renderConcertApp("/groups/band/concerts/concert", navigationApi({
+      groups,
+      concert: async () => concertDetail({ id: "concert", date: "2027-01-10" }),
+      ticketApplications: async () => [],
+      concertAttendances: async () => ({ attendances: [], invitedBy: [] }),
+      createAttendance: async () => { throw new RegistrationError(404, "not_found"); },
+    }));
+
+    fireEvent.click(await screen.findByRole("button", { name: "行く" }));
+    await waitFor(() => expect(groups).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("heading", { name: "このグループは表示できません" })).toBeNull();
+  });
+
+  it("shows the guidance when a group-scoped API returns not_found after membership is lost", async () => {
+    let removed = false;
+    const groups = vi.fn(async () => removed ? [personal] : [band, personal]);
+    renderConcertApp("/groups/band/concerts/concert", navigationApi({
+      groups,
+      concert: async () => concertDetail({ id: "concert", date: "2027-01-10" }),
+      ticketApplications: async () => [],
+      concertAttendances: async () => ({ attendances: [], invitedBy: [] }),
+      createAttendance: async () => { throw new RegistrationError(404, "not_found"); },
+    }));
+
+    removed = true;
+    fireEvent.click(await screen.findByRole("button", { name: "行く" }));
+
+    expect(await screen.findByRole("heading", { name: "このグループは表示できません" })).toBeTruthy();
   });
 });
 
@@ -125,6 +227,16 @@ describe("GW-46 navigation from the unavailable guidance", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/groups/personal"));
     expect(readLastGroup("user")).toBe("personal");
     expect(await screen.findByRole("heading", { name: "自分だけ" })).toBeTruthy();
+  });
+
+  it("points the bottom navigation at the personal group", async () => {
+    const { router } = renderUnavailable();
+
+    await screen.findByRole("heading", { name: "このグループは表示できません" });
+    fireEvent.click(within(screen.getByRole("navigation", { name: "グループのナビゲーション" })).getByRole("link", { name: "自分" }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/groups/personal/account"));
+    expect(await screen.findByRole("heading", { name: "自分の設定" })).toBeTruthy();
   });
 
   it("opens the switch screen even when the current group cannot be opened", async () => {
