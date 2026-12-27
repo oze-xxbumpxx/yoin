@@ -7,7 +7,8 @@ import { flushSync } from "react-dom";
 export function addAndFocus(key: string, add: () => void) {
   flushSync(add);
   const added = document.querySelector<HTMLElement>(`[data-added-key="${key}"]`);
-  added?.querySelector<HTMLElement>("input, select, textarea")?.focus({ preventScroll: true });
-  // 画面の下の固定の帯とキーボードに隠れにくいよう、中ほどへ寄せる。
-  added?.scrollIntoView?.({ block: "center" });
+  const field = added?.querySelector<HTMLElement>("input, select, textarea");
+  field?.focus({ preventScroll: true });
+  // 画面の下の固定の帯とキーボードに隠れにくいよう、入力欄を中ほどへ寄せる。欄全体を寄せると、長い欄では入力欄が画面の外へ出る。
+  field?.scrollIntoView?.({ block: "center" });
 }
