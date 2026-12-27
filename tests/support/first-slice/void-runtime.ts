@@ -61,3 +61,54 @@ export async function triggerFirstSliceCron(): Promise<void> {
   const body = await response.json() as { ok?: boolean };
   if (body.ok !== true) throw new Error("cron trigger was not accepted");
 }
+
+export function rows<T extends Record<string, unknown>>(output: D1Output, index = 0): T[] {
+  return (output[index]?.results ?? []) as T[];
+}
+
+type ErasureJobState = {
+  step: string;
+  status: string;
+  attempts: number;
+  lastError: string | null;
+  updatedAt: number;
+  queuedAt: number;
+};
+
+function readErasureJob(jobId: string): ErasureJobState | null {
+  const row = rows<{
+    step: string;
+    status: string;
+    attempts: number;
+    last_error: string | null;
+    updated_at: number;
+    queued_at: number;
+  }>(executeD1(
+    "DB",
+    `SELECT step, status, attempts, last_error, updated_at, queued_at FROM groups_erasure_jobs WHERE id = ${sqlText(jobId)}`,
+  ))[0] ?? null;
+  if (row === null) return null;
+  return {
+    step: row.step,
+    status: row.status,
+    attempts: Number(row.attempts),
+    lastError: row.last_error,
+    updatedAt: Number(row.updated_at),
+    queuedAt: Number(row.queued_at),
+  };
+}
+
+export async function waitForErasureJobs(jobIds: readonly string[], timeoutMs = 10_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (true) {
+    const pending: string[] = [];
+    for (const jobId of jobIds) {
+      const job = readErasureJob(jobId);
+      if (job?.status === "failed") throw new Error(`erasure job failed: ${jobId} ${job.lastError ?? "unknown"}`);
+      if (job !== null) pending.push(`${jobId}:${job.step}`);
+    }
+    if (pending.length === 0) return;
+    if (Date.now() >= deadline) throw new Error(`erasure jobs did not finish: ${pending.join(", ")}`);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
