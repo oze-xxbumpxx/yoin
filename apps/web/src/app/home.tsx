@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { Button } from "../components/ui/button";
 import { ConcertArt } from "../components/ui/concert-art";
@@ -50,6 +50,10 @@ function HomeContent({ groupId }: { groupId: string }) {
   const api = account?.api ?? null;
   const [data, setData] = useState<HomeData | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const loadedGroupId = data?.group.id ?? null;
+  const focusHeading = useCallback((heading: HTMLHeadingElement | null) => {
+    if (loadedGroupId !== null) heading?.focus();
+  }, [loadedGroupId]);
   const [pushDenied, setPushDenied] = useState(false);
   useEffect(() => {
     setPushDenied(typeof window !== "undefined" && "Notification" in window && Notification.permission === "denied");
@@ -96,15 +100,20 @@ function HomeContent({ groupId }: { groupId: string }) {
       : "通知が拒否されています";
 
   const header = <div data-concert-home="" className="flex items-center gap-3">
-    <Link to="members" aria-label={`メンバーと招待（${data.members.length}人）`} className="flex w-12 shrink-0 flex-col items-center gap-0.5 rounded-lg focus-visible:outline-2 focus-visible:outline-ring">
-      <span className="grid size-12 place-items-center rounded-full p-1" style={{ background: memberRingGradient(data.members.map((member) => member.userId)) }}>
-        <span className="grid size-full place-items-center rounded-full bg-background font-latin font-bold">{data.members.length}</span>
-      </span>
-      <span className="text-[11px] leading-none text-muted-foreground">メンバー</span>
-    </Link>
+    {data.group.kind === "shared" && (
+      <Link to="members" aria-label={`メンバーと招待（${data.members.length}人）`} className="flex w-12 shrink-0 flex-col items-center gap-0.5 rounded-lg focus-visible:outline-2 focus-visible:outline-ring">
+        <span className="grid size-12 place-items-center rounded-full p-1" style={{ background: memberRingGradient(data.members.map((member) => member.userId)) }}>
+          <span className="grid size-full place-items-center rounded-full bg-background font-latin font-bold">{data.members.length}</span>
+        </span>
+        <span className="text-[11px] leading-none text-muted-foreground">メンバー</span>
+      </Link>
+    )}
     <div className="min-w-0 flex-1">
       <p className="text-[13px] text-muted-foreground">{todayText}</p>
-      <h1 tabIndex={-1} className="line-clamp-2 text-xl leading-tight font-bold wrap-anywhere">{data.group.name}</h1>
+      <Link to="switch" aria-label={`グループを切り替える（現在: ${data.group.name}）`} className="mt-1 flex min-h-11 items-center gap-1 rounded-lg focus-visible:outline-2 focus-visible:outline-ring">
+        <h1 ref={focusHeading} tabIndex={-1} className="min-w-0 flex-1 line-clamp-2 text-xl leading-tight font-bold wrap-anywhere">{data.group.name}</h1>
+        <span aria-hidden="true" className="shrink-0 text-xl text-muted-foreground">›</span>
+      </Link>
     </div>
     {nextConcert !== null && <Button asChild variant="secondary" size="sm" className="shrink-0">
       <Link to={`ticket-applications/new?concertId=${encodeURIComponent(nextConcert.id)}`}>＋ 申込を追加</Link>

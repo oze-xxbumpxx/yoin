@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { Link, Navigate, Outlet, useLocation, useParams, useRoutes, useSearchParams } from "react-router";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Link, Navigate, Outlet, useLocation, useMatch, useParams, useRoutes, useSearchParams } from "react-router";
 import type { RouteObject } from "react-router";
 import { Button } from "../components/ui/button";
 import { ConcertArtEntryHeader } from "../components/ui/concert-art";
@@ -15,6 +15,9 @@ import { ConcertDraftScreen } from "./concert-draft";
 import { ConcertEdit } from "./concert-edit";
 import { ConcertList } from "./concert-list";
 import { GroupHome } from "./home";
+import { GroupSettings } from "./group-settings";
+import { GroupSwitch } from "./group-switch";
+import { GroupUnavailable, isGroupNotFound, listenGroupNotFound, notifyGroupNotFound, wrapGroupNotFoundApi } from "./group-unavailable";
 import { PushDevices } from "./push";
 import { NewTicketApplicationScreen, TicketApplicationScreen } from "./ticket";
 import { MembersAndInvites } from "./members-and-invites";
@@ -24,6 +27,8 @@ import { MerchList } from "./merch-list";
 import { MerchRequestedListRoute } from "./merch-requested-list";
 import { HeldReminders } from "./held-reminders";
 import { readLastGroup, selectOpeningGroup, writeLastGroup } from "./group-storage";
+import { RegistrationError } from "./registration";
+import type { MyGroup } from "./registration";
 import { myGroupNavigationState } from "./my-navigation";
 import { Recovery } from "./recovery";
 import { safeLoginReturnPath } from "./return-path";
@@ -118,6 +123,90 @@ function RequireSession() {
   );
 }
 
+type GroupAvailability = {
+  groupId: string;
+  status: "checking" | "available" | "unavailable";
+  groups: MyGroup[];
+};
+
+function GroupAvailabilityGate() {
+  const { groupId = "" } = useParams();
+  const { pathname } = useLocation();
+  const attendanceRecordId = useMatch("/groups/:groupId/attendances/:attendanceId/record")?.params.attendanceId ?? null;
+  const account = useAccount();
+  const api = account?.api ?? null;
+  const [availability, setAvailability] = useState<GroupAvailability | null>(null);
+  const [listRecheck, setListRecheck] = useState({ groupId: "", nonce: 0 });
+  const checkVersion = useRef(0);
+
+  const requestListRecheck = useCallback((targetGroupId: string) => {
+    setListRecheck((current) => ({
+      groupId: targetGroupId,
+      nonce: current.groupId === targetGroupId ? current.nonce + 1 : 1,
+    }));
+  }, []);
+
+  const notify = useCallback((failedGroupId: string) => {
+    if (failedGroupId === groupId) requestListRecheck(failedGroupId);
+  }, [groupId, requestListRecheck]);
+  useLayoutEffect(() => {
+    if (api !== null) wrapGroupNotFoundApi(api);
+    return listenGroupNotFound(notify);
+  }, [api, notify]);
+
+  useEffect(() => {
+    if (api === null || groupId === "") return;
+    let active = true;
+    const version = ++checkVersion.current;
+    const available = { groupId, status: "available" as const, groups: [] };
+    setAvailability({ groupId, status: "checking", groups: [] });
+    void Promise.resolve().then(() => api.group(groupId)).then(() => {
+      if (active && version === checkVersion.current) setAvailability(available);
+    }).catch((error: unknown) => {
+      if (!active || version !== checkVersion.current) return;
+      if (isGroupNotFound(error)) notifyGroupNotFound(error, groupId);
+      else setAvailability(available);
+    });
+    return () => {
+      active = false;
+    };
+  }, [api, groupId, pathname, requestListRecheck]);
+
+  useEffect(() => {
+    if (api === null || groupId === "" || listRecheck.groupId !== groupId || listRecheck.nonce === 0) return;
+    let active = true;
+    const version = ++checkVersion.current;
+    const available = { groupId, status: "available" as const, groups: [] };
+    const finish = (next: GroupAvailability) => {
+      if (active && version === checkVersion.current) setAvailability(next);
+    };
+    void (async () => {
+      try {
+        const groups = await api.groups();
+        if (groups.length === 0) {
+          finish(available);
+          return;
+        }
+        const belongs = groups.some((group) => group.id === groupId && group.status === "active");
+        const snapshotRecord = belongs || attendanceRecordId === null
+          ? false
+          : await api.myAttendance(attendanceRecordId).then((attendance) => attendance.snapshot).catch(() => false);
+        finish(snapshotRecord || belongs ? available : { groupId, status: "unavailable", groups });
+      } catch {
+        finish(available);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [api, groupId, attendanceRecordId, listRecheck]);
+
+  if (api === null) return <Outlet />;
+  const current = availability?.groupId === groupId ? availability : null;
+  if (current?.status === "unavailable") return <GroupUnavailable groups={current.groups} />;
+  return <Outlet />;
+}
+
 function NotFound() {
   return (
     <RegistrationScreen title="ページが見つかりません" header={<ConcertArtEntryHeader title="ページが見つかりません" />}>
@@ -138,32 +227,39 @@ export const appRoutes: RouteObject[] = [{
       path: "groups/:groupId",
       element: <RequireSession />,
       children: [
-        { index: true, element: <LegacyGroupHome /> },
-        { path: "members", element: <MembersAndInvites /> },
-        { path: "held-reminders", element: <HeldReminders /> },
-        { path: "concerts", element: <ConcertList /> },
+        { path: "switch", element: <GroupSwitch /> },
         {
-          path: "concerts/:concertId",
+          element: <GroupAvailabilityGate />,
           children: [
-            { index: true, element: <ConcertDetail /> },
-            { path: "edit", element: <ConcertEdit /> },
-            { path: "setlist", element: <SetlistScreen /> },
-            { path: "merch", element: <MerchList /> },
-            { path: "merch-drafts/new", element: <MerchDraftRoute /> },
-            { path: "merch/buy", element: <MerchBuyListScreen /> },
-            { path: "merch-drafts/:draftId", element: <MerchDraftRoute /> },
-            { path: "merch/requested", element: <MerchRequestedListRoute /> },
+            { index: true, element: <LegacyGroupHome /> },
+            { path: "members", element: <MembersAndInvites /> },
+            { path: "settings", element: <GroupSettings /> },
+            { path: "held-reminders", element: <HeldReminders /> },
+            { path: "concerts", element: <ConcertList /> },
+            {
+              path: "concerts/:concertId",
+              children: [
+                { index: true, element: <ConcertDetail /> },
+                { path: "edit", element: <ConcertEdit /> },
+                { path: "setlist", element: <SetlistScreen /> },
+                { path: "merch", element: <MerchList /> },
+                { path: "merch-drafts/new", element: <MerchDraftRoute /> },
+                { path: "merch/buy", element: <MerchBuyListScreen /> },
+                { path: "merch-drafts/:draftId", element: <MerchDraftRoute /> },
+                { path: "merch/requested", element: <MerchRequestedListRoute /> },
+              ],
+            },
+            { path: "ticket-applications/new", element: <NewTicketApplicationScreen /> },
+            { path: "ticket-applications/:applicationId", element: <TicketApplicationScreen /> },
+            { path: "attendances/:attendanceId/record", element: <AttendanceRecordScreen /> },
+            { path: "concert-drafts/new", element: <ConcertDraftScreen /> },
+            { path: "concert-drafts/:draftId", element: <ConcertDraftScreen /> },
+            { path: "account", element: <AccountSettings /> },
+            { path: "push", element: <PushDevices /> },
+            { path: "first-run", element: <FirstRun /> },
+            { path: "*", element: <NotFound /> },
           ],
         },
-        { path: "ticket-applications/new", element: <NewTicketApplicationScreen /> },
-        { path: "ticket-applications/:applicationId", element: <TicketApplicationScreen /> },
-        { path: "attendances/:attendanceId/record", element: <AttendanceRecordScreen /> },
-        { path: "concert-drafts/new", element: <ConcertDraftScreen /> },
-        { path: "concert-drafts/:draftId", element: <ConcertDraftScreen /> },
-        { path: "account", element: <AccountSettings /> },
-        { path: "push", element: <PushDevices /> },
-        { path: "first-run", element: <FirstRun /> },
-        { path: "*", element: <NotFound /> },
       ],
     },
     {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { BackButton } from "../components/ui/back-button";
 import { Button } from "../components/ui/button";
@@ -6,6 +6,7 @@ import { InitialAvatar } from "../components/ui/initial-avatar";
 import { StatusBadge } from "../components/ui/status-badge";
 import { useAccount } from "./account-provider";
 import { memberColor } from "./member-color";
+import { wrapGroupNotFoundApi } from "./group-unavailable";
 import { LinkActions, MemberManageSheet, MemberRemoveConfirmation } from "./member-manage-sheet";
 import type { RecoveryLinkState } from "./member-manage-sheet";
 import type { Member } from "./registration";
@@ -45,6 +46,9 @@ export function MembersAndInvites() {
     if (!client || !session || typeof window === "undefined") return null;
     return createRegistrationApi(window.location.origin, fetch, session.signal);
   }, [client, session]);
+  useLayoutEffect(() => {
+    if (api !== null) wrapGroupNotFoundApi(api);
+  }, [api]);
   const [screen, setScreen] = useState<{
     groupId: string;
     group: Awaited<ReturnType<NonNullable<typeof api>["group"]>>;
@@ -151,8 +155,14 @@ export function MembersAndInvites() {
             </Link>
           )}
           <section className="space-y-3" aria-labelledby="members-heading">
-            <div className="flex items-baseline justify-between gap-2">
+            <div className="flex items-center justify-between gap-2">
               <h2 id="members-heading" className="min-w-0 text-2xl font-bold wrap-anywhere">{current.group.name}</h2>
+              {current.group.kind === "shared" && (
+                <Link to={`/groups/${encodeURIComponent(groupId)}/settings`} aria-label="グループの設定" className="flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-[14px] font-bold text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring">
+                  設定
+                  <span aria-hidden="true">›</span>
+                </Link>
+              )}
             </div>
             <ul className="overflow-hidden rounded-2xl bg-card">
               {current.members.map((member) => <li key={member.userId} className="flex min-w-0 flex-wrap items-center gap-3 border-t border-border px-4 py-3 first:border-t-0">
