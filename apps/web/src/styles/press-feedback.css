@@ -1,11 +1,13 @@
 /* 押せる所の反応。`data-tapped`は`press-feedback.ts`が付ける。
    ユーティリティのtransitionより優先するため、レイヤーの外に置く */
 :where(button, a[href], summary, [role="button"], label:has(input[type="radio"], input[type="checkbox"], input[type="file"])) {
-  transition: scale 220ms ease-out, opacity 220ms ease-out, filter 150ms ease, color 150ms ease, background-color 150ms ease, border-color 150ms ease;
+  transition: outline-color 220ms ease-out, opacity 220ms ease-out, filter 150ms ease, color 150ms ease, background-color 150ms ease, border-color 150ms ease;
 }
 
+/* 大きさは変えない。縮めると、端を押したときに指が要素の外になり、クリックが届かない */
 [data-tapped] {
-  scale: 0.96;
+  outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  outline-offset: -2px;
   opacity: 0.6;
   transition-duration: 0ms;
 }
@@ -22,7 +24,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-tapped] { scale: none; }
   .row-added { animation: none; }
   :where(button, a[href], summary, [role="button"], label) { transition: none; }
 }

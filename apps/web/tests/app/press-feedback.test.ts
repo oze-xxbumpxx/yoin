@@ -12,7 +12,7 @@ describe("installPressFeedback", () => {
   let uninstall: () => void;
   beforeEach(() => {
     vi.useFakeTimers();
-    document.body.innerHTML = '<button id="on"><span>押す</span></button><button id="off" disabled>無効</button>';
+    document.body.innerHTML = '<button id="on"><span>押す</span></button><button id="off" disabled>無効</button><label id="label"><input type="file" disabled>写真</label>';
     uninstall = installPressFeedback(document);
   });
   afterEach(() => {
@@ -53,5 +53,11 @@ describe("installPressFeedback", () => {
     pointer(button("off"), "pointerdown");
     vi.advanceTimersByTime(60);
     expect(tapped("off")).toBe(false);
+  });
+
+  it("中の入力が押せない札には反応を出さない", () => {
+    pointer(button("label"), "pointerdown");
+    vi.advanceTimersByTime(60);
+    expect(tapped("label")).toBe(false);
   });
 });

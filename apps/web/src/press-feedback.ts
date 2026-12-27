@@ -48,7 +48,7 @@ export function installPressFeedback(target: Document): () => void {
     cancel();
     if (!event.isPrimary || event.button !== 0 || !(event.target instanceof Element)) return;
     const element = event.target.closest(pressableSelector);
-    if (element === null || element.matches(':disabled, [aria-disabled="true"]')) return;
+    if (element === null || element.matches(':disabled, [aria-disabled="true"], :has(input:disabled)')) return;
     const current: Press = { element, x: event.clientX, y: event.clientY, shownAt: null, showTimer: 0 };
     current.showTimer = window.setTimeout(() => show(current), showDelay);
     press = current;
