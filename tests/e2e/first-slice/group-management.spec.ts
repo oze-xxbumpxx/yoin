@@ -137,6 +137,7 @@ test.describe("外す結果と残った写し", () => {
 
     await ownerPage.getByRole("button", { name: "グループから外す" }).click();
     await expect(ownerPage.getByRole("heading", { name: "メンバーと招待" })).toBeVisible();
+    await expect(ownerPage.getByText("しろ", { exact: true })).toBeVisible();
     await expect(ownerPage.getByText("ゆう", { exact: true })).toHaveCount(0);
     await waitForErasureJobs([leaveErasureJobId(groupId, memberUserId)]);
 
@@ -268,6 +269,7 @@ test("GX-05: 解散すると、全員の行った公演が写しで残り、切�
     await waitForErasureJobs([disbandErasureJobId(groupId)]);
 
     expect(rows(executeD1("DB", `SELECT id FROM groups_groups WHERE id = ${sqlText(groupId)}`))).toEqual([]);
+    await expect(ownerPage.getByRole("button", { name: "グループを作る" })).toBeVisible();
     await expect(ownerPage.getByRole("button", { name: new RegExp(groupName, "u") })).toHaveCount(0);
     for (const page of [ownerPage, member.session.page]) {
       await page.goto(`${origin}/me/attendances?tab=past`);
