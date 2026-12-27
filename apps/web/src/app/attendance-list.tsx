@@ -1,5 +1,6 @@
+import { Button } from "../components/ui/button";
 import { StatusBadge } from "../components/ui/status-badge";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ConcertArt } from "../components/ui/concert-art";
 import { useCatalogApi } from "./concert-screen-utils";
@@ -13,6 +14,7 @@ import type {
   MyAttendanceListItem,
 } from "./registration";
 import {
+  ActionProgress,
   detailClass,
   LoadError, Notice,
   RegistrationScreen,
@@ -127,6 +129,7 @@ export function AttendanceList() {
   const attendanceId = params.get("attendance");
   const [data, setData] = useState<AttendanceData | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadCount, setReloadCount] = useState(0);
 
   useEffect(() => {
     if (api === null) return;
@@ -152,7 +155,7 @@ export function AttendanceList() {
     return () => {
       active = false;
     };
-  }, [api, year]);
+  }, [api, year, reloadCount]);
 
   function selectTab(next: AttendanceTab) {
     const target = new URLSearchParams(params);
@@ -170,8 +173,15 @@ export function AttendanceList() {
     setParams(target, { replace: true, state: groupDestination.navigationState });
   }
 
+  function finishSnapshotDelete() {
+    const target = new URLSearchParams(params);
+    target.delete("attendance");
+    setParams(target, { replace: true, state: groupDestination.navigationState });
+    setReloadCount((current) => current + 1);
+  }
+
   if (attendanceId !== null)
-    return <SnapshotAttendanceDetail attendanceId={attendanceId} destination={groupDestination} />;
+    return <SnapshotAttendanceDetail attendanceId={attendanceId} destination={groupDestination} onDeleted={finishSnapshotDelete} />;
 
   const queryMessages = [
     invalidTab
@@ -505,7 +515,7 @@ function MusicNoteIcon() {
   );
 }
 
-function SnapshotAttendanceDetail({ attendanceId, destination }: { attendanceId: string; destination: MyGroupDestination }) {
+function SnapshotAttendanceDetail({ attendanceId, destination, onDeleted }: { attendanceId: string; destination: MyGroupDestination; onDeleted: () => void }) {
   const api = useCatalogApi();
   const [params] = useSearchParams();
   const [detail, setDetail] = useState<MyAttendance | null>(null);
@@ -552,7 +562,7 @@ function SnapshotAttendanceDetail({ attendanceId, destination }: { attendanceId:
         <NormalAttendanceNotice detail={detail} />
       )}
       {detail !== null && detail.snapshot && (
-        <SnapshotAttendanceContent detail={detail} />
+        <SnapshotAttendanceContent detail={detail} onDeleted={onDeleted} />
       )}
     </RegistrationScreen>
   );
@@ -574,8 +584,42 @@ function NormalAttendanceNotice({ detail }: { detail: MyAttendance }) {
   );
 }
 
-function SnapshotAttendanceContent({ detail }: { detail: SnapshotAttendance }) {
+function snapshotDeleteDescription(detail: SnapshotAttendance) {
+  const month = Number(detail.date.slice(5, 7));
+  const day = Number(detail.date.slice(8, 10));
+  return `${month}/${day} ${detail.venueName}の公演、セトリ、あなたの記録が「自分」から消えます。元には戻せません。`;
+}
+
+function SnapshotAttendanceContent({ detail, onDeleted }: { detail: SnapshotAttendance; onDeleted: () => void }) {
+  const api = useCatalogApi();
   const record = detail.record;
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [deletePending, setDeletePending] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  function openDeleteConfirm() {
+    setDeleteError(null);
+    setConfirmOpen(true);
+  }
+
+  async function confirmDelete() {
+    if (api === null || deletePending) return;
+    setDeletePending(true);
+    setDeleteError(null);
+    try {
+      await api.deleteSnapshotAttendance(detail.attendanceId);
+      onDeleted();
+    } catch (error) {
+      if (error instanceof RegistrationError && error.status === 404) {
+        onDeleted();
+      } else {
+        setDeleteError("通信を確かめて、時間をおいてもう一度お試しください。");
+      }
+    } finally {
+      setDeletePending(false);
+    }
+  }
+
   return (
     <>
       <section
@@ -664,6 +708,86 @@ function SnapshotAttendanceContent({ detail }: { detail: SnapshotAttendance }) {
           </dl>
         )}
       </section>
+      <div className="border-t border-border">
+        <Button
+          variant="danger"
+          className="w-full"
+          disabled={deletePending}
+          onClick={openDeleteConfirm}
+        >
+          この公演の記録を消す
+        </Button>
+      </div>
+      <SnapshotDeleteDialog
+        open={confirmOpen}
+        detail={detail}
+        pending={deletePending}
+        error={deleteError}
+        onClose={() => setConfirmOpen(false)}
+        onConfirm={() => void confirmDelete()}
+      />
     </>
+  );
+}
+
+function SnapshotDeleteDialog({ open, detail, pending, error, onClose, onConfirm }: {
+  open: boolean;
+  detail: SnapshotAttendance;
+  pending: boolean;
+  error: string | null;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const stayButtonRef = useRef<HTMLButtonElement | null>(null);
+  const restoreFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (dialog === null) return;
+    if (open) {
+      if (!dialog.open) {
+        const active = document.activeElement;
+        restoreFocusRef.current = active instanceof HTMLElement && active !== document.body ? active : null;
+        if (typeof dialog.showModal === "function") dialog.showModal();
+        else dialog.setAttribute("open", "");
+      }
+      stayButtonRef.current?.focus();
+      return;
+    }
+    if (!dialog.open) return;
+    if (typeof dialog.close === "function") dialog.close();
+    else dialog.removeAttribute("open");
+    const restoreFocus = restoreFocusRef.current;
+    restoreFocusRef.current = null;
+    if (restoreFocus?.isConnected) restoreFocus.focus();
+  }, [open]);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      role="alertdialog"
+      aria-labelledby="snapshot-delete-title"
+      aria-describedby="snapshot-delete-description"
+      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-sm overflow-y-auto rounded-lg border-0 bg-card p-4 text-foreground shadow-[0_8px_24px_rgb(0_0_0/0.5)] backdrop:bg-black/60"
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!pending) onClose();
+      }}
+    >
+      <div className="space-y-4">
+        <h2 id="snapshot-delete-title" className="text-xl font-bold">この公演の記録を消しますか</h2>
+        <p id="snapshot-delete-description" className="text-[15px] leading-7">
+          {snapshotDeleteDescription(detail)}
+        </p>
+        {error !== null && <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-[13px] text-destructive">{error}</p>}
+        <div className="grid grid-cols-2 gap-3">
+          <Button ref={stayButtonRef} variant="outline" disabled={pending} onClick={onClose}>やめる</Button>
+          <Button className="bg-destructive text-background hover:brightness-105" aria-busy={pending} disabled={pending} onClick={onConfirm}>
+            {pending ? <ActionProgress>消しています</ActionProgress> : "消す"}
+          </Button>
+        </div>
+      </div>
+    </dialog>
   );
 }
