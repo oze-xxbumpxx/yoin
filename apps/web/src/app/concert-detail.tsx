@@ -17,6 +17,7 @@ import { RegistrationError } from "./registration";
 import type { ConcertAttendanceList, ConcertChange, ConcertDetail as ConcertDetailResponse, TicketApplication } from "./registration";
 import { ActionProgress, detailClass, newRequestId, LoadError, Notice, RegistrationScreen, registrationMessage, useAction } from "./registration-screen";
 import { concertDaysRemaining, selectSeatApplication, ticketStatusLabels } from "./ticket-utils";
+import { useModalDialog } from "./use-modal-dialog";
 
 const detailChangeLabels: Record<ConcertChange, string> = {
   date: "日付",
@@ -476,30 +477,8 @@ function CancelAttendanceDialog({ open, pending, onClose, onConfirm }: {
   onClose: () => void;
   onConfirm: () => void;
 }) {
-  const dialogRef = useRef<HTMLDialogElement | null>(null);
   const stayButtonRef = useRef<HTMLButtonElement | null>(null);
-  const restoreFocusRef = useRef<HTMLElement | null>(null);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (dialog === null) return;
-    if (open) {
-      if (!dialog.open) {
-        const active = document.activeElement;
-        restoreFocusRef.current = active instanceof HTMLElement && active !== document.body ? active : null;
-        if (typeof dialog.showModal === "function") dialog.showModal();
-        else dialog.setAttribute("open", "");
-      }
-      stayButtonRef.current?.focus();
-      return;
-    }
-    if (!dialog.open) return;
-    if (typeof dialog.close === "function") dialog.close();
-    else dialog.removeAttribute("open");
-    const restoreFocus = restoreFocusRef.current;
-    restoreFocusRef.current = null;
-    if (restoreFocus?.isConnected) restoreFocus.focus();
-  }, [open]);
+  const dialogRef = useModalDialog(open, stayButtonRef);
 
   return (
     <dialog
