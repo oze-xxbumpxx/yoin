@@ -81,11 +81,13 @@ function concertArtworkUrl(artwork: ConcertArtworkId, shape: ConcertArtShape): s
   return artworkUrls[artwork][orientation] ?? artworkUrls[artwork].square ?? "";
 }
 
-export function ConcertArt({ artistColor, artwork, shape, overlay = false, className, imageClassName, children }: {
+export function ConcertArt({ artistColor, artwork, shape, overlay = false, fade = 0, className, imageClassName, children }: {
   artistColor?: string;
   artwork?: ConcertArtworkId;
   shape: ConcertArtShape;
   overlay?: boolean;
+  /** 0から1。絵を余韻の薄れる先（#1c1c1c）へ近づける割合。文字は薄めない */
+  fade?: number;
   className?: string;
   imageClassName?: string;
   children?: ReactNode;
@@ -95,6 +97,7 @@ export function ConcertArt({ artistColor, artwork, shape, overlay = false, class
   return (
     <div data-slot="concert-art" data-artwork={selected} data-shape={shape} className={cn("relative isolate overflow-hidden bg-secondary", shapeClasses[shape], className)}>
       <img alt="" src={concertArtworkUrl(selected, shape)} draggable={false} className={cn("absolute inset-0 size-full object-cover", squareCroppedWide && "object-top", imageClassName)} />
+      {fade > 0 && <div data-slot="concert-art-fade" aria-hidden="true" className="absolute inset-0 bg-[#1c1c1c]" style={{ opacity: fade }} />}
       {overlay && <div data-slot="concert-art-overlay" aria-hidden="true" className="absolute inset-0" style={{ background: concertArtTextOverlay }} />}
       {children !== undefined && children !== null ? <div className="relative z-10 size-full">{children}</div> : null}
     </div>
