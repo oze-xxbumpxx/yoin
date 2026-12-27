@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Button } from "../components/ui/button";
+import { addAndFocus } from "../components/ui/focus-added";
 import { concertErrorText, useCatalogApi } from "./concert-screen-utils";
 import { RegistrationError } from "./registration";
 import type { Artist, ArtistPatch, ConcertDetail, ConcertPatch, TourPatch, Venue, VenuePatch } from "./registration";
@@ -314,13 +315,16 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
           <section className="space-y-3" aria-labelledby="edit-concert-artists">
             <div className="flex items-center justify-between gap-2">
               <h3 id="edit-concert-artists" className="text-[13px] font-bold">出演順のアーティスト</h3>
-              <Button variant="outline" className="min-h-11 px-3 text-[13px]" disabled={artistEntries.length >= 20} onClick={() => setArtistEntries((entries) => [...entries, {
-                key: newRequestId(), mode: artists.length > 0 ? "existing" : "new", artistId: artists[0]?.id ?? "", name: "", color: artistColors[0],
-              }])}>アーティストを追加</Button>
+              <Button variant="outline" className="min-h-11 px-3 text-[13px]" disabled={artistEntries.length >= 20} onClick={() => {
+                const key = newRequestId();
+                addAndFocus(key, () => setArtistEntries((entries) => [...entries, {
+                  key, mode: artists.length > 0 ? "existing" : "new", artistId: artists[0]?.id ?? "", name: "", color: artistColors[0],
+                }]));
+              }}>アーティストを追加</Button>
             </div>
             {artistEntries.length >= 20 && <p className={detailClass}>アーティストは20人までです。</p>}
             {artistEntries.length === 0 && <p className={detailClass}>アーティストは選んでいません。</p>}
-            {artistEntries.map((entry, index) => <section key={entry.key} aria-label={`${index + 1}番目のアーティスト`} className="space-y-2 border-t border-border/20 pt-3">
+            {artistEntries.map((entry, index) => <section key={entry.key} data-added-key={entry.key} aria-label={`${index + 1}番目のアーティスト`} className="space-y-2 border-t border-border/20 pt-3">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-[13px] font-bold">{index + 1}番目</p>
                 <div className="flex gap-1">
