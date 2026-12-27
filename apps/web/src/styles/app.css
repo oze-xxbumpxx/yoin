@@ -125,6 +125,9 @@
     min-width: 0;
     max-width: 100%;
     min-height: 3rem;
+    /* appearance: noneにするとiPhoneは値を上に寄せるので、行の高さと上下の余白で中央にする */
+    padding-block: 0.6875rem;
+    line-height: 1.5rem;
   }
 
   input::-webkit-date-and-time-value {
@@ -334,40 +337,11 @@ select:not(.appearance-none) {
   .stage-ticket dl > div { display: flex; align-items: baseline; gap: 6px; }
   .stage-ticket dt { font-size: 11px; letter-spacing: .08em; }
 
-  .past-concert-ticket {
-    --image-height: 108px;
-    --cutouts:
-      radial-gradient(circle 5.5px at 0 var(--image-height), transparent 5px, black 5.5px),
-      radial-gradient(circle 5.5px at 100% var(--image-height), transparent 5px, black 5.5px);
-    background: var(--surface);
-    border-radius: 14px;
-  }
-
-  .stage-ticket, .past-concert-ticket {
+  .stage-ticket {
     -webkit-mask-image: var(--cutouts);
     -webkit-mask-composite: source-in;
     mask-image: var(--cutouts);
     mask-composite: intersect;
-  }
-
-  .ticket-preview { --image-height: 91px; }
-
-  .ticket-scene {
-    height: var(--image-height);
-    background: var(--past-ticket-color, var(--raised));
-    color: var(--past-ticket-ink, var(--text));
-  }
-  .ticket-scene time {
-    height: 100%;
-    color: white;
-    background: linear-gradient(155deg, rgb(10 6 24 / 86%), transparent 65%);
-    text-shadow: 0 1px 4px rgb(8 6 27 / 85%);
-  }
-  .ticket-scene::after {
-    content: "";
-    position: absolute;
-    inset: auto 8px 0;
-    border-bottom: 1px dashed rgb(255 255 255 / 42%);
   }
 
   .app-bottom-nav {
@@ -406,7 +380,6 @@ select:not(.appearance-none) {
   .group\/layout > main:has([data-group-shell]) { padding-block: 0; }
   [data-concert-home] h1 { outline: none; }
   [data-group-shell]:has([data-concert-home]) { gap: 16px; }
-  [data-group-shell]:has([data-concert-home]) > :has(> nav) { padding-top: 4px; }
 
   .bg-card {
     background-color: var(--card);
