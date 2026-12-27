@@ -6,7 +6,7 @@
 
 番号は出典へのリンクで、論点の記録は`<機能名>/<論点のid>`、ADRは`ADR-0008/3`の形。ADRの選んだ案と推奨と同じかは、ADRの本文と論点の記録にある。
 
-## 大関さんの決定（239件）
+## 大関さんの決定（248件）
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
@@ -171,6 +171,15 @@
 | [group-management/gi-snapshot-time](../discussions/group-management.md) | 設計判断 | 写しに入れる時刻を、受け付けた時刻と実行した時刻のどちらにするか | A）片づけを受け付けた時刻 | 同じ | 2026-12-25 |
 | [group-management/gi-leave-overtaken](../discussions/group-management.md) | 設計判断 | 抜ける・外す片づけの途中で、解散か退会が先に終わったらどうするか | A）失敗にせず、画像の12時間後の予定だけを書いて終える | 同じ | 2026-12-25 |
 | [group-management/gi-empty-prefix-progress](../discussions/group-management.md) | 設計判断 | 画像の置き場が多い退会で、どこまで調べたかをどう残すか | A）空と確かめた置き場を、12時間後の予定へ先に移して片づけの記録から外す | 同じ | 2026-12-25 |
+| [group-management/gi-snapshot-delete-failure-copy](../discussions/group-management.md) | 画面の体験 | 写しの削除が404以外で失敗したとき、どう案内するか | A）「通信を確かめて、時間をおいてもう一度お試しください。」とだけ出し、確かめを開いたままにする | 同じ | 2026-12-27 |
+| [group-management/gi-preview-closing](../discussions/group-management.md) | アプリの決まり | 片づけが始まったグループで、消えるものの件数を数えるか | A）409 `group_closing`で断る | 同じ | 2026-12-26 |
+| [group-management/gi-create-retry-id](../discussions/group-management.md) | アプリの決まり | グループを作る送信が失敗したあと、同じ送信とみなすのはどこまでか | A）同じ名前なら同じ作成、名前を変えたら別の作成とし、シートを閉じて開き直しても切り替えの画面にいるあいだは覚える | 同じ | 2026-12-26 |
+| [group-management/gi-removal-extra-rows](../discussions/group-management.md) | 画面の体験 | 外す確かめの「消えるもの」に、見本に無い種類も出すか | A）0件でないときだけ、別の行で出す | 同じ | 2026-12-27 |
+| [group-management/gi-leave-draft-rows](../discussions/group-management.md) | 画面の体験 | 抜ける・解散の確かめで、下書きの件数をどう出すか | A）グッズの下書きは「頼んだグッズと下書き」に、公演やセトリの下書きは別の行に出す | 同じ | 2026-12-27 |
+| [group-management/gi-leave-owner-changed](../discussions/group-management.md) | 画面の体験 | 抜ける送信が「見つからない」と返り、グループは残っているとき、どう案内するか | A）「次のオーナーの候補が変わりました。最新の候補を確かめてください。」と出し、選び直してもらう | 同じ | 2026-12-27 |
+| [group-management/gi-withdraw-lost-rows](../discussions/group-management.md) | 画面の体験 | 退会の確かめで、件数をどの行に分けるか | A）「同行者として入っている記録」と「あなたに渡す予定のチケット」を別の行にする | 同じ | 2026-12-27 |
+| [group-management/gi-unavailable-check](../discussions/group-management.md) | 設計判断 | グループが開けないことを、どこで確かめるか | A）グループの画面を束ねる1か所で確かめる。画面を移ったときと、APIがグループを見つからないと返したときに調べ、結果を待つあいだは今の画面を出しておく | 同じ | 2026-12-27 |
+| [group-management/gi-unavailable-snapshot-link](../discussions/group-management.md) | アプリの決まり | グループを離れたあと、写しの参戦記録のURLを開けるようにするか | A）本人の写しだけは、読み取り専用で開ける | 同じ | 2026-12-27 |
 | [human-decisions/hd-scope](../discussions/human-decisions.md) | 設計判断 | 人が決める範囲をどう書くか | A）発表の5つの領域をyoinの言葉で書き、領域ごとに「AIが出すもの」「大関さんが決めるもの」と例を付ける | 同じ | 2026-11-30 |
 | [human-decisions/hd-register](../discussions/human-decisions.md) | 設計判断 | 決めたことをどこに固めるか | A）決定の台帳（`docs/decisions/register.md`）を1本作り、ADRと論点の記録の決定からスクリプトで作る。大関さんの決定とAIの仮決定を別の段に分け、決定ごとに番号を振る | 同じ | 2026-11-30 |
 | [human-decisions/hd-during](../discussions/human-decisions.md) | 設計判断 | 実装の途中で、設計書に無い判断が出たらどうするか | C）決める範囲のうち戻しにくい判断（DB、認可、データを消す処理、リマインド、費用、秘密の値）は、Aのとおり止まって聞く。ほかはBのとおり仮に決めてPRに書く | 同じ | 2026-11-30 |
@@ -250,7 +259,7 @@
 | [verification-pipeline/count-escapes](../discussions/verification-pipeline.md) | 設計判断 | 見逃しと誤検知を、どう数えるか | A）機械が数える。見逃しの候補は、マージから14日以内の`fix:`、`fix(`、`Revert`、`revert:`で、同じファイルを1つ以上変えたPRである。ラベル`not-escape`が無い限り数える。規則で見えない分は、任意のIssueも数える。誤検知は、同じコミットで`Quality`が失敗したあと再実行で成功したものと、ラベル`false-positive`である。`size-exception`は数えない。広げる月は、見逃し0件、誤検知率20%以下、`Quality`が失敗したPRが5件以上、見本の見逃し0件である。見逃し0件の判定は、測る月が終わってから14日後にする。月の終わりにマージされたPRも、14日を全部数える。広げるかは持ち主が決める。この段階では変数を作らない | 同じ | 2026-12-05 |
 | [verification-pipeline/guard-tests](../discussions/verification-pipeline.md) | 設計判断 | 安全を守る試験と、行を減らす変更を、自動マージするか | A）自動マージ、レビューの判定、hookを守る試験と`tests/ci/`は対象外にする。ファイルの削除と、試験で削除行が追加行より多い変更は、人がマージする | 同じ | 2026-12-07 |
 
-## AIの仮決定（63件）
+## AIの仮決定（62件）
 
 大関さんが異議なしで承認するか、PRのマージで決定に移るまで、決まったこととして扱わない。
 
@@ -293,7 +302,6 @@
 | [first-slice/aborted-revocation-retention-start](../discussions/first-slice.md) | 設計判断 | 中止した失効の記録の90日をどこから数えるか | A）中止した記録は、作った時刻から90日で消す | （推奨で仮に決めた） |  |
 | [first-slice/push-redirect-status-retry](../discussions/first-slice.md) | 設計判断 | Pushサービスの3xx応答をどう扱うか | A）一時失敗として送り直す | （推奨で仮に決めた） |  |
 | [first-slice/push-service-ttl](../discussions/first-slice.md) | 設計判断 | Pushサービスに通知をどのくらい預けるか | A）送信を始めた時刻から`recover_until`までの残り秒数を`TTL`にする | （推奨で仮に決めた） |  |
-| [group-management/gi-snapshot-delete-failure-copy](../discussions/group-management.md) | 画面の体験 | 写しの削除が404以外で失敗したとき、どう案内するか | A）「通信を確かめて、時間をおいてもう一度お試しください。」とだけ出し、確かめを開いたままにする | （推奨で仮に決めた） | 2026-12-26 |
 | [merch/md-image-cache-actual](../discussions/merch.md) | 設計判断 | 画像の応答が`no-store`に書き換わることを、受け入れるか | A）いまの`no-store`を受け入れ、設計と試験の書き方を実際に合わせる | （推奨で仮に決めた） | 2026-12-24 |
 | [merch/mp-image-unavailable-copy](../discussions/merch.md) | 画面の体験 | R2の読み書きに失敗したときの共通画面文を、どうするか | A）「写真を読み書きできませんでした。しばらくしてからやり直してください。」にする | （推奨で仮に決めた） | 2026-12-20 |
 | [merch/mp-image-confirmation-retry-started-at](../discussions/merch.md) | 設計判断 | 確定中の行をやり直すとき、started_atをどうするか | A）確定中の行は1つに保ち、やり直しのたびに`started_at`をその回の時刻へ更新する。APIは自分の`batch()`に書いた時刻を使う | （推奨で仮に決めた） | 2026-12-21 |
