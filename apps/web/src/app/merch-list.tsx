@@ -22,11 +22,15 @@ import type {
   MerchListItem,
 } from "./merch-api";
 import {
+  createMerchPreviewUrl,
   formatMerchAmount,
   formatMerchQuantity,
   formatMerchTotalQuantity,
+  merchDraftMatchesConcert,
+  merchImageLimitError,
   merchImagesPausedMessage,
   merchItemInitial,
+  parseMerchPrice,
 } from "./merch-utils";
 import {
   ActionProgress,
@@ -62,10 +66,8 @@ type MerchItemSaveInput = {
   basePrice: number | null;
 };
 
-const priceMax = 999_999;
 const quantityMin = 1;
 const quantityMax = 99;
-const priceErrorMessage = "価格は0〜999,999円で入力してください。";
 const quantityErrorMessage = "欲しい数は1〜99で入力してください。";
 const photoLimitMessage = "今は写真を追加できません";
 
@@ -77,29 +79,11 @@ function encodedConcertPath(groupId: string, concertId: string) {
   return `/groups/${encodeURIComponent(groupId)}/concerts/${encodeURIComponent(concertId)}`;
 }
 
-function draftMatchesConcert(draft: MerchDraft, concert: ConcertDetail) {
-  if (draft.owner.kind === "concert") return draft.owner.id === concert.id;
-  return concert.tour?.id === draft.owner.id;
-}
-
 function screenErrorMessage(error: unknown) {
   if (error instanceof RegistrationError && error.code === "not_found") {
     return "品目か公演が見つかりません。すでに削除されている可能性があります。";
   }
   return registrationMessage(error);
-}
-
-function imageLimitError(error: unknown) {
-  return error instanceof RegistrationError && error.code === "limit_reached";
-}
-
-function parsePriceInput(value: string) {
-  const trimmed = value.trim();
-  if (trimmed === "") return { price: null, error: null as string | null };
-  if (!/^\d+$/u.test(trimmed)) return { price: null, error: priceErrorMessage };
-  const price = Number(trimmed);
-  if (!Number.isSafeInteger(price) || price > priceMax) return { price: null, error: priceErrorMessage };
-  return { price, error: null as string | null };
 }
 
 function priceInputValue(price: number | null) {
@@ -108,7 +92,7 @@ function priceInputValue(price: number | null) {
 
 function syncedItemForm(current: ItemFormState, item: MerchListItem): ItemFormState {
   const nextName = current.baseName !== item.name && current.name.trim() === current.baseName ? item.name : current.name;
-  const parsedPrice = parsePriceInput(current.priceInput);
+  const parsedPrice = parseMerchPrice(current.priceInput);
   const priceUntouched = parsedPrice.error === null && parsedPrice.price === current.basePrice;
   const nextPriceInput = current.basePrice !== item.price && priceUntouched ? priceInputValue(item.price) : current.priceInput;
   if (
@@ -162,14 +146,6 @@ function deletionImpactText(impact: MerchDeletionImpact) {
   if (buyerNames.length > 0) parts.push(`購入担当（${buyerNames.map((name) => `${name}さん`).join("、")}）の記録`);
   if (parts.length === 0) return null;
   return `${parts.join("と、")}が消えます。`;
-}
-
-function createPreviewUrl(blob: Blob) {
-  try {
-    return typeof URL.createObjectURL === "function" ? URL.createObjectURL(blob) : null;
-  } catch {
-    return null;
-  }
 }
 
 function PhotoIcon({ className = "size-5" }: { className?: string }) {
@@ -475,7 +451,7 @@ function MerchItemSheet({ open, item, members, imagesPaused, pending, pendingAct
       URL.revokeObjectURL(cropPreviewUrlRef.current);
       cropPreviewUrlRef.current = null;
     }
-    const nextUrl = next === null ? null : createPreviewUrl(next.blob);
+    const nextUrl = next === null ? null : createMerchPreviewUrl(next.blob);
     cropPreviewUrlRef.current = nextUrl;
     cropRef.current = next;
     setCropPreviewUrl(nextUrl);
@@ -490,7 +466,7 @@ function MerchItemSheet({ open, item, members, imagesPaused, pending, pendingAct
   const currentForm = storedForm === null ? null : syncedItemForm(storedForm, item);
   const formName = currentForm?.name ?? "";
   const formPriceInput = currentForm?.priceInput ?? "";
-  const parsedPrice = parsePriceInput(formPriceInput);
+  const parsedPrice = parseMerchPrice(formPriceInput);
   const itemDirty = parsedPrice.error !== null ||
     formName.trim() !== (currentForm?.baseName ?? item.name) ||
     parsedPrice.price !== (currentForm?.basePrice ?? item.price) ||
@@ -706,7 +682,7 @@ export function MerchList() {
       setData({
         concert,
         list,
-        drafts: drafts.filter((draft) => draftMatchesConcert(draft, concert)),
+        drafts: drafts.filter((draft) => merchDraftMatchesConcert(draft, concert)),
         members,
       });
       setMissing(false);
@@ -794,14 +770,14 @@ export function MerchList() {
     try {
       if (input.crop !== null) patch.uploadKey = await uploadKeyForCrop(item, input.crop);
     } catch (error) {
-      if (imageLimitError(error)) return "image_limit";
+      if (merchImageLimitError(error)) return "image_limit";
       throw error;
     }
     if (Object.keys(patch).length === 0) return "saved";
     try {
       await api.updateMerchItem(groupId, item.id, patch);
     } catch (error) {
-      if (imageLimitError(error)) return "image_limit";
+      if (merchImageLimitError(error)) return "image_limit";
       throw error;
     }
     cropUploadRef.current = null;
