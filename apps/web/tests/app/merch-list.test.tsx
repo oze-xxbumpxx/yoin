@@ -625,6 +625,20 @@ describe("MW-19 S-15 item edit", () => {
   });
 });
 
+describe("item sheet focus restore", () => {
+  it("returns focus to the opening item button when the sheet closes", async () => {
+    renderMerchList();
+
+    const opener = await screen.findByRole("button", { name: /Tシャツ/u });
+    opener.focus();
+    fireEvent.click(opener);
+    const dialog = await screen.findByRole("dialog", { name: "Tシャツ" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "閉じる" }));
+
+    await waitFor(() => expect(document.activeElement).toBe(opener));
+  });
+});
+
 describe("MW-20 S-15 drafts", () => {
   it("shows only own drafts for this concert or tour, links to them, deletes them, and reloads", async () => {
     let drafts = [
