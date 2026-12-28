@@ -619,6 +619,89 @@ describe("TW ticket distribution sheet", () => {
     expect(screen.getByRole("dialog", { name: "スマチケの分配" })).toBeTruthy();
     expect(control.getAttribute("aria-pressed")).toBe("true");
   });
+
+  it("opens with focus on close and restores focus to the opener", async () => {
+    renderTicketDetail(ticketApplication({ quantity: 1 }));
+    const opener = await screen.findByRole("button", { name: /分配先を記録/u });
+    opener.focus();
+    fireEvent.click(opener);
+    const dialog = await screen.findByRole("dialog", { name: "スマチケの分配" });
+    expect(dialog.getAttribute("aria-labelledby")).toBe("ticket-distribution-sheet-title");
+    expect(document.getElementById("ticket-distribution-sheet-title")?.textContent).toBe("スマチケの分配");
+    expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "閉じる" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "閉じる" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "スマチケの分配" })).toBeNull());
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it("toggles the recipient picker and labels the current user as 自分", async () => {
+    renderTicketDetail(ticketApplication({ quantity: 1, saleName: null }));
+    const dialog = await openSheet();
+    expect(dialog.textContent).toContain("受付名なし 1枚");
+    const rowButton = within(dialog).getByRole("button", { name: "1枚目の渡し先を選ぶ" });
+    await waitFor(() => expect((rowButton as HTMLButtonElement).disabled).toBe(false));
+    expect(rowButton.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(rowButton);
+    expect(rowButton.getAttribute("aria-expanded")).toBe("true");
+    expect(within(dialog).getByRole("radio", { name: "自分（User）" })).toBeTruthy();
+    fireEvent.click(rowButton);
+    expect(rowButton.getAttribute("aria-expanded")).toBe("false");
+    expect(within(dialog).queryByRole("radiogroup", { name: "1枚目の渡し先" })).toBeNull();
+  });
+
+  it("trims a guest name and sends a blank guest name as null", async () => {
+    const application = ticketApplication({ quantity: 2 });
+    const saveTicketDistributions = vi.fn(async (_groupId: string, _applicationId: string, _input: unknown) => application);
+    renderTicketDetail(application, { saveTicketDistributions });
+    const dialog = await openSheet();
+    await openRecipientPicker(dialog, 1);
+    fireEvent.change(within(dialog).getByLabelText("yoinを使っていない人の名前"), { target: { value: "  母  " } });
+    await openRecipientPicker(dialog, 2);
+    fireEvent.change(within(dialog).getByLabelText("yoinを使っていない人の名前"), { target: { value: "   " } });
+    await clickSave(dialog);
+    await waitFor(() => expect(saveTicketDistributions).toHaveBeenCalledTimes(1));
+    expect(saveTicketDistributions.mock.calls[0]?.[2]).toMatchObject({
+      items: [
+        { seq: 1, userId: null, guestName: "母", distributed: false },
+        { seq: 2, userId: null, guestName: null, distributed: false },
+      ],
+    });
+  });
+
+  it("shows the member-list loading text and keeps save disabled until members arrive", async () => {
+    const request = deferred<Member[]>();
+    renderTicketDetail(ticketApplication({ quantity: 1 }), { members: vi.fn(() => request.promise) });
+    const dialog = await openSheet();
+    expect(within(dialog).getByText("メンバー一覧を読み込んでいます。")).toBeTruthy();
+    expect((within(dialog).getByRole("button", { name: "保存する" }) as HTMLButtonElement).disabled).toBe(true);
+    request.resolve(members);
+    await waitFor(() => expect((within(dialog).getByRole("button", { name: "保存する" }) as HTMLButtonElement).disabled).toBe(false));
+    expect(within(dialog).queryByText("メンバー一覧を読み込んでいます。")).toBeNull();
+  });
+
+  it("keeps the sheet open after a generic save failure and reloads when pickupMethod is invalid", async () => {
+    const initial = ticketApplication({ quantity: 1 });
+    const updated = ticketApplication({
+      quantity: 1,
+      pickupMethod: "convenience",
+      updatedAt: "2027-01-01T11:00:00.000+09:00",
+    });
+    const read = vi.fn(async () => initial);
+    const saveTicketDistributions = vi.fn()
+      .mockRejectedValueOnce(new RegistrationError(500, "internal"))
+      .mockRejectedValueOnce(new RegistrationError(422, "invalid_input", [{ path: "pickupMethod", code: "invalid_state" }]));
+    renderTicketDetail(initial, { ticketApplication: read, saveTicketDistributions });
+    const dialog = await openSheet();
+    await clickSave(dialog);
+    expect(await within(dialog).findByText("処理できませんでした。時間をおいて、もう一度お試しください。")).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "スマチケの分配" })).toBeTruthy();
+    expect(screen.queryByText("internal")).toBeNull();
+    read.mockResolvedValue(updated);
+    await clickSave(dialog);
+    await waitFor(() => expect(screen.queryByRole("button", { name: /分配先を記録/u })).toBeNull());
+    expect(screen.getByText("申込の状態か受取方法が変わっています。最新の内容を読み直しました。")).toBeTruthy();
+    expect(screen.queryByRole("dialog", { name: "スマチケの分配" })).toBeNull();
+  });
 });
 
 describe("申込の削除", () => {

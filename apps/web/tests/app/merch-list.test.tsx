@@ -209,6 +209,41 @@ describe("MW-16 S-15 own requested quantity", () => {
   });
 });
 
+describe("MW-16 S-15 quantity of the next item", () => {
+  it("shows the next item's quantity from the moment its sheet opens", async () => {
+    const towel = merchItem({
+      id: "00000000-0000-7000-8000-000000000403",
+      name: "タオル",
+      position: 2,
+      myQuantity: 0,
+      requests: [],
+    });
+    renderMerchList({ list: merchList({ tourItems: [merchItem({ myQuantity: 2 }), towel] }) });
+    const first = await openFirstItem();
+    fireEvent.click(within(first).getByRole("button", { name: "閉じる" }));
+
+    const prototype = HTMLDialogElement.prototype;
+    const original = Object.getOwnPropertyDescriptor(prototype, "showModal");
+    const valuesAtOpen: string[] = [];
+    Object.defineProperty(prototype, "showModal", {
+      configurable: true,
+      value(this: HTMLDialogElement) {
+        const input = this.querySelector<HTMLInputElement>("#merch-quantity-input");
+        if (input !== null) valuesAtOpen.push(input.value);
+        this.setAttribute("open", "");
+      },
+    });
+    try {
+      await openFirstItem("タオル");
+    } finally {
+      if (original === undefined) Reflect.deleteProperty(prototype, "showModal");
+      else Object.defineProperty(prototype, "showModal", original);
+    }
+
+    expect(valuesAtOpen).toEqual(["1"]);
+  });
+});
+
 describe("MW-17 S-15 buyer assignment", () => {
   it("assigns a current member with PUT and clears the buyer with DELETE", async () => {
     let list = merchList();

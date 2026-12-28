@@ -402,81 +402,18 @@ function LeaveConfirmScreen({
         (lastMember || noOwnerCandidate ? (
           <LastMemberGuidance onOpenDisband={onOpenDisband} onBack={onBack} />
         ) : (
-          <>
-            {preview.activeTickets.length > 0 && (
-              <ActiveTickets tickets={preview.activeTickets} />
-            )}
-            {ownerLeaving && (
-              <section className="space-y-3" aria-labelledby="leave-next-owner">
-                <h2 id="leave-next-owner" className="text-[15px] font-bold">
-                  次のオーナー
-                </h2>
-                <div
-                  role="radiogroup"
-                  aria-labelledby="leave-next-owner"
-                  className="overflow-hidden rounded-2xl bg-card"
-                >
-                  {candidates.map((candidate, index) => {
-                    const checked = selectedCandidate?.userId === candidate.userId;
-                    return (
-                      <label
-                        key={candidate.userId}
-                        className="flex cursor-pointer items-center gap-3 border-t border-border px-4 py-3 first:border-t-0"
-                      >
-                        <InitialAvatar
-                          name={candidate.displayName}
-                          color={memberColor(candidate.userId)}
-                        />
-                        <span className="min-w-0 flex-1 truncate font-bold">
-                          {candidate.displayName}
-                        </span>
-                        {index === 0 && (
-                          <span className="shrink-0 text-[13px] text-muted-foreground">
-                            一番前から参加
-                          </span>
-                        )}
-                        <input
-                          type="radio"
-                          name="leave-next-owner-candidate"
-                          className="peer sr-only"
-                          checked={checked}
-                          disabled={pending}
-                          onChange={() => setSelectedOwnerId(candidate.userId)}
-                        />
-                        <span
-                          aria-hidden="true"
-                          className={`grid size-6 shrink-0 place-items-center rounded-full border-2 peer-focus-visible:outline-2 peer-focus-visible:outline-ring ${checked ? "border-accent" : "border-muted-foreground"}`}
-                        >
-                          {checked && <span className="size-2.5 rounded-full bg-accent" />}
-                        </span>
-                      </label>
-                    );
-                  })}
-                </div>
-              </section>
-            )}
-            <section className="space-y-3" aria-labelledby="leave-impact">
-              <h2 id="leave-impact" className="text-[15px] font-bold">
-                抜けるとどうなるか
-              </h2>
-              <ErasureImpact preview={preview} kind="leave" />
-            </section>
-            <Notice message={submitMessage} />
-            <Button
-              className="w-full bg-destructive text-background hover:brightness-105"
-              aria-busy={pending}
-              disabled={pending || (ownerLeaving && selectedCandidate === null)}
-              onClick={submitLeave}
-            >
-              {pending ? (
-                <ActionProgress>送っています</ActionProgress>
-              ) : retrySubmit ? (
-                "もう一度送る"
-              ) : (
-                leaveLabel
-              )}
-            </Button>
-          </>
+          <LeaveConfirmReady
+            preview={preview}
+            ownerLeaving={ownerLeaving}
+            candidates={candidates}
+            selectedCandidate={selectedCandidate}
+            pending={pending}
+            retrySubmit={retrySubmit}
+            submitMessage={submitMessage}
+            leaveLabel={leaveLabel}
+            onSelectOwner={setSelectedOwnerId}
+            onSubmit={submitLeave}
+          />
         ))}
     </RegistrationScreen>
   );
@@ -523,6 +460,129 @@ function LastMemberGuidance({
         </Button>
       </div>
     </div>
+  );
+}
+
+function LeaveConfirmReady({
+  preview,
+  ownerLeaving,
+  candidates,
+  selectedCandidate,
+  pending,
+  retrySubmit,
+  submitMessage,
+  leaveLabel,
+  onSelectOwner,
+  onSubmit,
+}: {
+  preview: RemovalPreview;
+  ownerLeaving: boolean;
+  candidates: RemovalPreview["nextOwnerCandidates"];
+  selectedCandidate: { userId: string; displayName: string } | null;
+  pending: boolean;
+  retrySubmit: boolean;
+  submitMessage: string | null;
+  leaveLabel: string;
+  onSelectOwner: (userId: string) => void;
+  onSubmit: () => void;
+}) {
+  return (
+    <>
+      {preview.activeTickets.length > 0 && (
+        <ActiveTickets tickets={preview.activeTickets} />
+      )}
+      {ownerLeaving && candidates !== null && (
+        <LeaveNextOwnerPicker
+          candidates={candidates}
+          selectedCandidate={selectedCandidate}
+          pending={pending}
+          onSelect={onSelectOwner}
+        />
+      )}
+      <section className="space-y-3" aria-labelledby="leave-impact">
+        <h2 id="leave-impact" className="text-[15px] font-bold">
+          抜けるとどうなるか
+        </h2>
+        <ErasureImpact preview={preview} kind="leave" />
+      </section>
+      <Notice message={submitMessage} />
+      <Button
+        className="w-full bg-destructive text-background hover:brightness-105"
+        aria-busy={pending}
+        disabled={pending || (ownerLeaving && selectedCandidate === null)}
+        onClick={onSubmit}
+      >
+        {pending ? (
+          <ActionProgress>送っています</ActionProgress>
+        ) : retrySubmit ? (
+          "もう一度送る"
+        ) : (
+          leaveLabel
+        )}
+      </Button>
+    </>
+  );
+}
+
+function LeaveNextOwnerPicker({
+  candidates,
+  selectedCandidate,
+  pending,
+  onSelect,
+}: {
+  candidates: NonNullable<RemovalPreview["nextOwnerCandidates"]>;
+  selectedCandidate: { userId: string; displayName: string } | null;
+  pending: boolean;
+  onSelect: (userId: string) => void;
+}) {
+  return (
+    <section className="space-y-3" aria-labelledby="leave-next-owner">
+      <h2 id="leave-next-owner" className="text-[15px] font-bold">
+        次のオーナー
+      </h2>
+      <div
+        role="radiogroup"
+        aria-labelledby="leave-next-owner"
+        className="overflow-hidden rounded-2xl bg-card"
+      >
+        {candidates.map((candidate, index) => {
+          const checked = selectedCandidate?.userId === candidate.userId;
+          return (
+            <label
+              key={candidate.userId}
+              className="flex cursor-pointer items-center gap-3 border-t border-border px-4 py-3 first:border-t-0"
+            >
+              <InitialAvatar
+                name={candidate.displayName}
+                color={memberColor(candidate.userId)}
+              />
+              <span className="min-w-0 flex-1 truncate font-bold">
+                {candidate.displayName}
+              </span>
+              {index === 0 && (
+                <span className="shrink-0 text-[13px] text-muted-foreground">
+                  一番前から参加
+                </span>
+              )}
+              <input
+                type="radio"
+                name="leave-next-owner-candidate"
+                className="peer sr-only"
+                checked={checked}
+                disabled={pending}
+                onChange={() => onSelect(candidate.userId)}
+              />
+              <span
+                aria-hidden="true"
+                className={`grid size-6 shrink-0 place-items-center rounded-full border-2 peer-focus-visible:outline-2 peer-focus-visible:outline-ring ${checked ? "border-accent" : "border-muted-foreground"}`}
+              >
+                {checked && <span className="size-2.5 rounded-full bg-accent" />}
+              </span>
+            </label>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 
@@ -678,51 +738,90 @@ function DisbandConfirmScreen({
       )}
       {loading && <p className={detailClass}>読み込んでいます。</p>}
       {preview !== null && (
-        <form className="space-y-6" onSubmit={submit}>
-          <p className="text-[15px]">
-            <strong className="font-bold">{expectedName}</strong>を、全員が使えなくなります。元には戻せません。
-          </p>
-          {preview.activeTickets.length > 0 && (
-            <ActiveTickets tickets={preview.activeTickets} />
-          )}
-          <ErasureImpact preview={preview} kind="disband" />
-          <div className="space-y-3">
-            <p className="text-[15px]">
-              確かめのため、グループ名「{expectedName}」を入力してください。
-            </p>
-            <label htmlFor="disband-group-name" className="sr-only">
-              グループ名
-            </label>
-            <input
-              id="disband-group-name"
-              value={name}
-              placeholder="グループ名"
-              disabled={pending || reloadingName}
-              onChange={(event) => {
-                setName(event.currentTarget.value);
-                setSubmitMessage(null);
-              }}
-              className="block min-h-12 w-full min-w-0 rounded-2xl border border-input bg-secondary px-4 text-base font-normal shadow-inner focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-60"
-            />
-          </div>
-          <Notice message={submitMessage} />
-          <Button
-            type="submit"
-            className={`w-full ${canSubmit ? "bg-destructive text-background hover:brightness-105" : "bg-secondary text-muted-foreground"}`}
-            aria-busy={pending}
-            disabled={!canSubmit}
-          >
-            {pending ? (
-              <ActionProgress>送っています</ActionProgress>
-            ) : retrySubmit ? (
-              "もう一度送る"
-            ) : (
-              "解散する"
-            )}
-          </Button>
-        </form>
+        <DisbandConfirmForm
+          preview={preview}
+          expectedName={expectedName}
+          name={name}
+          pending={pending}
+          reloadingName={reloadingName}
+          submitMessage={submitMessage}
+          retrySubmit={retrySubmit}
+          canSubmit={canSubmit}
+          onNameChange={(value) => {
+            setName(value);
+            setSubmitMessage(null);
+          }}
+          onSubmit={submit}
+        />
       )}
     </RegistrationScreen>
+  );
+}
+
+function DisbandConfirmForm({
+  preview,
+  expectedName,
+  name,
+  pending,
+  reloadingName,
+  submitMessage,
+  retrySubmit,
+  canSubmit,
+  onNameChange,
+  onSubmit,
+}: {
+  preview: DisbandPreview;
+  expectedName: string;
+  name: string;
+  pending: boolean;
+  reloadingName: boolean;
+  submitMessage: string | null;
+  retrySubmit: boolean;
+  canSubmit: boolean;
+  onNameChange: (value: string) => void;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+}) {
+  return (
+    <form className="space-y-6" onSubmit={onSubmit}>
+      <p className="text-[15px]">
+        <strong className="font-bold">{expectedName}</strong>を、全員が使えなくなります。元には戻せません。
+      </p>
+      {preview.activeTickets.length > 0 && (
+        <ActiveTickets tickets={preview.activeTickets} />
+      )}
+      <ErasureImpact preview={preview} kind="disband" />
+      <div className="space-y-3">
+        <p className="text-[15px]">
+          確かめのため、グループ名「{expectedName}」を入力してください。
+        </p>
+        <label htmlFor="disband-group-name" className="sr-only">
+          グループ名
+        </label>
+        <input
+          id="disband-group-name"
+          value={name}
+          placeholder="グループ名"
+          disabled={pending || reloadingName}
+          onChange={(event) => onNameChange(event.currentTarget.value)}
+          className="block min-h-12 w-full min-w-0 rounded-2xl border border-input bg-secondary px-4 text-base font-normal shadow-inner focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-60"
+        />
+      </div>
+      <Notice message={submitMessage} />
+      <Button
+        type="submit"
+        className={`w-full ${canSubmit ? "bg-destructive text-background hover:brightness-105" : "bg-secondary text-muted-foreground"}`}
+        aria-busy={pending}
+        disabled={!canSubmit}
+      >
+        {pending ? (
+          <ActionProgress>送っています</ActionProgress>
+        ) : retrySubmit ? (
+          "もう一度送る"
+        ) : (
+          "解散する"
+        )}
+      </Button>
+    </form>
   );
 }
 
