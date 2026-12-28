@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import type { Dispatch, FormEvent, RefObject, SetStateAction } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { ImageCropper } from "../components/merch/image-cropper";
@@ -114,6 +114,16 @@ function screenErrorMessage(error: unknown) {
   return registrationMessage(error);
 }
 
+type CatalogApi = NonNullable<ReturnType<typeof useCatalogApi>>;
+type SaveDraftResult =
+  | { kind: "saved"; draft: MerchDraft }
+  | { kind: "image_limit" }
+  | { kind: "missing" };
+
+function merchListPath(groupId: string, concertId: string) {
+  return `/groups/${encodeURIComponent(groupId)}/concerts/${encodeURIComponent(concertId)}/merch`;
+}
+
 function FieldError({ id, children }: { id: string; children: string }) {
   return (
     <p id={id} role="alert" className="mt-2 flex items-start gap-2 rounded-2xl bg-danger-soft px-4 py-3 text-[15px] text-destructive">
@@ -149,6 +159,213 @@ function ContinueCropDialog({ open, onContinue, onFinish }: {
       </div>
     </dialog>
   );
+}
+
+function merchDraftConfirmFlow(input: {
+  api: CatalogApi | null;
+  groupId: string;
+  concertId: string;
+  attemptRef: RefObject<DraftAttempt | null>;
+  name: string;
+  priceInput: string;
+  ownerKind: OwnerKind;
+  crop: ImageCropResult | null;
+  skipPhotoUpload: boolean;
+  loadState: LoadState;
+  photoSource: File | Blob | null;
+  queryClient: ReturnType<typeof useQueryClient>;
+  navigate: ReturnType<typeof useNavigate>;
+  setActionMessage: (message: string | null) => void;
+  setLoadState: Dispatch<SetStateAction<LoadState>>;
+  setName: Dispatch<SetStateAction<string>>;
+  setPriceInput: Dispatch<SetStateAction<string>>;
+  setOwnerKind: Dispatch<SetStateAction<OwnerKind>>;
+  setSkipPhotoUpload: Dispatch<SetStateAction<boolean>>;
+  setPhotoError: Dispatch<SetStateAction<string | null>>;
+  setOwnerError: Dispatch<SetStateAction<string | null>>;
+  setContinueDialogOpen: Dispatch<SetStateAction<boolean>>;
+}) {
+  const {
+    api, groupId, concertId, attemptRef, name, priceInput, ownerKind, crop, skipPhotoUpload,
+    loadState, photoSource, queryClient, navigate, setActionMessage, setLoadState, setName,
+    setPriceInput, setOwnerKind, setSkipPhotoUpload, setPhotoError, setOwnerError, setContinueDialogOpen,
+  } = input;
+
+  function invalidateMerchData() {
+    const keys = [...merchInvalidationKeys(groupId, concertId), merchQueryKeys.drafts(groupId)];
+    for (const queryKey of keys) void queryClient.invalidateQueries({ queryKey });
+  }
+
+  function desiredDraft(concert: ConcertDetail, effectiveCrop: ImageCropResult | null): DesiredDraft {
+    const owner: MerchOwner = ownerKind === "tour" && concert.tour !== null
+      ? { kind: "tour", id: concert.tour.id }
+      : { kind: "concert", id: concert.id };
+    return {
+      name: name.trim(),
+      price: parseMerchPrice(priceInput).price,
+      owner,
+      crop: effectiveCrop,
+      clearImage: skipPhotoUpload && effectiveCrop === null,
+    };
+  }
+
+  async function uploadKeyFor(cropResult: ImageCropResult) {
+    if (api === null) throw new RegistrationError(0, "unauthenticated");
+    const attempt = attemptRef.current;
+    if (attempt === null) throw new RegistrationError(0, "internal");
+    if (attempt.upload?.crop === cropResult) return attempt.upload.uploadKey;
+    const response = await api.uploadMerchImage(groupId, cropResult.blob, "image/jpeg");
+    attempt.upload = { crop: cropResult, uploadKey: response.uploadKey };
+    return response.uploadKey;
+  }
+
+  async function saveDraft(desired: DesiredDraft): Promise<SaveDraftResult> {
+    if (api === null) throw new RegistrationError(0, "unauthenticated");
+    const attempt = attemptRef.current;
+    if (attempt === null) throw new RegistrationError(0, "internal");
+    let uploadKey: string | undefined;
+    try {
+      uploadKey = desired.crop === null || !imageChanged(desired, attempt.saved) ? undefined : await uploadKeyFor(desired.crop);
+    } catch (error) {
+      if (merchImageLimitError(error)) {
+        setPhotoError(photoLimitMessage);
+        setSkipPhotoUpload(true);
+        return { kind: "image_limit" };
+      }
+      throw error;
+    }
+    const input = {
+      name: desired.name,
+      price: desired.price,
+      owner: desired.owner,
+      ...(desired.crop !== null && uploadKey !== undefined ? { uploadKey } : {}),
+    };
+    const patchInput = patchForDesired(desired, attempt.saved, uploadKey);
+    let writtenDraft: MerchDraft;
+    try {
+      if (!attempt.created) {
+        try {
+          writtenDraft = await api.createMerchDraft(groupId, { id: attempt.draftId, ...input });
+        } catch (error) {
+          if (!(error instanceof RegistrationError && error.code === "id_conflict")) throw error;
+          writtenDraft = await api.updateMerchDraft(groupId, attempt.draftId, patchInput);
+        }
+        attempt.created = true;
+      } else {
+        writtenDraft = await api.updateMerchDraft(groupId, attempt.draftId, patchInput);
+      }
+    } catch (error) {
+      if (merchImageLimitError(error)) {
+        setPhotoError(photoLimitMessage);
+        setSkipPhotoUpload(true);
+        return { kind: "image_limit" };
+      }
+      if (attempt.confirmUncertain && error instanceof RegistrationError && error.code === "not_found") {
+        const drafts = await api.merchDrafts(groupId);
+        if (!drafts.some((entry) => entry.id === attempt.draftId)) return { kind: "missing" };
+      }
+      throw error;
+    }
+    attempt.saved = desired;
+    invalidateMerchData();
+    return { kind: "saved", draft: writtenDraft };
+  }
+
+  async function confirmDraft(attempt: DraftAttempt) {
+    if (api === null) return false;
+    try {
+      await api.confirmMerchDraft(groupId, attempt.draftId, { itemId: attempt.itemId });
+      attempt.confirmUncertain = false;
+      return true;
+    } catch (error) {
+      if (ownerCapacityError(error)) {
+        attempt.confirmUncertain = false;
+        setOwnerError(ownerCapacityMessage);
+        return false;
+      }
+      if (merchImageLimitError(error)) {
+        attempt.confirmUncertain = false;
+        setPhotoError(photoLimitMessage);
+        setSkipPhotoUpload(true);
+        return false;
+      }
+      attempt.confirmUncertain = true;
+      throw error;
+    }
+  }
+
+  function rememberServerDraft(draft: MerchDraft) {
+    setLoadState((current) => current.kind === "ready" ? { ...current, draft } : current);
+  }
+
+  function adoptChangedServerDraft(attempt: DraftAttempt, draft: MerchDraft) {
+    rememberServerDraft(draft);
+    setName(draft.name);
+    setPriceInput(draft.price?.toString() ?? "");
+    setOwnerKind(draft.owner.kind);
+    setSkipPhotoUpload(false);
+    setPhotoError(null);
+    attempt.saved = { name: draft.name, price: draft.price, owner: draft.owner, crop: null, clearImage: false };
+    setActionMessage(draftChangedMessage);
+  }
+
+  function draftIsCurrent(
+    attempt: DraftAttempt,
+    draft: MerchDraft,
+    desired: DesiredDraft,
+    baselineImageUrl: string | null,
+    imageWasChanged: boolean,
+  ) {
+    if (serverDraftMatches(draft, desired, baselineImageUrl, imageWasChanged)) {
+      rememberServerDraft(draft);
+      return true;
+    }
+    adoptChangedServerDraft(attempt, draft);
+    return false;
+  }
+
+  async function saveDraftIfNeeded(attempt: DraftAttempt, desired: DesiredDraft) {
+    let savedDraft: MerchDraft | null = null;
+    let saveMissing = false;
+    if (attempt.saved === null || !sameDesired(attempt.saved, desired)) {
+      const saveResult = await saveDraft(desired);
+      if (saveResult.kind === "image_limit") return { kind: "stop" as const };
+      saveMissing = saveResult.kind === "missing";
+      savedDraft = saveResult.kind === "saved" ? saveResult.draft : null;
+    }
+    return { kind: "continue" as const, savedDraft, saveMissing };
+  }
+
+  function finishConfirmedSubmit() {
+    invalidateMerchData();
+    if (photoSource !== null) setContinueDialogOpen(true);
+    else void navigate(merchListPath(groupId, concertId));
+  }
+
+  async function submit(concert: ConcertDetail) {
+    if (api === null) return;
+    const attempt = attemptRef.current;
+    if (attempt === null) return;
+    const effectiveCrop = skipPhotoUpload ? null : crop;
+    const desired = desiredDraft(concert, effectiveCrop);
+    const baselineImageUrl = loadState.kind === "ready" ? loadState.draft?.imageUrl ?? null : null;
+    const imageWasChanged = imageChanged(desired, attempt.saved);
+    const uncertainBeforeSave = attempt.confirmUncertain;
+    const saveOutcome = await saveDraftIfNeeded(attempt, desired);
+    if (saveOutcome.kind === "stop") return;
+    const { savedDraft, saveMissing } = saveOutcome;
+    if (savedDraft !== null && attempt.external && !draftIsCurrent(attempt, savedDraft, desired, baselineImageUrl, imageWasChanged)) return;
+    if (!uncertainBeforeSave && !saveMissing && savedDraft === null && attempt.external) {
+      const drafts = await api.merchDrafts(groupId);
+      const currentDraft = drafts.find((entry) => entry.id === attempt.draftId) ?? null;
+      if (currentDraft === null) throw new RegistrationError(404, "not_found");
+      if (!draftIsCurrent(attempt, currentDraft, desired, baselineImageUrl, imageWasChanged)) return;
+    }
+    if (!await confirmDraft(attempt)) return;
+    finishConfirmedSubmit();
+  }
+
+  return { submit };
 }
 
 function MerchDraftScreen() {
@@ -246,172 +463,30 @@ function MerchDraftScreen() {
     setPhotoError(null);
   }
 
-  function merchListPath() {
-    return `/groups/${encodeURIComponent(groupId)}/concerts/${encodeURIComponent(concertId)}/merch`;
-  }
-
-  function invalidateMerchData() {
-    const keys = [...merchInvalidationKeys(groupId, concertId), merchQueryKeys.drafts(groupId)];
-    for (const queryKey of keys) void queryClient.invalidateQueries({ queryKey });
-  }
-
-  function desiredDraft(concert: ConcertDetail, effectiveCrop: ImageCropResult | null): DesiredDraft {
-    const owner: MerchOwner = ownerKind === "tour" && concert.tour !== null
-      ? { kind: "tour", id: concert.tour.id }
-      : { kind: "concert", id: concert.id };
-    return {
-      name: name.trim(),
-      price: parseMerchPrice(priceInput).price,
-      owner,
-      crop: effectiveCrop,
-      clearImage: skipPhotoUpload && effectiveCrop === null,
-    };
-  }
-
-  async function uploadKeyFor(cropResult: ImageCropResult) {
-    if (api === null) throw new RegistrationError(0, "unauthenticated");
-    const attempt = attemptRef.current;
-    if (attempt === null) throw new RegistrationError(0, "internal");
-    if (attempt.upload?.crop === cropResult) return attempt.upload.uploadKey;
-    const response = await api.uploadMerchImage(groupId, cropResult.blob, "image/jpeg");
-    attempt.upload = { crop: cropResult, uploadKey: response.uploadKey };
-    return response.uploadKey;
-  }
-
-  async function saveDraft(desired: DesiredDraft): Promise<{ kind: "saved"; draft: MerchDraft } | { kind: "image_limit" } | { kind: "missing" }> {
-    if (api === null) throw new RegistrationError(0, "unauthenticated");
-    const attempt = attemptRef.current;
-    if (attempt === null) throw new RegistrationError(0, "internal");
-    let uploadKey: string | undefined;
-    try {
-      uploadKey = desired.crop === null || !imageChanged(desired, attempt.saved) ? undefined : await uploadKeyFor(desired.crop);
-    } catch (error) {
-      if (merchImageLimitError(error)) {
-        setPhotoError(photoLimitMessage);
-        setSkipPhotoUpload(true);
-        return { kind: "image_limit" };
-      }
-      throw error;
-    }
-    const input = {
-      name: desired.name,
-      price: desired.price,
-      owner: desired.owner,
-      ...(desired.crop !== null && uploadKey !== undefined ? { uploadKey } : {}),
-    };
-    const patchInput = patchForDesired(desired, attempt.saved, uploadKey);
-    let writtenDraft: MerchDraft;
-    try {
-      if (!attempt.created) {
-        try {
-          writtenDraft = await api.createMerchDraft(groupId, { id: attempt.draftId, ...input });
-        } catch (error) {
-          if (!(error instanceof RegistrationError && error.code === "id_conflict")) throw error;
-          writtenDraft = await api.updateMerchDraft(groupId, attempt.draftId, patchInput);
-        }
-        attempt.created = true;
-      } else {
-        writtenDraft = await api.updateMerchDraft(groupId, attempt.draftId, patchInput);
-      }
-    } catch (error) {
-      if (merchImageLimitError(error)) {
-        setPhotoError(photoLimitMessage);
-        setSkipPhotoUpload(true);
-        return { kind: "image_limit" };
-      }
-      if (attempt.confirmUncertain && error instanceof RegistrationError && error.code === "not_found") {
-        const drafts = await api.merchDrafts(groupId);
-        if (!drafts.some((entry) => entry.id === attempt.draftId)) return { kind: "missing" };
-      }
-      throw error;
-    }
-    attempt.saved = desired;
-    invalidateMerchData();
-    return { kind: "saved", draft: writtenDraft };
-  }
-
-  async function confirmDraft(attempt: DraftAttempt) {
-    if (api === null) return false;
-    try {
-      await api.confirmMerchDraft(groupId, attempt.draftId, { itemId: attempt.itemId });
-      attempt.confirmUncertain = false;
-      return true;
-    } catch (error) {
-      if (ownerCapacityError(error)) {
-        attempt.confirmUncertain = false;
-        setOwnerError(ownerCapacityMessage);
-        return false;
-      }
-      if (merchImageLimitError(error)) {
-        attempt.confirmUncertain = false;
-        setPhotoError(photoLimitMessage);
-        setSkipPhotoUpload(true);
-        return false;
-      }
-      attempt.confirmUncertain = true;
-      throw error;
-    }
-  }
-
-  function rememberServerDraft(draft: MerchDraft) {
-    setLoadState((current) => current.kind === "ready" ? { ...current, draft } : current);
-  }
-
-  function adoptChangedServerDraft(attempt: DraftAttempt, draft: MerchDraft) {
-    rememberServerDraft(draft);
-    setName(draft.name);
-    setPriceInput(draft.price?.toString() ?? "");
-    setOwnerKind(draft.owner.kind);
-    setSkipPhotoUpload(false);
-    setPhotoError(null);
-    attempt.saved = { name: draft.name, price: draft.price, owner: draft.owner, crop: null, clearImage: false };
-    action.setMessage(draftChangedMessage);
-  }
-
-  function draftIsCurrent(
-    attempt: DraftAttempt,
-    draft: MerchDraft,
-    desired: DesiredDraft,
-    baselineImageUrl: string | null,
-    imageWasChanged: boolean,
-  ) {
-    if (serverDraftMatches(draft, desired, baselineImageUrl, imageWasChanged)) {
-      rememberServerDraft(draft);
-      return true;
-    }
-    adoptChangedServerDraft(attempt, draft);
-    return false;
-  }
-
-  async function submit(concert: ConcertDetail) {
-    if (api === null) return;
-    const attempt = attemptRef.current;
-    if (attempt === null) return;
-    const effectiveCrop = skipPhotoUpload ? null : crop;
-    const desired = desiredDraft(concert, effectiveCrop);
-    const baselineImageUrl = loadState.kind === "ready" ? loadState.draft?.imageUrl ?? null : null;
-    const imageWasChanged = imageChanged(desired, attempt.saved);
-    const uncertainBeforeSave = attempt.confirmUncertain;
-    let savedDraft: MerchDraft | null = null;
-    let saveMissing = false;
-    if (attempt.saved === null || !sameDesired(attempt.saved, desired)) {
-      const saveResult = await saveDraft(desired);
-      if (saveResult.kind === "image_limit") return;
-      saveMissing = saveResult.kind === "missing";
-      savedDraft = saveResult.kind === "saved" ? saveResult.draft : null;
-    }
-    if (savedDraft !== null && attempt.external && !draftIsCurrent(attempt, savedDraft, desired, baselineImageUrl, imageWasChanged)) return;
-    if (!uncertainBeforeSave && !saveMissing && savedDraft === null && attempt.external) {
-      const drafts = await api.merchDrafts(groupId);
-      const currentDraft = drafts.find((entry) => entry.id === attempt.draftId) ?? null;
-      if (currentDraft === null) throw new RegistrationError(404, "not_found");
-      if (!draftIsCurrent(attempt, currentDraft, desired, baselineImageUrl, imageWasChanged)) return;
-    }
-    if (!await confirmDraft(attempt)) return;
-    invalidateMerchData();
-    if (photoSource !== null) setContinueDialogOpen(true);
-    else void navigate(merchListPath());
-  }
+  const { submit } = merchDraftConfirmFlow({
+    api,
+    groupId,
+    concertId,
+    attemptRef,
+    name,
+    priceInput,
+    ownerKind,
+    crop,
+    skipPhotoUpload,
+    loadState,
+    photoSource,
+    queryClient,
+    navigate,
+    setActionMessage: action.setMessage,
+    setLoadState,
+    setName,
+    setPriceInput,
+    setOwnerKind,
+    setSkipPhotoUpload,
+    setPhotoError,
+    setOwnerError,
+    setContinueDialogOpen,
+  });
 
   function validate(concert: ConcertDetail): boolean {
     const trimmedName = name.trim();
@@ -498,7 +573,7 @@ function MerchDraftScreen() {
       />}
       <ContinueCropDialog open={continueDialogOpen} onContinue={continueWithSamePhoto} onFinish={() => {
         setContinueDialogOpen(false);
-        void navigate(merchListPath());
+        void navigate(merchListPath(groupId, concertId));
       }} />
     </RegistrationScreen>
   );
