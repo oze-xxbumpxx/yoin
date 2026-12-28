@@ -200,29 +200,29 @@ function merchImageUrl(groupId: string, imageKey: string | null) {
   return imageKey === null ? null : `/api/groups/${groupId}/images/${imageKey.split("/").map(encodeURIComponent).join("/")}`;
 }
 
+function withMerchImageUrl<T extends { imageKey: string | null }>(groupId: string, item: T) {
+  const { imageKey, ...rest } = item;
+  return { ...rest, imageUrl: merchImageUrl(groupId, imageKey) };
+}
+
 function merchDraftResponse(groupId: string, draft: MerchDraft) {
-  const { imageKey, ...rest } = draft;
-  return { ...rest, createdAt: japanTime(draft.createdAt), imageUrl: merchImageUrl(groupId, imageKey) };
+  return { ...withMerchImageUrl(groupId, draft), createdAt: japanTime(draft.createdAt) };
 }
 
 function merchItemResponse(groupId: string, item: MerchItemResponse) {
-  const { imageKey, ...rest } = item;
-  return { ...rest, imageUrl: merchImageUrl(groupId, imageKey) };
+  return withMerchImageUrl(groupId, item);
 }
 
 function merchListItemResponse(groupId: string, item: MerchListItem) {
-  const { imageKey, ...rest } = item;
-  return { ...rest, imageUrl: merchImageUrl(groupId, imageKey) };
+  return withMerchImageUrl(groupId, item);
 }
 
 function merchPurchaseListItemResponse(groupId: string, item: MerchPurchaseListItem) {
-  const { imageKey, ...rest } = item;
-  return { ...rest, imageUrl: merchImageUrl(groupId, imageKey) };
+  return withMerchImageUrl(groupId, item);
 }
 
 function merchRequestListItemResponse(groupId: string, item: MerchRequestListItem) {
-  const { imageKey, ...rest } = item;
-  return { ...rest, imageUrl: merchImageUrl(groupId, imageKey) };
+  return withMerchImageUrl(groupId, item);
 }
 
 function requestContentLength(request: Request) {
