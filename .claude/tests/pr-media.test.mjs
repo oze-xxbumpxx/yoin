@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -107,7 +107,7 @@ test("変わった画面が多くても、そろえた結果は公開前の検�
   assert.equal(summary.screens.every((item) => item.status === "new"), true);
   assert.equal(summary.truncated, true);
   const sha = "0123456789abcdef0123456789abcdef01234567";
-  assert.match(buildComment({ repo: "o/r", sha, folder: "f", screens, videos: [], summary }), /撮った順に39枚だけ/u);
+  assert.match(buildComment({ repo: "o/r", sha, folder: "f", screens, videos: [], summary }), /一部（39枚を掲載）/u);
 });
 
 test("大きすぎる画像は省き、そろえた結果は公開前の大きさの検査に収まる", () => {
@@ -134,14 +134,39 @@ test("大きいブランチに、過去の画像を取らずに積む", () => {
   const git = (...args) => execFileSync("git", ["-C", origin, ...args], { encoding: "utf8" }).trim();
   git("init", "--quiet", "--bare");
   git("config", "uploadpack.allowFilter", "true");
-  const dir = mediaDir({ "01-a.png": png });
   const url = `file://${origin}`;
-  const push = (folder) => pushMedia({ repo: "o/r", token: "t", folder, dir, names: ["01-a.png"], sha: "0".repeat(40), url });
-  push("pr-1/a"); // ブランチが無いときは作る
-  push("pr-2/b");
-  push("pr-2/b"); // 同じ中身なら積まない
+  // フォルダごとに中身を変え、過去の画像が手元に無い状態にする。
+  const push = (folder, extra) =>
+    pushMedia({ repo: "o/r", token: "t", folder, dir: mediaDir({ "01-a.png": Buffer.concat([png, Buffer.from(extra)]) }), names: ["01-a.png"], sha: "0".repeat(40), url });
+  push("pr-1/a", "a"); // ブランチが無いときは作る
+  push("pr-2/b", "b");
+  push("pr-2/b", "b"); // 同じ中身なら積まない
   assert.deepEqual(git("ls-tree", "-r", "--name-only", "pr-media").split("\n"), ["pr-1/a/01-a.png", "pr-2/b/01-a.png"]);
   assert.equal(git("rev-list", "--count", "pr-media"), "2");
+});
+
+test("既存の木を読めないときは、過去の画像を消すコミットを積まない", (t) => {
+  const origin = mkdtempSync(join(tmpdir(), "pr-media-origin-"));
+  const git = (...args) => execFileSync("git", ["-C", origin, ...args], { encoding: "utf8" }).trim();
+  git("init", "--quiet", "--bare");
+  git("config", "uploadpack.allowFilter", "true");
+  const url = `file://${origin}`;
+  const push = (folder) =>
+    pushMedia({ repo: "o/r", token: "t", folder, dir: mediaDir({ "01-a.png": png }), names: ["01-a.png"], sha: "0".repeat(40), url });
+  push("pr-1/a");
+  const head = git("rev-parse", "pr-media");
+  // 既存の木の読み込みだけを失敗させるgitを、PATHの先頭に置く。
+  const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+  const bin = mkdtempSync(join(tmpdir(), "pr-media-bin-"));
+  writeFileSync(join(bin, "git"), `#!/bin/sh\n[ "$1" = read-tree ] && [ "$2" != --empty ] && exit 1\nexec ${real} "$@"\n`);
+  chmodSync(join(bin, "git"), 0o755);
+  const path = process.env.PATH;
+  t.after(() => {
+    process.env.PATH = path;
+  });
+  process.env.PATH = `${bin}:${path}`;
+  assert.throws(() => push("pr-2/b"));
+  assert.equal(git("rev-parse", "pr-media"), head);
 });
 
 test("通信の失敗は、読み取りと上書きだけやり直す", async (t) => {

@@ -156,7 +156,7 @@ export function buildComment({ repo, sha, folder, screens, videos, summary }) {
     }
     if (summary.truncated)
       lines.push(
-        `変わった画面が多いので、撮った順に${summary.screens.length}枚だけを載せています。`,
+        `大きさか枚数の上限を超えたので、一部（${summary.screens.length}枚を掲載）だけを載せています。`,
         "",
       );
     lines.push("Devinとレビューのボットは、このコメントに反応しません。");
@@ -481,6 +481,7 @@ export function prepare(inDir, outDir, baseDir = null) {
     const capture = captures.find((c) => c.file === item.file);
     if (!writeClip(inDir, capture, starts, join(outDir, gif))) continue;
     if (budget.keep(join(outDir, gif))) item.gif = gif;
+    else truncated = true;
   }
   writeFileSync(
     join(outDir, summaryName),
@@ -580,10 +581,11 @@ export function pushMedia({
         mediaBranch,
       ]);
       parent = git(["rev-parse", "FETCH_HEAD"]);
-      git(["read-tree", parent]);
     } catch {
-      git(["read-tree", "--empty"]);
+      parent = null;
     }
+    // 既存の木を読めないときは例外で止める。空の索引で積むと過去の画像が消える。
+    git(["read-tree", parent ?? "--empty"]);
     for (const name of names) {
       const blob = git(["hash-object", "-w", join(dir, name)]);
       git([
