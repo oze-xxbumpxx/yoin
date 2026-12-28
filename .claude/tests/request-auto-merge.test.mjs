@@ -235,12 +235,12 @@ test("マージ成功のあとだけmain検査の起動印を出す", () => {
     (match) => match[1],
   );
   assert.deepEqual(jobNames, [
-    "checks",
-    "e2e",
+    "コードの検査（書式・型・単体テスト・DB・ビルド）",
+    "画面の操作テスト",
     "Quality",
-    "base-screens",
-    "pr-screens",
-    "repair-note",
+    "比べる元のmainの画面を撮る",
+    "変わった画面をまとめる",
+    "失敗の内容をPRに書く（失敗したときだけ）",
   ]);
 });
 

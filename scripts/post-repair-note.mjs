@@ -35,7 +35,8 @@ function diffLines(baseRef) {
 }
 
 // Qualityは結果をまとめるだけなので、落ちた中身はchecksとe2eのログにある。
-const sourceJobs = /^(?:checks|e2e(?: \(\d+\))?)$/;
+// 表示名で探すので、ci.ymlのnameとそろえる。
+const sourceJobs = /^(?:コードの検査|画面の操作テスト)/u;
 
 export function failedJobIds(jobs) {
   const failed = jobs.filter(
