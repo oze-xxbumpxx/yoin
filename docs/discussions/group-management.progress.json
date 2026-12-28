@@ -33,17 +33,20 @@
       }
     },
     "implement": {
-      "state": "pending"
+      "state": "done"
     },
     "review": {
-      "state": "pending"
+      "state": "done"
     },
     "merge": {
-      "state": "pending"
+      "state": "done"
     },
     "reflect": {
-      "state": "pending"
+      "state": "done",
+      "docs": [
+        "docs/claude-code/improvements/candidates/group-management.md"
+      ]
     }
   },
-  "updated_at": "2026-12-24T05:18:42.127Z"
+  "updated_at": "2026-12-27T14:19:46.934Z"
 }

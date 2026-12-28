@@ -6,6 +6,7 @@
 | ID | タイトル | ステータス | 出典 | 更新日 |
 | --- | --- | --- | --- | --- |
 | IMP-2026-001 | 設計のレビューで、途中で止まる・2回流れる・前の版と重なる流れの穴が見つかる（工程3で2回、工程4で1回、足したあとの通知の設計の見直し（PR #15）と工程5で1回ずつ）。問いの前にこの流れを書き出す。`ask-questions`の進め方3に1文足した | accepted | candidates/design-step4-dev-tools.md（事象1）、candidates/design-step3-data-model.md（事象1）、candidates/design-step5-api-design.md（事象1）、logs/2026-11-21.md（PR #15） | 2026-11-21 |
+| IMP-2026-002 | 試験は通るのに、試験観点が求める場合を確かめていない（グループの管理で9つのPR）。PRの説明に、観点ごとの場合の数と、条件を外して落ちた結果を書かせる案 | candidate | candidates/group-management.md（事象1） | 2026-12-27 |
 
 accepted / rejected以外の行が、セッション開始時とスプリントの集計の「未決定IMP」になる。
 
@@ -31,3 +32,5 @@ accepted / rejected以外の行が、セッション開始時とスプリント�
 | 2つの保存先にまたがる処理で、片方だけできて止まったときの続け方を書かない | 2 | candidates/first-slice-requirements.md（事象1、2か所） | 2026-11-24 |
 | 初めて使う人の流れと、データが0件の画面を要件に書かない | 2 | candidates/first-slice-requirements.md（事象2、2か所） | 2026-11-24 |
 | 置き換える文字列が1回だけ出るかを確かめずに一括で置き換え、別の箇所を書き換える | 1 | candidates/first-slice-requirements.md（事象3） | 2026-11-24 |
+| 1つのSQLに渡す値が件数に比例して増え、D1の上限の100個を超える。試験の`node:sqlite`では落ちない | 2 | candidates/group-management.md（事象2、#541と#574） | 2026-12-27 |
+| 先に読んで分岐した条件を、`batch()`の先頭で確かめ直さない | 2 | candidates/group-management.md（事象3、#545と#570） | 2026-12-27 |
