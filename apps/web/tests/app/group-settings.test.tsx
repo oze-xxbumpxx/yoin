@@ -104,6 +104,34 @@ describe("GW-17 personal group", () => {
 });
 
 describe("GW-18 rename", () => {
+  // iPhoneは押した操作の中で焦点を移さないとキーボードが開かないので、clickから戻った時点で確かめる。
+  it("focuses the name field within the tap", async () => {
+    renderGroupSettings();
+    const button = await screen.findByRole("button", { name: "グループ名を変える" });
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", false);
+    button.click();
+    const focused = document.activeElement;
+    vi.unstubAllGlobals();
+
+    expect(focused).toBe(screen.getByRole("textbox"));
+  });
+
+  // jsdomはモーダルの外を操作不能にしないので、焦点を戻す時点でdialogが閉じていることを確かめる。
+  it("closes the dialog before returning focus to the opener", async () => {
+    renderGroupSettings();
+    const button = await screen.findByRole("button", { name: "グループ名を変える" });
+    button.focus();
+    fireEvent.click(button);
+    const dialog = screen.getByRole("dialog");
+    const openAtFocus: boolean[] = [];
+    button.addEventListener("focus", () => openAtFocus.push(dialog.hasAttribute("open")));
+
+    fireEvent(dialog, new Event("cancel", { cancelable: true }));
+
+    expect(openAtFocus).toEqual([false]);
+    expect(document.activeElement).toBe(button);
+  });
+
   it("sends PATCH, closes the sheet, and reads the group again", async () => {
     const updated = group({ name: "新しい名前" });
     let current = group();
