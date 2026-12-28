@@ -186,6 +186,7 @@ test("申込を編集して保存したあと、戻るは入力画面へ戻ら�
   await expect(page).toHaveURL(target.application);
   await page.getByRole("link", { name: "編集" }).click();
   await expect(page).toHaveURL(`${target.application}?edit=1`);
+  await page.getByLabel("受付名").fill(`${saleName}変更`);
   await page.getByRole("button", { name: "次へ" }).click();
   await page.getByRole("button", { name: "次へ" }).click();
   await page.getByRole("button", { name: "保存" }).click();
@@ -241,7 +242,11 @@ test("申込を削除したあと、戻るは削除した申込へ戻らない",
   const { page, groupId, concertId: concert, applicationId: application } = requireSession();
   const target = paths(groupId, concert, application);
 
-  await page.goto(target.application);
+  await page.goto(target.list);
+  await page.getByRole("link", { name: new RegExp(concertTitle, "u") }).click();
+  await expect(page).toHaveURL(target.concert);
+  await page.getByRole("link", { name: new RegExp(`${saleName}変更`, "u") }).click();
+  await expect(page).toHaveURL(target.application);
   await expect(page.getByRole("heading", { name: "チケット申込" })).toBeVisible();
   await page.getByRole("button", { name: "申込を削除" }).click();
   await page.getByRole("button", { name: "削除する" }).click();

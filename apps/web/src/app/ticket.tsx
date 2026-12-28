@@ -130,6 +130,7 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
   const navigate = useNavigate();
   const navigationType = useNavigationType();
   const action = useAction<"save">();
+  const [saved, setSaved] = useState(false);
   const [step, setStep] = useState(0);
   const [saleName, setSaleName] = useState(initial?.saleName ?? "");
   const [quantity, setQuantity] = useState(String(initial?.quantity ?? 1));
@@ -156,6 +157,10 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
     setPickupStartsAt(japanInputValue(initial.pickupStartsAt));
     setSeatOrEntryNumber(initial.seatOrEntryNumber ?? "");
   }, [initial]);
+
+  useEffect(() => {
+    setSaved(false);
+  }, [saleName, quantity, pickupMethod, status, resultAnnouncedAt, paymentDeadline, pickupStartsAt, seatOrEntryNumber]);
 
   useEffect(() => {
     if (previousStepRef.current === step) return;
@@ -216,6 +221,7 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
         throw error;
       }
       notifyTicketApplicationsChanged();
+      setSaved(true);
       onSaved?.();
       if (canReturnWithHistory(navigationType)) await navigate(-1);
       else await navigate(`/groups/${groupId}/ticket-applications/${initial.id}`, { replace: true });
@@ -243,7 +249,7 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
     : `/groups/${encodeURIComponent(groupId)}/ticket-applications/${encodeURIComponent(initial.id)}`;
 
   return (
-    <NavigationBlocker when={dirty && !action.pending}>{(blocker) => (
+    <NavigationBlocker when={dirty && !action.pending && !saved}>{(blocker) => (
     <RegistrationScreen title={initial === null ? "申込を追加" : "申込を編集"} headingRef={setHeading} group back="history" backFallback={backFallback}>
       <div className="space-y-4">
         <div className="space-y-3">
@@ -409,6 +415,7 @@ function TicketApplicationDetail({ data, reload }: { data: DetailData; reload: (
   const api = useApi();
   const account = useAccount();
   const navigate = useNavigate();
+  const navigationType = useNavigationType();
   const action = useAction<"status" | "delete">();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const { application, concert } = data;
@@ -455,7 +462,8 @@ function TicketApplicationDetail({ data, reload }: { data: DetailData; reload: (
     if (api === null) return;
     await api.deleteTicketApplication(groupId, application.id);
     notifyTicketApplicationsChanged();
-    await navigate(`/groups/${groupId}/concerts/${application.concertId}`, { replace: true });
+    if (canReturnWithHistory(navigationType)) await navigate(-1);
+    else await navigate(`/groups/${groupId}/concerts/${application.concertId}`, { replace: true });
   }
 
   const now = Date.now();

@@ -135,12 +135,13 @@ describe("公演と申込の戻る", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band/concerts"));
   });
 
-  it("申込を削除すると、履歴に削除した申込を残さない", async () => {
+  it("公演から開いた申込を削除すると、戻るは削除した申込や重なった公演へ進まない", async () => {
     const deleteTicketApplication = vi.fn(async () => null);
-    const { router } = renderConcertApp(`/groups/band/concerts/${concert.id}`, navigationApi({
+    const { router } = renderConcertApp("/groups/band/concerts", navigationApi({
       deleteTicketApplication,
     }));
 
+    fireEvent.click(await screen.findByRole("link", { name: /Spring Live/u }));
     fireEvent.click(await screen.findByRole("link", { name: /FC先行/u }));
     expect(await screen.findByRole("heading", { name: "チケット申込" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "申込を削除" }));
@@ -150,7 +151,7 @@ describe("公演と申込の戻る", () => {
 
     await act(async () => { await router.navigate(-1); });
 
-    expect(router.state.location.pathname).toBe(`/groups/band/concerts/${concert.id}`);
+    expect(router.state.location.pathname).toBe("/groups/band/concerts");
   });
 
   it("申込を追加して保存すると、履歴に入力画面を残さない", async () => {
@@ -183,6 +184,7 @@ describe("公演と申込の戻る", () => {
     expect(await screen.findByRole("heading", { name: "チケット申込" })).toBeTruthy();
     fireEvent.click(screen.getByRole("link", { name: "編集" }));
     expect(await screen.findByRole("heading", { name: "申込を編集" })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("受付名"), { target: { value: "FC先行 変更" } });
     fireEvent.click(screen.getByRole("button", { name: "次へ" }));
     fireEvent.click(screen.getByRole("button", { name: "次へ" }));
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
