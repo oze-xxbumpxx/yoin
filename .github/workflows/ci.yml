@@ -290,6 +290,10 @@ jobs:
         run: |
           shopt -s nullglob
           raw=("$RUNNER_TEMP"/raw/pr-media-raw-*)
+          # 当たる成果物が1つだけのとき、download-artifactは名前のフォルダを作らずに展開する。
+          if test "${#raw[@]}" -eq 0 && test -d "$RUNNER_TEMP/raw/screens"; then
+            raw=("$RUNNER_TEMP/raw")
+          fi
           complete=("$RUNNER_TEMP"/base/pr-media-base-*/complete)
           if test "${#raw[@]}" -eq 0; then
             echo "撮った画面が無い。"
