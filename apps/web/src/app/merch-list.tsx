@@ -583,11 +583,16 @@ function MerchItemSheet({ open, item, members, imagesPaused, pending, pendingAct
     });
   }, [open, item]);
 
-  useEffect(() => {
-    if (!open || itemId === null) return;
-    setQuantityInput(String(Math.max(quantityMin, myQuantity)));
-    setQuantityError(null);
-  }, [open, itemId, myQuantity]);
+  // effectで戻すと、前の品目の数が出たままシートが開き、そのあいだの入力に数字が混ざる。
+  const quantitySource = open && itemId !== null ? `${itemId}:${myQuantity}` : null;
+  const [shownQuantitySource, setShownQuantitySource] = useState<string | null>(null);
+  if (shownQuantitySource !== quantitySource) {
+    setShownQuantitySource(quantitySource);
+    if (quantitySource !== null) {
+      setQuantityInput(String(Math.max(quantityMin, myQuantity)));
+      setQuantityError(null);
+    }
+  }
 
   if (item === null) return <dialog ref={dialogRef} aria-label="品目の詳細" className="hidden" />;
   const currentItem = item;
