@@ -11,6 +11,7 @@ type RecoveryRead = { token: string; held: boolean; result: { displayName: strin
 type RecoveryProgress = { token: string; pending: boolean; message: string | null };
 type RecoveryReader = { readRecovery: (token: string) => Promise<{ displayName: string }> };
 
+// 登録済みになるとSessionProviderが画面を作り直す。確定中だけ、読んだリンクと進行をここへ渡す。
 let recoveryRead: RecoveryRead | null = null;
 let recoveryProgress: RecoveryProgress | null = null;
 const recoveryProgressListeners = new Set<() => void>();

@@ -466,6 +466,17 @@ describe("W02 registration screens", () => {
     expect(readRecovery.mock.calls.map(([token]) => token)).toEqual([firstToken, secondToken]);
   });
 
+  it("reads a valid recovery link again after leaving it before registration", async () => {
+    const token = "1".repeat(64);
+    const readRecovery = vi.fn(async () => ({ displayName: "Member" }));
+    const router = renderApp(`/recover/${token}`, { readRecovery });
+    await screen.findByText("Member");
+    await act(async () => { await router.navigate("/login"); });
+    await act(async () => { await router.navigate(`/recover/${token}`); });
+    await screen.findByText("Member");
+    expect(readRecovery).toHaveBeenCalledTimes(2);
+  });
+
   it("lets a person retry member recovery after cancelling passkey registration", async () => {
     const token = "c".repeat(64);
     const registerPasskey = vi.fn(async () => { throw new RegistrationError(0, "AUTH_CANCELLED"); });
