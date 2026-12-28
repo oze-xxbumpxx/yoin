@@ -1,30 +1,87 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Button } from "../components/ui/button";
 import { ConcertArtEntryHeader } from "../components/ui/concert-art";
 import { useAccount } from "./account-provider";
 import { readLastGroup, selectOpeningGroup, writeLastGroup } from "./group-storage";
-import { ActionProgress, Notice, PasskeyIcon, RegistrationScreen, registrationMessage, requirePasskeySupport, useAction } from "./registration-screen";
+import { ActionProgress, Notice, PasskeyIcon, RegistrationScreen, registrationMessage, requirePasskeySupport } from "./registration-screen";
 
 type RecoveryState = { status: "loading" } | { status: "error"; message: string } | { status: "ready"; displayName: string };
+type RecoveryRead = { token: string; held: boolean; result: { displayName: string } | null; promise: Promise<{ displayName: string }> };
+type RecoveryProgress = { token: string; pending: boolean; message: string | null };
+type RecoveryReader = { readRecovery: (token: string) => Promise<{ displayName: string }> };
+
+let recoveryRead: RecoveryRead | null = null;
+let recoveryProgress: RecoveryProgress | null = null;
+const recoveryProgressListeners = new Set<() => void>();
+
+function readRecoveryOnce(api: RecoveryReader, token: string) {
+  if (recoveryRead?.token === token && (recoveryRead.held || recoveryRead.result === null)) return recoveryRead;
+  const entry: RecoveryRead = { token, held: false, result: null, promise: api.readRecovery(token) };
+  recoveryRead = entry;
+  void entry.promise.then((result) => {
+    entry.result = result;
+  }, () => {
+    if (recoveryRead === entry) recoveryRead = null;
+  });
+  return entry;
+}
+
+function holdRecoveryRead(token: string) {
+  if (recoveryRead?.token === token) recoveryRead.held = true;
+}
+
+function releaseRecoveryRead(token: string) {
+  if (recoveryRead?.token === token) recoveryRead.held = false;
+}
+
+function clearRecoveryRead(token: string) {
+  if (recoveryRead?.token === token) recoveryRead = null;
+}
+
+function subscribeRecoveryProgress(listener: () => void) {
+  recoveryProgressListeners.add(listener);
+  return () => { recoveryProgressListeners.delete(listener); };
+}
+
+function readRecoveryProgress() {
+  return recoveryProgress;
+}
+
+function writeRecoveryProgress(next: RecoveryProgress | null) {
+  recoveryProgress = next;
+  for (const listener of recoveryProgressListeners) listener();
+}
+
+function clearRecoveryProgress(token: string) {
+  if (recoveryProgress?.token === token) writeRecoveryProgress(null);
+}
 
 export function Recovery() {
   const { token = "" } = useParams();
   const account = useAccount();
   const navigate = useNavigate();
-  const action = useAction();
-  const [state, setState] = useState<RecoveryState>({ status: "loading" });
+  const cached = recoveryRead?.token === token && recoveryRead.held ? recoveryRead.result : null;
+  const [state, setState] = useState<RecoveryState>(() => cached === null ? { status: "loading" } : { status: "ready", displayName: cached.displayName });
   const api = account?.api;
+  const progress = useSyncExternalStore(subscribeRecoveryProgress, readRecoveryProgress, readRecoveryProgress);
+  const currentProgress = progress?.token === token ? progress : null;
+  const pending = currentProgress?.pending === true;
 
   useEffect(() => {
     if (!api) return;
     let active = true;
-    setState({ status: "loading" });
-    api.readRecovery(token).then((recovery) => {
-      if (active) setState({ status: "ready", displayName: recovery.displayName });
-    }).catch((error: unknown) => {
-      if (active) setState({ status: "error", message: registrationMessage(error) });
-    });
+    const entry = readRecoveryOnce(api, token);
+    if (entry.result !== null) {
+      setState({ status: "ready", displayName: entry.result.displayName });
+    } else {
+      setState({ status: "loading" });
+      entry.promise.then((recovery) => {
+        if (active) setState({ status: "ready", displayName: recovery.displayName });
+      }).catch((error: unknown) => {
+        if (active) setState({ status: "error", message: registrationMessage(error) });
+      });
+    }
     return () => { active = false; };
   }, [api, token]);
 
@@ -45,25 +102,36 @@ export function Recovery() {
             <p className="text-[13px] text-muted-foreground">表示名</p>
             <p className="mt-1 text-xl font-bold wrap-anywhere">{state.displayName}</p>
           </div>
-          <Notice message={action.message} />
-          <Button className="w-full" type="button" aria-busy={action.pending} disabled={!account || account.loading || action.pending} onClick={() => {
-            if (!account) return;
-            void action.run(async () => {
-              requirePasskeySupport();
+          <Notice message={currentProgress?.message ?? null} />
+          <Button className="w-full" type="button" aria-busy={pending} disabled={!account || account.loading || pending} onClick={() => {
+            if (!account || pending) return;
+            holdRecoveryRead(token);
+            writeRecoveryProgress({ token, pending: true, message: null });
+            void (async () => {
               try {
-                await account.api.registerPasskey();
+                requirePasskeySupport();
+                try {
+                  await account.api.registerPasskey();
+                } catch (error) {
+                  const result = await account.api.completeRecovery(token).catch(() => ({ recovered: false }));
+                  if (!result.recovered) throw error;
+                }
+                const refreshed = await account.refresh();
+                if (refreshed?.kind === "registered") {
+                  const groups = await account.api.groups();
+                  const group = selectOpeningGroup(groups, readLastGroup(refreshed.user.userId));
+                  if (group !== null) writeLastGroup(refreshed.user.userId, group.id);
+                  await navigate(group ? `/groups/${encodeURIComponent(group.id)}` : "/login", { replace: true });
+                  clearRecoveryRead(token);
+                }
+                releaseRecoveryRead(token);
+                clearRecoveryProgress(token);
               } catch (error) {
-                const result = await account.api.completeRecovery(token).catch(() => ({ recovered: false }));
-                if (!result.recovered) throw error;
+                releaseRecoveryRead(token);
+                writeRecoveryProgress({ token, pending: false, message: registrationMessage(error) });
               }
-              const refreshed = await account.refresh();
-              if (refreshed?.kind !== "registered") return;
-              const groups = await account.api.groups();
-              const group = selectOpeningGroup(groups, readLastGroup(refreshed.user.userId));
-              if (group !== null) writeLastGroup(refreshed.user.userId, group.id);
-              await navigate(group ? `/groups/${encodeURIComponent(group.id)}` : "/login", { replace: true });
-            });
-          }}>{action.pending ? <ActionProgress>パスキーを登録しています</ActionProgress> : <><PasskeyIcon />パスキーを登録して戻る</>}</Button>
+            })();
+          }}>{pending ? <ActionProgress>パスキーを登録しています</ActionProgress> : <><PasskeyIcon />パスキーを登録して戻る</>}</Button>
         </div>
       )}
     </RegistrationScreen>

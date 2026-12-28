@@ -427,7 +427,9 @@ describe("W02 registration screens", () => {
     let registrationStarted = false;
     vi.stubGlobal("PublicKeyCredential", class {});
     const router = renderApp(`/recover/${token}`, {
-      readAccount: async () => ({ kind: "registered", user: { userId: "member", displayName: "Member", personalGroupId: "personal", canIssueRecoveryLinks: false } }),
+      readAccount: async () => registrationStarted
+        ? { kind: "registered" as const, user: { userId: "member", displayName: "Member", personalGroupId: "personal", canIssueRecoveryLinks: false } }
+        : { kind: "anonymous" as const },
       readRecovery: async () => {
         recoveryReads += 1;
         if (registrationStarted) throw new RegistrationError(409, "recovery_unusable");
@@ -446,10 +448,22 @@ describe("W02 registration screens", () => {
     await act(async () => {});
     expect(recoveryReads).toBe(readsBeforeRecovery);
     expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("button", { name: "パスキーを登録しています", busy: true })).toBeTruthy();
     await act(async () => {
       groupsResult.resolve([{ id: "band", name: "Band", kind: "shared", status: "active", isOwner: false }]);
     });
     await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band"));
+  });
+
+  it("reads the recovery link again when the token changes", async () => {
+    const firstToken = "e".repeat(64);
+    const secondToken = "f".repeat(64);
+    const readRecovery = vi.fn(async (token: string) => ({ displayName: token === firstToken ? "First" : "Second" }));
+    const router = renderApp(`/recover/${firstToken}`, { readRecovery });
+    await screen.findByText("First");
+    await act(async () => { await router.navigate(`/recover/${secondToken}`); });
+    await screen.findByText("Second");
+    expect(readRecovery.mock.calls.map(([token]) => token)).toEqual([firstToken, secondToken]);
   });
 
   it("lets a person retry member recovery after cancelling passkey registration", async () => {
