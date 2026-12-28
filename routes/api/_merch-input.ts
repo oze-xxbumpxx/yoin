@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { isUuid7 } from "../../src/contexts/group/index.ts";
 import type { OperationInput } from "./_catalog-input.ts";
+import { trimInput, uuid7 } from "./_input.ts";
 
 const nameMaxLength = 200;
 const priceMax = 999_999;
@@ -8,14 +8,6 @@ const priceMax = 999_999;
 function addIssue(ctx: z.RefinementCtx, code: "required" | "too_big" | "invalid") {
   ctx.addIssue({ code: "custom", message: code, params: { yoinCode: code } });
 }
-
-function trimInput(value: unknown) {
-  return typeof value === "string" ? value.trim() : value;
-}
-
-const uuid7 = z.string().superRefine((value, ctx) => {
-  if (!isUuid7(value)) addIssue(ctx, "invalid");
-});
 
 const merchName = z.preprocess(trimInput, z.string().superRefine((value, ctx) => {
   if (value === "") addIssue(ctx, "required");

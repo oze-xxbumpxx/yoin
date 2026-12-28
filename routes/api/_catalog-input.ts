@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { artistColors } from "../../src/contexts/catalog/index.ts";
 import { isUuid7 } from "../../src/contexts/group/index.ts";
+import { trimInput, uuid7 } from "./_input.ts";
 
 export type InputSchema = {
   safeParse(input: unknown): { success: true; data: unknown } | { success: false; error: z.ZodError };
@@ -16,9 +17,6 @@ const setlistItemsMaxLength = 100;
 
 function addIssue(ctx: z.RefinementCtx, code: "required" | "too_big" | "duplicate" | "invalid", path: (string | number)[] = []) {
   ctx.addIssue({ code: "custom", message: code, params: { yoinCode: code }, path });
-}
-function trimInput(value: unknown) {
-  return typeof value === "string" ? value.trim() : value;
 }
 function lengthIssue(value: string, maxLength: number, ctx: z.RefinementCtx) {
   if (value !== "" && [...value].length > maxLength) addIssue(ctx, "too_big");
@@ -74,10 +72,6 @@ function nullableUrl() {
     else if ([...url.href].length > urlMaxLength) addIssue(ctx, "too_big");
   });
 }
-
-const uuid7 = z.string().superRefine((value, ctx) => {
-  if (!isUuid7(value)) addIssue(ctx, "invalid");
-});
 
 const draftVenue = z.union([
   z.strictObject({ venueId: uuid7 }),
