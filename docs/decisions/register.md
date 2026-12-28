@@ -6,7 +6,7 @@
 
 番号は出典へのリンクで、論点の記録は`<機能名>/<論点のid>`、ADRは`ADR-0008/3`の形。ADRの選んだ案と推奨と同じかは、ADRの本文と論点の記録にある。
 
-## 大関さんの決定（248件）
+## 大関さんの決定（249件）
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
@@ -66,6 +66,7 @@
 | [attendance/screen-artist-summary](../discussions/attendance.md) | 画面の体験 | アーティストごとの画面（S-19）のデザイン | A）大関さんのデザイン（PDF）の画面を見本にする | 同じ | 2026-12-18 |
 | [attendance/at-ticket-color](../discussions/attendance.md) | 画面の体験 | 自分の参戦の半券を、アーティストの色で塗るか | A）色で塗る（APIに色を足す） | 同じ | 2026-12-18 |
 | [attendance/at16-tab-destination](../discussions/attendance.md) | 画面の体験 | 自分の参戦とアーティストごとを開いたとき、下のタブはどのグループへ戻すか | A）移動元のグループが有効ならそこへ戻す。直リンクや移動元が無効なときはホームと同じく最初の有効な共有グループを使う。該当がなければタブを隠し、戻る操作を残す | 同じ | 2026-12-21 |
+| [attendance/at-shelf-art-fade](../discussions/attendance.md) | 画面の体験 | 行った公演の絵を、日がたつほど薄くするか | A）絵のカードでも、日がたつほど絵を薄くする | 違う | 2026-12-27 |
 | [cloudflare-migration/cf-cost](../discussions/cloudflare-migration.md) | 設計判断 | 費用は、月5ドルの有料プランまで払ってよいか | B）0円で動かす（Cloudflareの無料プラン）／決定の補足: （2026-11-27の夜に、Aから変えた） | 違う | 2026-11-27 |
 | [cloudflare-migration/cf-scope](../discussions/cloudflare-migration.md) | 設計判断 | どこまでCloudflareに移し、DBをどうするか | B）DBもD1に替えて、全部Cloudflareにする | 違う | 2026-11-27 |
 | [cloudflare-migration/cf-auth](../discussions/cloudflare-migration.md) | 設計判断 | ログインを何で作るか | A）Better Auth（TypeScriptの認証ライブラリ）をWorkersで動かし、メールのコードでログインする。メールはCloudflareのEmail Serviceで送る。Voidを使うなら、Voidに入っているBetter Authにメールのコードの機能を足す／決定の補足: ただし、メールのコードでなくパスキーでログインする（2026-11-27の夜に変えた） | Better Authは同じ。ログインの方法は、無料プランにしたあとに出し直した決定カードの推奨（パスキー）と同じ | 2026-11-27 |
@@ -259,7 +260,7 @@
 | [verification-pipeline/count-escapes](../discussions/verification-pipeline.md) | 設計判断 | 見逃しと誤検知を、どう数えるか | A）機械が数える。見逃しの候補は、マージから14日以内の`fix:`、`fix(`、`Revert`、`revert:`で、同じファイルを1つ以上変えたPRである。ラベル`not-escape`が無い限り数える。規則で見えない分は、任意のIssueも数える。誤検知は、同じコミットで`Quality`が失敗したあと再実行で成功したものと、ラベル`false-positive`である。`size-exception`は数えない。広げる月は、見逃し0件、誤検知率20%以下、`Quality`が失敗したPRが5件以上、見本の見逃し0件である。見逃し0件の判定は、測る月が終わってから14日後にする。月の終わりにマージされたPRも、14日を全部数える。広げるかは持ち主が決める。この段階では変数を作らない | 同じ | 2026-12-05 |
 | [verification-pipeline/guard-tests](../discussions/verification-pipeline.md) | 設計判断 | 安全を守る試験と、行を減らす変更を、自動マージするか | A）自動マージ、レビューの判定、hookを守る試験と`tests/ci/`は対象外にする。ファイルの削除と、試験で削除行が追加行より多い変更は、人がマージする | 同じ | 2026-12-07 |
 
-## AIの仮決定（62件）
+## AIの仮決定（63件）
 
 大関さんが異議なしで承認するか、PRのマージで決定に移るまで、決まったこととして扱わない。
 
@@ -272,6 +273,7 @@
 | [attendance/at-s18-row-existing-info](../discussions/attendance.md) | 画面の体験 | 自分の参戦の行で、見本に無い既存の情報をどう残すか | A）会場とグループ名は行を分け、切り詰めずに折り返す。「以前のグループ」（写しの参戦）と「記録あり / 記録なし」は独立した文字として残す（2026-12-25に大関さんの依頼の画面の直しで、切り詰めから変えた）。「これから」は日付の上に年を出す | （推奨で仮に決めた） | 2026-12-22 |
 | [attendance/at-s18-row-title-truncation](../discussions/attendance.md) | 画面の体験 | 自分の参戦の行で、長い公演名をどう見せるか | A）公演名を2行まで見せ、超えた分は切り詰める（2026-12-25に大関さんの依頼の画面の直しで、1行から変えた） | （推奨で仮に決めた） | 2026-12-22 |
 | [attendance/at-s18-decade-navigation](../discussions/attendance.md) | 画面の体験 | 自分の参戦の年代の欄を、操作できる切り替えにするか | A）年代の欄をボタンにし、押した年代の年だけを下の年の列に出す | （推奨で仮に決めた） | 2026-12-22 |
+| [attendance/at-shelf-card-date](../discussions/attendance.md) | 画面の体験 | 行った公演の棚の日付に、年を出すか | A）今年の公演は月と日だけ、ほかの年は年も出す | （推奨で仮に決めた） | 2026-12-27 |
 | [codex-review/workflow-exemption-scope](../discussions/codex-review.md) | 設計判断 | Claudeレビュー用workflow変更PRの免除範囲をどう機械判定するか | A）`workflow_run`のguardでtrigger時のベースブランチSHAの判定を動かし、免除対象をClaudeレビューのworkflow・guard・`.github/AGENTS.md`・`.claude/`・`.agents/`・`docs/`・`AGENTS.md`・`CLAUDE.md`・`REVIEW.md`だけに限る。成功だけをheadとbaseの両SHAとrun idつきの`claude-review-done`にし、そのrunが対象PRのものであることと、base SHAを含む証明が完了コメントの投稿後にだけrunのログへ出ることを検証する。skippedとfailureを`claude-review-finished`に分け、ファイル一覧がAPI上限の3000件に達したらfail closedにする | （推奨で仮に決めた） | 2026-12-06 |
 | [codex-review/codex-limit](../discussions/codex-review.md) | 設計判断 | 回数の上限に当たったときにどうするか | A）Codexが上限の返事を返したら、大関さんに一言知らせる。L0 / L1のPRはClaude Codeと`reviewer`のレビューで進める。L2 / L3のPRは、上限が戻ってCodexの自動のレビューが付くまで、マージの判断に渡さない。`@codex review`はコメントしない | （推奨で仮に決めた） |  |
 | [concert-catalog/cc-setlist-conflict-resolution](../discussions/concert-catalog.md) | 画面の体験 | セトリの版が重なったとき、画面でどう解決するか | A）自分の曲目と今の版の曲目を並べ、「自分の曲目を使う」「今の版の曲目を使う」のどちらかを選ぶ。自分の曲目を使うときは今の版番号で保存し直す | （推奨で仮に決めた） |  |

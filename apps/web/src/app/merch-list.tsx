@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import type { Dispatch, FormEvent, RefObject, SetStateAction } from "react";
 import { Link, useParams } from "react-router";
 import { ImageCropper } from "../components/merch/image-cropper";
 import type { ImageCropResult } from "../components/merch/image-cropper";
@@ -22,11 +22,15 @@ import type {
   MerchListItem,
 } from "./merch-api";
 import {
+  createMerchPreviewUrl,
   formatMerchAmount,
   formatMerchQuantity,
   formatMerchTotalQuantity,
+  merchDraftMatchesConcert,
+  merchImageLimitError,
   merchImagesPausedMessage,
   merchItemInitial,
+  parseMerchPrice,
 } from "./merch-utils";
 import {
   ActionProgress,
@@ -62,10 +66,8 @@ type MerchItemSaveInput = {
   basePrice: number | null;
 };
 
-const priceMax = 999_999;
 const quantityMin = 1;
 const quantityMax = 99;
-const priceErrorMessage = "価格は0〜999,999円で入力してください。";
 const quantityErrorMessage = "欲しい数は1〜99で入力してください。";
 const photoLimitMessage = "今は写真を追加できません";
 
@@ -77,29 +79,11 @@ function encodedConcertPath(groupId: string, concertId: string) {
   return `/groups/${encodeURIComponent(groupId)}/concerts/${encodeURIComponent(concertId)}`;
 }
 
-function draftMatchesConcert(draft: MerchDraft, concert: ConcertDetail) {
-  if (draft.owner.kind === "concert") return draft.owner.id === concert.id;
-  return concert.tour?.id === draft.owner.id;
-}
-
 function screenErrorMessage(error: unknown) {
   if (error instanceof RegistrationError && error.code === "not_found") {
     return "品目か公演が見つかりません。すでに削除されている可能性があります。";
   }
   return registrationMessage(error);
-}
-
-function imageLimitError(error: unknown) {
-  return error instanceof RegistrationError && error.code === "limit_reached";
-}
-
-function parsePriceInput(value: string) {
-  const trimmed = value.trim();
-  if (trimmed === "") return { price: null, error: null as string | null };
-  if (!/^\d+$/u.test(trimmed)) return { price: null, error: priceErrorMessage };
-  const price = Number(trimmed);
-  if (!Number.isSafeInteger(price) || price > priceMax) return { price: null, error: priceErrorMessage };
-  return { price, error: null as string | null };
 }
 
 function priceInputValue(price: number | null) {
@@ -108,7 +92,7 @@ function priceInputValue(price: number | null) {
 
 function syncedItemForm(current: ItemFormState, item: MerchListItem): ItemFormState {
   const nextName = current.baseName !== item.name && current.name.trim() === current.baseName ? item.name : current.name;
-  const parsedPrice = parsePriceInput(current.priceInput);
+  const parsedPrice = parseMerchPrice(current.priceInput);
   const priceUntouched = parsedPrice.error === null && parsedPrice.price === current.basePrice;
   const nextPriceInput = current.basePrice !== item.price && priceUntouched ? priceInputValue(item.price) : current.priceInput;
   if (
@@ -162,14 +146,6 @@ function deletionImpactText(impact: MerchDeletionImpact) {
   if (buyerNames.length > 0) parts.push(`購入担当（${buyerNames.map((name) => `${name}さん`).join("、")}）の記録`);
   if (parts.length === 0) return null;
   return `${parts.join("と、")}が消えます。`;
-}
-
-function createPreviewUrl(blob: Blob) {
-  try {
-    return typeof URL.createObjectURL === "function" ? URL.createObjectURL(blob) : null;
-  } catch {
-    return null;
-  }
 }
 
 function PhotoIcon({ className = "size-5" }: { className?: string }) {
@@ -374,6 +350,179 @@ function DeleteConfirmation({ text, pending, onCancel, onConfirm }: {
   );
 }
 
+function useMerchCropPreview() {
+  const cropRef = useRef<ImageCropResult | null>(null);
+  const cropPreviewUrlRef = useRef<string | null>(null);
+  const [crop, setCrop] = useState<ImageCropResult | null>(null);
+  const [cropPreviewUrl, setCropPreviewUrl] = useState<string | null>(null);
+
+  useEffect(() => () => {
+    if (cropPreviewUrlRef.current !== null && typeof URL.revokeObjectURL === "function") {
+      URL.revokeObjectURL(cropPreviewUrlRef.current);
+    }
+  }, []);
+
+  function replaceCrop(next: ImageCropResult | null) {
+    if (cropPreviewUrlRef.current !== null && typeof URL.revokeObjectURL === "function") {
+      URL.revokeObjectURL(cropPreviewUrlRef.current);
+      cropPreviewUrlRef.current = null;
+    }
+    const nextUrl = next === null ? null : createMerchPreviewUrl(next.blob);
+    cropPreviewUrlRef.current = nextUrl;
+    cropRef.current = next;
+    setCropPreviewUrl(nextUrl);
+    setCrop(next);
+  }
+
+  return { crop, cropPreviewUrl, cropRef, replaceCrop };
+}
+
+function MerchItemEditForm({
+  item,
+  itemForm,
+  setItemForm,
+  nameError,
+  setNameError,
+  priceError,
+  setPriceError,
+  photoError,
+  setPhotoError,
+  crop,
+  cropPreviewUrl,
+  cropRef,
+  replaceCrop,
+  imagesPaused,
+  pending,
+  pendingAction,
+  initializedItemRef,
+  runAction,
+  onSaveItem,
+}: {
+  item: MerchListItem;
+  itemForm: ItemFormState | null;
+  setItemForm: Dispatch<SetStateAction<ItemFormState | null>>;
+  nameError: string | null;
+  setNameError: Dispatch<SetStateAction<string | null>>;
+  priceError: string | null;
+  setPriceError: Dispatch<SetStateAction<string | null>>;
+  photoError: string | null;
+  setPhotoError: Dispatch<SetStateAction<string | null>>;
+  crop: ImageCropResult | null;
+  cropPreviewUrl: string | null;
+  cropRef: RefObject<ImageCropResult | null>;
+  replaceCrop: (next: ImageCropResult | null) => void;
+  imagesPaused: boolean;
+  pending: boolean;
+  pendingAction: PendingAction | null;
+  initializedItemRef: RefObject<string | null>;
+  runAction: <T>(name: PendingAction, task: () => Promise<T>) => Promise<T | null>;
+  onSaveItem: (item: MerchListItem, input: MerchItemSaveInput) => Promise<"saved" | "image_limit">;
+}) {
+  const storedForm = itemForm?.itemId === item.id ? itemForm : null;
+  const currentForm = storedForm === null ? null : syncedItemForm(storedForm, item);
+  const formName = currentForm?.name ?? "";
+  const formPriceInput = currentForm?.priceInput ?? "";
+  const parsedPrice = parseMerchPrice(formPriceInput);
+  const itemDirty = parsedPrice.error !== null ||
+    formName.trim() !== (currentForm?.baseName ?? item.name) ||
+    parsedPrice.price !== (currentForm?.basePrice ?? item.price) ||
+    crop !== null;
+  const canSaveItem = currentForm !== null && itemDirty;
+  const shownImageUrl = cropPreviewUrl ?? (imagesPaused ? null : item.imageUrl);
+
+  function updateItemForm(patch: Partial<Pick<ItemFormState, "name" | "priceInput">>) {
+    setItemForm((current) => {
+      if (current === null || current.itemId !== item.id) return current;
+      return { ...syncedItemForm(current, item), ...patch };
+    });
+  }
+
+  function submitItem(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (currentForm === null) return;
+    const nextName = formName.trim();
+    if (nextName === "") {
+      setNameError("品名を入力してください。");
+      return;
+    }
+    if ([...nextName].length > 200) {
+      setNameError("品名は200字までです。");
+      return;
+    }
+    if (parsedPrice.error !== null) {
+      setPriceError(parsedPrice.error);
+      return;
+    }
+    const submittedCrop = crop;
+    const submittedItemId = item.id;
+    void runAction("item", () => onSaveItem(item, {
+      name: nextName,
+      price: parsedPrice.price,
+      crop: submittedCrop,
+      baseName: currentForm.baseName,
+      basePrice: currentForm.basePrice,
+    })).then((result) => {
+      if (initializedItemRef.current !== submittedItemId) return;
+      if (result === "image_limit") {
+        if (cropRef.current === submittedCrop) replaceCrop(null);
+        setPhotoError(photoLimitMessage);
+        return;
+      }
+      if (result === "saved") {
+        if (cropRef.current === submittedCrop) replaceCrop(null);
+        setPhotoError(null);
+      }
+    });
+  }
+
+  return (
+    <form onSubmit={submitItem} className="space-y-4 border-t border-border pt-5">
+      <h3 className="text-[15px] font-bold">品目を編集</h3>
+      <label className="block text-[13px] font-bold">
+        品名
+        <input
+          value={formName}
+          aria-invalid={nameError !== null}
+          aria-describedby={nameError === null ? undefined : "merch-item-name-error"}
+          onChange={(event) => {
+            updateItemForm({ name: event.currentTarget.value });
+            setNameError(null);
+          }}
+          className={fieldClass}
+        />
+      </label>
+      {nameError !== null && <p id="merch-item-name-error" role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-[13px] text-destructive">{nameError}</p>}
+      <label className="block text-[13px] font-bold">
+        価格（円）
+        <input
+          value={formPriceInput}
+          inputMode="numeric"
+          aria-invalid={priceError !== null}
+          aria-describedby={priceError === null ? undefined : "merch-item-price-error"}
+          onChange={(event) => {
+            updateItemForm({ priceInput: event.currentTarget.value });
+            setPriceError(null);
+          }}
+          className={fieldClass}
+        />
+      </label>
+      {priceError !== null && <p id="merch-item-price-error" role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-[13px] text-destructive">{priceError}</p>}
+      <div className="space-y-2">
+        <p className="text-[13px] font-bold">写真</p>
+        {shownImageUrl !== null && <img src={shownImageUrl} alt="品目の写真" className="max-h-44 w-full rounded-2xl bg-secondary object-contain" />}
+        <ImageCropper onCrop={(result) => {
+          setPhotoError(null);
+          replaceCrop(result);
+        }} />
+        {photoError !== null && <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-[13px] text-destructive">{photoError}</p>}
+      </div>
+      <Button type="submit" className="w-full" disabled={pending || !canSaveItem}>
+        {pending && pendingAction === "item" ? <ActionProgress>保存しています</ActionProgress> : "品目を保存"}
+      </Button>
+    </form>
+  );
+}
+
 function MerchItemSheet({ open, item, members, imagesPaused, pending, pendingAction, actionMessage, onClose, runAction, onSaveRequest, onDeleteRequest, onAssignBuyer, onClearBuyer, onSaveItem, onDeleteStart, onDeleteConfirm }: {
   open: boolean;
   item: MerchListItem | null;
@@ -396,15 +545,12 @@ function MerchItemSheet({ open, item, members, imagesPaused, pending, pendingAct
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const restoreFocusRef = useRef<HTMLElement | null>(null);
   const initializedItemRef = useRef<string | null>(null);
-  const cropRef = useRef<ImageCropResult | null>(null);
-  const cropPreviewUrlRef = useRef<string | null>(null);
+  const { crop, cropPreviewUrl, cropRef, replaceCrop } = useMerchCropPreview();
   const [quantityInput, setQuantityInput] = useState("1");
   const [quantityError, setQuantityError] = useState<string | null>(null);
   const [itemForm, setItemForm] = useState<ItemFormState | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
   const [priceError, setPriceError] = useState<string | null>(null);
-  const [crop, setCrop] = useState<ImageCropResult | null>(null);
-  const [cropPreviewUrl, setCropPreviewUrl] = useState<string | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [deleteText, setDeleteText] = useState<{ itemId: string; text: string } | null>(null);
   const itemId = item?.id ?? null;
@@ -464,46 +610,9 @@ function MerchItemSheet({ open, item, members, imagesPaused, pending, pendingAct
     setQuantityError(null);
   }, [open, itemId, myQuantity]);
 
-  useEffect(() => () => {
-    if (cropPreviewUrlRef.current !== null && typeof URL.revokeObjectURL === "function") {
-      URL.revokeObjectURL(cropPreviewUrlRef.current);
-    }
-  }, []);
-
-  function replaceCrop(next: ImageCropResult | null) {
-    if (cropPreviewUrlRef.current !== null && typeof URL.revokeObjectURL === "function") {
-      URL.revokeObjectURL(cropPreviewUrlRef.current);
-      cropPreviewUrlRef.current = null;
-    }
-    const nextUrl = next === null ? null : createPreviewUrl(next.blob);
-    cropPreviewUrlRef.current = nextUrl;
-    cropRef.current = next;
-    setCropPreviewUrl(nextUrl);
-    setCrop(next);
-  }
-
   if (item === null) return <dialog ref={dialogRef} aria-label="品目の詳細" className="hidden" />;
   const currentItem = item;
   const activeDeleteText = deleteText?.itemId === item.id ? deleteText.text : null;
-
-  const storedForm = itemForm?.itemId === item.id ? itemForm : null;
-  const currentForm = storedForm === null ? null : syncedItemForm(storedForm, item);
-  const formName = currentForm?.name ?? "";
-  const formPriceInput = currentForm?.priceInput ?? "";
-  const parsedPrice = parsePriceInput(formPriceInput);
-  const itemDirty = parsedPrice.error !== null ||
-    formName.trim() !== (currentForm?.baseName ?? item.name) ||
-    parsedPrice.price !== (currentForm?.basePrice ?? item.price) ||
-    crop !== null;
-  const canSaveItem = currentForm !== null && itemDirty;
-  const shownImageUrl = cropPreviewUrl ?? (imagesPaused ? null : item.imageUrl);
-
-  function updateItemForm(patch: Partial<Pick<ItemFormState, "name" | "priceInput">>) {
-    setItemForm((current) => {
-      if (current === null || current.itemId !== currentItem.id) return current;
-      return { ...syncedItemForm(current, currentItem), ...patch };
-    });
-  }
 
   function saveQuantity() {
     const quantity = parseQuantityInput(quantityInput);
@@ -513,44 +622,6 @@ function MerchItemSheet({ open, item, members, imagesPaused, pending, pendingAct
     }
     setQuantityError(null);
     void runAction("request", () => onSaveRequest(currentItem, quantity));
-  }
-
-  function submitItem(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (currentForm === null) return;
-    const nextName = formName.trim();
-    if (nextName === "") {
-      setNameError("品名を入力してください。");
-      return;
-    }
-    if ([...nextName].length > 200) {
-      setNameError("品名は200字までです。");
-      return;
-    }
-    if (parsedPrice.error !== null) {
-      setPriceError(parsedPrice.error);
-      return;
-    }
-    const submittedCrop = crop;
-    const submittedItemId = currentItem.id;
-    void runAction("item", () => onSaveItem(currentItem, {
-      name: nextName,
-      price: parsedPrice.price,
-      crop: submittedCrop,
-      baseName: currentForm.baseName,
-      basePrice: currentForm.basePrice,
-    })).then((result) => {
-      if (initializedItemRef.current !== submittedItemId) return;
-      if (result === "image_limit") {
-        if (cropRef.current === submittedCrop) replaceCrop(null);
-        setPhotoError(photoLimitMessage);
-        return;
-      }
-      if (result === "saved") {
-        if (cropRef.current === submittedCrop) replaceCrop(null);
-        setPhotoError(null);
-      }
-    });
   }
 
   function startDelete() {
@@ -607,50 +678,27 @@ function MerchItemSheet({ open, item, members, imagesPaused, pending, pendingAct
             onAssign={(userId) => void runAction("buyer", () => onAssignBuyer(item, userId))}
             onClear={() => void runAction("buyer", () => onClearBuyer(item))}
           />
-          <form onSubmit={submitItem} className="space-y-4 border-t border-border pt-5">
-            <h3 className="text-[15px] font-bold">品目を編集</h3>
-            <label className="block text-[13px] font-bold">
-              品名
-              <input
-                value={formName}
-                aria-invalid={nameError !== null}
-                aria-describedby={nameError === null ? undefined : "merch-item-name-error"}
-                onChange={(event) => {
-                  updateItemForm({ name: event.currentTarget.value });
-                  setNameError(null);
-                }}
-                className={fieldClass}
-              />
-            </label>
-            {nameError !== null && <p id="merch-item-name-error" role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-[13px] text-destructive">{nameError}</p>}
-            <label className="block text-[13px] font-bold">
-              価格（円）
-              <input
-                value={formPriceInput}
-                inputMode="numeric"
-                aria-invalid={priceError !== null}
-                aria-describedby={priceError === null ? undefined : "merch-item-price-error"}
-                onChange={(event) => {
-                  updateItemForm({ priceInput: event.currentTarget.value });
-                  setPriceError(null);
-                }}
-                className={fieldClass}
-              />
-            </label>
-            {priceError !== null && <p id="merch-item-price-error" role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-[13px] text-destructive">{priceError}</p>}
-            <div className="space-y-2">
-              <p className="text-[13px] font-bold">写真</p>
-              {shownImageUrl !== null && <img src={shownImageUrl} alt="品目の写真" className="max-h-44 w-full rounded-2xl bg-secondary object-contain" />}
-              <ImageCropper onCrop={(result) => {
-                setPhotoError(null);
-                replaceCrop(result);
-              }} />
-              {photoError !== null && <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-[13px] text-destructive">{photoError}</p>}
-            </div>
-            <Button type="submit" className="w-full" disabled={pending || !canSaveItem}>
-              {pending && pendingAction === "item" ? <ActionProgress>保存しています</ActionProgress> : "品目を保存"}
-            </Button>
-          </form>
+          <MerchItemEditForm
+            item={item}
+            itemForm={itemForm}
+            setItemForm={setItemForm}
+            nameError={nameError}
+            setNameError={setNameError}
+            priceError={priceError}
+            setPriceError={setPriceError}
+            photoError={photoError}
+            setPhotoError={setPhotoError}
+            crop={crop}
+            cropPreviewUrl={cropPreviewUrl}
+            cropRef={cropRef}
+            replaceCrop={replaceCrop}
+            imagesPaused={imagesPaused}
+            pending={pending}
+            pendingAction={pendingAction}
+            initializedItemRef={initializedItemRef}
+            runAction={runAction}
+            onSaveItem={onSaveItem}
+          />
           <div className="border-t border-border pt-4">
             <button type="button" disabled={pending} onClick={startDelete} className="min-h-11 rounded-full px-2 text-[14px] font-bold text-destructive focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50">
               品目を削除
@@ -706,7 +754,7 @@ export function MerchList() {
       setData({
         concert,
         list,
-        drafts: drafts.filter((draft) => draftMatchesConcert(draft, concert)),
+        drafts: drafts.filter((draft) => merchDraftMatchesConcert(draft, concert)),
         members,
       });
       setMissing(false);
@@ -794,14 +842,14 @@ export function MerchList() {
     try {
       if (input.crop !== null) patch.uploadKey = await uploadKeyForCrop(item, input.crop);
     } catch (error) {
-      if (imageLimitError(error)) return "image_limit";
+      if (merchImageLimitError(error)) return "image_limit";
       throw error;
     }
     if (Object.keys(patch).length === 0) return "saved";
     try {
       await api.updateMerchItem(groupId, item.id, patch);
     } catch (error) {
-      if (imageLimitError(error)) return "image_limit";
+      if (merchImageLimitError(error)) return "image_limit";
       throw error;
     }
     cropUploadRef.current = null;
