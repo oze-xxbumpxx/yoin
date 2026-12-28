@@ -4,6 +4,10 @@ export const worker = {
   name: "yoin",
   compatibility_date: "2026-02-24",
   vars: { VAPID_PUBLIC_KEY: process.env.VAPID_PUBLIC_KEY },
+  observability: {
+    redact_query_string: true,
+    logs: { enabled: true, invocation_logs: true },
+  },
   d1_databases: [
     {
       binding: "DB",
@@ -47,7 +51,7 @@ export default defineConfig({
   },
   routing: {
     headers: {
-      "/*": ["Referrer-Policy: same-origin"],
+      "/*": ["Referrer-Policy: strict-origin"],
       "/service-worker.js": ["Cache-Control: no-cache"],
       "/login": ["Cache-Control: no-store"],
       "/login/*": ["Cache-Control: no-store"],

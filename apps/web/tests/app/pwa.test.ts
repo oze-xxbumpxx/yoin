@@ -38,11 +38,21 @@ describe("W01 PWA", () => {
     for (const link of voidConfig.head?.link ?? []) expect(link.href).toMatch(/^\/[^/]/u);
   });
 
-  it("keeps link and login documents uncached and limits referrers to the same origin", () => {
-    expect(voidConfig.routing?.headers?.["/*"]).toContain("Referrer-Policy: same-origin");
+  it("keeps link and login documents uncached and sends only the origin as the referrer", () => {
+    expect(voidConfig.routing?.headers?.["/*"]).toContain("Referrer-Policy: strict-origin");
+    expect(voidConfig.routing?.headers?.["/*"]).not.toContain("Referrer-Policy: no-referrer");
     for (const path of ["/login", "/login/*", "/join", "/join/*", "/recover", "/recover/*", "/setup", "/setup/*"] as const) {
       expect(voidConfig.routing?.headers?.[path]).toContain("Cache-Control: no-store");
     }
+  });
+
+  it("enables worker logs while redacting query strings", () => {
+    expect(voidConfig.cloudflare).toMatchObject({
+      observability: {
+        redact_query_string: true,
+        logs: { enabled: true, invocation_logs: true },
+      },
+    });
   });
 
   it("keeps push subscriptions through sign-out and wires the public VAPID key only at build time", () => {
