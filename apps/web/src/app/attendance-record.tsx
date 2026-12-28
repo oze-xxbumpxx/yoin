@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useNavigationType, useParams } from "react-router";
 import { AutoGrowTextarea } from "../components/ui/auto-grow-textarea";
 import { Button } from "../components/ui/button";
 import { InlineConfirm } from "../components/ui/inline-confirm";
@@ -8,7 +8,7 @@ import { InitialAvatar } from "../components/ui/initial-avatar";
 import { useAccount } from "./account-provider";
 import { concertColor, formatConcertDate } from "./concert-utils";
 import { memberColor } from "./member-color";
-import { HistoryBackButton } from "./my-navigation";
+import { canReturnWithHistory, HistoryBackButton } from "./my-navigation";
 import { RegistrationError } from "./registration";
 import type { AttendanceCompanionInput, AttendanceRecord, ConcertDetail, Member, MyAttendance } from "./registration";
 import {
@@ -254,6 +254,7 @@ function AttendanceRecordForm({ groupId, attendance, concert, members, companion
 }) {
   const api = useApi();
   const navigate = useNavigate();
+  const navigationType = useNavigationType();
   const action = useAction<"save" | "delete">();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [seat, setSeat] = useState(attendance.record?.seat ?? "");
@@ -277,6 +278,11 @@ function AttendanceRecordForm({ groupId, attendance, concert, members, companion
     return registrationMessage(error);
   }
 
+  async function returnToPreviousScreen() {
+    if (canReturnWithHistory(navigationType)) await navigate(-1);
+    else await navigate(`/groups/${groupId}/concerts/${concert.id}`, { replace: true });
+  }
+
   async function save() {
     if (api === null) return;
     const companionsToSave = companionsForSave(companions, companionName);
@@ -289,13 +295,13 @@ function AttendanceRecordForm({ groupId, attendance, concert, members, companion
       comment: nullIfBlank(comment),
       companions: companionInput(companionsToSave.companions),
     });
-    await navigate(`/groups/${groupId}/concerts/${concert.id}`);
+    await returnToPreviousScreen();
   }
 
   async function removeRecord() {
     if (api === null) return;
     await api.deleteAttendanceRecord(groupId, attendance.attendanceId);
-    await navigate(`/groups/${groupId}/concerts/${concert.id}`);
+    await returnToPreviousScreen();
   }
 
   function toggleMember(member: Member) {

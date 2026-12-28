@@ -1,7 +1,5 @@
 import { useEffect, useState } from "react";
-import { useLocation, useNavigate, useNavigationType } from "react-router";
-import type { NavigationType } from "react-router";
-import { BackButton } from "../components/ui/back-button";
+import { useLocation } from "react-router";
 import { useCatalogApi } from "./concert-screen-utils";
 import type { Group } from "./registration";
 
@@ -69,34 +67,4 @@ export function useMyGroupDestination(): MyGroupDestination {
   };
 }
 
-function hasVoidHistoryEntry() {
-  if (typeof window === "undefined") return false;
-  const state: unknown = window.history.state;
-  if (state === null || typeof state !== "object" || !("yoinHistoryIndex" in state)) return false;
-  return typeof state.yoinHistoryIndex === "number" && state.yoinHistoryIndex > 0;
-}
-
-export function canReturnWithHistory(navigationType: NavigationType) {
-  return navigationType !== "POP" || hasVoidHistoryEntry();
-}
-
-export function HistoryBackButton({ label = "戻る", fallback, fallbackState = null, className }: {
-  label?: string;
-  fallback: string;
-  fallbackState?: unknown;
-  className?: string;
-}) {
-  const navigate = useNavigate();
-  const navigationType = useNavigationType();
-
-  function goBack() {
-    if (canReturnWithHistory(navigationType)) void navigate(-1);
-    else void navigate(fallback, { state: fallbackState });
-  }
-
-  return (
-    <BackButton label={label} className={className} onClick={goBack}>
-      <span aria-hidden="true" className="-mt-0.5 text-[26px] leading-none">‹</span>
-    </BackButton>
-  );
-}
+export { canReturnWithHistory, HistoryBackButton } from "./history-back-button";

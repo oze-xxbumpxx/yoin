@@ -506,7 +506,7 @@ describe("AW concert attendance", () => {
     expect(screen.getByText("書いた記録も消えます")).toBeTruthy();
     expect(cancelAttendance).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("button", { name: "戻る" }));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "戻る" }));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(cancelAttendance).not.toHaveBeenCalled();
     expect(screen.getByText("1人が行った")).toBeTruthy();

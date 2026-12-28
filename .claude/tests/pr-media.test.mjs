@@ -231,6 +231,12 @@ test("mainの画面を撮るジョブは、Qualityと並べて動き、失敗し
   assert.match(job("repair-note"), /^ {4}needs: quality$/mu);
 });
 
+test("新しいpushで、同じPRの古いCIだけを止める。止めたCIのQualityは成功にせず、修復のコメントも書かない", () => {
+  assert.match(ci, /^concurrency:\n {2}group: ci-\$\{\{ github\.event\.pull_request\.number \|\| github\.run_id \}\}\n {2}cancel-in-progress: true$/mu);
+  assert.match(job("quality"), /^ {4}if: always\(\)$/mu);
+  assert.match(job("repair-note"), /^ {4}if: \$\{\{ !cancelled\(\) && needs\.quality\.result == 'failure' && /mu);
+});
+
 test("修復のコメントは、落ちたchecksとe2eのログを読む", () => {
   const name = (id) => job(id).match(/^ {4}name: (.+)$/mu)[1];
   const jobs = [

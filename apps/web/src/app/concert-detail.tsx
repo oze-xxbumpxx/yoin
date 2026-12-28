@@ -2,7 +2,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { BackButton } from "../components/ui/back-button";
 import { Button } from "../components/ui/button";
 import { ConcertArt } from "../components/ui/concert-art";
 import { StatusBadge } from "../components/ui/status-badge";
@@ -10,6 +9,7 @@ import type { StatusBadgeTone } from "../components/ui/status-badge";
 import { useAccount } from "./account-provider";
 import { concertColor, ticketTextColor } from "./concert-utils";
 import { concertErrorText, useCatalogApi } from "./concert-screen-utils";
+import { HistoryBackButton } from "./history-back-button";
 import { memberColor } from "./member-color";
 import { merchQueryKeys } from "./merch-api";
 import type { MerchSummary } from "./merch-api";
@@ -338,9 +338,10 @@ function MerchEntryIcon() {
 }
 
 function ConcertDetailHeader() {
+  const { groupId = "" } = useParams();
   return (
     <div className="flex items-center gap-3">
-      <BackButton asChild><Link to=".."><span aria-hidden="true" className="-mt-0.5 text-[26px] leading-none">‹</span></Link></BackButton>
+      <HistoryBackButton fallback={`/groups/${encodeURIComponent(groupId)}/concerts`} replaceFallback />
       <p className="min-w-0 flex-1 text-xl font-bold">公演</p>
       <Link to="edit" aria-label="編集" className="flex min-h-11 shrink-0 items-center justify-end gap-1.5 px-1 text-[15px] font-bold text-foreground focus-visible:outline-2 focus-visible:outline-ring">
         <PencilIcon className="size-4" />編集
