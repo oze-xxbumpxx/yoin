@@ -1,3 +1,4 @@
+import "../src/install-error-log-redaction.ts";
 import { defineScheduled } from "void";
 import { deleteAbandonedAuthUsers, groupRecovery, primaryDatabase } from "../src/contexts/group/index.ts";
 import { cleanupExpiredUploads, processImageConfirmations, processImageDeletions } from "../src/contexts/merch/index.ts";
