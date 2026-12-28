@@ -477,6 +477,47 @@ describe("W02 registration screens", () => {
     expect(readRecovery).toHaveBeenCalledTimes(2);
   });
 
+  it("clears a cancellation message after leaving and reopening the recovery link", async () => {
+    const token = "2".repeat(64);
+    vi.stubGlobal("PublicKeyCredential", class {});
+    const router = renderApp(`/recover/${token}`, {
+      readRecovery: async () => ({ displayName: "Member" }),
+      registerPasskey: async () => { throw new RegistrationError(0, "AUTH_CANCELLED"); },
+      completeRecovery: async () => ({ recovered: false }),
+    });
+    const button = await screen.findByRole<HTMLButtonElement>("button", { name: /パスキーを登録して戻る/u });
+    await waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(button);
+    await screen.findByRole("alert");
+    await act(async () => { await router.navigate("/login"); });
+    await act(async () => { await router.navigate(`/recover/${token}`); });
+    await screen.findByText("Member");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("moves to login without reregistering when groups cannot load after recovery", async () => {
+    const token = "3".repeat(64);
+    let registrationStarted = false;
+    const groups = vi.fn(async () => { throw new RegistrationError(500, "internal"); });
+    const registerPasskey = vi.fn(async () => { registrationStarted = true; });
+    vi.stubGlobal("PublicKeyCredential", class {});
+    const router = renderApp(`/recover/${token}`, {
+      readAccount: async () => registrationStarted
+        ? { kind: "registered" as const, user: { userId: "member", displayName: "Member", personalGroupId: "personal", canIssueRecoveryLinks: false } }
+        : { kind: "anonymous" as const },
+      readRecovery: async () => ({ displayName: "Member" }),
+      registerPasskey,
+      completeRecovery: async () => ({ recovered: false }),
+      groups,
+    });
+    const button = await screen.findByRole<HTMLButtonElement>("button", { name: /パスキーを登録して戻る/u });
+    await waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(button);
+    await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
+    expect(registerPasskey).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: /パスキーを登録して戻る/u })).toBeNull();
+  });
+
   it("lets a person retry member recovery after cancelling passkey registration", async () => {
     const token = "c".repeat(64);
     const registerPasskey = vi.fn(async () => { throw new RegistrationError(0, "AUTH_CANCELLED"); });

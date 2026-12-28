@@ -8,7 +8,7 @@ import { ActionProgress, Notice, PasskeyIcon, RegistrationScreen, registrationMe
 
 type RecoveryState = { status: "loading" } | { status: "error"; message: string } | { status: "ready"; displayName: string };
 type RecoveryRead = { token: string; held: boolean; result: { displayName: string } | null; promise: Promise<{ displayName: string }> };
-type RecoveryProgress = { token: string; pending: boolean; message: string | null };
+type RecoveryProgress = { token: string };
 type RecoveryReader = { readRecovery: (token: string) => Promise<{ displayName: string }> };
 
 // 登録済みになるとSessionProviderが画面を作り直す。確定中だけ、読んだリンクと進行をここへ渡す。
@@ -67,7 +67,8 @@ export function Recovery() {
   const api = account?.api;
   const progress = useSyncExternalStore(subscribeRecoveryProgress, readRecoveryProgress, readRecoveryProgress);
   const currentProgress = progress?.token === token ? progress : null;
-  const pending = currentProgress?.pending === true;
+  const pending = currentProgress !== null;
+  const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (!api) return;
@@ -103,11 +104,12 @@ export function Recovery() {
             <p className="text-[13px] text-muted-foreground">表示名</p>
             <p className="mt-1 text-xl font-bold wrap-anywhere">{state.displayName}</p>
           </div>
-          <Notice message={currentProgress?.message ?? null} />
+          <Notice message={message} />
           <Button className="w-full" type="button" aria-busy={pending} disabled={!account || account.loading || pending} onClick={() => {
             if (!account || pending) return;
             holdRecoveryRead(token);
-            writeRecoveryProgress({ token, pending: true, message: null });
+            writeRecoveryProgress({ token });
+            setMessage(null);
             void (async () => {
               try {
                 requirePasskeySupport();
@@ -119,8 +121,9 @@ export function Recovery() {
                 }
                 const refreshed = await account.refresh();
                 if (refreshed?.kind === "registered") {
-                  const groups = await account.api.groups();
-                  const group = selectOpeningGroup(groups, readLastGroup(refreshed.user.userId));
+                  // 復旧は終わっている。グループが読めなければログイン画面で読み直す。
+                  const groups = await account.api.groups().catch(() => null);
+                  const group = groups === null ? null : selectOpeningGroup(groups, readLastGroup(refreshed.user.userId));
                   if (group !== null) writeLastGroup(refreshed.user.userId, group.id);
                   await navigate(group ? `/groups/${encodeURIComponent(group.id)}` : "/login", { replace: true });
                   clearRecoveryRead(token);
@@ -129,7 +132,8 @@ export function Recovery() {
                 clearRecoveryProgress(token);
               } catch (error) {
                 releaseRecoveryRead(token);
-                writeRecoveryProgress({ token, pending: false, message: registrationMessage(error) });
+                clearRecoveryProgress(token);
+                setMessage(registrationMessage(error));
               }
             })();
           }}>{pending ? <ActionProgress>パスキーを登録しています</ActionProgress> : <><PasskeyIcon />パスキーを登録して戻る</>}</Button>
