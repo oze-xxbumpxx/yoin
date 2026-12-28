@@ -110,6 +110,7 @@ describe("guide banner eligibility", () => {
 
   it("shows only before exactly seven days since the earliest joined date", () => {
     expect(shouldShowGuideBanner([joinedGroup(guideBannerPeriodMs - 1, now)], now)).toBe(true);
+    expect(shouldShowGuideBanner([joinedGroup(-1000, now)], now)).toBe(true);
     expect(shouldShowGuideBanner([joinedGroup(guideBannerPeriodMs, now)], now)).toBe(false);
     expect(shouldShowGuideBanner([joinedGroup(guideBannerPeriodMs + 1, now)], now)).toBe(false);
     expect(shouldShowGuideBanner([

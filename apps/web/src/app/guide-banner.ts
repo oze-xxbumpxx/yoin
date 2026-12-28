@@ -14,7 +14,7 @@ export function shouldShowGuideBanner(groups: Pick<MyGroup, "joinedAt">[], now =
   });
   if (joinedTimes.length === 0) return false;
   const elapsed = now - Math.min(...joinedTimes);
-  return elapsed >= 0 && elapsed < guideBannerPeriodMs;
+  return elapsed < guideBannerPeriodMs;
 }
 
 export function isGuideBannerDismissed(storage: Storage | null, userId: string) {
