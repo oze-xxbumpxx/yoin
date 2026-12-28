@@ -1,3 +1,4 @@
+import "../src/install-error-log-redaction.ts";
 import { defineQueue } from "void";
 import { primaryDatabase } from "../src/contexts/group/index.ts";
 import type { GroupDatabase } from "../src/contexts/group/index.ts";

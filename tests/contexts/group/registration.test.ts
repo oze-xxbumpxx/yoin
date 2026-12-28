@@ -376,7 +376,7 @@ describe("HTTP entry points", () => {
       expect((await request(operation, { input })).status).toBe(401);
     }
     await owner();
-    const log = vi.spyOn(console, "error");
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
     try {
       const dbError = new Error("synthetic-sensitive-fixture");
       const brokenDb: GroupDatabase = {
@@ -393,7 +393,8 @@ describe("HTTP entry points", () => {
       expect(response.headers.get("Content-Type")).toBe("application/problem+json");
       expect(response.headers.get("Cache-Control")).toBe("no-store");
       expect(await response.json()).toEqual({ type: "about:blank", status: 500, title: "Internal Server Error", code: "internal" });
-      expect(log).not.toHaveBeenCalled();
+      expect(log).toHaveBeenCalledExactlyOnceWith("api_unhandled_error", "me", "Error");
+      expect(JSON.stringify(log.mock.calls)).not.toContain("synthetic-sensitive-fixture");
     } finally {
       log.mockRestore();
     }

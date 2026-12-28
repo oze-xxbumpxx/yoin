@@ -26,6 +26,7 @@ import {
   registrationAuth, primaryDatabase, registrationCookie, ticketLifetime,
 } from "../../src/contexts/group/index.ts";
 import type { GroupDatabase, RegistrationSession } from "../../src/contexts/group/index.ts";
+import { errorKind } from "../../src/error-log-redaction.ts";
 import { maintenanceClosed } from "../../src/maintenance-control.ts";
 import { catalogInputSchemas, zodIssueErrors } from "./_catalog-input.ts";
 import type { OperationInput } from "./_catalog-input.ts";
@@ -677,6 +678,7 @@ export async function groupRequest(
         return json(ticketApplicationResponse(await ticketApplications.saveTicketDistributions(actor, id, resourceId, await body(request))));
     }
   } catch (error) {
+    if (!(error instanceof GroupError)) console.error("api_unhandled_error", operation, errorKind(error));
     return problem(error instanceof GroupError ? error : "internal");
   }
 }
