@@ -41,6 +41,7 @@ export function ConcertDraftScreen() {
   const [data, setData] = useState<DraftData | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const isNew = draftId === "new";
+  const concertListPath = `/groups/${encodeURIComponent(groupId)}/concerts`;
   useEffect(() => {
     if (api === null) return;
     let active = true;
@@ -61,8 +62,8 @@ export function ConcertDraftScreen() {
       }).catch((error: unknown) => { if (active) setLoadError(concertErrorText(error)); });
     return () => { active = false; };
   }, [api, groupId, draftId, isNew]);
-  if (loadError !== null) return <RegistrationScreen title="公演を追加" group back><LoadError message={loadError} /></RegistrationScreen>;
-  if (api === null || data === null) return <RegistrationScreen title="公演を追加" group back><p className={detailClass}>読み込んでいます。</p></RegistrationScreen>;
+  if (loadError !== null) return <RegistrationScreen title="公演を追加" group back="history" backFallback={concertListPath}><LoadError message={loadError} /></RegistrationScreen>;
+  if (api === null || data === null) return <RegistrationScreen title="公演を追加" group back="history" backFallback={concertListPath}><p className={detailClass}>読み込んでいます。</p></RegistrationScreen>;
   return <ConcertDraftForm key={data.draft?.id ?? "new"} groupId={groupId} data={data} api={api} navigate={navigate} />;
 }
 
@@ -276,7 +277,7 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
     try {
       const result = await api.confirmConcertDraft(groupId, confirmedDraftId, { tourId: tourAttempt.current, concertIds: prepared.concertIds }, prepared.value);
       const concertId = result.concertIds[0];
-      if (concertId !== undefined) await navigate(`/groups/${groupId}/concerts/${concertId}`);
+      if (concertId !== undefined) await navigate(`/groups/${groupId}/concerts/${concertId}`, { replace: true });
     } catch (error) {
       applyInvalidInputErrors(error, prepared.rowKeys);
       setConfirmUncertain(uncertainConfirmError(error));
@@ -309,9 +310,11 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
     return () => window.removeEventListener("beforeunload", confirmUnload);
   }, [dirty, action.pending]);
 
+  const concertListPath = `/groups/${encodeURIComponent(groupId)}/concerts`;
+
   return (
     <NavigationBlocker when={dirty && !action.pending}>{(blocker) => (
-    <RegistrationScreen title={draft === null ? "公演を追加" : "公演の下書きを編集"} headingRef={setHeading} group back>
+    <RegistrationScreen title={draft === null ? "公演を追加" : "公演の下書きを編集"} headingRef={setHeading} group back="history" backFallback={concertListPath}>
       <form method="post" className="space-y-4" onSubmit={(event) => {
         event.preventDefault();
         if (!inputLocked) void action.run(saveAndNavigate, "save", concertErrorText);

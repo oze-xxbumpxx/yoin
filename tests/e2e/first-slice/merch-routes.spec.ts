@@ -105,5 +105,7 @@ test("MX-04: S-17を直接開き、空の頼んだ物を撮る", async () => {
   await expect(page.getByRole("heading", { name: "頼んだ物", exact: true })).toBeVisible();
   await expect(page.getByText("頼んだ物の合計")).toBeVisible();
   await expect(page.getByText("¥0")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "頼んだ物はありません" })).toBeVisible();
+  await expect(page.getByText("自分が頼んだ品目がここに並びます。")).toBeVisible();
   await captureMobilePrScreen(page, "merch-routes-s17-empty");
 });

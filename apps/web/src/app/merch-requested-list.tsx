@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
 import { BackButton } from "../components/ui/back-button";
+import { EmptyState } from "../components/ui/empty-state";
 import { StatusBadge } from "../components/ui/status-badge";
 import { cn } from "../components/ui/utils";
 import type { StatusBadgeTone } from "../components/ui/status-badge";
@@ -135,6 +136,16 @@ function RequestedMerchRow({ item, imagesPaused, showDivider }: { item: MerchReq
   );
 }
 
+
+function RequestedListEmptyIcon() {
+  return (
+    <svg aria-hidden="true" className="size-11" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24">
+      <path d="M6 8h12l-1 12H7L6 8Z" />
+      <path d="M9 10V6a3 3 0 0 1 6 0v4" />
+    </svg>
+  );
+}
+
 function RequestedListContent({ items, total, unpricedCount, imagesPaused }: RequestedListContentProps) {
   return (
     <>
@@ -146,13 +157,15 @@ function RequestedListContent({ items, total, unpricedCount, imagesPaused }: Req
       )}
       <section aria-labelledby="requested-merch-heading" className="grid gap-4">
         <h2 id="requested-merch-heading" className="text-[15px] font-bold">自分が頼んだ物</h2>
-        {items.length > 0 && (
-          <ul className="overflow-hidden rounded-2xl bg-card">
-            {items.map((item, index) => (
-              <RequestedMerchRow key={item.id} item={item} imagesPaused={imagesPaused} showDivider={index < items.length - 1} />
-            ))}
-          </ul>
-        )}
+        {items.length === 0
+          ? <EmptyState icon={<RequestedListEmptyIcon />} title="頼んだ物はありません" description="自分が頼んだ品目がここに並びます。" />
+          : (
+            <ul className="overflow-hidden rounded-2xl bg-card">
+              {items.map((item, index) => (
+                <RequestedMerchRow key={item.id} item={item} imagesPaused={imagesPaused} showDivider={index < items.length - 1} />
+              ))}
+            </ul>
+          )}
       </section>
     </>
   );
