@@ -210,7 +210,7 @@ describe("公演と申込の戻る", () => {
     await waitFor(() => expect(saveAttendanceRecord).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(router.state.location.pathname).toBe(`/groups/band/concerts/${concert.id}`));
 
-    expect(await screen.findByRole("heading", { name: "Spring Live" })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: /記録を(書く|見る・編集)/u })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "戻る" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band/concerts"));
   });
@@ -228,7 +228,7 @@ describe("公演と申込の戻る", () => {
     await waitFor(() => expect(deleteAttendanceRecord).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(router.state.location.pathname).toBe(`/groups/band/concerts/${concert.id}`));
 
-    expect(await screen.findByRole("heading", { name: "Spring Live" })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: /記録を(書く|見る・編集)/u })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "戻る" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band/concerts"));
   });
