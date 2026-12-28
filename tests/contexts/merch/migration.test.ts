@@ -3,7 +3,6 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import { readConcertGroupAndTour, readTourGroup } from "../../../src/contexts/catalog/index.ts";
-import type { GroupDatabase, GroupStatement } from "../../../src/contexts/group/index.ts";
 import {
   merchDraftObjectKey,
   merchGroupObjectsPrefix,
@@ -30,6 +29,7 @@ import {
   insertUser,
   insertVenue,
 } from "./write-test-utils.ts";
+import { sqliteDatabase } from "../../support/sqlite-database.ts";
 
 const migrationDirectory = "db/migrations";
 const files = readdirSync(migrationDirectory).filter((file) => file.endsWith(".sql")).sort();
@@ -44,34 +44,6 @@ function database(through?: string) {
     sqlite.exec(readFileSync(join(migrationDirectory, file), "utf8"));
   }
   return sqlite;
-}
-
-function sqliteDatabase(sqliteDatabaseSync: DatabaseSync): GroupDatabase {
-  class Statement implements GroupStatement {
-    constructor(readonly sql: string, readonly values: (string | number | null)[] = []) {}
-    bind(...values: (string | number | null)[]): Statement { return new Statement(this.sql, values); }
-    async first<T>(): Promise<T | null> {
-      return (sqliteDatabaseSync.prepare(this.sql).get(...this.values) as T | undefined) ?? null;
-    }
-    async all<T>(): Promise<{ results: T[] }> { return this.execute<T>(); }
-    execute<T>(): { results: T[] } {
-      return { results: sqliteDatabaseSync.prepare(this.sql).all(...this.values) as T[] };
-    }
-  }
-  return {
-    prepare: (sql) => new Statement(sql),
-    async batch<T>(statements: GroupStatement[]) {
-      sqliteDatabaseSync.exec("BEGIN");
-      try {
-        const results = statements.map((stmt) => (stmt as Statement).execute<T>());
-        sqliteDatabaseSync.exec("COMMIT");
-        return results;
-      } catch (error) {
-        sqliteDatabaseSync.exec("ROLLBACK");
-        throw error;
-      }
-    },
-  };
 }
 
 function schemaRows(sqlite: DatabaseSync) {
