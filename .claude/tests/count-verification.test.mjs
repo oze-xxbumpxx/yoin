@@ -229,7 +229,7 @@ if (endpoint === "graphql") {
   out([{ event: "committed", sha: "a" }]);
 } else if (endpoint.includes("actions/workflows/ci.yml/runs")) {
   if (endpoint.includes("branch=") || !endpoint.includes("created=")) process.exit(5);
-  out({ total_count: 11, workflow_runs: [
+  out({ total_count: 15, workflow_runs: [
     { id: 99, head_sha: "c", conclusion: "failure", run_attempt: 1, created_at: "2026-01-20T23:00:00Z", pull_requests: [] },
     { id: 100, head_sha: "before-a", head_branch: "other-branch", conclusion: "failure", run_attempt: 1, created_at: "2026-01-18T00:00:00Z", pull_requests: [] },
     { id: 107, head_sha: "before-a", head_branch: "feature/x", conclusion: "failure", run_attempt: 1, created_at: "2026-01-18T01:00:00Z", pull_requests: [] },
@@ -241,6 +241,10 @@ if (endpoint === "graphql") {
     { id: 106, head_sha: "c", conclusion: "failure", run_attempt: 1, created_at: "2026-01-24T03:00:00Z", pull_requests: [{ number: 99 }] },
     { id: 108, head_sha: "c", conclusion: "cancelled", run_attempt: 1, created_at: "2026-01-24T04:00:00Z", pull_requests: [] },
     { id: 109, head_sha: "c", conclusion: "cancelled", run_attempt: 1, created_at: "2026-01-24T05:00:00Z", pull_requests: [] },
+    { id: 110, head_sha: "c", conclusion: "cancelled", run_attempt: 1, created_at: "2026-01-24T06:00:00Z", pull_requests: [] },
+    { id: 111, head_sha: "c", conclusion: "cancelled", run_attempt: 1, created_at: "2026-01-24T07:00:00Z", pull_requests: [] },
+    { id: 112, head_sha: "c", conclusion: "cancelled", run_attempt: 1, created_at: "2026-01-24T08:00:00Z", pull_requests: [] },
+    { id: 113, head_sha: "c", conclusion: "cancelled", run_attempt: 1, created_at: "2026-01-24T09:00:00Z", pull_requests: [] },
   ] });
 } else if (endpoint.includes("/actions/runs/100/jobs")) {
   process.exit(9);
@@ -269,8 +273,28 @@ if (endpoint === "graphql") {
   ] });
 } else if (endpoint.includes("/actions/runs/109/jobs")) {
   out({ total_count: 2, jobs: [
-    { name: "e2e (1/3)", conclusion: "failure", started_at: "2026-01-24T05:00:00Z" },
+    { name: "e2e (1)", conclusion: "failure", started_at: "2026-01-24T05:00:00Z" },
     { name: "Quality", conclusion: "failure", started_at: "2026-01-24T05:01:00Z" },
+  ] });
+} else if (endpoint.includes("/actions/runs/110/jobs")) {
+  out({ total_count: 2, jobs: [
+    { name: "比べる元のmainの画面を撮る (1/3)", conclusion: "failure", started_at: "2026-01-24T06:00:00Z" },
+    { name: "Quality", conclusion: "failure", started_at: "2026-01-24T06:01:00Z" },
+  ] });
+} else if (endpoint.includes("/actions/runs/111/jobs")) {
+  out({ total_count: 2, jobs: [
+    { name: "画面の操作テスト (1/3)", conclusion: "failure", started_at: "2026-01-24T07:00:00Z" },
+    { name: "Quality", conclusion: "failure", started_at: "2026-01-24T07:01:00Z" },
+  ] });
+} else if (endpoint.includes("/actions/runs/112/jobs")) {
+  out({ total_count: 2, jobs: [
+    { name: "コードの検査（書式・型・単体テスト・DB・ビルド）", conclusion: "failure", started_at: "2026-01-24T08:00:00Z" },
+    { name: "Quality", conclusion: "failure", started_at: "2026-01-24T08:01:00Z" },
+  ] });
+} else if (endpoint.includes("/actions/runs/113/jobs")) {
+  out({ total_count: 2, jobs: [
+    { name: "checks", conclusion: "failure", started_at: "2026-01-24T09:00:00Z" },
+    { name: "Quality", conclusion: "failure", started_at: "2026-01-24T09:01:00Z" },
   ] });
 } else {
   out([]);
@@ -315,7 +339,22 @@ else process.exit(8);
         sha.sha,
         sha.runs.map((run) => run.conclusion),
       ]),
-      [["c", ["timed_out", "cancelled", "failure", "cancelled", "failure"]]],
+      [
+        [
+          "c",
+          [
+            "timed_out",
+            "cancelled",
+            "failure",
+            "cancelled",
+            "failure",
+            "cancelled",
+            "failure",
+            "failure",
+            "failure",
+          ],
+        ],
+      ],
     );
     assert.equal(prs[0].forcePushMissingCount, 1);
     assert.equal(prs[1].forcePushMissingCount, 0);

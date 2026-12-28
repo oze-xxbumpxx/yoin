@@ -14,8 +14,8 @@ import {
   merchR2UsageMonth,
 } from "../../../src/contexts/merch/index.ts";
 import { GroupError, isUuid7 } from "../../../src/contexts/group/index.ts";
-import type { GroupDatabase, GroupStatement } from "../../../src/contexts/group/index.ts";
 import type { MerchStorage, MerchStorageValue } from "../../../src/contexts/merch/storage.ts";
+import { sqliteDatabase } from "../../support/sqlite-database.ts";
 import {
   insertConcert,
   insertGroup,
@@ -45,34 +45,6 @@ const ids = {
   draft: "00000000-0000-7000-8000-000000000050",
   upload: "00000000-0000-7000-8000-000000000060",
 };
-
-function sqliteDatabase(sqliteDatabaseSync: DatabaseSync): GroupDatabase {
-  class Statement implements GroupStatement {
-    constructor(readonly sql: string, readonly values: (string | number | null)[] = []) {}
-    bind(...values: (string | number | null)[]): Statement { return new Statement(this.sql, values); }
-    async first<T>(): Promise<T | null> {
-      return (sqliteDatabaseSync.prepare(this.sql).get(...this.values) as T | undefined) ?? null;
-    }
-    async all<T>(): Promise<{ results: T[] }> { return this.execute<T>(); }
-    execute<T>(): { results: T[] } {
-      return { results: sqliteDatabaseSync.prepare(this.sql).all(...this.values) as T[] };
-    }
-  }
-  return {
-    prepare: (sql) => new Statement(sql),
-    async batch<T>(statements: GroupStatement[]) {
-      sqliteDatabaseSync.exec("BEGIN");
-      try {
-        const results = statements.map((stmt) => (stmt as Statement).execute<T>());
-        sqliteDatabaseSync.exec("COMMIT");
-        return results;
-      } catch (error) {
-        sqliteDatabaseSync.exec("ROLLBACK");
-        throw error;
-      }
-    },
-  };
-}
 
 function streamOf(bytes: Uint8Array, chunkSize = Math.max(1, bytes.length)): ReadableStream<Uint8Array> {
   return new ReadableStream<Uint8Array>({

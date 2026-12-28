@@ -393,6 +393,92 @@ label :is(input:not([type="radio"], [type="checkbox"], [type="file"]), textarea,
   [data-registration-screen] h2 {
     letter-spacing: -0.015em;
   }
+
+  .guide-screen {
+    --guide-mark: #FF5C8A;
+    --guide-hero-start: #55266D;
+    --guide-hero-middle: #B9387F;
+    --guide-hero-end: #F06B63;
+    --guide-mini-start: #17666B;
+    --guide-mini-end: #26324B;
+  }
+
+  .guide-hero {
+    min-height: 112px;
+    padding: 16px 20px;
+    border-radius: 16px;
+    background:
+      radial-gradient(16rem 8rem at 88% 0%, color-mix(in srgb, white 16%, transparent), transparent 68%),
+      linear-gradient(135deg, var(--guide-hero-start), var(--guide-hero-middle) 55%, var(--guide-hero-end));
+    box-shadow:
+      inset 0 0 0 1px rgb(255 255 255 / 12%),
+      0 12px 28px color-mix(in srgb, var(--guide-hero-middle) 18%, transparent);
+  }
+
+  .guide-art-frame {
+    padding: 12px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--bg) 82%, black);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+
+  .guide-art-label {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text-sub);
+  }
+
+  .guide-mark-ring {
+    border: 2px solid var(--guide-mark);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--guide-mark) 22%, transparent);
+  }
+
+  .guide-step-badge {
+    z-index: 1;
+    display: grid;
+    width: 22px;
+    height: 22px;
+    place-items: center;
+    border-radius: 999px;
+    color: white;
+    background: var(--guide-mark);
+    font-family: var(--font-latin);
+    font-size: 11px;
+    font-weight: 800;
+    box-shadow: 0 2px 8px color-mix(in srgb, var(--guide-mark) 36%, transparent);
+  }
+
+  .guide-line {
+    display: block;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--raised);
+  }
+
+  .guide-ticket-step {
+    display: block;
+    width: 100%;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--raised);
+  }
+
+  .guide-ticket-step-done {
+    background: var(--accent);
+  }
+
+  .guide-mini-concert {
+    display: flex;
+    min-height: 74px;
+    width: 60%;
+    flex-direction: column;
+    padding: 10px;
+    border-radius: 10px;
+    background:
+      radial-gradient(7rem 4rem at 80% 0%, color-mix(in srgb, white 14%, transparent), transparent 70%),
+      linear-gradient(135deg, var(--guide-mini-start), var(--guide-mini-end));
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 10%);
+  }
 }
 
 @layer utilities {

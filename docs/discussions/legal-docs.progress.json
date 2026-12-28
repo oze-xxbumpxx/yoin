@@ -1,0 +1,31 @@
+{
+  "feature": "legal-docs",
+  "title": "利用規約とプライバシーポリシー",
+  "level": "L2",
+  "page": "https://claude.ai/artifact/84CYCUC3ni5toHAVfHGjcM",
+  "round": 1,
+  "stages": {
+    "requirements": {
+      "state": "waiting"
+    },
+    "design": {
+      "state": "active"
+    },
+    "plan": {
+      "state": "pending"
+    },
+    "implement": {
+      "state": "pending"
+    },
+    "review": {
+      "state": "pending"
+    },
+    "merge": {
+      "state": "pending"
+    },
+    "reflect": {
+      "state": "pending"
+    }
+  },
+  "updated_at": "2026-12-28T03:52:52.229Z"
+}

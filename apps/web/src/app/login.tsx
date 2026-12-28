@@ -164,6 +164,13 @@ export function AccountSettings() {
             <span aria-hidden="true" className="shrink-0 text-muted-foreground">›</span>
           </Link>
         </section>
+        <section className="grid gap-3" aria-labelledby="account-yoin">
+          <h2 id="account-yoin" className="text-[15px] font-bold">yoin</h2>
+          <Link to="../guide" className="flex min-h-14 items-center gap-3 rounded-2xl bg-card px-4 font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+            <span className="flex-1">使い方</span>
+            <span aria-hidden="true" className="text-muted-foreground">›</span>
+          </Link>
+        </section>
         <Notice message={action.message} />
         <section className="grid gap-3" aria-labelledby="account-actions">
           <h2 id="account-actions" className="text-[15px] font-bold">アカウント</h2>

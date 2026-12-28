@@ -514,6 +514,7 @@ describe("W02 registration screens", () => {
     await waitFor(() => expect(button.disabled).toBe(false));
     fireEvent.click(button);
     await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
+    await screen.findByRole("heading", { name: "ログイン" });
     expect(registerPasskey).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("button", { name: /パスキーを登録して戻る/u })).toBeNull();
   });
