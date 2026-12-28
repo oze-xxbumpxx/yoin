@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Link, useLocation, useParams } from "react-router";
 import { Button } from "../components/ui/button";
 import { BackButton } from "../components/ui/back-button";
+import { HistoryBackButton } from "./history-back-button";
 import { RegistrationError } from "./registration";
 
 const messages: Record<string, string> = {
@@ -65,9 +66,9 @@ const headingClass = "font-bold text-balance wrap-anywhere [line-break:strict] f
 
 type GroupNavigationTab = "home" | "concerts" | "account";
 
-export function RegistrationScreen({ title, headingRef, eyebrow, description, invitation = false, group = false, groupNavGroupId, groupNavActive, back = false, header, children }: {
+export function RegistrationScreen({ title, headingRef, eyebrow, description, invitation = false, group = false, groupNavGroupId, groupNavActive, back = false, backFallback = "..", header, children }: {
   title: string; headingRef?: (heading: HTMLHeadingElement | null) => void; eyebrow?: string; description?: string;
-  invitation?: boolean; group?: boolean; groupNavGroupId?: string; groupNavActive?: GroupNavigationTab; back?: boolean; header?: ReactNode; children: ReactNode;
+  invitation?: boolean; group?: boolean; groupNavGroupId?: string; groupNavActive?: GroupNavigationTab; back?: boolean | "history"; backFallback?: string; header?: ReactNode; children: ReactNode;
 }) {
   const { groupId } = useParams();
   const bottomNavGroupId = groupNavGroupId ?? groupId;
@@ -84,7 +85,9 @@ export function RegistrationScreen({ title, headingRef, eyebrow, description, in
   return (
     <section data-registration-screen="" data-group-shell={group ? "" : undefined} className={`flex w-full flex-col gap-6 [&_[data-slot=button]]:min-h-12 [&_[aria-busy=true]:disabled]:opacity-70 ${group ? "pb-36" : ""}`}>
       {header ?? <div className={back ? "flex items-center gap-4" : invitation ? "rounded-md bg-card p-4" : undefined}>
-        {back && <BackButton asChild><Link to=".."><span aria-hidden="true" className="-mt-0.5 text-[26px] leading-none">‹</span></Link></BackButton>}
+        {back === "history"
+          ? <HistoryBackButton fallback={backFallback} />
+          : back && <BackButton asChild><Link to=".."><span aria-hidden="true" className="-mt-0.5 text-[26px] leading-none">‹</span></Link></BackButton>}
         <div className="min-w-0">
           {eyebrow && <p className="mb-2 font-latin text-[11px] font-bold tracking-[0.14em] text-muted-foreground">{eyebrow}</p>}
           <h1 ref={headingRef} tabIndex={-1} className={`${headingClass} ${invitation ? "text-xl" : back ? "text-lg" : "text-2xl"}`}>{title}</h1>

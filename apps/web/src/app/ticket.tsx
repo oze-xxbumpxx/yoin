@@ -8,6 +8,7 @@ import { StatusBadge } from "../components/ui/status-badge";
 import type { StatusBadgeTone } from "../components/ui/status-badge";
 import { useAccount } from "./account-provider";
 import { concertColor, ticketTextColor } from "./concert-utils";
+import { HistoryBackButton } from "./history-back-button";
 import { memberColor } from "./member-color";
 import { NavigationBlocker } from "./navigation-blocker";
 import type { LeaveBlocker } from "./navigation-blocker";
@@ -75,11 +76,11 @@ export function TicketApplicationScreen() {
     setVersion((value) => value + 1);
   }
 
-  if (loadError !== null) return <RegistrationScreen title="申込" group back><LoadError message={loadError} /></RegistrationScreen>;
-  if (api === null || data === null) return <RegistrationScreen title="申込" group back><p className={detailClass}>読み込んでいます。</p></RegistrationScreen>;
+  if (loadError !== null) return <RegistrationScreen title="申込" group back="history"><LoadError message={loadError} /></RegistrationScreen>;
+  if (api === null || data === null) return <RegistrationScreen title="申込" group back="history"><p className={detailClass}>読み込んでいます。</p></RegistrationScreen>;
   if (search.get("edit") === "1") {
     const applicant = account?.account?.kind === "registered" && account.account.user.userId === data.application.applicantUserId;
-    if (!applicant) return <RegistrationScreen title="申込を編集" group back><Notice message="この操作はできません。" /></RegistrationScreen>;
+    if (!applicant) return <RegistrationScreen title="申込を編集" group back="history"><Notice message="この操作はできません。" /></RegistrationScreen>;
     return <TicketApplicationForm groupId={groupId} concert={data.concert} initial={data.application} onSaved={reload} />;
   }
   return <TicketApplicationDetail data={data} reload={reload} />;
@@ -92,6 +93,9 @@ export function NewTicketApplicationScreen() {
   const api = useApi();
   const [concert, setConcert] = useState<Concert | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const backFallback = concertId === ""
+    ? `/groups/${encodeURIComponent(groupId)}/concerts`
+    : `/groups/${encodeURIComponent(groupId)}/concerts/${encodeURIComponent(concertId)}`;
   useEffect(() => {
     if (api === null || concertId === "") return;
     let active = true;
@@ -100,9 +104,9 @@ export function NewTicketApplicationScreen() {
     }).catch((error: unknown) => { if (active) setLoadError(ticketError(error)); });
     return () => { active = false; };
   }, [api, groupId, concertId]);
-  if (concertId === "") return <RegistrationScreen title="申込を追加" group back><Notice message="公演が見つかりません。" /><Button asChild variant="outline" className="w-full"><Link to={`/groups/${groupId}/concerts`}>公演一覧へ</Link></Button></RegistrationScreen>;
-  if (loadError !== null) return <RegistrationScreen title="申込を追加" group back><LoadError message={loadError} /></RegistrationScreen>;
-  if (api === null || concert === null) return <RegistrationScreen title="申込を追加" group back><p className={detailClass}>読み込んでいます。</p></RegistrationScreen>;
+  if (concertId === "") return <RegistrationScreen title="申込を追加" group back="history" backFallback={backFallback}><Notice message="公演が見つかりません。" /><Button asChild variant="outline" className="w-full"><Link to={`/groups/${groupId}/concerts`}>公演一覧へ</Link></Button></RegistrationScreen>;
+  if (loadError !== null) return <RegistrationScreen title="申込を追加" group back="history" backFallback={backFallback}><LoadError message={loadError} /></RegistrationScreen>;
+  if (api === null || concert === null) return <RegistrationScreen title="申込を追加" group back="history" backFallback={backFallback}><p className={detailClass}>読み込んでいます。</p></RegistrationScreen>;
   return <TicketApplicationForm groupId={groupId} concert={concert} initial={null} />;
 }
 
@@ -212,14 +216,14 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
       }
       notifyTicketApplicationsChanged();
       onSaved?.();
-      await navigate(`/groups/${groupId}/ticket-applications/${initial.id}`);
+      await navigate(`/groups/${groupId}/ticket-applications/${initial.id}`, { replace: true });
       return;
     }
     const key = JSON.stringify({ concertId: concert.id, status, ...value });
     if (attempt.current?.key !== key) attempt.current = { key, id: newRequestId() };
     const created = await api.createTicketApplication(groupId, { id: attempt.current.id, concertId: concert.id, status, ...value });
     notifyTicketApplicationsChanged();
-    await navigate(`/groups/${groupId}/ticket-applications/${created.id}`);
+    await navigate(`/groups/${groupId}/ticket-applications/${created.id}`, { replace: true });
   }
 
   async function save() {
@@ -232,9 +236,13 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
     await savePayload(value);
   }
 
+  const backFallback = initial === null
+    ? `/groups/${encodeURIComponent(groupId)}/concerts/${encodeURIComponent(concert.id)}`
+    : `/groups/${encodeURIComponent(groupId)}/ticket-applications/${encodeURIComponent(initial.id)}`;
+
   return (
     <NavigationBlocker when={dirty && !action.pending}>{(blocker) => (
-    <RegistrationScreen title={initial === null ? "申込を追加" : "申込を編集"} headingRef={setHeading} group back>
+    <RegistrationScreen title={initial === null ? "申込を追加" : "申込を編集"} headingRef={setHeading} group back="history" backFallback={backFallback}>
       <div className="space-y-4">
         <div className="space-y-3">
           <ConcertLine concert={concert} />
@@ -378,10 +386,12 @@ function TicketApplicationLeaveDialog({ blocker, fallbackFocus }: { blocker: Lea
   );
 }
 
-function TicketDetailHeader({ applicant }: { applicant: boolean }) {
+function TicketDetailHeader({ applicant, groupId, concertId }: { applicant: boolean; groupId: string; concertId: string }) {
   return (
     <div className="flex items-center gap-4">
-      <Link to=".." aria-label="戻る" className="grid size-11 shrink-0 place-items-center rounded-full bg-secondary text-secondary-foreground focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"><span aria-hidden="true">❮</span></Link>
+      <HistoryBackButton fallback={`/groups/${encodeURIComponent(groupId)}/concerts/${encodeURIComponent(concertId)}`} className="m-0 p-0">
+        <span aria-hidden="true">❮</span>
+      </HistoryBackButton>
       <div className="min-w-0 flex-1">
         <h1 tabIndex={-1} className="font-bold text-balance wrap-anywhere text-lg [line-break:strict] focus-visible:outline-none">チケット申込</h1>
       </div>
@@ -453,7 +463,7 @@ function TicketApplicationDetail({ data, reload }: { data: DetailData; reload: (
   const distributionSheetVisible = distributionSheetOpen && canRecordDistributions(application);
 
   return (
-    <RegistrationScreen title="チケット申込" group header={<TicketDetailHeader applicant={applicant} />}>
+    <RegistrationScreen title="チケット申込" group header={<TicketDetailHeader applicant={applicant} groupId={groupId} concertId={application.concertId} />}>
       <ConcertLine concert={concert} />
       <ApplicationTicket application={application} />
       {application.displayStatus !== "lost" && application.displayStatus !== "expired" && <Progress status={application.status} />}

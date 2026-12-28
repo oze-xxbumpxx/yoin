@@ -183,4 +183,11 @@ describe("頼んだ物の画面", () => {
     expect(screen.queryByRole("img", { name: "Tシャツの写真" })).toBeNull();
     expect(screen.getByText("T")).toBeTruthy();
   });
+
+  test("頼んだ物が0件のとき、買う物と同じ空の案内を出す", async () => {
+    renderRequestedList({ requested: requestedList({ items: [], total: 0 }) });
+
+    expect(await screen.findByRole("heading", { name: "頼んだ物はありません" })).toBeTruthy();
+    expect(screen.getByText("自分が頼んだ品目がここに並びます。")).toBeTruthy();
+  });
 });
