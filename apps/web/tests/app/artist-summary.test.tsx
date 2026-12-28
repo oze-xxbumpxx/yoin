@@ -140,8 +140,8 @@ describe("AW-19 アーティストごとの一覧", () => {
     expect(bars[0]?.style.width).toBe("50%");
     expect(bars[1]?.style.width).toBe("100%");
     expect(bars[0]?.style.backgroundColor).toBe("rgb(115, 124, 185)");
-    expect(bars[1]?.style.backgroundColor).toBe("rgb(194, 24, 91)");
-    expect(bars[2]?.style.backgroundColor).toBe("rgb(194, 24, 91)");
+    expect(bars[1]?.style.backgroundColor).toBe("rgb(215, 105, 148)");
+    expect(bars[2]?.style.backgroundColor).toBe("rgb(215, 105, 148)");
 
     const toggle = screen.getByRole("button", {
       name: "夕凪線の参戦日付を開く",

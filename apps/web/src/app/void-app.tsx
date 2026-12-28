@@ -114,7 +114,7 @@ export function VoidApp() {
     };
   }, [ensureHistoryIndex, navigationBlockers, goHistory]);
   useEffect(() => {
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", "#0D0E14");
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", "#1A1C26");
   }, []);
   const state = typeof window === "undefined" ? null : window.history.state?.yoinRouteState;
   return (

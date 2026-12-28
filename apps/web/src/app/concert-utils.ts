@@ -53,7 +53,7 @@ function mixHexColors(from: string, to: string, ratio: number) {
 }
 
 export function artistBarColor(color: string) {
-  return contrastRatio(color, "#0D0E14") >= 3 ? color : mixHexColors(color, "#FFFFFF", 0.35);
+  return contrastRatio(color, "#272A37") >= 3 ? color : mixHexColors(color, "#FFFFFF", 0.35);
 }
 
 function utcDayNumber(date: string) {
