@@ -366,18 +366,7 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
                 : <button type="button" className="inline-flex min-h-11 items-center font-bold text-accent-ink underline underline-offset-2" disabled={inputLocked} onClick={() => setConfirmingDelete(true)}>下書きごと削除</button>}
               で全部削除できます。
             </p>}
-            <FieldError id={`${row.key}-title-error`} message={fieldError("title")} />
-            <label className={labelClass}>公演名<input className={fieldClass} value={row.title} aria-invalid={errorFor("title") || undefined} aria-describedby={describedBy("title")} onChange={(event) => { const value = event.currentTarget.value; changeRow(row.key, "title", (current) => ({ ...current, title: value })); }} /></label>
-            <FieldError id={`${row.key}-date-error`} message={fieldError("date")} />
-            <label className={labelClass}>公演日<input className={fieldClass} type="date" value={row.date} aria-invalid={errorFor("date") || undefined} aria-describedby={describedBy("date")} onChange={(event) => { const value = event.currentTarget.value; changeRow(row.key, "date", (current) => ({ ...current, date: value })); }} /></label>
-            <div className="grid grid-cols-2 gap-3">
-              <label className={labelClass}>開場<input className={fieldClass} type="time" value={row.doorsOpenAt} aria-invalid={errorFor("doorsOpenAt") || undefined} aria-describedby={describedBy("doorsOpenAt")} onChange={(event) => { const value = event.currentTarget.value; changeRow(row.key, "doorsOpenAt", (current) => ({ ...current, doorsOpenAt: value })); }} /></label>
-              <label className={labelClass}>開演<input className={fieldClass} type="time" value={row.startsAt} aria-invalid={errorFor("startsAt") || undefined} aria-describedby={describedBy("startsAt")} onChange={(event) => { const value = event.currentTarget.value; changeRow(row.key, "startsAt", (current) => ({ ...current, startsAt: value })); }} /></label>
-            </div>
-            <FieldError id={`${row.key}-doorsOpenAt-error`} message={fieldError("doorsOpenAt")} />
-            <FieldError id={`${row.key}-startsAt-error`} message={fieldError("startsAt")} />
-            <FieldError id={`${row.key}-officialUrl-error`} message={fieldError("officialUrl")} />
-            <label className={labelClass}>公演の公式サイトのURL<input className={fieldClass} type="url" value={row.officialUrl} aria-invalid={errorFor("officialUrl") || undefined} aria-describedby={describedBy("officialUrl")} onChange={(event) => { const value = event.currentTarget.value; changeRow(row.key, "officialUrl", (current) => ({ ...current, officialUrl: value })); }} /></label>
+            <ConcertDraftRowFields row={row} errorFor={errorFor} fieldError={fieldError} describedBy={describedBy} change={(field, update) => changeRow(row.key, field, update)} />
             <VenueFields row={row} data={data} error={fieldError("venue")} errorId={describedBy("venue")} invalid={errorFor("venue")} change={(update) => changeRow(row.key, "venue", update)} />
             <ArtistFields row={row} data={data} error={fieldError("artists")} change={(update) => changeRow(row.key, "artists", update)} />
           </section>;
@@ -500,6 +489,27 @@ function uncertainConfirmError(error: unknown) {
 
 function FieldError({ id, message }: { id: string; message: string | null }) {
   return message === null ? null : <p id={id} className="text-[13px] text-destructive">{message}</p>;
+}
+
+function ConcertDraftRowFields({ row, errorFor, fieldError, describedBy, change }: {
+  row: ConcertRow; errorFor: (field: ConcertRowField) => boolean; fieldError: (field: ConcertRowField) => string | null;
+  describedBy: (field: ConcertRowField) => string | undefined;
+  change: (field: ConcertRowField, update: (row: ConcertRow) => ConcertRow) => void;
+}) {
+  return <>
+    <FieldError id={`${row.key}-title-error`} message={fieldError("title")} />
+    <label className={labelClass}>公演名<input className={fieldClass} value={row.title} aria-invalid={errorFor("title") || undefined} aria-describedby={describedBy("title")} onChange={(event) => { const value = event.currentTarget.value; change("title", (current) => ({ ...current, title: value })); }} /></label>
+    <FieldError id={`${row.key}-date-error`} message={fieldError("date")} />
+    <label className={labelClass}>公演日<input className={fieldClass} type="date" value={row.date} aria-invalid={errorFor("date") || undefined} aria-describedby={describedBy("date")} onChange={(event) => { const value = event.currentTarget.value; change("date", (current) => ({ ...current, date: value })); }} /></label>
+    <div className="grid grid-cols-2 gap-3">
+      <label className={labelClass}>開場<input className={fieldClass} type="time" value={row.doorsOpenAt} aria-invalid={errorFor("doorsOpenAt") || undefined} aria-describedby={describedBy("doorsOpenAt")} onChange={(event) => { const value = event.currentTarget.value; change("doorsOpenAt", (current) => ({ ...current, doorsOpenAt: value })); }} /></label>
+      <label className={labelClass}>開演<input className={fieldClass} type="time" value={row.startsAt} aria-invalid={errorFor("startsAt") || undefined} aria-describedby={describedBy("startsAt")} onChange={(event) => { const value = event.currentTarget.value; change("startsAt", (current) => ({ ...current, startsAt: value })); }} /></label>
+    </div>
+    <FieldError id={`${row.key}-doorsOpenAt-error`} message={fieldError("doorsOpenAt")} />
+    <FieldError id={`${row.key}-startsAt-error`} message={fieldError("startsAt")} />
+    <FieldError id={`${row.key}-officialUrl-error`} message={fieldError("officialUrl")} />
+    <label className={labelClass}>公演の公式サイトのURL<input className={fieldClass} type="url" value={row.officialUrl} aria-invalid={errorFor("officialUrl") || undefined} aria-describedby={describedBy("officialUrl")} onChange={(event) => { const value = event.currentTarget.value; change("officialUrl", (current) => ({ ...current, officialUrl: value })); }} /></label>
+  </>;
 }
 
 function VenueFields({ row, data, error, errorId, invalid, change }: {
