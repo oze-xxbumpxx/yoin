@@ -3,12 +3,12 @@ import type { ChildProcess } from "node:child_process";
 import { createHmac, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import {
-  existsSync,
+  copyFileSync,
+  cpSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
-  writeFileSync,
 } from "node:fs";
 import { createServer } from "node:net";
 import { join, resolve } from "node:path";
@@ -86,7 +86,7 @@ async function waitForServer(origin: string, child: ChildProcess): Promise<void>
     try {
       const response = await fetch(`${origin}/api/me`, { signal: AbortSignal.timeout(1000) });
       if (response.status === 200 || response.status === 401) return;
-      lastError = `HTTP ${response.status}`;
+      lastError = `HTTP ${response.status} ${(await response.text()).slice(0, 500)}`;
     } catch (error) {
       lastError = error instanceof Error ? error.message : String(error);
     }
@@ -131,23 +131,28 @@ function childEnvironment(): NodeJS.ProcessEnv {
   return { PATH: process.env.PATH, HOME: environment.TMPDIR, ...environment };
 }
 
-function withPersistRoot<T>(persistRoot: string, run: () => T): T {
-  const previous = process.env.YOIN_VOID_PERSIST_TO;
-  process.env.YOIN_VOID_PERSIST_TO = persistRoot;
-  try {
-    return run();
-  } finally {
-    if (previous === undefined) delete process.env.YOIN_VOID_PERSIST_TO;
-    else process.env.YOIN_VOID_PERSIST_TO = previous;
+function copyErrorLogProject(): string {
+  mkdirSync(join(root, "test-results"), { recursive: true });
+  const project = mkdtempSync(join(root, "test-results", "void-error-log-project-"));
+  for (const directory of ["apps", "crons", "db", "middleware", "pages", "queues", "routes", "scripts", "src"]) {
+    cpSync(join(root, directory), join(project, directory), { recursive: true });
   }
+  for (const file of [
+    "auth-registration-capture.ts",
+    "auth.ts",
+    "env.ts",
+    "package.json",
+    "tsconfig.json",
+    "vite.config.ts",
+    "void.config.ts",
+  ]) {
+    copyFileSync(join(root, file), join(project, file));
+  }
+  return project;
 }
 
 async function startErrorLogServer(): Promise<ErrorLogServer> {
-  const cache = join(root, "node_modules", ".cache");
-  mkdirSync(cache, { recursive: true });
-  const persistRoot = mkdtempSync(join(cache, "void-error-log-d1-"));
-  const persistState = join(root, ".void", "local-d1.json");
-  const previousPersistState = existsSync(persistState) ? readFileSync(persistState, "utf8") : null;
+  const project = copyErrorLogProject();
   const vapid = await generateVapidCredentials();
   const authSecret = randomUUID() + randomUUID();
   const testSecret = (name: string) => `error-log-${name}-${randomUUID()}`;
@@ -156,23 +161,20 @@ async function startErrorLogServer(): Promise<ErrorLogServer> {
   let devTriggerToken = "";
 
   const cleanupFiles = () => {
-    rmSync(persistRoot, { recursive: true, force: true });
-    if (previousPersistState === null) rmSync(persistState, { force: true });
-    else writeFileSync(persistState, previousPersistState);
+    rmSync(project, { recursive: true, force: true });
   };
 
   try {
-    withPersistRoot(persistRoot, () => migrateSendLogDatabase(root));
+    migrateSendLogDatabase(project);
     const port = await unusedPort();
     const origin = `http://127.0.0.1:${port}`;
     vite = spawn(
       process.execPath,
-      [viteBin, "--host", "127.0.0.1", "--strictPort", "--port", String(port), "--bypass-lock"],
+      [viteBin, "--host", "127.0.0.1", "--strictPort", "--port", String(port)],
       {
-        cwd: root,
+        cwd: project,
         env: {
           ...childEnvironment(),
-          YOIN_VOID_PERSIST_TO: persistRoot,
           BETTER_AUTH_SECRET: authSecret,
           INVITE_TOKEN_SECRET: testSecret("invite"),
           RECOVERY_TOKEN_SECRET: testSecret("recovery"),
@@ -193,8 +195,8 @@ async function startErrorLogServer(): Promise<ErrorLogServer> {
     vite.stdout?.on("data", capture);
     vite.stderr?.on("data", capture);
     await waitForServer(origin, vite);
-    withPersistRoot(persistRoot, () => migrateLocalDatabases(root));
-    devTriggerToken = readFileSync(join(root, ".void", "dev-trigger-token"), "utf8").trim();
+    migrateLocalDatabases(project);
+    devTriggerToken = readFileSync(join(project, ".void", "dev-trigger-token"), "utf8").trim();
 
     const redactedOutput = (value: string) => {
       let output = redactDevTriggerTokens(value);
@@ -206,7 +208,7 @@ async function startErrorLogServer(): Promise<ErrorLogServer> {
       origin,
       authSecret,
       executeD1: (sql) => {
-        const output = withPersistRoot(persistRoot, () => queryLocalDatabase(root, "DB", sql)) as D1Output;
+        const output = queryLocalDatabase(project, "DB", sql) as D1Output;
         for (const result of output) {
           if (result.success === false) throw new Error("local D1 query failed");
         }
