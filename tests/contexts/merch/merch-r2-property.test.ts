@@ -14,7 +14,6 @@ import { createImageUpload } from "../../../src/contexts/merch/images.ts";
 import { merchImageObjectCountSql, merchR2ObjectLimit, merchR2UsageMonth } from "../../../src/contexts/merch/index.ts";
 import type { MerchStorage, MerchStorageValue } from "../../../src/contexts/merch/storage.ts";
 import { GroupError, groupQueries } from "../../../src/contexts/group/index.ts";
-import type { GroupDatabase, GroupStatement } from "../../../src/contexts/group/index.ts";
 import {
   insertConcert,
   insertGroup,
@@ -25,6 +24,7 @@ import {
   insertUser,
   insertVenue,
 } from "./write-test-utils.ts";
+import { sqliteDatabase } from "../../support/sqlite-database.ts";
 
 const migrations = "db/migrations";
 const start = Date.UTC(2027, 0, 10, 12);
@@ -42,34 +42,6 @@ const ids = {
   venue: fixedId(20),
   concert: fixedId(30),
 };
-
-function sqliteDatabase(sqlite: DatabaseSync): GroupDatabase {
-  class Statement implements GroupStatement {
-    constructor(readonly sql: string, readonly values: (string | number | null)[] = []) {}
-    bind(...values: (string | number | null)[]): Statement { return new Statement(this.sql, values); }
-    async first<T>(): Promise<T | null> {
-      return (sqlite.prepare(this.sql).get(...this.values) as T | undefined) ?? null;
-    }
-    async all<T>(): Promise<{ results: T[] }> { return this.execute<T>(); }
-    execute<T>(): { results: T[] } {
-      return { results: sqlite.prepare(this.sql).all(...this.values) as T[] };
-    }
-  }
-  return {
-    prepare: (sql) => new Statement(sql),
-    async batch<T>(statements: GroupStatement[]) {
-      sqlite.exec("BEGIN");
-      try {
-        const results = statements.map((stmt) => (stmt as Statement).execute<T>());
-        sqlite.exec("COMMIT");
-        return results;
-      } catch (error) {
-        sqlite.exec("ROLLBACK");
-        throw error;
-      }
-    },
-  };
-}
 
 function streamOf(bytes: Uint8Array): ReadableStream<Uint8Array> {
   return new ReadableStream<Uint8Array>({
