@@ -119,6 +119,89 @@ describe("updateConcert", () => {
     expect(batches).toBe(0);
   });
 
+  it("rejects doors opening after the start and merges a partial time patch with the saved value", async () => {
+    const service = fixture.service();
+    for (const patch of [
+      { doorsOpenAt: "19:00", startsAt: "18:00" },
+      { doorsOpenAt: "18:30" },
+      { startsAt: "17:00" },
+    ]) {
+      await expect(service.updateConcert(auth("a"), fixture.groupId, fixture.concertId, patch))
+        .rejects.toMatchObject({ code: "invalid_input", details: { errors: [{ path: "doorsOpenAt", code: "invalid" }] } });
+    }
+    expect(fixture.sqlite.prepare("SELECT doors_open_at AS doorsOpenAt, starts_at AS startsAt FROM catalog_concerts WHERE id = ?")
+      .get(fixture.concertId)).toMatchObject({ doorsOpenAt: "17:30", startsAt: "18:00" });
+  });
+
+  it("rechecks time order inside the write batch when partial time updates overlap", async () => {
+    const service = fixture.service();
+    const originalBatch = fixture.db.batch.bind(fixture.db);
+    let batchNumber = 0;
+    let releaseFirst: () => void = () => undefined;
+    let releaseSecond: () => void = () => undefined;
+    let firstEntered: () => void = () => undefined;
+    let secondEntered: () => void = () => undefined;
+    const firstGate = new Promise<void>((resolve) => { releaseFirst = resolve; });
+    const secondGate = new Promise<void>((resolve) => { releaseSecond = resolve; });
+    const firstEnteredPromise = new Promise<void>((resolve) => { firstEntered = resolve; });
+    const secondEnteredPromise = new Promise<void>((resolve) => { secondEntered = resolve; });
+    fixture.db.batch = async <T,>(statements: GroupStatement[]) => {
+      batchNumber += 1;
+      if (batchNumber === 1) {
+        firstEntered();
+        await firstGate;
+        return originalBatch<T>(statements);
+      }
+      if (batchNumber === 2) {
+        secondEntered();
+        await secondGate;
+      }
+      return originalBatch<T>(statements);
+    };
+
+    const first = service.updateConcert(auth("a"), fixture.groupId, fixture.concertId, { doorsOpenAt: "17:45" });
+    try {
+      await firstEnteredPromise;
+      const second = service.updateConcert(auth("b"), fixture.groupId, fixture.concertId, { startsAt: "17:40" });
+      await secondEnteredPromise;
+      releaseFirst();
+      await first;
+      releaseSecond();
+      await expect(second).rejects.toMatchObject({
+        code: "invalid_input",
+        details: { errors: [{ path: "doorsOpenAt", code: "invalid" }] },
+      });
+    } finally {
+      releaseFirst();
+      releaseSecond();
+      fixture.db.batch = originalBatch;
+    }
+    expect(fixture.sqlite.prepare("SELECT doors_open_at AS doorsOpenAt, starts_at AS startsAt FROM catalog_concerts WHERE id = ?")
+      .get(fixture.concertId)).toMatchObject({ doorsOpenAt: "17:45", startsAt: "18:00" });
+  });
+
+  it("allows the same time, missing sides and non-time changes to an already reversed concert", async () => {
+    const service = fixture.service();
+    const sameTime = await service.updateConcert(auth("a"), fixture.groupId, fixture.concertId, {
+      doorsOpenAt: "18:00", startsAt: "18:00",
+    });
+    expect(sameTime).toMatchObject({ doorsOpenAt: "18:00", startsAt: "18:00" });
+
+    const emptyTimes = await service.updateConcert(auth("a"), fixture.groupId, fixture.concertId, {
+      doorsOpenAt: null, startsAt: null,
+    });
+    expect(emptyTimes).toMatchObject({ doorsOpenAt: null, startsAt: null });
+
+    const oneSide = await service.updateConcert(auth("a"), fixture.groupId, fixture.concertId, { doorsOpenAt: "17:30" });
+    expect(oneSide).toMatchObject({ doorsOpenAt: "17:30", startsAt: null });
+    await service.updateConcert(auth("a"), fixture.groupId, fixture.concertId, { startsAt: "18:00" });
+
+    fixture.sqlite.prepare("UPDATE catalog_concerts SET doors_open_at = '19:00', starts_at = '18:00' WHERE id = ?")
+      .run(fixture.concertId);
+    const renamed = await service.updateConcert(auth("a"), fixture.groupId, fixture.concertId, { title: "Already Reversed Live" });
+    expect(renamed).toMatchObject({ title: "Already Reversed Live", doorsOpenAt: "19:00", startsAt: "18:00" });
+  });
+
   it("rejects null for required fields, duplicate artists and over twenty artists", async () => {
     const service = fixture.service();
     await expectCode(service.updateConcert(auth("a"), fixture.groupId, fixture.concertId, { date: null }), "invalid_input");

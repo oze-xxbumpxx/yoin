@@ -72,6 +72,10 @@ export function validTime(value: unknown, path: string): string | null {
   return text;
 }
 
+export function doorsOpenAfterStart(doorsOpenAt: string | null, startsAt: string | null) {
+  return doorsOpenAt !== null && startsAt !== null && doorsOpenAt > startsAt;
+}
+
 export function validUrl(value: unknown, path: string, mode: LimitValidation): string | null {
   const text = optionalText(value, path);
   if (text === null) return null;
