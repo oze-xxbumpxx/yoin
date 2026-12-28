@@ -76,10 +76,12 @@ export function actionJobId(check) {
   return `${check?.html_url ?? ""}\n${check?.details_url ?? ""}`.match(/\/job\/(\d+)(?:[/?#\s]|$)/)?.[1] ?? "";
 }
 
+// `gh run view --log`は、run全体が終わるまでログを返さない。
+// Qualityのあとに画面の比較が続くあいだも読めるように、ジョブのログはAPIから取る。
 export function actionLogArgs({ repo, runId, jobId = "" }) {
   return jobId === ""
     ? ["run", "view", String(runId), "--repo", repo, "--log"]
-    : ["run", "view", "--job", String(jobId), "--repo", repo, "--log"];
+    : ["api", `repos/${repo}/actions/jobs/${jobId}/logs`];
 }
 
 function actionLogText(token, repo, runId, jobId = "", cache = new Map()) {
