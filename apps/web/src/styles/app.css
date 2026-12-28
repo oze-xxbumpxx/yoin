@@ -12,21 +12,23 @@
 
 :root {
   color-scheme: dark;
-  --bg: #0D0E14;
-  --surface: #1B1C24;
-  --raised: #282933;
-  --line: #31323A;
-  --text: #F4F4F7;
-  --text-sub: #A4A6B4;
+  --bg: #1A1C26;
+  --surface: #272A37;
+  --raised: #333747;
+  --line: #3D4151;
+  --field-line: #888DA3;
+  --field-focus: #3D4256;
+  --text: #F7F7FA;
+  --text-sub: #C0C3D1;
   --accent: #FFCB5A;
   --on-accent: #121212;
-  --accent-soft: #2B2414;
+  --accent-soft: #3A3120;
   --danger: #FF9BAD;
-  --danger-soft: #3A1C24;
+  --danger-soft: #472531;
   --accent-ink: var(--accent);
   --status-success: #92DBBD;
   --status-info: #A7BAE5;
-  --status-neutral: #A4A6B4;
+  --status-neutral: #C0C3D1;
   --status-danger: #FF9BAD;
   --status-accent: #FFCB5A;
   --status-success-soft: color-mix(in srgb, var(--status-success) 20%, var(--bg));
@@ -49,7 +51,7 @@
   --accent-foreground: var(--on-accent);
   --destructive: var(--danger);
   --border: var(--line);
-  --input: var(--line);
+  --input: var(--field-line);
   --ring: var(--accent);
   --radius: 1rem;
   --accent-line: rgb(255 203 90 / 40%);
@@ -148,11 +150,31 @@ select:not(.appearance-none) {
   appearance: none;
   min-height: 3rem;
   padding-right: 2.5rem;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23A4A6B4' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23C0C3D1' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 0.875rem center;
   background-size: 18px;
 }
+
+/* 入力中の欄は、欄の色・枠・光・項目名の4つで示す。欄ごとのユーティリティより優先するため、レイヤーの外に置く */
+:is(input:not([type="radio"], [type="checkbox"], [type="file"], [type="range"]), textarea, select):focus {
+  background-color: var(--field-focus);
+  border-color: var(--accent);
+  outline: 1px solid var(--accent);
+  outline-offset: 0;
+  box-shadow: 0 0 0 5px rgb(255 203 90 / 28%);
+  caret-color: var(--accent);
+}
+
+/* 入力の誤りがある欄は、枠の注意の色を残す */
+:is(input, textarea, select)[aria-invalid="true"]:focus { border-color: var(--danger); }
+
+label:has(input:not([type="radio"], [type="checkbox"], [type="file"]):focus, textarea:focus, select:focus) {
+  color: var(--accent);
+}
+
+/* 欄の文字は項目名の色を引き継がせない */
+label :is(input:not([type="radio"], [type="checkbox"], [type="file"]), textarea, select):focus { color: var(--text); }
 
 @layer components {
   /* iOS 26以降は、ホーム画面に置いたアプリの上端をぼかす。上端に不透明な固定の帯があるとぼかさない。

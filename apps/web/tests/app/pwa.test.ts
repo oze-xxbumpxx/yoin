@@ -32,7 +32,7 @@ describe("W01 PWA", () => {
         { rel: "apple-touch-icon", sizes: "180x180", href: "/icons/apple-touch-icon-180.png" },
       ]),
       meta: expect.arrayContaining([
-        { name: "theme-color", content: "#0D0E14" },
+        { name: "theme-color", content: "#1A1C26" },
       ]),
     });
     for (const link of voidConfig.head?.link ?? []) expect(link.href).toMatch(/^\/[^/]/u);
@@ -73,12 +73,12 @@ describe("W01 PWA", () => {
 
   it("uses one dark MVP1 theme color in the documents and client", () => {
     const html = read("index.html").toString();
-    expect(html.match(/<meta name="theme-color" content="#0D0E14" \/>/gu)).toHaveLength(1);
+    expect(html.match(/<meta name="theme-color" content="#1A1C26" \/>/gu)).toHaveLength(1);
     expect(html).not.toContain('media="(prefers-color-scheme:');
     const manifest = JSON.parse(read("public/manifest.webmanifest").toString());
-    expect(manifest).toMatchObject({ background_color: "#0D0E14", theme_color: "#0D0E14" });
+    expect(manifest).toMatchObject({ background_color: "#1A1C26", theme_color: "#1A1C26" });
     const voidApp = read("src/app/void-app.tsx").toString();
-    expect(voidApp).toContain('setAttribute("content", "#0D0E14")');
+    expect(voidApp).toContain('setAttribute("content", "#1A1C26")');
     expect(voidApp).not.toContain("prefers-color-scheme");
     for (const source of [html, voidApp, read("../../void.config.ts").toString()]) {
       expect(source).not.toContain("#090b13");
@@ -92,13 +92,13 @@ describe("W01 PWA", () => {
     expect(rootBlock).toContain("color-scheme: dark;");
     expect(css).not.toContain("@media (prefers-color-scheme:");
     const tokens = [
-      ["bg", "#0D0E14"], ["surface", "#1B1C24"], ["raised", "#282933"], ["line", "#31323A"],
-      ["text", "#F4F4F7"], ["text-sub", "#A4A6B4"], ["accent", "#FFCB5A"], ["on-accent", "#121212"],
-      ["accent-soft", "#2B2414"], ["danger", "#FF9BAD"], ["danger-soft", "#3A1C24"],
+      ["bg", "#1A1C26"], ["surface", "#272A37"], ["raised", "#333747"], ["line", "#3D4151"], ["field-line", "#888DA3"], ["field-focus", "#3D4256"],
+      ["text", "#F7F7FA"], ["text-sub", "#C0C3D1"], ["accent", "#FFCB5A"], ["on-accent", "#121212"],
+      ["accent-soft", "#3A3120"], ["danger", "#FF9BAD"], ["danger-soft", "#472531"],
     ];
     for (const [name, value] of tokens) expect(rootBlock).toContain(`--${name}: ${value};`);
     const badgeTokens = [
-      ["status-success", "#92DBBD"], ["status-info", "#A7BAE5"], ["status-neutral", "#A4A6B4"],
+      ["status-success", "#92DBBD"], ["status-info", "#A7BAE5"], ["status-neutral", "#C0C3D1"],
       ["status-danger", "#FF9BAD"], ["status-accent", "#FFCB5A"],
     ];
     for (const [name, value] of badgeTokens) expect(rootBlock).toContain(`--${name}: ${value};`);
