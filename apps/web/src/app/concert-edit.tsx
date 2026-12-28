@@ -214,14 +214,19 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
   }
 
   async function saveConcert() {
-    const venueId = await resolveVenueId();
-    const artistIds = await resolveArtistIds();
     const patch: ConcertPatch = {};
     const nextTitle = textOrNull(title);
     const nextOfficialUrl = textOrNull(officialUrl);
     const nextDoorsOpenAt = doorsOpenAt === "" ? null : doorsOpenAt;
     const nextStartsAt = startsAt === "" ? null : startsAt;
     const baseline = concertBaseline.current;
+    const timePatched = nextDoorsOpenAt !== baseline.doorsOpenAt || nextStartsAt !== baseline.startsAt;
+    if (timePatched && nextDoorsOpenAt !== null && nextStartsAt !== null && nextDoorsOpenAt > nextStartsAt) {
+      setTimeOrderError(true);
+      return;
+    }
+    const venueId = await resolveVenueId();
+    const artistIds = await resolveArtistIds();
     if (nextTitle !== baseline.title) patch.title = nextTitle;
     if (date !== baseline.date) patch.date = date;
     if (nextDoorsOpenAt !== baseline.doorsOpenAt) patch.doorsOpenAt = nextDoorsOpenAt;

@@ -133,6 +133,53 @@ describe("updateConcert", () => {
       .get(fixture.concertId)).toMatchObject({ doorsOpenAt: "17:30", startsAt: "18:00" });
   });
 
+  it("rechecks time order inside the write batch when partial time updates overlap", async () => {
+    const service = fixture.service();
+    const originalBatch = fixture.db.batch.bind(fixture.db);
+    let batchNumber = 0;
+    let releaseFirst: () => void = () => undefined;
+    let releaseSecond: () => void = () => undefined;
+    let firstEntered: () => void = () => undefined;
+    let secondEntered: () => void = () => undefined;
+    const firstGate = new Promise<void>((resolve) => { releaseFirst = resolve; });
+    const secondGate = new Promise<void>((resolve) => { releaseSecond = resolve; });
+    const firstEnteredPromise = new Promise<void>((resolve) => { firstEntered = resolve; });
+    const secondEnteredPromise = new Promise<void>((resolve) => { secondEntered = resolve; });
+    fixture.db.batch = async <T,>(statements: GroupStatement[]) => {
+      batchNumber += 1;
+      if (batchNumber === 1) {
+        firstEntered();
+        await firstGate;
+        return originalBatch<T>(statements);
+      }
+      if (batchNumber === 2) {
+        secondEntered();
+        await secondGate;
+      }
+      return originalBatch<T>(statements);
+    };
+
+    const first = service.updateConcert(auth("a"), fixture.groupId, fixture.concertId, { doorsOpenAt: "17:45" });
+    try {
+      await firstEnteredPromise;
+      const second = service.updateConcert(auth("b"), fixture.groupId, fixture.concertId, { startsAt: "17:40" });
+      await secondEnteredPromise;
+      releaseFirst();
+      await first;
+      releaseSecond();
+      await expect(second).rejects.toMatchObject({
+        code: "invalid_input",
+        details: { errors: [{ path: "doorsOpenAt", code: "invalid" }] },
+      });
+    } finally {
+      releaseFirst();
+      releaseSecond();
+      fixture.db.batch = originalBatch;
+    }
+    expect(fixture.sqlite.prepare("SELECT doors_open_at AS doorsOpenAt, starts_at AS startsAt FROM catalog_concerts WHERE id = ?")
+      .get(fixture.concertId)).toMatchObject({ doorsOpenAt: "17:45", startsAt: "18:00" });
+  });
+
   it("allows the same time, missing sides and non-time changes to an already reversed concert", async () => {
     const service = fixture.service();
     const sameTime = await service.updateConcert(auth("a"), fixture.groupId, fixture.concertId, {

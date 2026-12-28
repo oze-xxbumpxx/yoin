@@ -196,6 +196,24 @@ export function catalogConcertsModule(options: CatalogServiceOptions) {
     )`, concertId, groupId);
   }
 
+  function timeOrderGuard(groupId: string, concertId: string, patch: ConcertPatch) {
+    if (patch.doorsOpenAt === undefined && patch.startsAt === undefined) return null;
+    const doorsOpenExpression = patch.doorsOpenAt !== undefined ? "?" : "doors_open_at";
+    const startsAtExpression = patch.startsAt !== undefined ? "?" : "starts_at";
+    const values: BindValue[] = [concertId, groupId];
+    if (patch.doorsOpenAt !== undefined) values.push(patch.doorsOpenAt);
+    if (patch.startsAt !== undefined) values.push(patch.startsAt);
+    if (patch.doorsOpenAt !== undefined) values.push(patch.doorsOpenAt);
+    if (patch.startsAt !== undefined) values.push(patch.startsAt);
+    return query(`INSERT INTO write_guards (ok) SELECT 0 WHERE EXISTS (
+      SELECT 1 FROM catalog_concerts
+      WHERE id = ? AND group_id = ?
+        AND ${doorsOpenExpression} IS NOT NULL
+        AND ${startsAtExpression} IS NOT NULL
+        AND ${doorsOpenExpression} > ${startsAtExpression}
+    )`, ...values);
+  }
+
   function artistReferencesGuard(groupId: string, artistIds: string[]) { return query(`INSERT INTO write_guards (ok) SELECT 0 WHERE (SELECT count(*) FROM catalog_artists WHERE group_id = ? AND id IN (${artistIds.map(() => "?").join(", ")})) <> ?`, groupId, ...artistIds, artistIds.length); }
 
   async function concertExists(groupId: string, concertId: string) {
@@ -281,6 +299,17 @@ export function catalogConcertsModule(options: CatalogServiceOptions) {
     return true;
   }
 
+  async function timeOrderInvalidAfterFailure(groupId: string, concertId: string, patch: ConcertPatch) {
+    if (patch.doorsOpenAt === undefined && patch.startsAt === undefined) return false;
+    const row = await query(`SELECT doors_open_at AS doorsOpenAt, starts_at AS startsAt
+      FROM catalog_concerts WHERE id = ? AND group_id = ?`, concertId, groupId)
+      .first<{ doorsOpenAt: string | null; startsAt: string | null }>();
+    if (row === null) return false;
+    const nextDoorsOpenAt = patch.doorsOpenAt !== undefined ? patch.doorsOpenAt : row.doorsOpenAt;
+    const nextStartsAt = patch.startsAt !== undefined ? patch.startsAt : row.startsAt;
+    return doorsOpenAfterStart(nextDoorsOpenAt, nextStartsAt);
+  }
+
   async function handleUpdateFailure(
     error: unknown, authUserId: string | null, groupId: string, concertId: string, patch: ConcertPatch,
   ): Promise<never> {
@@ -288,6 +317,7 @@ export function catalogConcertsModule(options: CatalogServiceOptions) {
       await checkGuardFailure(error, authUserId, groupId);
       if (!await concertExists(groupId, concertId)) throw new GroupError("not_found");
       if (!await referencesStillExist(groupId, concertId, patch)) throw new GroupError("not_found");
+      if (await timeOrderInvalidAfterFailure(groupId, concertId, patch)) invalid("doorsOpenAt");
     }
     if (isForeignKeyFailure(error) && !await referencesStillExist(groupId, concertId, patch)) {
       throw new GroupError("not_found");
@@ -361,10 +391,12 @@ export function catalogConcertsModule(options: CatalogServiceOptions) {
       values.push(patch[key]);
     }
     const notice = noticeStatement(groupId, concertId, actor.id, patch, now());
+    const timeOrder = timeOrderGuard(groupId, concertId, patch);
     const statements: GroupStatement[] = [
       access.membershipGuard(actor.id, groupId),
       concertGuard(groupId, concertId),
     ];
+    if (timeOrder !== null) statements.push(timeOrder);
     if (notice !== null) statements.push(notice);
     if (assignments.length > 0) {
       statements.push(query(`UPDATE catalog_concerts SET ${assignments.join(", ")} WHERE id = ? AND group_id = ?`,
