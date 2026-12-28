@@ -6,7 +6,7 @@ import { Button } from "../components/ui/button";
 import { EmptyState } from "../components/ui/empty-state";
 import { useCatalogApi } from "./concert-screen-utils";
 import { merchInvalidationKeys, merchQueryKeys } from "./merch-api";
-import type { MerchPurchaseItem, MerchPurchaseStatus } from "./merch-api";
+import type { MerchPurchaseItem, MerchPurchaseList, MerchPurchaseStatus } from "./merch-api";
 import {
   formatMerchAmount,
   formatMerchItemQuantity,
@@ -21,6 +21,19 @@ const stalePurchaseMessage = "担当か品目が変わったため、印を付�
 function purchaseStatusErrorMessage(error: unknown): string {
   if (error instanceof RegistrationError && (error.code === "not_found" || error.code === "forbidden")) return stalePurchaseMessage;
   return registrationMessage(error);
+}
+
+function purchaseListWithStatus(
+  purchases: MerchPurchaseList,
+  itemId: string,
+  purchaseStatus: MerchPurchaseStatus | null,
+): MerchPurchaseList {
+  const items = purchases.items.map((item) => item.id === itemId ? { ...item, purchaseStatus } : item);
+  const totalExcludingSoldOut = items.reduce((sum, item) => {
+    if (item.purchaseStatus === "sold_out" || item.amount === null) return sum;
+    return sum + item.amount;
+  }, 0);
+  return { ...purchases, items, totalExcludingSoldOut };
 }
 
 function requesterLabel(item: MerchPurchaseItem, currentUserId: string | null): string {
@@ -166,7 +179,11 @@ export function MerchBuyListScreen() {
     if (purchaseStatus === item.purchaseStatus) return;
     void action.run(async () => {
       try {
-        await api.putMerchPurchaseStatus(groupId, concertId, item.id, { purchaseStatus });
+        const result = await api.putMerchPurchaseStatus(groupId, concertId, item.id, { purchaseStatus });
+        queryClient.setQueryData<MerchPurchaseList>(
+          merchQueryKeys.myPurchases(groupId, concertId),
+          (current) => current === undefined ? current : purchaseListWithStatus(current, result.itemId, result.purchaseStatus),
+        );
       } catch (error) {
         if (error instanceof RegistrationError && (error.code === "not_found" || error.code === "forbidden")) await reloadMerchQueries();
         throw error;

@@ -131,6 +131,16 @@ function requireIds(): { groupId: string; concertId: string; emptyConcertId: str
   return { groupId: seededOwner.groupId, concertId, emptyConcertId };
 }
 
+async function actAndExpectPurchaseStatusResponse(page: Page, action: () => Promise<void>): Promise<void> {
+  const responsePromise = page.waitForResponse((response) => {
+    const pathname = new URL(response.url()).pathname;
+    return response.request().method() === "PUT" && /\/merch-list\/buyers\/[^/]+\/purchase-status$/.test(pathname);
+  });
+  await action();
+  const response = await responsePromise;
+  expect(response.status()).toBe(200);
+}
+
 test("S-16: 買う物の内訳と合計を表示し、売り切れにすると合計が切り替わる", async () => {
   const page = requirePage();
   const { groupId, concertId: concert } = requireIds();
@@ -155,7 +165,9 @@ test("S-16: 買う物の内訳と合計を表示し、売り切れにすると�
   expect(rowBox).not.toBeNull();
   expect(selectBox!.x + selectBox!.width).toBeLessThanOrEqual(rowBox!.x + rowBox!.width);
 
-  await narrowSelect.selectOption("sold_out");
+  await actAndExpectPurchaseStatusResponse(page, async () => {
+    await narrowSelect.selectOption("sold_out");
+  });
   await expect(page.getByRole("region", { name: "合計" })).toContainText("¥15,000");
   const statusRows = executeD1(
     "DB",
