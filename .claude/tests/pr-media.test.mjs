@@ -232,14 +232,16 @@ test("mainの画面を撮るジョブは、Qualityと並べて動き、失敗し
 });
 
 test("修復のコメントは、落ちたchecksとe2eのログを読む", () => {
+  const name = (id) => job(id).match(/^ {4}name: (.+)$/mu)[1];
   const jobs = [
-    { id: 1, name: "checks", conclusion: "success" },
-    { id: 2, name: "e2e (1)", conclusion: "failure" },
-    { id: 3, name: "e2e (2)", conclusion: "success" },
+    { id: 1, name: name("checks"), conclusion: "success" },
+    { id: 2, name: `${name("e2e")} (1/3)`, conclusion: "failure" },
+    { id: 3, name: `${name("e2e")} (2/3)`, conclusion: "success" },
     { id: 4, name: "Quality", conclusion: "failure" },
-    { id: 5, name: "base-screens (1)", conclusion: "failure" },
-    { id: 6, name: "repair-note", conclusion: null },
+    { id: 5, name: `${name("base-screens")} (1/3)`, conclusion: "failure" },
+    { id: 6, name: name("repair-note"), conclusion: null },
   ];
   assert.deepEqual(failedJobIds(jobs), [2]);
   assert.deepEqual(failedJobIds(jobs.filter(({ id }) => id !== 2)), [4]);
+  assert.deepEqual(failedJobIds([{ ...jobs[0], conclusion: "failure" }, jobs[3]]), [1]);
 });

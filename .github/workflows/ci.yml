@@ -13,8 +13,10 @@ permissions:
 
 jobs:
   # checksとe2eを並べて動かし、必須チェックのQualityが両方の結果をまとめる。
+  # nameはPRのChecksに出る。Qualityはmainのルールが名前で見るので変えない。
+  # checksとe2eのnameを変えるときは、scripts/post-repair-note.mjsのsourceJobsもそろえる。
   checks:
-    name: checks
+    name: コードの検査（書式・型・単体テスト・DB・ビルド）
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -132,13 +134,13 @@ jobs:
 
   # E2Eはファイルの単位で3つに分け、それぞれ別のサーバーとDBで動かす。
   e2e:
-    name: e2e
+    name: 画面の操作テスト
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: ["1/3", "2/3", "3/3"]
     steps:
       - uses: actions/checkout@v6
         with:
@@ -157,7 +159,7 @@ jobs:
       - name: Discover and run Playwright tests
         if: steps.scope.outputs.docs != 'true'
         env:
-          SHARD: ${{ matrix.shard }}/3
+          SHARD: ${{ matrix.shard }}
           # PRのときだけ、画面の画像と動画を撮る。PR mediaのworkflowがPRに貼る。
           YOIN_PR_MEDIA_DIR: ${{ github.event_name == 'pull_request' && format('{0}/pr-media-raw', runner.temp) || '' }}
         run: |
@@ -175,7 +177,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
-          name: pr-media-raw-${{ matrix.shard }}
+          name: pr-media-raw-${{ strategy.job-index }}
           path: ${{ runner.temp }}/pr-media-raw/
           if-no-files-found: ignore
           retention-days: 1
@@ -202,7 +204,7 @@ jobs:
   # 変わった画面だけをPRに貼るため、mainのコードでも同じE2Eを動かして撮る。
   # Qualityと並べて動かし、Qualityの時間に含めない。
   base-screens:
-    name: base-screens
+    name: 比べる元のmainの画面を撮る
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -211,7 +213,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: ["1/3", "2/3", "3/3"]
     steps:
       - uses: actions/checkout@v6
         with:
@@ -239,7 +241,7 @@ jobs:
       - name: Capture the base screens for the pull request
         if: steps.touches.outputs.screens == 'true'
         env:
-          SHARD: ${{ matrix.shard }}/3
+          SHARD: ${{ matrix.shard }}
           YOIN_PR_MEDIA_DIR: ${{ runner.temp }}/pr-media-base
         run: |
           pnpm install --frozen-lockfile
@@ -251,7 +253,7 @@ jobs:
         if: steps.touches.outputs.screens == 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: pr-media-base-${{ matrix.shard }}
+          name: pr-media-base-${{ strategy.job-index }}
           # 比べるのに使うのは画像と撮影の記録だけ。動画は送らない。
           path: |
             ${{ runner.temp }}/pr-media-base/complete
@@ -260,7 +262,7 @@ jobs:
           retention-days: 1
 
   pr-screens:
-    name: pr-screens
+    name: 変わった画面をまとめる
     needs: [e2e, base-screens]
     if: ${{ !cancelled() && github.event_name == 'pull_request' }}
     runs-on: ubuntu-24.04
@@ -322,7 +324,7 @@ jobs:
           retention-days: 3
 
   repair-note:
-    name: repair-note
+    name: 失敗の内容をPRに書く（失敗したときだけ）
     needs: quality
     if: always() && needs.quality.result == 'failure' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
