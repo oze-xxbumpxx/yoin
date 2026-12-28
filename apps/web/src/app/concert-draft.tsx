@@ -291,7 +291,10 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
       const concertId = result.concertIds[0];
       if (concertId !== undefined) await navigate(`/groups/${groupId}/concerts/${concertId}`);
     } catch (error) {
-      if (applyInvalidInputErrors(error, prepared.rowKeys)) return;
+      if (applyInvalidInputErrors(error, prepared.rowKeys)) {
+        setConfirmUncertain(false);
+        return;
+      }
       setConfirmUncertain(uncertainConfirmError(error));
       throw error;
     }

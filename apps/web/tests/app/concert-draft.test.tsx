@@ -378,6 +378,32 @@ describe("W03 concert draft", () => {
     expect(secondInput[3].concerts).toHaveLength(2);
   });
 
+  it("unlocks the rows when a retried confirmation is rejected as invalid input", async () => {
+    const createConcertDraft = vi.fn(async () => concertDraft());
+    const updateConcertDraft = vi.fn(async () => concertDraft());
+    const confirmConcertDraft = vi.fn()
+      .mockRejectedValueOnce(new RegistrationError(0, "request_failed"))
+      .mockRejectedValueOnce(new RegistrationError(422, "invalid_input", [{ path: "concerts.0.doorsOpenAt", code: "invalid" }]));
+    renderConcertApp("/groups/band/concert-drafts/new", {
+      venues: async () => [], artists: async () => [], createConcertDraft, updateConcertDraft, confirmConcertDraft,
+    });
+
+    fireEvent.change(await screen.findByLabelText("公演名"), { target: { value: "New Live" } });
+    fireEvent.change(screen.getByLabelText("公演日"), { target: { value: "2027-01-10" } });
+    fireEvent.change(screen.getByLabelText("会場"), { target: { value: "new" } });
+    fireEvent.change(screen.getByLabelText("会場名"), { target: { value: "New Hall" } });
+    fireEvent.click(screen.getByRole("button", { name: "公演を確定する" }));
+    await screen.findByRole("alert");
+    await waitFor(() => expect(within(concertRow(1)).getByLabelText("開場").matches(":disabled")).toBe(true));
+
+    fireEvent.click(screen.getByRole("button", { name: "公演を確定する" }));
+    await waitFor(() => expect(confirmConcertDraft).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText("公演1の開場は開演より前か同じ時刻にしてください。")).toBeTruthy();
+    await waitFor(() => expect(within(concertRow(1)).getByLabelText("開場").matches(":disabled")).toBe(false));
+    fireEvent.change(within(concertRow(1)).getByLabelText("開場"), { target: { value: "17:00" } });
+    expect(inputValue(within(concertRow(1)).getByLabelText("開場"))).toBe("17:00");
+  });
+
   it("deletes a draft saved by a failed confirmation from the new form", async () => {
     const created = concertDraft({ id: "draft-created" });
     const createConcertDraft = vi.fn(async () => created);
