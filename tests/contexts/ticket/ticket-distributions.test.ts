@@ -376,11 +376,14 @@ it("TD-01/TD-06/TD-07 saves members, guests, empty tickets and time-only rows", 
     const originalBatch = db.batch.bind(db);
     db.batch = async <T,>(statements: GroupStatement[]): Promise<{ results: T[] }[]> =>
       originalBatch<T>([...statements, db.prepare("INSERT INTO missing_table VALUES (1)")]);
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
     let response: Awaited<ReturnType<typeof api>>;
     try {
       response = await patch(applicationId, { quantity: 2 });
+      expect(log).toHaveBeenCalledExactlyOnceWith("api_unhandled_error", "updateTicketApplication", "Error");
     } finally {
       db.batch = originalBatch;
+      log.mockRestore();
     }
 
     expect(response.status).not.toBe(200);
@@ -444,11 +447,14 @@ it("TD-01/TD-06/TD-07 saves members, guests, empty tickets and time-only rows", 
     const originalBatch = db.batch.bind(db);
     db.batch = async <T,>(statements: GroupStatement[]): Promise<{ results: T[] }[]> =>
       originalBatch<T>([...statements, db.prepare("INSERT INTO missing_table VALUES (1)")]);
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
     let response: Awaited<ReturnType<typeof api>>;
     try {
       response = await putDistributions(applicationId, [distributionInputItem(2, { userId: users.b.user })]);
+      expect(log).toHaveBeenCalledExactlyOnceWith("api_unhandled_error", "saveTicketDistributions", "Error");
     } finally {
       db.batch = originalBatch;
+      log.mockRestore();
     }
 
     expect(response.status).not.toBe(200);

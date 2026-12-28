@@ -19,10 +19,10 @@ import {
   migrateLocalDatabases,
   migrateSendLogDatabase,
   queryLocalDatabase,
-} from "../scripts/local-void.ts";
-import { newUuid7 } from "../src/contexts/group/index.ts";
+} from "../../scripts/local-void.ts";
+import { newUuid7 } from "../../src/contexts/group/index.ts";
 
-const root = resolve(import.meta.dirname, "..");
+const root = resolve(import.meta.dirname, "../..");
 const viteBin = join(root, "node_modules", "vite", "bin", "vite.js");
 
 type D1Output = { results: Record<string, unknown>[]; success?: boolean }[];
@@ -167,7 +167,7 @@ async function startErrorLogServer(): Promise<ErrorLogServer> {
     const origin = `http://127.0.0.1:${port}`;
     vite = spawn(
       process.execPath,
-      [viteBin, "--host", "127.0.0.1", "--strictPort", "--port", String(port)],
+      [viteBin, "--host", "127.0.0.1", "--strictPort", "--port", String(port), "--bypass-lock"],
       {
         cwd: root,
         env: {
