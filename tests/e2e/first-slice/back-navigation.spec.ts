@@ -8,7 +8,7 @@ import { createTestPushDevice } from "../../support/first-slice/push.ts";
 import { cleanupFirstSliceOwner, seedFirstSliceOwner } from "../../support/first-slice/seeded-owner.ts";
 import type { SeededOwner } from "../../support/first-slice/seeded-owner.ts";
 import { executeD1, sqlText, voidServerInfo } from "../../support/first-slice/void-runtime.ts";
-import { savePrVideo } from "../../support/pr-media.ts";
+import { capturePrScreen, savePrVideo } from "../../support/pr-media.ts";
 
 const userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36";
 const ownerName = "E2E戻るオーナー";
@@ -112,13 +112,16 @@ test("公演と申込を開いた逆順で戻る", async () => {
   await page.goto(target.list);
   await page.getByRole("link", { name: new RegExp(concertTitle, "u") }).click();
   await expect(page).toHaveURL(target.concert);
+  await capturePrScreen(page, "back-navigation-concert-detail");
   await page.getByRole("link", { name: new RegExp(saleName, "u") }).click();
   await expect(page).toHaveURL(target.application);
+  await capturePrScreen(page, "back-navigation-ticket-detail");
 
   await page.getByRole("button", { name: "戻る" }).click();
   await expect(page).toHaveURL(target.concert);
   await page.getByRole("button", { name: "戻る" }).click();
   await expect(page).toHaveURL(target.list);
+  await capturePrScreen(page, "back-navigation-concert-list");
 });
 
 test("直接開いた公演と申込はアプリ内の親画面へ戻る", async () => {
