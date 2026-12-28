@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { FormEvent } from "react";
 import { useNavigate, useParams } from "react-router";
 import { Button } from "../components/ui/button";
@@ -57,7 +58,7 @@ export function GroupSwitch() {
       {groups !== null && <>
         {sharedGroups.length > 0 && <GroupSection title="仲間と使うグループ" groups={sharedGroups} currentGroupId={groupId} onOpen={openGroup} />}
         {personalGroups.length > 0 && <GroupSection title="自分用" groups={personalGroups} currentGroupId={groupId} onOpen={openGroup} />}
-        <Button className="w-full" onClick={() => setCreateOpen(true)}><span aria-hidden="true">＋</span>グループを作る</Button>
+        <Button className="w-full" onClick={() => flushSync(() => setCreateOpen(true))}><span aria-hidden="true">＋</span>グループを作る</Button>
       </>}
       {createOpen && api !== null && user !== null && (
         <CreateGroupSheet createGroup={(data) => api.createGroup(data)} request={createRequest} onClose={() => setCreateOpen(false)} onCreated={openGroup} />
@@ -117,7 +118,7 @@ function CreateGroupSheet({ createGroup, request, onClose, onCreated }: {
   const [invalidInput, setInvalidInput] = useState(false);
   const action = useAction();
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = dialogRef.current;
     if (dialog !== null && !dialog.open) {
       try {

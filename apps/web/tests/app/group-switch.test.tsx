@@ -341,3 +341,17 @@ describe("initial setup group name boundary", () => {
     expect(completeSetup.mock.calls[0][0].groupName).toBe(validName(50));
   });
 });
+
+describe("create sheet focus", () => {
+  // iPhoneは押した操作の中で焦点を移さないとキーボードが開かないので、clickから戻った時点で確かめる。
+  it("focuses the name field within the tap", async () => {
+    renderGroupSwitch();
+    const button = await screen.findByRole("button", { name: "グループを作る" });
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", false);
+    button.click();
+    const focused = document.activeElement;
+    vi.unstubAllGlobals();
+
+    expect(focused).toBe(screen.getByRole("textbox"));
+  });
+});
