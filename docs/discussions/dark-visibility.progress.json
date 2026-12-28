@@ -1,0 +1,32 @@
+{
+  "feature": "dark-visibility",
+  "title": "暗い画面で入力場所を見やすくする",
+  "level": "L2",
+  "page": "https://claude.ai/artifact/CusSYtBNc1iqHVVEs55xV5",
+  "round": 1,
+  "stages": {
+    "requirements": {
+      "state": "skipped",
+      "reason": "見た目の調整で、要件は変えない"
+    },
+    "design": {
+      "state": "waiting"
+    },
+    "plan": {
+      "state": "pending"
+    },
+    "implement": {
+      "state": "pending"
+    },
+    "review": {
+      "state": "pending"
+    },
+    "merge": {
+      "state": "pending"
+    },
+    "reflect": {
+      "state": "pending"
+    }
+  },
+  "updated_at": "2026-12-28T04:07:23.702Z"
+}
