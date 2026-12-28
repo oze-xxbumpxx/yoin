@@ -905,6 +905,11 @@ function RenameGroupSheet({ initialName, rename, onClose, onForbidden, onSaved }
     return () => {
       const restoreFocus = restoreFocusRef.current;
       restoreFocusRef.current = null;
+      // この後始末はdialogがDOMから外れる前に動く。モーダルを閉じないと外の要素に焦点を移せない。
+      if (dialog.open) {
+        if (typeof dialog.close === "function") dialog.close();
+        else dialog.removeAttribute("open");
+      }
       if (restoreFocus?.isConnected) restoreFocus.focus();
     };
   }, []);
