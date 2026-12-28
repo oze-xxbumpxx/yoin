@@ -7,6 +7,7 @@ import type { PushSubscription } from "./registration";
 import { RegistrationError } from "./registration";
 import { ActionProgress, detailClass, Notice, RegistrationScreen, registrationMessage, useAction } from "./registration-screen";
 import { formatJapanShortDateTime } from "./ticket-utils";
+import { useModalDialog } from "./use-modal-dialog";
 
 function pushMessage(error: unknown) {
   if (error instanceof RegistrationError) {
@@ -167,30 +168,8 @@ function RemovePushSubscriptionDialog({ target, lastDevice, pending, error, onCl
   onClose: () => void;
   onConfirm: () => void;
 }) {
-  const dialogRef = useRef<HTMLDialogElement | null>(null);
   const stayButtonRef = useRef<HTMLButtonElement | null>(null);
-  const restoreFocusRef = useRef<HTMLElement | null>(null);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (dialog === null) return;
-    if (target !== null) {
-      if (!dialog.open) {
-        const active = document.activeElement;
-        restoreFocusRef.current = active instanceof HTMLElement && active !== document.body ? active : null;
-        if (typeof dialog.showModal === "function") dialog.showModal();
-        else dialog.setAttribute("open", "");
-      }
-      stayButtonRef.current?.focus();
-      return;
-    }
-    if (!dialog.open) return;
-    if (typeof dialog.close === "function") dialog.close();
-    else dialog.removeAttribute("open");
-    const restoreFocus = restoreFocusRef.current;
-    restoreFocusRef.current = null;
-    if (restoreFocus?.isConnected) restoreFocus.focus();
-  }, [target]);
+  const dialogRef = useModalDialog(target !== null, stayButtonRef);
 
   return (
     <dialog

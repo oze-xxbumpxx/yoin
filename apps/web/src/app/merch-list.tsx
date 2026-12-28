@@ -42,6 +42,7 @@ import {
 } from "./registration-screen";
 import { RegistrationError } from "./registration";
 import type { ConcertDetail, Member } from "./registration";
+import { useModalDialog } from "./use-modal-dialog";
 
 type MerchListData = {
   concert: ConcertDetail;
@@ -541,9 +542,8 @@ function MerchItemSheet({ open, item, members, imagesPaused, pending, pendingAct
   onDeleteStart: (item: MerchListItem) => Promise<string | null>;
   onDeleteConfirm: (item: MerchListItem) => Promise<void>;
 }) {
-  const dialogRef = useRef<HTMLDialogElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
-  const restoreFocusRef = useRef<HTMLElement | null>(null);
+  const dialogRef = useModalDialog(open, closeButtonRef);
   const initializedItemRef = useRef<string | null>(null);
   const { crop, cropPreviewUrl, cropRef, replaceCrop } = useMerchCropPreview();
   const [quantityInput, setQuantityInput] = useState("1");
@@ -555,27 +555,6 @@ function MerchItemSheet({ open, item, members, imagesPaused, pending, pendingAct
   const [deleteText, setDeleteText] = useState<{ itemId: string; text: string } | null>(null);
   const itemId = item?.id ?? null;
   const myQuantity = item?.myQuantity ?? 0;
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (dialog === null) return;
-    if (open) {
-      if (!dialog.open) {
-        const active = document.activeElement;
-        restoreFocusRef.current = active instanceof HTMLElement && active !== document.body ? active : null;
-        if (typeof dialog.showModal === "function") dialog.showModal();
-        else dialog.setAttribute("open", "");
-      }
-      closeButtonRef.current?.focus();
-      return;
-    }
-    if (!dialog.open) return;
-    if (typeof dialog.close === "function") dialog.close();
-    else dialog.removeAttribute("open");
-    const restoreFocus = restoreFocusRef.current;
-    restoreFocusRef.current = null;
-    if (restoreFocus?.isConnected) restoreFocus.focus();
-  }, [open]);
 
   useEffect(() => {
     if (!open || item === null) {
