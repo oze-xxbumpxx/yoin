@@ -20,6 +20,7 @@ let owner: UserSession | null = null;
 let seededOwner: SeededOwner | null = null;
 let concertId: string | null = null;
 let applicationId: string | null = null;
+let pastConcertId: string | null = null;
 
 test.describe.configure({ mode: "serial" });
 
@@ -33,6 +34,23 @@ function seedConcert(groupId: string): string {
     VALUES (${sqlText(venueId)}, ${sqlText(groupId)}, ${sqlText("E2E戻るホール")}, ${sqlText("E2E戻る駅")});
 INSERT INTO catalog_concerts (id, group_id, tour_id, venue_id, title, date, doors_open_at, starts_at, official_url)
     VALUES (${sqlText(seededConcertId)}, ${sqlText(groupId)}, NULL, ${sqlText(venueId)}, ${sqlText(concertTitle)}, ${sqlText(japanDateInput(30))}, '17:30', '18:00', NULL);`,
+  );
+  return seededConcertId;
+}
+
+function seedPastAttendance(groupId: string, userId: string): string {
+  const now = Date.now();
+  const venueId = newUuid7(now + 20);
+  const seededConcertId = newUuid7(now + 21);
+  const attendanceId = newUuid7(now + 22);
+  executeD1(
+    "DB",
+    `INSERT INTO catalog_venues (id, group_id, name, nearest_station)
+    VALUES (${sqlText(venueId)}, ${sqlText(groupId)}, ${sqlText("E2E戻る過去ホール")}, ${sqlText("E2E戻る過去駅")});
+INSERT INTO catalog_concerts (id, group_id, tour_id, venue_id, title, date, doors_open_at, starts_at, official_url)
+    VALUES (${sqlText(seededConcertId)}, ${sqlText(groupId)}, NULL, ${sqlText(venueId)}, ${sqlText("E2E戻る過去公演")}, ${sqlText(japanDateInput(-1))}, '17:30', '18:00', NULL);
+INSERT INTO attendance_attendances (id, user_id, group_id, concert_id, created_at)
+    VALUES (${sqlText(attendanceId)}, ${sqlText(userId)}, ${sqlText(groupId)}, ${sqlText(seededConcertId)}, ${now});`,
   );
   return seededConcertId;
 }
@@ -70,6 +88,7 @@ test.beforeAll(async ({ browser }) => {
   owner = await createUserSession(browser, userAgent, await createTestPushDevice("back-navigation-owner"));
   seededOwner = await seedFirstSliceOwner(owner.context, { displayName: ownerName, groupName });
   concertId = seedConcert(seededOwner.groupId);
+  pastConcertId = seedPastAttendance(seededOwner.groupId, seededOwner.userId);
   await owner.page.goto(`${voidServerInfo().origin}/groups/${seededOwner.groupId}`);
   applicationId = await createApplication(owner.page, seededOwner.groupId, concertId);
 });
@@ -81,6 +100,7 @@ test.afterAll(async () => {
   seededOwner = null;
   concertId = null;
   applicationId = null;
+  pastConcertId = null;
   try {
     if (currentSeededOwner !== null) cleanupFirstSliceOwner(currentSeededOwner);
   } finally {
@@ -137,6 +157,8 @@ test("直接開いた公演と申込はアプリ内の親画面へ戻る", async
   await expect(page.getByRole("heading", { name: "チケット申込" })).toBeVisible();
   await page.getByRole("button", { name: "戻る" }).click();
   await expect(page).toHaveURL(target.concert);
+  await page.getByRole("button", { name: "戻る" }).click();
+  await expect(page).toHaveURL(target.list);
 });
 
 test("申込を追加して保存したあと、戻るは入力画面へ戻らない", async () => {
@@ -159,16 +181,19 @@ test("申込を編集して保存したあと、戻るは入力画面へ戻ら�
   const { page, groupId, concertId: concert, applicationId: application } = requireSession();
   const target = paths(groupId, concert, application);
 
-  await page.goto(target.application);
+  await page.goto(target.concert);
+  await page.getByRole("link", { name: new RegExp(saleName, "u") }).click();
+  await expect(page).toHaveURL(target.application);
   await page.getByRole("link", { name: "編集" }).click();
   await expect(page).toHaveURL(`${target.application}?edit=1`);
   await page.getByRole("button", { name: "次へ" }).click();
   await page.getByRole("button", { name: "次へ" }).click();
   await page.getByRole("button", { name: "保存" }).click();
   await expect(page).toHaveURL(target.application);
+  await expect(page.getByRole("link", { name: "編集" })).toBeVisible();
 
   await page.getByRole("button", { name: "戻る" }).click();
-  await expect(page).toHaveURL(target.application);
+  await expect(page).toHaveURL(target.concert);
 });
 
 test("公演を確定したあと、戻るは入力画面へ戻らない", async () => {
@@ -187,6 +212,40 @@ test("公演を確定したあと、戻るは入力画面へ戻らない", async
   await page.getByRole("button", { name: "公演を確定する" }).click();
   await expect(page).toHaveURL(new RegExp(`/groups/${groupId}/concerts/[0-9a-f-]+$`, "u"), { timeout: 15_000 });
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
+
+  await page.getByRole("button", { name: "戻る" }).click();
+  await expect(page).toHaveURL(target.list);
+});
+
+test("参戦記録を保存したあと、戻るは入力画面へ戻らない", async () => {
+  const { page, groupId } = requireSession();
+  if (pastConcertId === null) throw new Error("seeded past concert is missing");
+  const { origin } = voidServerInfo();
+  const list = `${origin}/groups/${groupId}/concerts`;
+  const concert = `${origin}/groups/${groupId}/concerts/${pastConcertId}`;
+
+  await page.goto(list);
+  await page.getByRole("radio", { name: "過去" }).click();
+  await page.getByRole("link", { name: /E2E戻る過去公演/u }).click();
+  await expect(page).toHaveURL(concert);
+  await page.getByRole("link", { name: "記録を書く" }).click();
+  await expect(page.getByRole("heading", { name: "参戦記録" })).toBeVisible();
+  await page.getByRole("button", { name: "保存" }).click();
+  await expect(page).toHaveURL(concert);
+
+  await page.getByRole("button", { name: "戻る" }).click();
+  await expect(page).toHaveURL(list);
+});
+
+test("申込を削除したあと、戻るは削除した申込へ戻らない", async () => {
+  const { page, groupId, concertId: concert, applicationId: application } = requireSession();
+  const target = paths(groupId, concert, application);
+
+  await page.goto(target.application);
+  await expect(page.getByRole("heading", { name: "チケット申込" })).toBeVisible();
+  await page.getByRole("button", { name: "申込を削除" }).click();
+  await page.getByRole("button", { name: "削除する" }).click();
+  await expect(page).toHaveURL(target.concert);
 
   await page.getByRole("button", { name: "戻る" }).click();
   await expect(page).toHaveURL(target.list);

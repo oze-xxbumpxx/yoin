@@ -341,7 +341,7 @@ function ConcertDetailHeader() {
   const { groupId = "" } = useParams();
   return (
     <div className="flex items-center gap-3">
-      <HistoryBackButton fallback={`/groups/${encodeURIComponent(groupId)}/concerts`} />
+      <HistoryBackButton fallback={`/groups/${encodeURIComponent(groupId)}/concerts`} replaceFallback />
       <p className="min-w-0 flex-1 text-xl font-bold">公演</p>
       <Link to="edit" aria-label="編集" className="flex min-h-11 shrink-0 items-center justify-end gap-1.5 px-1 text-[15px] font-bold text-foreground focus-visible:outline-2 focus-visible:outline-ring">
         <PencilIcon className="size-4" />編集

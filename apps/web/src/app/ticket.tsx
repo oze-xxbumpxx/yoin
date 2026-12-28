@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { Link, useNavigate, useNavigationType, useParams, useSearchParams } from "react-router";
 import { Button } from "../components/ui/button";
 import { InlineConfirm } from "../components/ui/inline-confirm";
 import { ConcertArt } from "../components/ui/concert-art";
@@ -8,7 +8,7 @@ import { StatusBadge } from "../components/ui/status-badge";
 import type { StatusBadgeTone } from "../components/ui/status-badge";
 import { useAccount } from "./account-provider";
 import { concertColor, ticketTextColor } from "./concert-utils";
-import { HistoryBackButton } from "./history-back-button";
+import { canReturnWithHistory, HistoryBackButton } from "./history-back-button";
 import { memberColor } from "./member-color";
 import { NavigationBlocker } from "./navigation-blocker";
 import type { LeaveBlocker } from "./navigation-blocker";
@@ -128,6 +128,7 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
   const api = useApi();
   const account = useAccount();
   const navigate = useNavigate();
+  const navigationType = useNavigationType();
   const action = useAction<"save">();
   const [step, setStep] = useState(0);
   const [saleName, setSaleName] = useState(initial?.saleName ?? "");
@@ -216,7 +217,8 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
       }
       notifyTicketApplicationsChanged();
       onSaved?.();
-      await navigate(`/groups/${groupId}/ticket-applications/${initial.id}`, { replace: true });
+      if (canReturnWithHistory(navigationType)) await navigate(-1);
+      else await navigate(`/groups/${groupId}/ticket-applications/${initial.id}`, { replace: true });
       return;
     }
     const key = JSON.stringify({ concertId: concert.id, status, ...value });
@@ -389,7 +391,7 @@ function TicketApplicationLeaveDialog({ blocker, fallbackFocus }: { blocker: Lea
 function TicketDetailHeader({ applicant, groupId, concertId }: { applicant: boolean; groupId: string; concertId: string }) {
   return (
     <div className="flex items-center gap-4">
-      <HistoryBackButton fallback={`/groups/${encodeURIComponent(groupId)}/concerts/${encodeURIComponent(concertId)}`} className="m-0 p-0">
+      <HistoryBackButton fallback={`/groups/${encodeURIComponent(groupId)}/concerts/${encodeURIComponent(concertId)}`} replaceFallback className="m-0 p-0">
         <span aria-hidden="true">❮</span>
       </HistoryBackButton>
       <div className="min-w-0 flex-1">
@@ -453,7 +455,7 @@ function TicketApplicationDetail({ data, reload }: { data: DetailData; reload: (
     if (api === null) return;
     await api.deleteTicketApplication(groupId, application.id);
     notifyTicketApplicationsChanged();
-    await navigate(`/groups/${groupId}/concerts/${application.concertId}`);
+    await navigate(`/groups/${groupId}/concerts/${application.concertId}`, { replace: true });
   }
 
   const now = Date.now();

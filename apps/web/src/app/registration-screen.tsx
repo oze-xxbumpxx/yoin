@@ -86,7 +86,7 @@ export function RegistrationScreen({ title, headingRef, eyebrow, description, in
     <section data-registration-screen="" data-group-shell={group ? "" : undefined} className={`flex w-full flex-col gap-6 [&_[data-slot=button]]:min-h-12 [&_[aria-busy=true]:disabled]:opacity-70 ${group ? "pb-36" : ""}`}>
       {header ?? <div className={back ? "flex items-center gap-4" : invitation ? "rounded-md bg-card p-4" : undefined}>
         {back === "history"
-          ? <HistoryBackButton fallback={backFallback} />
+          ? <HistoryBackButton fallback={backFallback} replaceFallback />
           : back && <BackButton asChild><Link to=".."><span aria-hidden="true" className="-mt-0.5 text-[26px] leading-none">‹</span></Link></BackButton>}
         <div className="min-w-0">
           {eyebrow && <p className="mb-2 font-latin text-[11px] font-bold tracking-[0.14em] text-muted-foreground">{eyebrow}</p>}
