@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { buildComment, changedBox, collectMedia, marker, prepare, screenKeys, touchesScreens } from "../../scripts/pr-media.mjs";
+import { buildComment, changedBox, collectMedia, fetchWithRetry, marker, prepare, pushMedia, screenKeys, touchesScreens } from "../../scripts/pr-media.mjs";
 
 const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]);
 const gif = Buffer.from("GIF89a....");
@@ -107,4 +108,52 @@ test("変わった画面が多くても、そろえた結果は公開前の検�
   assert.equal(summary.truncated, true);
   const sha = "0123456789abcdef0123456789abcdef01234567";
   assert.match(buildComment({ repo: "o/r", sha, folder: "f", screens, videos: [], summary }), /撮った順に39枚だけ/u);
+});
+
+test("大きすぎる画像は省き、そろえた結果は公開前の大きさの検査に収まる", () => {
+  for (const withBase of [true, false]) {
+    const raw = mkdtempSync(join(tmpdir(), "pr-media-raw-"));
+    const base = mkdtempSync(join(tmpdir(), "pr-media-base-"));
+    const out = mkdtempSync(join(tmpdir(), "pr-media-out-"));
+    mkdirSync(join(raw, "screens"));
+    mkdirSync(join(base, "screens"));
+    if (withBase) writeFileSync(join(base, "captures.jsonl"), "");
+    const sized = (bytes) => Buffer.concat([png, Buffer.alloc(bytes)]);
+    const mib = 1024 * 1024;
+    writeFileSync(join(raw, "screens", "01-huge.png"), sized(11 * mib));
+    for (let index = 2; index <= 7; index += 1) writeFileSync(join(raw, "screens", `0${index}-s.png`), sized(9 * mib));
+    prepare(raw, out, base);
+    const { screens, summary } = collectMedia(out);
+    assert.deepEqual(screens, ["02-s.png", "03-s.png", "04-s.png", "05-s.png"]);
+    assert.equal(summary.truncated, true);
+  }
+});
+
+test("大きいブランチに、過去の画像を取らずに積む", () => {
+  const origin = mkdtempSync(join(tmpdir(), "pr-media-origin-"));
+  const git = (...args) => execFileSync("git", ["-C", origin, ...args], { encoding: "utf8" }).trim();
+  git("init", "--quiet", "--bare");
+  git("config", "uploadpack.allowFilter", "true");
+  const dir = mediaDir({ "01-a.png": png });
+  const url = `file://${origin}`;
+  const push = (folder) => pushMedia({ repo: "o/r", token: "t", folder, dir, names: ["01-a.png"], sha: "0".repeat(40), url });
+  push("pr-1/a"); // ブランチが無いときは作る
+  push("pr-2/b");
+  push("pr-2/b"); // 同じ中身なら積まない
+  assert.deepEqual(git("ls-tree", "-r", "--name-only", "pr-media").split("\n"), ["pr-1/a/01-a.png", "pr-2/b/01-a.png"]);
+  assert.equal(git("rev-list", "--count", "pr-media"), "2");
+});
+
+test("通信の失敗は、読み取りと上書きだけやり直す", async (t) => {
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    calls += 1;
+    if (calls === 1) throw new TypeError("fetch failed");
+    return "ok";
+  });
+  assert.equal(await fetchWithRetry("http://x", {}, 0), "ok");
+  assert.equal(calls, 2);
+  calls = 0;
+  await assert.rejects(fetchWithRetry("http://x", { method: "POST" }, 0), TypeError);
+  assert.equal(calls, 1);
 });

@@ -8,6 +8,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -22,6 +23,8 @@ const videoPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*\.gif$/u;
 const maxFiles = 40;
 const maxFileBytes = 10 * 1024 * 1024;
 const maxTotalBytes = 40 * 1024 * 1024;
+// summary.jsonの分として空けておく。
+const maxSummaryBytes = 64 * 1024;
 const summaryName = "summary.json";
 const statuses = new Set(["changed", "new", "all"]);
 // 文字のふちのにじみは変化に数えない。色の差と画素の数がこれを超えたら、変わった画面とする。
@@ -39,6 +42,15 @@ export function touchesScreens(files) {
   );
 }
 
+/** 文にPRが決めた名前を含まない、ログに出してよい例外。 */
+class MediaError extends Error {
+  constructor(message, safeMessage = message) {
+    super(message);
+    this.name = "MediaError";
+    this.safeMessage = safeMessage;
+  }
+}
+
 /**
  * PRのコードが作った成果物を信用しないで読む。名前、形式、大きさが外れたら例外にする。
  */
@@ -49,17 +61,23 @@ export function collectMedia(dir) {
   let total = 0;
   const entries = readdirSync(dir, { withFileTypes: true });
   if (entries.length > maxFiles)
-    throw new Error(`too many PR media files: ${entries.length}`);
+    throw new MediaError(`too many PR media files: ${entries.length}`);
   for (const entry of entries) {
     if (!entry.isFile())
-      throw new Error(`unexpected PR media entry: ${entry.name}`);
+      throw new MediaError(
+        `unexpected PR media entry: ${entry.name}`,
+        "unexpected PR media entry",
+      );
     const path = join(dir, entry.name);
     const size = statSync(path).size;
     if (size > maxFileBytes)
-      throw new Error(`PR media file is too large: ${entry.name}`);
+      throw new MediaError(
+        `PR media file is too large: ${entry.name}`,
+        "a PR media file is too large",
+      );
     total += size;
     const head = readFileSync(path).subarray(0, 8);
-    if (entry.name === summaryName && size <= 64 * 1024)
+    if (entry.name === summaryName && size <= maxSummaryBytes)
       summary = JSON.parse(readFileSync(path, "utf8"));
     else if (
       screenPattern.test(entry.name) &&
@@ -71,10 +89,14 @@ export function collectMedia(dir) {
       head.subarray(0, 4).equals(gifMagic)
     )
       videos.push(entry.name);
-    else throw new Error(`unexpected PR media file: ${entry.name}`);
+    else
+      throw new MediaError(
+        `unexpected PR media file: ${entry.name}`,
+        "unexpected PR media file",
+      );
   }
   if (total > maxTotalBytes)
-    throw new Error("PR media files are too large in total");
+    throw new MediaError("PR media files are too large in total");
   return {
     screens: screens.sort(),
     videos: videos.sort(),
@@ -93,7 +115,7 @@ function checkSummary(summary, screens, videos) {
         statuses.has(item.status) &&
         (item.gif === null || videos.includes(item.gif)),
     );
-  if (!valid) throw new Error("unexpected PR media summary");
+  if (!valid) throw new MediaError("unexpected PR media summary");
   return {
     baseline: summary.baseline,
     truncated: summary.truncated === true,
@@ -170,6 +192,8 @@ export function buildComment({ repo, sha, folder, screens, videos, summary }) {
     }
     lines.push("");
   }
+  if (summary?.truncated)
+    lines.push("大きさか枚数の上限を超えたので、一部を省いています。", "");
   if (videos.length === 0 && screens.length === 0)
     lines.push("撮った画面はありません。", "");
   lines.push("Devinとレビューのボットは、このコメントに反応しません。");
@@ -331,11 +355,41 @@ function writeClip(inDir, capture, starts, to) {
   }
 }
 
+/** 公開前の検査の上限に収まるファイルだけを残す。超える分は消す。 */
+function mediaBudget() {
+  // summary.jsonの1件を先に数える。
+  let files = 1;
+  let bytes = maxSummaryBytes;
+  return {
+    full: () => files >= maxFiles,
+    keep(path) {
+      const { size } = statSync(path);
+      if (
+        files >= maxFiles ||
+        size > maxFileBytes ||
+        bytes + size > maxTotalBytes
+      ) {
+        rmSync(path);
+        return false;
+      }
+      files += 1;
+      bytes += size;
+      return true;
+    },
+  };
+}
+
 function prepareAll(inDir, outDir) {
+  const budget = mediaBudget();
+  let truncated = false;
   const screensDir = join(inDir, "screens");
   const screens = listScreens(screensDir);
-  for (const name of screens)
+  const kept = screens.filter((name) => {
     copyFileSync(join(screensDir, name), join(outDir, name));
+    const fits = budget.keep(join(outDir, name));
+    truncated ||= !fits;
+    return fits;
+  });
   const videosDir = join(inDir, "videos");
   if (existsSync(videosDir)) {
     for (const name of readdirSync(videosDir)) {
@@ -352,12 +406,13 @@ function prepareAll(inDir, outDir) {
         gifFilter,
         join(outDir, `${label}.gif`),
       ]);
+      truncated = !budget.keep(join(outDir, `${label}.gif`)) || truncated;
     }
   }
-  const items = screens.map((file) => ({ file, status: "all", gif: null }));
+  const items = kept.map((file) => ({ file, status: "all", gif: null }));
   writeFileSync(
     join(outDir, summaryName),
-    JSON.stringify({ baseline: false, screens: items }),
+    JSON.stringify({ baseline: false, truncated, screens: items }),
   );
 }
 
@@ -386,6 +441,7 @@ export function prepare(inDir, outDir, baseDir = null) {
       .filter((v) => typeof v.start === "number")
       .map((v) => [v.video, v.start]),
   );
+  const budget = mediaBudget();
   const items = [];
   let truncated = false;
   for (const { file, key } of screenKeys(listScreens(join(inDir, "screens")))) {
@@ -406,24 +462,25 @@ export function prepare(inDir, outDir, baseDir = null) {
       );
       if (box === null) continue;
     }
-    // summary.jsonの1件を残し、publishのファイル数の上限に収める。
-    if (items.length >= maxFiles - 1) {
+    if (budget.full()) {
       truncated = true;
       break;
     }
     writeScreen(screen, join(outDir, file), box, size);
+    if (!budget.keep(join(outDir, file))) {
+      truncated = true;
+      continue;
+    }
     const status = baseFile === undefined ? "new" : "changed";
     items.push({ file, status, gif: null });
   }
   // GIFは、画像を全部置いたあとで、上限に収まる分だけ作る。
-  let files = items.length + 1;
   for (const item of items) {
-    if (files >= maxFiles) break;
+    if (budget.full()) break;
     const gif = item.file.replace(/\.png$/u, ".gif");
     const capture = captures.find((c) => c.file === item.file);
     if (!writeClip(inDir, capture, starts, join(outDir, gif))) continue;
-    item.gif = gif;
-    files += 1;
+    if (budget.keep(join(outDir, gif))) item.gif = gif;
   }
   writeFileSync(
     join(outDir, summaryName),
@@ -431,8 +488,26 @@ export function prepare(inDir, outDir, baseDir = null) {
   );
 }
 
+/**
+ * 通信そのものの失敗（fetchのTypeError）は、読み取りと上書きだけやり直す。
+ * 時間のかかる同期のgitのあとは、切れた接続を使い回して最初の1回が失敗することがある。
+ * POSTは二重に投稿しうるので、やり直さない。
+ */
+export async function fetchWithRetry(url, init = {}, wait = 1000) {
+  const retriable = (init.method ?? "GET") !== "POST";
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await fetch(url, init);
+    } catch (error) {
+      if (!retriable || error?.name !== "TypeError" || attempt >= 3)
+        throw error;
+      await new Promise((resolve) => setTimeout(resolve, attempt * wait));
+    }
+  }
+}
+
 async function github(path, token, init = {}) {
-  const response = await fetch(`https://api.github.com${path}`, {
+  const response = await fetchWithRetry(`https://api.github.com${path}`, {
     ...init,
     headers: {
       accept: "application/vnd.github+json",
@@ -442,7 +517,7 @@ async function github(path, token, init = {}) {
     },
   });
   if (!response.ok)
-    throw new Error(
+    throw new MediaError(
       `GitHub API ${init.method ?? "GET"} ${path}: HTTP ${response.status}`,
     );
   return response.status === 204 ? null : await response.json();
@@ -461,7 +536,19 @@ async function changedFiles(repo, number, token) {
   return files.filter((file) => typeof file === "string");
 }
 
-function pushMedia({ repo, token, folder, dir, names, sha }) {
+/**
+ * pr-mediaブランチは画像がたまって大きいので、過去の画像は取らずに積む。
+ * コミットと木だけを取り、作業ツリーを作らずに、索引に足して直接コミットする。
+ */
+export function pushMedia({
+  repo,
+  token,
+  folder,
+  dir,
+  names,
+  sha,
+  url = `https://github.com/${repo}.git`,
+}) {
   const work = mkdtempSync(join(tmpdir(), "pr-media-"));
   const auth = Buffer.from(`x-access-token:${token}`).toString("base64");
   // 鍵は引数に入れない。execFileSyncの例外の文に引数が出て、ログに残るため。
@@ -471,7 +558,7 @@ function pushMedia({ repo, token, folder, dir, names, sha }) {
     GIT_CONFIG_KEY_0: "http.extraheader",
     GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${auth}`,
   };
-  const git = (args) => run("git", args, { cwd: work, env });
+  const git = (args) => run("git", args, { cwd: work, env }).trim();
   git(["init", "--quiet"]);
   git(["config", "user.name", "github-actions[bot]"]);
   git([
@@ -479,30 +566,46 @@ function pushMedia({ repo, token, folder, dir, names, sha }) {
     "user.email",
     "41898282+github-actions[bot]@users.noreply.github.com",
   ]);
-  git(["remote", "add", "origin", `https://github.com/${repo}.git`]);
+  git(["remote", "add", "origin", url]);
   // 別のPRの発行と同時にpushすると拒まれる。取り直して積み直す。
   for (let attempt = 1; ; attempt += 1) {
-    const local = `work-${attempt}`;
+    let parent = null;
     try {
-      git(["fetch", "--quiet", "--depth=1", "origin", mediaBranch]);
-      git(["checkout", "--quiet", "-f", "-B", local, "FETCH_HEAD"]);
+      git([
+        "fetch",
+        "--quiet",
+        "--depth=1",
+        "--filter=blob:none",
+        "origin",
+        mediaBranch,
+      ]);
+      parent = git(["rev-parse", "FETCH_HEAD"]);
+      git(["read-tree", parent]);
     } catch {
-      git(["checkout", "--quiet", "-f", "--orphan", local]);
-      git(["rm", "-r", "-q", "--cached", "--ignore-unmatch", "."]);
+      git(["read-tree", "--empty"]);
     }
-    mkdirSync(join(work, folder), { recursive: true });
-    for (const name of names)
-      copyFileSync(join(dir, name), join(work, folder, name));
-    git(["add", "--", folder]);
-    if (git(["status", "--porcelain", "--", folder]).trim() === "") return;
-    git([
-      "commit",
-      "--quiet",
+    for (const name of names) {
+      const blob = git(["hash-object", "-w", join(dir, name)]);
+      git([
+        "update-index",
+        "--add",
+        "--cacheinfo",
+        `100644,${blob},${folder}/${name}`,
+      ]);
+    }
+    // 取っていない過去の画像があるので、--missing-okで木を作る。
+    const tree = git(["write-tree", "--missing-ok"]);
+    if (parent !== null && tree === git(["rev-parse", `${parent}^{tree}`]))
+      return;
+    const commit = git([
+      "commit-tree",
+      tree,
+      ...(parent === null ? [] : ["-p", parent]),
       "-m",
       `PRの画面の記録 ${folder} (${sha.slice(0, 7)})`,
     ]);
     try {
-      git(["push", "--quiet", "origin", `HEAD:${mediaBranch}`]);
+      git(["push", "--quiet", "origin", `${commit}:refs/heads/${mediaBranch}`]);
       return;
     } catch (error) {
       if (attempt >= 5) throw error;
@@ -593,9 +696,12 @@ async function main([command, ...args], env) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  // 例外の文にはPRが決めたファイル名やパスが入りうるので、公開ログには出さない。
+  // 例外の文にはPRが決めたファイル名やパスが入りうるので、公開ログには決まった文と符号だけを出す。
   main(process.argv.slice(2), process.env).catch((error) => {
-    console.error(`PR media failed: ${error?.name ?? "unknown"}`);
+    const detail = error?.safeMessage ?? error?.cause?.code;
+    console.error(
+      `PR media failed: ${error?.name ?? "unknown"}${detail ? ` (${detail})` : ""}`,
+    );
     process.exit(1);
   });
 }
