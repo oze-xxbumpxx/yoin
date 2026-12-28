@@ -414,13 +414,20 @@ function qualityRunsForPulls(repo, pulls, commitShasByNumber) {
         at: run.run_started_at ?? run.created_at ?? null,
       });
     } else {
-      for (const job of pagedJsonObject(
+      const jobs = pagedJsonObject(
         `repos/${repo}/actions/runs/${run.id}/jobs?filter=all`,
         "jobs",
-      )) {
+      );
+      // 新しいpushで止めたCIのQualityは、試験が落ちていなくても失敗になる。
+      const superseded =
+        run.conclusion === "cancelled" &&
+        !jobs.some(
+          (job) => job.name !== "Quality" && isUnsuccessful(job.conclusion),
+        );
+      for (const job of jobs) {
         if (job.name !== "Quality" || !job.started_at) continue;
         records.push({
-          conclusion: job.conclusion ?? null,
+          conclusion: superseded ? "cancelled" : (job.conclusion ?? null),
           at: job.started_at,
         });
       }

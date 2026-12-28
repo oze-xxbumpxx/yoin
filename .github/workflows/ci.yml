@@ -11,6 +11,11 @@ on:
 permissions:
   contents: read
 
+# 同じPRに新しいpushが来たら、古いheadのCIを止めて枠を空ける。mainの実行は止めない。
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   # checksとe2eを並べて動かし、必須チェックのQualityが両方の結果をまとめる。
   # nameはPRのChecksに出る。Qualityはmainのルールが名前で見るので変えない。
@@ -185,7 +190,7 @@ jobs:
   quality:
     name: Quality
     needs: [checks, e2e]
-    # 前のジョブが落ちたときも動かし、skippedを成功と数えさせない。
+    # 前のジョブが落ちたときも、CIが止められたときも動かし、skippedを成功と数えさせない。
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -326,7 +331,8 @@ jobs:
   repair-note:
     name: 失敗の内容をPRに書く（失敗したときだけ）
     needs: quality
-    if: always() && needs.quality.result == 'failure' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    # 新しいpushで止められた古いCIは、不具合ではないので書かない。
+    if: ${{ !cancelled() && needs.quality.result == 'failure' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
