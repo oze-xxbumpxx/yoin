@@ -25,10 +25,12 @@ type ConcertRow = {
   venueMode: VenueMode; venueId: string; venueName: string; nearestStation: string; venueMemo: string;
   artistEntries: ArtistEntry[];
 };
-type RowErrors = Record<string, Partial<Record<ConcertRowField, true>>>;
+type RowErrorMark = { indexed: boolean };
+type RowErrors = Record<string, Partial<Record<ConcertRowField, RowErrorMark>>>;
 type PreparedPayload = { value: ConcertDraftPayload; rowKeys: string[]; concertIds: string[] };
 
 const concertLimit = 50;
+const concertRowFieldOrder: ConcertRowField[] = ["title", "date", "doorsOpenAt", "startsAt", "officialUrl", "venue", "artists"];
 
 function payloadFingerprint(value: ConcertDraftPayload) {
   return JSON.stringify(value);
@@ -142,7 +144,7 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
   function clearRowError(key: string, field: ConcertRowField) {
     setRowErrors((current) => {
       const fields = current[key];
-      if (fields?.[field] !== true) return current;
+      if (fields?.[field] === undefined) return current;
       const nextFields = { ...fields };
       delete nextFields[field];
       const next = { ...current, [key]: nextFields };
@@ -154,6 +156,8 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
   function changeRow(key: string, field: ConcertRowField, update: (row: ConcertRow) => ConcertRow) {
     if (inputLocked) return;
     clearRowError(key, field);
+    if (field === "doorsOpenAt") clearRowError(key, "startsAt");
+    if (field === "startsAt") clearRowError(key, "doorsOpenAt");
     updateRow(key, update);
   }
 
@@ -217,16 +221,25 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
   }
 
   function applyInvalidInputErrors(error: unknown, rowKeys: string[]) {
-    if (!(error instanceof RegistrationError) || error.code !== "invalid_input") return;
+    if (!(error instanceof RegistrationError) || error.code !== "invalid_input" || error.errors.length === 0) return false;
     const next: RowErrors = {};
+    let complete = true;
     for (const entry of error.errors) {
       const parsed = concertRowFieldPath(entry.path);
-      if (parsed === null) continue;
-      const rowKey = rowKeys[parsed.index ?? 0];
-      if (rowKey === undefined) continue;
-      next[rowKey] = { ...next[rowKey], [parsed.field]: true };
+      const rowKey = parsed === null ? undefined : rowKeys[parsed.index ?? 0];
+      if (parsed === null || rowKey === undefined) {
+        complete = false;
+        continue;
+      }
+      const mark = { indexed: parsed.index !== null };
+      if ((parsed.field === "doorsOpenAt" || parsed.field === "startsAt") && entry.code === "invalid") {
+        next[rowKey] = { ...next[rowKey], doorsOpenAt: mark, startsAt: mark };
+      } else {
+        next[rowKey] = { ...next[rowKey], [parsed.field]: mark };
+      }
     }
     setRowErrors(next);
+    return complete;
   }
 
   async function save(prepared: PreparedPayload) {
@@ -255,7 +268,7 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
       const saved = await save(prepared);
       if (draft === null) await navigate(`/groups/${groupId}/concert-drafts/${saved.id}`, { replace: true });
     } catch (error) {
-      applyInvalidInputErrors(error, prepared.rowKeys);
+      if (applyInvalidInputErrors(error, prepared.rowKeys)) return;
       throw error;
     }
   }
@@ -268,7 +281,7 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
     } catch (error) {
       const existingId = savedDraftId.current;
       if (existingId === null || !(error instanceof RegistrationError) || error.status !== 404) {
-        applyInvalidInputErrors(error, prepared.rowKeys);
+        if (applyInvalidInputErrors(error, prepared.rowKeys)) return;
         throw error;
       }
       confirmedDraftId = existingId;
@@ -279,7 +292,10 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
       const concertId = result.concertIds[0];
       if (concertId !== undefined) await navigate(`/groups/${groupId}/concerts/${concertId}`, { replace: true });
     } catch (error) {
-      applyInvalidInputErrors(error, prepared.rowKeys);
+      if (applyInvalidInputErrors(error, prepared.rowKeys)) {
+        setConfirmUncertain(false);
+        return;
+      }
       setConfirmUncertain(uncertainConfirmError(error));
       throw error;
     }
@@ -293,6 +309,21 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
   }
 
   const orderedConcerts = ordered();
+  const rowErrorNotice = (() => {
+    const paths: string[] = [];
+    orderedConcerts.forEach((row, index) => {
+      const fields = rowErrors[row.key];
+      if (fields === undefined) return;
+      for (const field of concertRowFieldOrder) {
+        const mark = fields[field];
+        if (mark === undefined) continue;
+        if (field === "startsAt" && fields.doorsOpenAt !== undefined) continue;
+        const label = concertRowFieldLabel(field);
+        paths.push(mark.indexed ? `公演${index + 1}の${label}` : label);
+      }
+    });
+    return paths.length === 0 ? null : `${Array.from(new Set(paths)).join("、")}を確かめてください。`;
+  })();
   const previewTourName = tourMode === "existing"
     ? data.tours.find((tour) => tour.id === tourId)?.name ?? null
     : tourMode === "new" && tourName.trim() !== "" ? tourName.trim() : null;
@@ -354,9 +385,23 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
 
         {ordered().map((row, index) => {
           const position = index + 1;
-          const errorFor = (field: ConcertRowField) => rowErrors[row.key]?.[field] === true;
-          const fieldError = (field: ConcertRowField) => errorFor(field) ? (missingField(row, field) ? `公演${position}の${concertRowFieldLabel(field)}を入れてください。` : `公演${position}の${concertRowFieldLabel(field)}を確かめてください。`) : null;
-          const describedBy = (field: ConcertRowField) => errorFor(field) ? `${row.key}-${field}-error` : undefined;
+          const errorFor = (field: ConcertRowField) => rowErrors[row.key]?.[field] !== undefined;
+          const fieldError = (field: ConcertRowField) => {
+            if (!errorFor(field)) return null;
+            if ((field === "doorsOpenAt" || field === "startsAt") && !missingField(row, field)) {
+              return field === "startsAt" && errorFor("doorsOpenAt")
+                ? null
+                : `公演${position}の開場は開演より前か同じ時刻にしてください。`;
+            }
+            return missingField(row, field)
+              ? `公演${position}の${concertRowFieldLabel(field)}を入れてください。`
+              : `公演${position}の${concertRowFieldLabel(field)}を確かめてください。`;
+          };
+          const describedBy = (field: ConcertRowField) => {
+            if (!errorFor(field)) return undefined;
+            if ((field === "doorsOpenAt" || field === "startsAt") && errorFor("doorsOpenAt")) return `${row.key}-doorsOpenAt-error`;
+            return `${row.key}-${field}-error`;
+          };
           return <section aria-label={`公演${position}`} key={row.key} data-added-key={row.key} className="space-y-3 rounded-2xl bg-card p-4">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-[13px] font-bold">公演{position}</h2>
@@ -405,7 +450,7 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
             })}
           </ol>
           {confirmUncertain && <p className="rounded-xl bg-secondary p-3 text-[13px]">前の確定ができたか分かりません。入力はいま変えられません。通信できる状態で、もう一度「公演を確定する」を押してください。</p>}
-          <Notice message={action.message === null ? null : action.message} />
+          <Notice message={action.message ?? rowErrorNotice} />
           <div className="grid gap-1">
             <button type="submit" className="min-h-11 font-bold focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50" aria-busy={action.pending && action.pendingAction === "save"} disabled={inputLocked}>
               {action.pending && action.pendingAction === "save" ? <ActionProgress>保存しています</ActionProgress> : "下書きを保存"}
