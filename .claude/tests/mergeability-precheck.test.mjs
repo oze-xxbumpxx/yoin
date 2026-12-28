@@ -92,7 +92,7 @@ test("必須checkは対象PRと現在baseのrun logだけに結び付く", () =>
 test("必須checkのjob idからjobログ用のcommandを作る", () => {
   assert.equal(actionJobId({ html_url: "https://github.com/oze-xxbumpxx/yoin/actions/runs/99/job/12345" }), "12345");
   assert.equal(actionJobId({ html_url: "https://github.com/oze-xxbumpxx/yoin/runs/99" }), "");
-  assert.deepEqual(actionLogArgs({ repo: "oze-xxbumpxx/yoin", runId: 99, jobId: "12345" }), ["run", "view", "--job", "12345", "--repo", "oze-xxbumpxx/yoin", "--log"]);
+  assert.deepEqual(actionLogArgs({ repo: "oze-xxbumpxx/yoin", runId: 99, jobId: "12345" }), ["api", "repos/oze-xxbumpxx/yoin/actions/jobs/12345/logs"]);
   assert.deepEqual(actionLogArgs({ repo: "oze-xxbumpxx/yoin", runId: 99 }), ["run", "view", "99", "--repo", "oze-xxbumpxx/yoin", "--log"]);
 });
 
