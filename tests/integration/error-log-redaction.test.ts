@@ -13,11 +13,10 @@ import {
 import { createServer } from "node:net";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   localVoidEnv,
   migrateLocalDatabases,
-  migrateSendLogDatabase,
   queryLocalDatabase,
 } from "../../scripts/local-void.ts";
 import { newUuid7 } from "../../src/contexts/group/index.ts";
@@ -35,6 +34,8 @@ type ErrorLogServer = {
   outputSince: (offset: number) => string;
   stop: () => Promise<void>;
 };
+
+type ErrorLogSetupTarget = Pick<ErrorLogServer, "authSecret" | "executeD1">;
 
 function bytesToBase64Url(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString("base64url");
@@ -84,9 +85,13 @@ async function waitForServer(origin: string, child: ChildProcess): Promise<void>
   while (Date.now() < deadline) {
     if (child.exitCode !== null) throw new Error(`Void dev server exited with ${child.exitCode}`);
     try {
-      const response = await fetch(`${origin}/api/me`, { signal: AbortSignal.timeout(1000) });
-      if (response.status === 200 || response.status === 401) return;
-      lastError = `HTTP ${response.status} ${(await response.text()).slice(0, 500)}`;
+      const response = await fetch(`${origin}/@vite/client`, {
+        headers: { Connection: "close" },
+        signal: AbortSignal.timeout(1000),
+      });
+      const body = await response.text();
+      if (response.status === 200) return;
+      lastError = `HTTP ${response.status} ${body.slice(0, 500)}`;
     } catch (error) {
       lastError = error instanceof Error ? error.message : String(error);
     }
@@ -151,7 +156,9 @@ function copyErrorLogProject(): string {
   return project;
 }
 
-async function startErrorLogServer(): Promise<ErrorLogServer> {
+async function startErrorLogServer(
+  setup?: (target: ErrorLogSetupTarget) => void,
+): Promise<ErrorLogServer> {
   const project = copyErrorLogProject();
   const vapid = await generateVapidCredentials();
   const authSecret = randomUUID() + randomUUID();
@@ -164,8 +171,17 @@ async function startErrorLogServer(): Promise<ErrorLogServer> {
     rmSync(project, { recursive: true, force: true });
   };
 
+  const executeD1 = (sql: string) => {
+    const output = queryLocalDatabase(project, "DB", sql) as D1Output;
+    for (const result of output) {
+      if (result.success === false) throw new Error("local D1 query failed");
+    }
+    return output;
+  };
+
   try {
-    migrateSendLogDatabase(project);
+    migrateLocalDatabases(project);
+    setup?.({ authSecret, executeD1 });
     const port = await unusedPort();
     const origin = `http://127.0.0.1:${port}`;
     vite = spawn(
@@ -195,7 +211,6 @@ async function startErrorLogServer(): Promise<ErrorLogServer> {
     vite.stdout?.on("data", capture);
     vite.stderr?.on("data", capture);
     await waitForServer(origin, vite);
-    migrateLocalDatabases(project);
     devTriggerToken = readFileSync(join(project, ".void", "dev-trigger-token"), "utf8").trim();
 
     const redactedOutput = (value: string) => {
@@ -207,13 +222,7 @@ async function startErrorLogServer(): Promise<ErrorLogServer> {
     return {
       origin,
       authSecret,
-      executeD1: (sql) => {
-        const output = queryLocalDatabase(project, "DB", sql) as D1Output;
-        for (const result of output) {
-          if (result.success === false) throw new Error("local D1 query failed");
-        }
-        return output;
-      },
+      executeD1,
       outputLength: () => rawOutput.length,
       outputSince: (offset) => redactedOutput(rawOutput.slice(offset)),
       stop: async () => {
@@ -240,7 +249,7 @@ function signedCookie(authSecret: string, token: string): string {
   return `__Host-yoin.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
 }
 
-function seedUuid7User(server: ErrorLogServer, label: string): { cookie: string } {
+function seedUuid7User(server: ErrorLogSetupTarget, label: string): { cookie: string } {
   const now = Date.now();
   const authUserId = newUuid7(now);
   const userId = newUuid7(now + 1);
@@ -261,17 +270,10 @@ function marker(): string {
   return `missing_${randomUUID().replaceAll("-", "_")}`;
 }
 
-function moveTableAside(server: ErrorLogServer, table: "auth_session" | "groups_groups", missingTable: string) {
+function moveTableAside(server: Pick<ErrorLogServer, "executeD1">, table: "auth_session" | "groups_groups", missingTable: string) {
   server.executeD1(
     `ALTER TABLE ${table} RENAME TO backup_${missingTable};
 CREATE VIEW ${table} AS SELECT * FROM ${missingTable};`,
-  );
-}
-
-function restoreTable(server: ErrorLogServer, table: "auth_session" | "groups_groups", missingTable: string) {
-  server.executeD1(
-    `DROP VIEW ${table};
-ALTER TABLE backup_${missingTable} RENAME TO ${table};`,
   );
 }
 
@@ -291,28 +293,15 @@ async function waitForOutput(
   return output;
 }
 
-let server: ErrorLogServer | null = null;
-
-function currentServer(): ErrorLogServer {
-  if (server === null) throw new Error("error log server is not running");
-  return server;
-}
-
-beforeAll(async () => {
-  server = await startErrorLogServer();
-}, 60_000);
-
-afterAll(async () => {
-  await server?.stop();
-}, 60_000);
-
 describe("unexpected error log redaction", () => {
   it("does not write values from an error thrown while acquiring the session", async () => {
-    const server = currentServer();
     const secretMarker = marker();
-    moveTableAside(server, "auth_session", secretMarker);
-    const offset = server.outputLength();
+    let server: ErrorLogServer | null = null;
     try {
+      server = await startErrorLogServer((target) => {
+        moveTableAside(target, "auth_session", secretMarker);
+      });
+      const offset = server.outputLength();
       const response = await fetch(`${server.origin}/api/me`, {
         headers: {
           Connection: "close",
@@ -321,25 +310,29 @@ describe("unexpected error log redaction", () => {
         },
       });
       expect(response.status).toBe(500);
+      await response.text();
       const output = await waitForOutput(server, offset, "unhandled_error", secretMarker);
       expect(output).not.toContain(secretMarker);
       expect(output).toMatch(/^unhandled_error:[A-Za-z][A-Za-z0-9]*$/mu);
     } finally {
-      restoreTable(server, "auth_session", secretMarker);
+      await server?.stop();
     }
   });
 
   it("writes only the classification for an unexpected error in API processing", async () => {
-    const server = currentServer();
-    const account = seedUuid7User(server, "error-log-api");
     const secretMarker = marker();
-    moveTableAside(server, "groups_groups", secretMarker);
-    const offset = server.outputLength();
+    let server: ErrorLogServer | null = null;
     try {
+      let cookie = "";
+      server = await startErrorLogServer((target) => {
+        cookie = seedUuid7User(target, "error-log-api").cookie;
+        moveTableAside(target, "groups_groups", secretMarker);
+      });
+      const offset = server.outputLength();
       const response = await fetch(`${server.origin}/api/me`, {
         headers: {
           Connection: "close",
-          Cookie: account.cookie,
+          Cookie: cookie,
           Origin: server.origin,
         },
       });
@@ -350,7 +343,7 @@ describe("unexpected error log redaction", () => {
       expect(output).not.toContain(secretMarker);
       expect(output).toMatch(/^api_unhandled_error\s+me\s+[A-Za-z][A-Za-z0-9]*$/mu);
     } finally {
-      restoreTable(server, "groups_groups", secretMarker);
+      await server?.stop();
     }
   });
 });
