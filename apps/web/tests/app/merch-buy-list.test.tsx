@@ -59,6 +59,12 @@ function renderBuyList(overrides: Parameters<typeof renderConcertApp>[1] = {}) {
   });
 }
 
+function deferred<T>() {
+  let resolve: (value: T) => void = () => undefined;
+  const promise = new Promise<T>((resolvePromise) => { resolve = resolvePromise; });
+  return { promise, resolve };
+}
+
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -158,6 +164,32 @@ describe("MW-23 S-16 purchase status", () => {
       expect(invalidatedKeys).toContainEqual(key);
     }
     await waitFor(() => expect((screen.getByLabelText("Tシャツの印") as unknown as HTMLSelectElement).value).toBe("bought"));
+  });
+
+  it("shows the confirmed status and recalculated total before the reload finishes", async () => {
+    const reload = deferred<MerchPurchaseList>();
+    let purchaseReads = 0;
+    const myMerchPurchases = vi.fn(async () => {
+      purchaseReads += 1;
+      return purchaseReads === 1 ? purchaseList() : reload.promise;
+    });
+    const putMerchPurchaseStatus = vi.fn(async () => ({ itemId, purchaseStatus: "sold_out" as const }));
+    renderBuyList({ myMerchPurchases, putMerchPurchaseStatus });
+
+    const select = await screen.findByLabelText("Tシャツの印") as unknown as HTMLSelectElement;
+    fireEvent.change(select, { target: { value: "sold_out" } });
+
+    await waitFor(() => expect(putMerchPurchaseStatus).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(myMerchPurchases).toHaveBeenCalledTimes(2));
+    const totals = within(screen.getByRole("region", { name: "合計" }));
+    expect(totals.getByText("¥0")).toBeTruthy();
+    expect((screen.getByLabelText("Tシャツの印") as unknown as HTMLSelectElement).value).toBe("sold_out");
+
+    reload.resolve(purchaseList({
+      items: [purchaseItem({ purchaseStatus: "sold_out" })],
+      totalExcludingSoldOut: 0,
+    }));
+    await waitFor(() => expect((screen.getByLabelText("Tシャツの印") as unknown as HTMLSelectElement).value).toBe("sold_out"));
   });
 
   it("puts 売り切れ and 印を外す", async () => {
