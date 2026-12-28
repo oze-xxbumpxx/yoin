@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { FormEvent, MouseEvent } from "react";
 import { useNavigate, useParams } from "react-router";
 import { BackButton } from "../components/ui/back-button";
@@ -131,8 +132,11 @@ export function GroupSettings() {
                   type="button"
                   aria-label="グループ名を変える"
                   onClick={() => {
-                    setRenameInitialName(current.group.name);
-                    setRenameOpen(true);
+                    // iPhoneは押した操作の中で焦点を移さないとキーボードが開かないので、先に描画を済ませる。
+                    flushSync(() => {
+                      setRenameInitialName(current.group.name);
+                      setRenameOpen(true);
+                    });
                   }}
                   className="flex min-h-14 w-full min-w-0 items-center gap-3 border-b border-border px-4 text-left focus-visible:outline-2 focus-visible:outline-ring"
                 >
@@ -986,7 +990,7 @@ function RenameGroupSheet({ initialName, rename, onClose, onForbidden, onSaved }
   const [message, setMessage] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = dialogRef.current;
     if (dialog === null) return;
     const active = document.activeElement;
@@ -1000,6 +1004,11 @@ function RenameGroupSheet({ initialName, rename, onClose, onForbidden, onSaved }
     return () => {
       const restoreFocus = restoreFocusRef.current;
       restoreFocusRef.current = null;
+      // この後始末はdialogがDOMから外れる前に動く。モーダルを閉じないと外の要素に焦点を移せない。
+      if (dialog.open) {
+        if (typeof dialog.close === "function") dialog.close();
+        else dialog.removeAttribute("open");
+      }
       if (restoreFocus?.isConnected) restoreFocus.focus();
     };
   }, []);
