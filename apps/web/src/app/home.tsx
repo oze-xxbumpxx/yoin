@@ -8,6 +8,7 @@ import { useAccount } from "./account-provider";
 import { ChangeBadge } from "./change-badge";
 import { ConcertShelf } from "./concert-shelf";
 import { concertColor } from "./concert-utils";
+import { browserLocalStorage, dismissGuideBanner, isGuideBannerDismissed, shouldShowGuideBanner } from "./guide-banner";
 import { memberRingGradient } from "./member-color";
 import type { ConcertListItem, Group, Member, MyAttendanceListItem, PushSubscription, TicketApplication } from "./registration";
 import { detailClass, LoadError, RegistrationScreen, registrationMessage } from "./registration-screen";
@@ -55,9 +56,30 @@ function HomeContent({ groupId }: { groupId: string }) {
     if (loadedGroupId !== null) heading?.focus();
   }, [loadedGroupId]);
   const [pushDenied, setPushDenied] = useState(false);
+  const userId = account?.account?.kind === "registered" ? account.account.user.userId : null;
+  const [showGuideBanner, setShowGuideBanner] = useState(false);
   useEffect(() => {
     setPushDenied(typeof window !== "undefined" && "Notification" in window && Notification.permission === "denied");
   }, []);
+  useEffect(() => {
+    setShowGuideBanner(false);
+    if (api === null || userId === null) return;
+    const storage = browserLocalStorage();
+    if (isGuideBannerDismissed(storage, userId)) return;
+    let active = true;
+    void api.groups().then((groups) => {
+      if (active) setShowGuideBanner(shouldShowGuideBanner(groups));
+    }).catch(() => {
+      if (active) setShowGuideBanner(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [api, userId]);
+  const closeGuideBanner = () => {
+    if (userId !== null) dismissGuideBanner(browserLocalStorage(), userId);
+    setShowGuideBanner(false);
+  };
   useEffect(() => {
     if (api === null) return;
     let active = true;
@@ -122,6 +144,20 @@ function HomeContent({ groupId }: { groupId: string }) {
 
   return (
     <RegistrationScreen title={data.group.name} group header={header}>
+      {showGuideBanner && (
+        <section aria-label="はじめての方へ" className="flex min-h-[76px] items-center gap-3 rounded-2xl bg-accent-soft px-4 py-3">
+          <div className="min-w-0 flex-1">
+            <p className="font-bold">はじめての方へ</p>
+            <p className="mt-0.5 text-[13px] text-muted-foreground">使い方をまとめました。</p>
+          </div>
+          <Link to="guide" onClick={closeGuideBanner} className="flex min-h-11 shrink-0 items-center rounded-lg px-1 font-bold text-accent-ink focus-visible:outline-2 focus-visible:outline-ring">
+            読む<span aria-hidden="true"> ›</span>
+          </Link>
+          <button type="button" aria-label="使い方の案内を閉じる" onClick={closeGuideBanner} className="grid size-11 shrink-0 place-items-center rounded-lg text-xl text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring">
+            <span aria-hidden="true">×</span>
+          </button>
+        </section>
+      )}
       {data.group.kind === "shared" && data.members.length === 1 && (
         <Button asChild variant="outline" className="w-full"><Link to="members">仲間を招待する</Link></Button>
       )}

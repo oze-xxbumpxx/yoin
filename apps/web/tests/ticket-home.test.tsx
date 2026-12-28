@@ -94,6 +94,7 @@ function apiFor(userId: string, values: Partial<Api>): Api {
     ticketApplications: vi.fn(async () => []),
     myAttendances: vi.fn(async () => []),
     pushSubscriptions: vi.fn(async () => []),
+    groups: vi.fn(async () => []),
     ...values,
   } as unknown as Api;
 }
