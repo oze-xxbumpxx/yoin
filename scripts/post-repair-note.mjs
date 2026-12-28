@@ -35,14 +35,19 @@ function diffLines(baseRef) {
 }
 
 // Qualityは結果をまとめるだけなので、落ちた中身はchecksとe2eのログにある。
-// 表示名で探すので、ci.ymlのnameとそろえる。
-const sourceJobs = /^(?:コードの検査|画面の操作テスト)/u;
+// 表示名で探すので、ci.ymlのnameとそろえる。PR624より前の英語名も同じジョブとして見る。
+const sourceJobs =
+  /^(?:(?:checks|e2e)(?: \(|$)|コードの検査|画面の操作テスト)/u;
+
+export function isRequiredCiJobName(name) {
+  return sourceJobs.test(String(name ?? ""));
+}
 
 export function failedJobIds(jobs) {
   const failed = jobs.filter(
     (job) => job.conclusion !== null && job.conclusion !== "success",
   );
-  const sources = failed.filter((job) => sourceJobs.test(job.name));
+  const sources = failed.filter((job) => isRequiredCiJobName(job.name));
   const chosen =
     sources.length > 0
       ? sources

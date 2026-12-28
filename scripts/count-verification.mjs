@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { isRequiredCiJobName } from "./post-repair-note.mjs";
+
 const DAY = 24 * 60 * 60 * 1000;
 const REPORT_WORKFLOW_PATH = ".github/workflows/verification-report.yml";
 const PIPELINE_PATH = "docs/verification/pipeline.md";
@@ -418,16 +420,18 @@ function qualityRunsForPulls(repo, pulls, commitShasByNumber) {
         `repos/${repo}/actions/runs/${run.id}/jobs?filter=all`,
         "jobs",
       );
-      // 新しいpushで止めたCIのQualityは、試験が落ちていなくても失敗になる。
-      const superseded =
+      // 途中で止まったCI（新しいpushか、人が手で止めたもの）のQualityは、
+      // 必須のchecksとe2eが落ちていなければ失敗に数えない。
+      const countAsCancelled =
         run.conclusion === "cancelled" &&
         !jobs.some(
-          (job) => job.name !== "Quality" && isUnsuccessful(job.conclusion),
+          (job) =>
+            isRequiredCiJobName(job.name) && isUnsuccessful(job.conclusion),
         );
       for (const job of jobs) {
         if (job.name !== "Quality" || !job.started_at) continue;
         records.push({
-          conclusion: superseded ? "cancelled" : (job.conclusion ?? null),
+          conclusion: countAsCancelled ? "cancelled" : (job.conclusion ?? null),
           at: job.started_at,
         });
       }
