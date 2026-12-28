@@ -234,7 +234,14 @@ test("マージ成功のあとだけmain検査の起動印を出す", () => {
   const jobNames = [...ci.matchAll(/^    name: (.+)$/gm)].map(
     (match) => match[1],
   );
-  assert.deepEqual(jobNames, ["Quality", "repair-note"]);
+  assert.deepEqual(jobNames, [
+    "checks",
+    "e2e",
+    "Quality",
+    "base-screens",
+    "pr-screens",
+    "repair-note",
+  ]);
 });
 
 test("成功のコメントは失敗の文と混ざらず同じ文を増やさない", () => {

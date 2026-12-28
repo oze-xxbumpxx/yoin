@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { buildComment, changedBox, collectMedia, fetchWithRetry, marker, prepare, pushMedia, screenKeys, touchesScreens } from "../../scripts/pr-media.mjs";
+import { buildComment, changedBox, collectMedia, fetchWithRetry, marker, merge, prepare, pushMedia, screenKeys, touchesScreens } from "../../scripts/pr-media.mjs";
+import { failedJobIds } from "../../scripts/post-repair-note.mjs";
 
 const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]);
 const gif = Buffer.from("GIF89a....");
@@ -181,4 +182,64 @@ test("通信の失敗は、読み取りと上書きだけやり直す", async (t
   calls = 0;
   await assert.rejects(fetchWithRetry("http://x", { method: "POST" }, 0), TypeError);
   assert.equal(calls, 1);
+});
+
+test("分けて撮った画面は、番号を振り直してまとめ、撮影の記録も同じ名前にそろえる", () => {
+  const shard = (names, video) => {
+    const dir = mkdtempSync(join(tmpdir(), "pr-media-shard-"));
+    mkdirSync(join(dir, "screens"));
+    mkdirSync(join(dir, "raw-videos"));
+    for (const name of names) writeFileSync(join(dir, "screens", name), png);
+    writeFileSync(join(dir, "raw-videos", video), "video");
+    writeFileSync(join(dir, "captures.jsonl"), names.map((file) => `${JSON.stringify({ file, video })}\n`).join(""));
+    writeFileSync(join(dir, "videos.jsonl"), `${JSON.stringify({ video, start: 1 })}\n`);
+    return dir;
+  };
+  const many = Array.from({ length: 99 }, (_, index) => `${String(index + 1).padStart(2, "0")}-s${index + 1}.png`);
+  const out = join(mkdtempSync(join(tmpdir(), "pr-media-merged-")), "raw");
+  merge(out, [shard(many, "aa.webm"), shard(["01-home.png", "02-home.png"], "bb.webm")]);
+  const captures = readFileSync(join(out, "captures.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
+  assert.deepEqual(captures.at(0), { file: "001-s1.png", video: "aa.webm" });
+  assert.deepEqual(captures.slice(-2), [{ file: "100-home.png", video: "bb.webm" }, { file: "101-home.png", video: "bb.webm" }]);
+  assert.deepEqual(readdirSync(join(out, "screens")).sort(), captures.map(({ file }) => file).sort());
+  assert.deepEqual(readdirSync(join(out, "raw-videos")).sort(), ["aa.webm", "bb.webm"]);
+  assert.deepEqual(screenKeys(["100-home.png", "101-home.png"]).map(({ key }) => key), ["home#1", "home#2"]);
+});
+
+const ci = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
+const job = (id) => ci.split(/^ {2}(?=[a-z][a-z0-9-]*:\n)/mu).find((part) => part.startsWith(`${id}:\n`));
+
+test("Qualityは、checksとe2eの両方が成功したときだけ成功にする", () => {
+  const quality = job("quality");
+  assert.match(quality, /^ {4}needs: \[checks, e2e\]$/mu);
+  assert.match(quality, /^ {4}if: always\(\)$/mu);
+  assert.match(quality, /yoin-check-provenance/u);
+  const script = quality.match(/run: \|\n((?: {10}.*\n?)+)/u)[1];
+  const status = (checks, e2e) => spawnSync("bash", ["-e", "-c", script], { env: { ...process.env, CHECKS: checks, E2E: e2e } }).status;
+  assert.equal(status("success", "success"), 0);
+  for (const bad of ["failure", "cancelled", "skipped", ""]) {
+    assert.notEqual(status(bad, "success"), 0);
+    assert.notEqual(status("success", bad), 0);
+  }
+  for (const id of ["checks", "e2e"]) assert.doesNotMatch(job(id), /^ {4}continue-on-error:/mu);
+});
+
+test("mainの画面を撮るジョブは、Qualityと並べて動き、失敗してもCIを落とさない", () => {
+  assert.equal(/^ {4}needs:/mu.test(job("base-screens")), false);
+  assert.match(job("pr-screens"), /^ {4}needs: \[e2e, base-screens\]$/mu);
+  for (const id of ["base-screens", "pr-screens"]) assert.match(job(id), /^ {4}continue-on-error: true$/mu);
+  assert.match(job("repair-note"), /^ {4}needs: quality$/mu);
+});
+
+test("修復のコメントは、落ちたchecksとe2eのログを読む", () => {
+  const jobs = [
+    { id: 1, name: "checks", conclusion: "success" },
+    { id: 2, name: "e2e (1)", conclusion: "failure" },
+    { id: 3, name: "e2e (2)", conclusion: "success" },
+    { id: 4, name: "Quality", conclusion: "failure" },
+    { id: 5, name: "base-screens (1)", conclusion: "failure" },
+    { id: 6, name: "repair-note", conclusion: null },
+  ];
+  assert.deepEqual(failedJobIds(jobs), [2]);
+  assert.deepEqual(failedJobIds(jobs.filter(({ id }) => id !== 2)), [4]);
 });

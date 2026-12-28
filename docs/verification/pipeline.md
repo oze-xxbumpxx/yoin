@@ -110,8 +110,8 @@ yoinでは、依頼された検証の設計を4つの段階に分けて足す。
 | 3.層 | 単体試験 | ある | `pnpm test`（Vitest）。`tests/`と`apps/web/tests/`。`.claude/tests/`はハーネス試験としてQualityが流す |
 | 3.層 | 性質で確かめる試験 | 途中 | 決定は`verification-loop/property-tests`とADR-0004。`fast-check`は`package.json`にも試験にも無い |
 | 3.層 | APIの形の契約試験 | 途中 | 決定`api-design/contract-source`はZodだけで、OpenAPIは作らない。入力検査は`src/contexts/`の手書き。形を突き合わせる試験は無い |
-| 3.層 | 結合試験 | ある | `pnpm test:integration`（`scripts/test-integration.ts`、`tests/integration/d1.test.ts`）。`ci.yml`のQualityが、`package.json`にscriptがあるとき流す。手元のD1 |
-| 3.層 | E2E | ある | `playwright.config.ts`と`tests/e2e/first-slice/two-user.spec.ts`。`ci.yml`のQualityが設定ファイルがあるとき、`pnpm exec playwright test`を流す |
+| 3.層 | 結合試験 | ある | `pnpm test:integration`（`scripts/test-integration.ts`、`tests/integration/d1.test.ts`）。`ci.yml`の`checks`が、`package.json`にscriptがあるとき流す。文書だけのPRでは省き、`main`に入ったあとに流す。手元のD1 |
+| 3.層 | E2E | ある | `playwright.config.ts`と`tests/e2e/first-slice/two-user.spec.ts`。`ci.yml`の`e2e`が3つに分けて流す。`Quality`は、`checks`と`e2e`の両方が成功したときだけ通る。文書だけのPRでは省き、`main`に入ったあとに流す |
 | 3.層 | 変異試験 | 無い | マージを止める条件にはしない。段階4で、任意の測り方にする |
 | 3.層 | 意味の検査が、OKかNGか、理由、場所だけ | 途中 | Claudeのプロンプトは表と`must`と`nit`を強制し、説明の文章も書く。その形だけの検査役は無い |
 | 3.層 | レビューAIに自由な文章を書かせない | 無い | 新しく足す検査役には書かせない。今のClaudeとCodexの文章は残す |

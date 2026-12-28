@@ -1,8 +1,10 @@
-// prepare: CIのQualityで、E2Eが撮った画像をmainの画像と比べ、変わった画面とその前後の動きのGIFをそろえる。
+// prepare: CIのpr-screensで、E2Eが撮った画像をmainの画像と比べ、変わった画面とその前後の動きのGIFをそろえる。
+// merge: 分けて動かしたE2Eの撮影を、prepareの前に1つにまとめる。
 // publish: workflow_runの「PR media」で、そろえた画像を検査し、pr-mediaブランチに置いてPRにコメントする。
 import { execFileSync } from "node:child_process";
 import {
   copyFileSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -18,7 +20,7 @@ import { pathToFileURL } from "node:url";
 
 export const marker = "<!-- yoin-pr-media";
 export const mediaBranch = "pr-media";
-const screenPattern = /^\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*\.png$/u;
+const screenPattern = /^\d{2,3}-[a-z0-9]+(?:-[a-z0-9]+)*\.png$/u;
 const videoPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*\.gif$/u;
 const maxFiles = 40;
 const maxFileBytes = 10 * 1024 * 1024;
@@ -223,15 +225,53 @@ function listScreens(dir) {
   return existsSync(dir)
     ? readdirSync(dir)
         .filter((name) => screenPattern.test(name))
-        .sort()
+        .sort((a, b) => parseInt(a, 10) - parseInt(b, 10) || (a < b ? -1 : 1))
     : [];
+}
+
+/**
+ * 分けて動かしたE2Eの撮影を1つにまとめる。通し番号は分けた単位ごとに01から始まるので、振り直す。
+ */
+export function merge(outDir, inDirs) {
+  const total = inDirs.reduce(
+    (sum, dir) => sum + listScreens(join(dir, "screens")).length,
+    0,
+  );
+  const width = Math.max(2, String(total).length);
+  const captures = [];
+  const starts = [];
+  let count = 0;
+  mkdirSync(join(outDir, "screens"), { recursive: true });
+  for (const dir of inDirs) {
+    const renamed = new Map();
+    for (const file of listScreens(join(dir, "screens"))) {
+      count += 1;
+      const name = file.replace(/^\d+/u, String(count).padStart(width, "0"));
+      renamed.set(file, name);
+      copyFileSync(join(dir, "screens", file), join(outDir, "screens", name));
+    }
+    for (const capture of readJsonLines(join(dir, "captures.jsonl")))
+      if (renamed.has(capture.file))
+        captures.push({ ...capture, file: renamed.get(capture.file) });
+    starts.push(...readJsonLines(join(dir, "videos.jsonl")));
+    for (const videos of ["raw-videos", "videos"])
+      if (existsSync(join(dir, videos)))
+        cpSync(join(dir, videos), join(outDir, videos), { recursive: true });
+  }
+  const write = (name, rows) =>
+    writeFileSync(
+      join(outDir, name),
+      rows.map((row) => `${JSON.stringify(row)}\n`).join(""),
+    );
+  write("captures.jsonl", captures);
+  write("videos.jsonl", starts);
 }
 
 /** 通し番号はPRで画面が増えるとずれるので、画面の名前と何回目かで突き合わせる。 */
 export function screenKeys(files) {
   const seen = new Map();
   return files.map((file) => {
-    const name = file.replace(/^\d{2}-/u, "").replace(/\.png$/u, "");
+    const name = file.replace(/^\d{2,3}-/u, "").replace(/\.png$/u, "");
     const count = (seen.get(name) ?? 0) + 1;
     seen.set(name, count);
     return { file, key: `${name}#${count}` };
@@ -690,6 +730,8 @@ export async function publish({ dir, repo, number, sha, token }) {
 }
 
 async function main([command, ...args], env) {
+  if (command === "merge" && args.length >= 2)
+    return merge(args[0], args.slice(1));
   if (command === "prepare" && (args.length === 2 || args.length === 3))
     return prepare(args[0], args[1], args[2] ?? null);
   if (command !== "publish" || args.length !== 1) throw new Error("usage");
