@@ -14,18 +14,19 @@ export function Recovery() {
   const navigate = useNavigate();
   const action = useAction();
   const [state, setState] = useState<RecoveryState>({ status: "loading" });
+  const api = account?.api;
 
   useEffect(() => {
-    if (!account) return;
+    if (!api) return;
     let active = true;
     setState({ status: "loading" });
-    account.api.readRecovery(token).then((recovery) => {
+    api.readRecovery(token).then((recovery) => {
       if (active) setState({ status: "ready", displayName: recovery.displayName });
     }).catch((error: unknown) => {
       if (active) setState({ status: "error", message: registrationMessage(error) });
     });
     return () => { active = false; };
-  }, [account, token]);
+  }, [api, token]);
 
   const description = state.status === "ready"
     ? `${state.displayName} さんのアカウントに、新しいパスキーを登録します。古いパスキーと他の端末のログインは使えなくなります。`

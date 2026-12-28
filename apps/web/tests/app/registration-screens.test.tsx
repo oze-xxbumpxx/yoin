@@ -6,6 +6,7 @@ import { AccountProvider } from "../../src/app/account-provider";
 import { isIphoneSafariTab } from "../../src/app/join";
 import { InviteForm } from "../../src/app/members-and-invites";
 import { createRegistrationApi, RegistrationError } from "../../src/app/registration";
+import type { MyGroup } from "../../src/app/registration";
 import { appRoutes } from "../../src/app/routes";
 import { createSessionStore } from "../../src/app/session";
 import { SessionProvider } from "../../src/app/session-provider";
@@ -416,6 +417,39 @@ describe("W02 registration screens", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band"));
     expect(completeRecovery).toHaveBeenCalledExactlyOnceWith(token);
     expect(groups).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not reread the recovery link when the account refresh rerenders the screen", async () => {
+    const token = "d".repeat(64);
+    const groupsResult = Promise.withResolvers<MyGroup[]>();
+    const groups = vi.fn(() => groupsResult.promise);
+    let recoveryReads = 0;
+    let registrationStarted = false;
+    vi.stubGlobal("PublicKeyCredential", class {});
+    const router = renderApp(`/recover/${token}`, {
+      readAccount: async () => ({ kind: "registered", user: { userId: "member", displayName: "Member", personalGroupId: "personal", canIssueRecoveryLinks: false } }),
+      readRecovery: async () => {
+        recoveryReads += 1;
+        if (registrationStarted) throw new RegistrationError(409, "recovery_unusable");
+        return { displayName: "Member" };
+      },
+      registerPasskey: async () => { registrationStarted = true; },
+      completeRecovery: async () => ({ recovered: false }),
+      groups,
+    });
+    const button = await screen.findByRole<HTMLButtonElement>("button", { name: /パスキーを登録して戻る/u });
+    await waitFor(() => expect(button.disabled).toBe(false));
+    await act(async () => {});
+    const readsBeforeRecovery = recoveryReads;
+    fireEvent.click(button);
+    await waitFor(() => expect(groups).toHaveBeenCalled());
+    await act(async () => {});
+    expect(recoveryReads).toBe(readsBeforeRecovery);
+    expect(screen.queryByRole("alert")).toBeNull();
+    await act(async () => {
+      groupsResult.resolve([{ id: "band", name: "Band", kind: "shared", status: "active", isOwner: false }]);
+    });
+    await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band"));
   });
 
   it("lets a person retry member recovery after cancelling passkey registration", async () => {
