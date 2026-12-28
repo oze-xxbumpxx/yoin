@@ -15,6 +15,7 @@ import { ConcertDraftScreen } from "./concert-draft";
 import { ConcertEdit } from "./concert-edit";
 import { ConcertList } from "./concert-list";
 import { GroupHome } from "./home";
+import { UserGuide } from "./guide";
 import { GroupSettings } from "./group-settings";
 import { GroupSwitch } from "./group-switch";
 import { GroupUnavailable, isGroupNotFound, listenGroupNotFound, notifyGroupNotFound, wrapGroupNotFoundApi } from "./group-unavailable";
@@ -255,6 +256,7 @@ export const appRoutes: RouteObject[] = [{
             { path: "concert-drafts/new", element: <ConcertDraftScreen /> },
             { path: "concert-drafts/:draftId", element: <ConcertDraftScreen /> },
             { path: "account", element: <AccountSettings /> },
+            { path: "guide", element: <UserGuide /> },
             { path: "push", element: <PushDevices /> },
             { path: "first-run", element: <FirstRun /> },
             { path: "*", element: <NotFound /> },
