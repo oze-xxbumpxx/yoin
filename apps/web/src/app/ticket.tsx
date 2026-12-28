@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { Button } from "../components/ui/button";
 import { InlineConfirm } from "../components/ui/inline-confirm";
@@ -714,6 +714,140 @@ function DistributedControl({ row, editable, disabled, onToggle }: {
   );
 }
 
+function distributionSheetTitleDetail(application: TicketApplication) {
+  return `${application.saleName ?? "受付名なし"} ${application.quantity}枚`;
+}
+
+function distributionSaveItems(rows: DistributionDraft[]) {
+  return rows.map((row) => ({
+    seq: row.seq,
+    userId: row.userId,
+    guestName: row.userId === null && row.guestName.trim() !== "" ? row.guestName.trim() : null,
+    distributed: row.distributed,
+  }));
+}
+
+function DistributionSheetHeader({ titleDetail, savePending, closeButtonRef, onClose }: {
+  titleDetail: string;
+  savePending: boolean;
+  closeButtonRef: RefObject<HTMLButtonElement | null>;
+  onClose: () => void;
+}) {
+  return (
+    <>
+      <div aria-hidden="true" className="mx-auto h-1.5 w-12 rounded-full bg-muted-foreground/30" />
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 id="ticket-distribution-sheet-title" className="text-2xl font-bold">スマチケの分配</h2>
+          <p className="mt-1 text-[13px] text-muted-foreground">1枚ずつ、誰に渡すかを選びます。渡したら印を付けます。</p>
+        </div>
+        <div className="grid shrink-0 justify-items-end gap-1">
+          <p className="max-w-36 truncate text-[13px] font-bold text-muted-foreground">{titleDetail}</p>
+          <button ref={closeButtonRef} type="button" aria-label="閉じる" disabled={savePending} onClick={onClose} className="grid size-8 place-items-center rounded-full bg-secondary text-xl leading-none focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50">
+            <span aria-hidden="true">×</span>
+          </button>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function DistributionSheetRow({
+  row, editable, currentUserId, members, pickerOpen, inputsEnabled, savePending,
+  onTogglePicker, onToggleDistributed, onSelectMember, onGuestName, onClear,
+}: {
+  row: DistributionDraft;
+  editable: boolean;
+  currentUserId: string | null;
+  members: Member[];
+  pickerOpen: boolean;
+  inputsEnabled: boolean;
+  savePending: boolean;
+  onTogglePicker: () => void;
+  onToggleDistributed: () => void;
+  onSelectMember: (member: Member) => void;
+  onGuestName: (value: string) => void;
+  onClear: () => void;
+}) {
+  const view = recipientView(row, currentUserId);
+  const recipient = <>
+    <DistributionAvatar row={row} currentUserId={currentUserId} />
+    <span className="min-w-0 flex-1">
+      <span className={`block truncate text-[15px] font-bold ${view.empty ? "text-muted-foreground" : ""}`}>{view.primary}</span>
+      <span className="mt-0.5 block truncate text-[12px] text-muted-foreground">{view.secondary}</span>
+    </span>
+  </>;
+  return (
+    <li className="border-b border-border last:border-b-0">
+      <div className="flex min-h-16 items-center gap-3 px-4 py-2">
+        <span className="w-11 shrink-0 text-[13px] font-bold text-muted-foreground">{row.seq}枚目</span>
+        {editable ? (
+          <button
+            type="button"
+            aria-label={`${row.seq}枚目の渡し先を選ぶ`}
+            aria-expanded={pickerOpen}
+            disabled={!inputsEnabled || savePending}
+            onClick={onTogglePicker}
+            className="flex min-w-0 flex-1 items-center gap-3 rounded-lg py-1 text-left focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60"
+          >
+            {recipient}
+          </button>
+        ) : (
+          <div className="flex min-w-0 flex-1 items-center gap-3 py-1">{recipient}</div>
+        )}
+        <DistributedControl
+          row={row}
+          editable={editable}
+          disabled={!inputsEnabled || savePending}
+          onToggle={onToggleDistributed}
+        />
+      </div>
+      {pickerOpen && <DistributionRecipientPicker
+        row={row}
+        members={members}
+        currentUserId={currentUserId}
+        onSelectMember={onSelectMember}
+        onGuestName={onGuestName}
+        onClear={onClear}
+      />}
+    </li>
+  );
+}
+
+function DistributionCloseConfirmDialog({ dialogRef, stayButtonRef, open, onStay, onDiscard }: {
+  dialogRef: RefObject<HTMLDialogElement | null>;
+  stayButtonRef: RefObject<HTMLButtonElement | null>;
+  open: boolean;
+  onStay: () => void;
+  onDiscard: () => void;
+}) {
+  return (
+    <dialog
+      ref={dialogRef}
+      role="alertdialog"
+      aria-labelledby="ticket-distribution-close-title"
+      aria-describedby="ticket-distribution-close-description"
+      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-sm overflow-y-auto rounded-lg border-0 bg-card p-4 text-foreground shadow-[0_8px_24px_rgb(0_0_0/0.5)] backdrop:bg-black/60"
+      onCancel={(event) => {
+        event.preventDefault();
+        onStay();
+      }}
+      onClose={() => {
+        if (open) onStay();
+      }}
+    >
+      <div className="space-y-3">
+        <h2 id="ticket-distribution-close-title" className="font-bold">入力を捨てて閉じますか</h2>
+        <p id="ticket-distribution-close-description" className="text-[13px]">シートを閉じると、保存していない渡し先や「渡した」の入力は残りません。</p>
+        <div className="grid grid-cols-2 gap-3">
+          <Button ref={stayButtonRef} onClick={onStay}>シートに残る</Button>
+          <Button variant="outline" onClick={onDiscard}>捨てて閉じる</Button>
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
 function TicketDistributionSheet({ open, application, editable, currentUserId, notice, onClose, onSaved, onStaleVersion, onApplicationStateChanged }: {
   open: boolean;
   application: TicketApplication;
@@ -841,12 +975,7 @@ function TicketDistributionSheet({ open, application, editable, currentUserId, n
     try {
       await api.saveTicketDistributions(groupId, application.id, {
         updatedAt: application.updatedAt,
-        items: rows.map((row) => ({
-          seq: row.seq,
-          userId: row.userId,
-          guestName: row.userId === null && row.guestName.trim() !== "" ? row.guestName.trim() : null,
-          distributed: row.distributed,
-        })),
+        items: distributionSaveItems(rows),
       });
       notifyTicketApplicationsChanged();
       onSaved();
@@ -870,7 +999,7 @@ function TicketDistributionSheet({ open, application, editable, currentUserId, n
   }
 
   const inputsEnabled = editable && !membersLoading && membersError === null;
-  const titleDetail = `${application.saleName ?? "受付名なし"} ${application.quantity}枚`;
+  const titleDetail = distributionSheetTitleDetail(application);
 
   return (
     <>
@@ -897,68 +1026,27 @@ function TicketDistributionSheet({ open, application, editable, currentUserId, n
       }}
     >
       <div className="space-y-4">
-        <div aria-hidden="true" className="mx-auto h-1.5 w-12 rounded-full bg-muted-foreground/30" />
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h2 id="ticket-distribution-sheet-title" className="text-2xl font-bold">スマチケの分配</h2>
-            <p className="mt-1 text-[13px] text-muted-foreground">1枚ずつ、誰に渡すかを選びます。渡したら印を付けます。</p>
-          </div>
-          <div className="grid shrink-0 justify-items-end gap-1">
-            <p className="max-w-36 truncate text-[13px] font-bold text-muted-foreground">{titleDetail}</p>
-            <button ref={closeButtonRef} type="button" aria-label="閉じる" disabled={savePending} onClick={requestClose} className="grid size-8 place-items-center rounded-full bg-secondary text-xl leading-none focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50">
-              <span aria-hidden="true">×</span>
-            </button>
-          </div>
-        </div>
+        <DistributionSheetHeader titleDetail={titleDetail} savePending={savePending} closeButtonRef={closeButtonRef} onClose={requestClose} />
         <Notice message={membersError ?? saveError ?? notice} />
         {membersLoading && editable && <p className="text-[13px] text-muted-foreground">メンバー一覧を読み込んでいます。</p>}
         <ul className="overflow-hidden rounded-2xl bg-secondary">
-          {rows.map((row) => {
-            const view = recipientView(row, currentUserId);
-            const pickerOpen = activeSeq === row.seq && inputsEnabled;
-            const recipient = <>
-              <DistributionAvatar row={row} currentUserId={currentUserId} />
-              <span className="min-w-0 flex-1">
-                <span className={`block truncate text-[15px] font-bold ${view.empty ? "text-muted-foreground" : ""}`}>{view.primary}</span>
-                <span className="mt-0.5 block truncate text-[12px] text-muted-foreground">{view.secondary}</span>
-              </span>
-            </>;
-            return (
-              <li key={row.seq} className="border-b border-border last:border-b-0">
-                <div className="flex min-h-16 items-center gap-3 px-4 py-2">
-                  <span className="w-11 shrink-0 text-[13px] font-bold text-muted-foreground">{row.seq}枚目</span>
-                  {editable ? (
-                    <button
-                      type="button"
-                      aria-label={`${row.seq}枚目の渡し先を選ぶ`}
-                      aria-expanded={pickerOpen}
-                      disabled={!inputsEnabled || savePending}
-                      onClick={() => setActiveSeq((current) => current === row.seq ? null : row.seq)}
-                      className="flex min-w-0 flex-1 items-center gap-3 rounded-lg py-1 text-left focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60"
-                    >
-                      {recipient}
-                    </button>
-                  ) : (
-                    <div className="flex min-w-0 flex-1 items-center gap-3 py-1">{recipient}</div>
-                  )}
-                  <DistributedControl
-                    row={row}
-                    editable={editable}
-                    disabled={!inputsEnabled || savePending}
-                    onToggle={() => updateRow(row.seq, { distributed: !row.distributed })}
-                  />
-                </div>
-                {pickerOpen && <DistributionRecipientPicker
-                  row={row}
-                  members={members}
-                  currentUserId={currentUserId}
-                  onSelectMember={(member) => updateRow(row.seq, { userId: member.userId, displayName: member.displayName, guestName: "" })}
-                  onGuestName={(value) => updateRow(row.seq, { userId: null, displayName: null, guestName: value })}
-                  onClear={() => updateRow(row.seq, { userId: null, displayName: null, guestName: "", distributed: false })}
-                />}
-              </li>
-            );
-          })}
+          {rows.map((row) => (
+            <DistributionSheetRow
+              key={row.seq}
+              row={row}
+              editable={editable}
+              currentUserId={currentUserId}
+              members={members}
+              pickerOpen={activeSeq === row.seq && inputsEnabled}
+              inputsEnabled={inputsEnabled}
+              savePending={savePending}
+              onTogglePicker={() => setActiveSeq((current) => current === row.seq ? null : row.seq)}
+              onToggleDistributed={() => updateRow(row.seq, { distributed: !row.distributed })}
+              onSelectMember={(member) => updateRow(row.seq, { userId: member.userId, displayName: member.displayName, guestName: "" })}
+              onGuestName={(value) => updateRow(row.seq, { userId: null, displayName: null, guestName: value })}
+              onClear={() => updateRow(row.seq, { userId: null, displayName: null, guestName: "", distributed: false })}
+            />
+          ))}
         </ul>
         {editable && <div className="rounded-2xl border border-dashed border-muted-foreground/50 px-4 py-3">
           <p className="font-bold">行を押して渡し先を選ぶ</p>
@@ -969,29 +1057,13 @@ function TicketDistributionSheet({ open, application, editable, currentUserId, n
         </Button>}
       </div>
     </dialog>
-    <dialog
-      ref={closeConfirmDialogRef}
-      role="alertdialog"
-      aria-labelledby="ticket-distribution-close-title"
-      aria-describedby="ticket-distribution-close-description"
-      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-sm overflow-y-auto rounded-lg border-0 bg-card p-4 text-foreground shadow-[0_8px_24px_rgb(0_0_0/0.5)] backdrop:bg-black/60"
-      onCancel={(event) => {
-        event.preventDefault();
-        stayOnSheet();
-      }}
-      onClose={() => {
-        if (closeConfirmOpen) stayOnSheet();
-      }}
-    >
-      <div className="space-y-3">
-        <h2 id="ticket-distribution-close-title" className="font-bold">入力を捨てて閉じますか</h2>
-        <p id="ticket-distribution-close-description" className="text-[13px]">シートを閉じると、保存していない渡し先や「渡した」の入力は残りません。</p>
-        <div className="grid grid-cols-2 gap-3">
-          <Button ref={closeConfirmStayButtonRef} onClick={stayOnSheet}>シートに残る</Button>
-          <Button variant="outline" onClick={discardChangesAndClose}>捨てて閉じる</Button>
-        </div>
-      </div>
-    </dialog>
+    <DistributionCloseConfirmDialog
+      dialogRef={closeConfirmDialogRef}
+      stayButtonRef={closeConfirmStayButtonRef}
+      open={closeConfirmOpen}
+      onStay={stayOnSheet}
+      onDiscard={discardChangesAndClose}
+    />
     </>
   );
 }
