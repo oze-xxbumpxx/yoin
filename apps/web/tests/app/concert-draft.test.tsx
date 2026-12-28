@@ -421,6 +421,28 @@ describe("W03 concert draft", () => {
     expect(inputValue(within(screen.getByRole("region", { name: "公演2" })).getByLabelText("公演名"))).toBe("Keep Me");
   });
 
+  it("shows the time order reason on the opening field when confirmation rejects reversed times", async () => {
+    const confirmConcertDraft = vi.fn(async () => {
+      throw new RegistrationError(422, "invalid_input", [{ path: "concerts.0.doorsOpenAt", code: "invalid" }]);
+    });
+    renderConcertApp("/groups/band/concert-drafts/new", {
+      venues: async () => [], artists: async () => [],
+      createConcertDraft: async () => concertDraft(), confirmConcertDraft,
+    });
+
+    fireEvent.click(await screen.findByRole("button", { name: "公演を確定する" }));
+
+    expect(await screen.findByText("公演1の開場は開演より前か同じ時刻にしてください。")).toBeTruthy();
+    expect(within(concertRow(1)).getByLabelText("開場").getAttribute("aria-invalid")).toBe("true");
+    expect(within(concertRow(1)).getByLabelText("開演").getAttribute("aria-invalid")).toBe("true");
+
+    fireEvent.change(within(concertRow(1)).getByLabelText("開場"), { target: { value: "17:00" } });
+    await waitFor(() => expect(screen.queryByText("公演1の開場は開演より前か同じ時刻にしてください。")).toBeNull());
+    expect(within(concertRow(1)).getByLabelText("開場").getAttribute("aria-invalid")).toBeNull();
+    expect(within(concertRow(1)).getByLabelText("開演").getAttribute("aria-invalid")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("shows the missing fields returned by the legacy single-concert API", async () => {
     const confirmConcertDraft = vi.fn(async () => {
       throw new RegistrationError(422, "invalid_input", [{ path: "title", code: "required" }, { path: "venue", code: "required" }]);

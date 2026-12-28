@@ -3,6 +3,7 @@ import type { GroupStatement } from "../group/index.ts";
 import {
   artistsMaxLength,
   catalogShared,
+  doorsOpenAfterStart,
   fields,
   invalid,
   isForeignKeyFailure,
@@ -338,6 +339,10 @@ export function catalogConcertsModule(options: CatalogServiceOptions) {
     if (row === null) throw new GroupError("not_found");
     if (Object.keys(patch).length === 0) return detailFrom(row, await concertArtists(concertId), embeddedNotice(row));
     if (patch.title === null && row.tourId === null) invalid("title");
+    const timePatched = patch.doorsOpenAt !== undefined || patch.startsAt !== undefined;
+    const nextDoorsOpenAt = patch.doorsOpenAt !== undefined ? patch.doorsOpenAt : row.doorsOpenAt;
+    const nextStartsAt = patch.startsAt !== undefined ? patch.startsAt : row.startsAt;
+    if (timePatched && doorsOpenAfterStart(nextDoorsOpenAt, nextStartsAt)) invalid("doorsOpenAt");
     await validateReferences(groupId, patch);
 
     const assignments: string[] = [];

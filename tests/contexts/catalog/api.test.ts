@@ -697,6 +697,59 @@ describe("catalog API wiring", () => {
     expect(countRows("catalog_drafts", "id = ?", [draftId])).toBe(1);
   });
 
+  it("rejects reversed times when confirming a draft but keeps the reversed draft saveable", async () => {
+    const reversedDraftId = fixture.id();
+    const reversed = await api("createConcertDraft", {
+      input: {
+        id: reversedDraftId,
+        tour: null,
+        concerts: [{ ...validConcert(), doorsOpenAt: "19:00", startsAt: "18:00" }],
+      },
+    });
+    expect(reversed.status).toBe(201);
+    const beforeConcerts = countInGroup("catalog_concerts");
+
+    const rejected = await api("confirmConcertDraft", {
+      resourceId: reversedDraftId,
+      input: { concertIds: [fixture.id()] },
+    });
+    expect(rejected.status).toBe(422);
+    expectCleanInvalidInput(rejected.body);
+    expect(problemBody(rejected.body).errors).toEqual([{ path: "concerts.0.doorsOpenAt", code: "invalid" }]);
+    expect(countInGroup("catalog_concerts")).toBe(beforeConcerts);
+    expect(countRows("catalog_drafts", "id = ?", [reversedDraftId])).toBe(1);
+
+    const allowedTimes: { doorsOpenAt: string | null; startsAt: string | null }[] = [
+      { doorsOpenAt: "18:00", startsAt: "18:00" },
+      { doorsOpenAt: "17:30", startsAt: null },
+      { doorsOpenAt: null, startsAt: null },
+    ];
+    for (const times of allowedTimes) {
+      const draftId = fixture.id();
+      const created = await api("createConcertDraft", {
+        input: { id: draftId, tour: null, concerts: [{ ...validConcert(), ...times }] },
+      });
+      expect(created.status).toBe(201);
+      const confirmed = await api("confirmConcertDraft", { resourceId: draftId, input: { concertIds: [fixture.id()] } });
+      expect(confirmed.status).toBe(201);
+    }
+  });
+
+  it("rejects reversed times through the concert PATCH API, including a merged partial patch", async () => {
+    for (const input of [
+      { doorsOpenAt: "19:00", startsAt: "18:00" },
+      { doorsOpenAt: "18:30" },
+      { startsAt: "17:00" },
+    ]) {
+      const response = await api("updateConcert", { resourceId: fixture.concertId, method: "PATCH", input });
+      expect(response.status).toBe(422);
+      expectCleanInvalidInput(response.body);
+      expect(problemBody(response.body).errors).toEqual([{ path: "doorsOpenAt", code: "invalid" }]);
+    }
+    const detail = await api("concert", { resourceId: fixture.concertId });
+    expect(detail.body).toMatchObject({ doorsOpenAt: "17:30", startsAt: "18:00" });
+  });
+
   it("CE-13: Zod rejects unknown keys and wrong types without exposing issue names or exception messages", async () => {
     const tourId = insertTour();
     const validDraftConcert = validConcert();

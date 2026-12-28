@@ -137,6 +137,7 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
   const [date, setDate] = useState(concert.date);
   const [doorsOpenAt, setDoorsOpenAt] = useState(concert.doorsOpenAt ?? "");
   const [startsAt, setStartsAt] = useState(concert.startsAt ?? "");
+  const [timeOrderError, setTimeOrderError] = useState(false);
   const [officialUrl, setOfficialUrl] = useState(concert.officialUrl ?? "");
   const [venueChoice, setVenueChoice] = useState(concert.venue.id);
   const [newVenueName, setNewVenueName] = useState("");
@@ -207,6 +208,11 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
     return ids;
   }
 
+  function isTimeOrderInvalidInput(error: unknown) {
+    return error instanceof RegistrationError && error.code === "invalid_input" && error.errors.length > 0 &&
+      error.errors.every((entry) => (entry.path === "doorsOpenAt" || entry.path === "startsAt") && entry.code === "invalid");
+  }
+
   async function saveConcert() {
     const venueId = await resolveVenueId();
     const artistIds = await resolveArtistIds();
@@ -229,10 +235,19 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
       concertAction.setMessage("変更はありません。");
       return;
     }
-    const updated = await api.updateConcert(groupId, concert.id, patch);
-    concertBaseline.current = advanceConcertBaseline(baseline, patch);
-    setConcert(updated);
-    setBlockers(updated.blockers);
+    try {
+      const updated = await api.updateConcert(groupId, concert.id, patch);
+      setTimeOrderError(false);
+      concertBaseline.current = advanceConcertBaseline(baseline, patch);
+      setConcert(updated);
+      setBlockers(updated.blockers);
+    } catch (error) {
+      if (isTimeOrderInvalidInput(error)) {
+        setTimeOrderError(true);
+        return;
+      }
+      throw error;
+    }
   }
 
   async function saveVenue(venue: Venue, patch: VenuePatch) {
@@ -297,9 +312,10 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
           <label className={labelClass}>公演名<input className={fieldClass} value={title} maxLength={200} onChange={(event) => setTitle(event.currentTarget.value)} /></label>
           <label className={labelClass}>公演日<input className={fieldClass} type="date" value={date} required onChange={(event) => setDate(event.currentTarget.value)} /></label>
           <div className="grid grid-cols-2 gap-3">
-            <label className={labelClass}>開場<input className={fieldClass} type="time" value={doorsOpenAt} onChange={(event) => setDoorsOpenAt(event.currentTarget.value)} /></label>
-            <label className={labelClass}>開演<input className={fieldClass} type="time" value={startsAt} onChange={(event) => setStartsAt(event.currentTarget.value)} /></label>
+            <label className={labelClass}>開場<input className={fieldClass} type="time" value={doorsOpenAt} aria-invalid={timeOrderError || undefined} aria-describedby={timeOrderError ? "concert-time-order-error" : undefined} onChange={(event) => { setTimeOrderError(false); setDoorsOpenAt(event.currentTarget.value); }} /></label>
+            <label className={labelClass}>開演<input className={fieldClass} type="time" value={startsAt} aria-invalid={timeOrderError || undefined} aria-describedby={timeOrderError ? "concert-time-order-error" : undefined} onChange={(event) => { setTimeOrderError(false); setStartsAt(event.currentTarget.value); }} /></label>
           </div>
+          {timeOrderError && <p id="concert-time-order-error" className="text-[13px] text-destructive">開場は開演より前か同じ時刻にしてください。</p>}
           <label className={labelClass}>公式サイトのURL<input className={fieldClass} type="url" value={officialUrl} maxLength={2048} onChange={(event) => setOfficialUrl(event.currentTarget.value)} /></label>
           <label className={labelClass}>会場
             <select className={fieldClass} value={venueChoice} onChange={(event) => setVenueChoice(event.currentTarget.value)}>

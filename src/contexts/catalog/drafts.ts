@@ -2,7 +2,7 @@ import { GroupError, isUuid7, newUuid7 } from "../group/index.ts";
 import { artistColorForName, normalizeArtistName } from "./domain/artist-color.ts";
 import { canonical, createFields, draftUpdateFields, parsePayload, payloadFrom } from "./draft-payload.ts";
 import type { ConcertDraft, ConcertDraftConcert, ConcertDraftPayload } from "./draft-payload.ts";
-import { catalogShared, fields, invalid, isForeignKeyFailure, isGuardFailure, isUniqueFailure } from "./shared.ts";
+import { catalogShared, doorsOpenAfterStart, fields, invalid, isForeignKeyFailure, isGuardFailure, isUniqueFailure } from "./shared.ts";
 import type { CatalogServiceOptions } from "./shared.ts";
 
 type DraftRow = {
@@ -354,6 +354,9 @@ export function catalogDraftsModule(options: CatalogServiceOptions) {
       ...(concert.venue === null ? [{ path: `concerts.${index}.venue`, code: "required" }] : []),
       ...(concert.date === null ? [{ path: `concerts.${index}.date`, code: "required" }] : []),
       ...(payload.tour === null && concert.title === null ? [{ path: `concerts.${index}.title`, code: "required" }] : []),
+      ...(doorsOpenAfterStart(concert.doorsOpenAt, concert.startsAt)
+        ? [{ path: `concerts.${index}.doorsOpenAt`, code: "invalid" }]
+        : []),
     ]);
     if (errors.length) throw new GroupError("invalid_input", { errors });
   }
