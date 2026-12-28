@@ -121,6 +121,53 @@ describe("concert edit screen", () => {
     });
   });
 
+  it("shows the time order reason on the opening field when saving reversed times is rejected", async () => {
+    const updateConcert = vi.fn(async () => {
+      throw new RegistrationError(422, "invalid_input", [{ path: "doorsOpenAt", code: "invalid" }]);
+    });
+    renderConcertEdit({ updateConcert });
+    await screen.findByLabelText("公演名");
+    fireEvent.change(screen.getByLabelText("開演"), { target: { value: "17:45" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+
+    expect(await screen.findByText("開場は開演より前か同じ時刻にしてください。")).toBeTruthy();
+    expect(screen.getByLabelText("開場").getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByLabelText("開演").getAttribute("aria-invalid")).toBe("true");
+    await waitFor(() => expect(updateConcert).toHaveBeenCalledTimes(1));
+
+    fireEvent.change(screen.getByLabelText("開場"), { target: { value: "16:30" } });
+    await waitFor(() => expect(screen.queryByText("開場は開演より前か同じ時刻にしてください。")).toBeNull());
+    expect(screen.getByLabelText("開場").getAttribute("aria-invalid")).toBeNull();
+    expect(screen.getByLabelText("開演").getAttribute("aria-invalid")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("checks reversed times before creating a new venue or artist", async () => {
+    const createVenue = vi.fn(async () => venue({ id: "new-venue", name: "New Hall", inUse: false }));
+    const createArtist = vi.fn(async () => artist({ id: "new-artist", name: "New Act", inUse: false }));
+    const updateConcert = vi.fn(async () => concertDetail({ doorsOpenAt: "16:30" }));
+    renderConcertEdit({ createVenue, createArtist, updateConcert });
+    await screen.findByLabelText("公演名");
+    fireEvent.change(screen.getByLabelText("開場"), { target: { value: "19:00" } });
+    fireEvent.change(screen.getByLabelText("会場", { selector: "select" }), { target: { value: "new" } });
+    fireEvent.change(screen.getByLabelText("新しい会場名"), { target: { value: "New Hall" } });
+    fireEvent.change(screen.getByLabelText("アーティスト", { selector: "select" }), { target: { value: "new" } });
+    fireEvent.change(screen.getByLabelText("新しいアーティスト名"), { target: { value: "New Act" } });
+    fireEvent.click(screen.getByRole("radio", { name: "#1565C0" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    expect(await screen.findByText("開場は開演より前か同じ時刻にしてください。")).toBeTruthy();
+    expect(createVenue).not.toHaveBeenCalled();
+    expect(createArtist).not.toHaveBeenCalled();
+    expect(updateConcert).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText("開場"), { target: { value: "16:30" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(updateConcert).toHaveBeenCalledTimes(1));
+    expect(createVenue).toHaveBeenCalledTimes(1);
+    expect(createArtist).toHaveBeenCalledTimes(1);
+  });
+
   it("reuses the same creation id when creating a new artist is retried", async () => {
     const newVenue = venue({ id: "new-venue", name: "New Hall", inUse: false });
     const newArtist = artist({ id: "new-artist", name: "New Act", color: "#C2185B", inUse: false });

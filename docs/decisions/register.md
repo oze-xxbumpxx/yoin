@@ -6,7 +6,7 @@
 
 番号は出典へのリンクで、論点の記録は`<機能名>/<論点のid>`、ADRは`ADR-0008/3`の形。ADRの選んだ案と推奨と同じかは、ADRの本文と論点の記録にある。
 
-## 大関さんの決定（251件）
+## 大関さんの決定（255件）
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
@@ -248,6 +248,10 @@
 | [ticket-rest/screen-concert-my-ticket](../discussions/ticket-rest.md) | 画面の体験 | 公演の画面の「あなたに1枚」の印を、この見本で作るか | A）この見本で作る。申込者と枚数の下に、差し色の「あなたに1枚」を出す | 同じ | 2026-12-23 |
 | [ticket-rest/screen-push-remove-confirm](../discussions/ticket-rest.md) | 画面の体験 | 通知先の端末を外す確かめを、この見本で作るか | A）この見本で作る。最後の1台なら「最後の1台です。外すとリマインドが届かなくなります。あとで『この端末を登録する』から登録し直せます。」と出す。2台以上なら「外した端末には、リマインドが届かなくなります。」とする | 同じ | 2026-12-23 |
 | [ticket-rest/tr-dist-close](../discussions/ticket-rest.md) | 画面の体験 | 分配のシートを変えて閉じるとき、確かめるか | A）変えて閉じるときだけ確かめる。残る方を選ぶとシートと入力が残り、捨てる方を選ぶと閉じて保存済みの内容に戻る | 同じ | 2026-12-23 |
+| [user-guide/guide-form](../discussions/user-guide.md) | 画面の体験 | 使い方の案内を、どんな形にするか | A）アプリの中に「使い方」のページを置く | 同じ | 2026-12-28 |
+| [user-guide/guide-entry](../discussions/user-guide.md) | 画面の体験 | 使い方のページに、どうやって気づいてもらうか | B）「自分」タブの行に加えて、参加したばかりの人のホームに案内の帯を出す | 同じ | 2026-12-28 |
+| [user-guide/screen-guide](../discussions/user-guide.md) | 画面の体験 | 使い方のページは、どう組むか | A）1回のライブの流れにそって、1ページに並べる | 同じ | 2026-12-28 |
+| [user-guide/guide-art](../discussions/user-guide.md) | 画面の体験 | ページの絵は、何で描くか | A）画面を簡単にした絵を描き、押す場所に印を付ける | 同じ | 2026-12-28 |
 | [verification-loop/verify-skill](../discussions/verification-loop.md) | 設計判断 | 動いているアプリを操作して確かめるスキルを、いつ作るか | A）最初の1本の実装計画に、アプリを起動してE2Eの流れを操作するスキルを作るタスクを入れる。Devinが作り、Claude CodeとDevinの両方がPRの前に使う | 同じ | 2026-11-18 |
 | [verification-loop/property-tests](../discussions/verification-loop.md) | 設計判断 | 性質で確かめる試験（fast-check）を道具に入れるか | A）ADR-0004にfast-check（Vitestで動く）を足し、試験計画の観点に「決して破れない決まり・2回流しても同じ」を足す。対象はコアの文脈とリマインドに絞る | 同じ | 2026-11-18 |
 | [verification-loop/review-focus](../discussions/verification-loop.md) | 設計判断 | レビューの重ね方を、人数を増やすのでなく1つの重点の文書で整えるか | A）顔ぶれは今のままにし、リポジトリの直下にREVIEW.mdを置いて、AGENTS.mdの「必ず見る」の中身と、差分で当たったら確かめる項目の一覧をそこにまとめる。Codex・`reviewer`・`review-devin-pr`がそれを読む。委譲の記録で、誰の指摘が採用されたかを数え、3回続けて新しい指摘を出さないレビュアーは外す案を出す | 同じ | 2026-11-18 |
@@ -262,7 +266,7 @@
 | [verification-pipeline/count-escapes](../discussions/verification-pipeline.md) | 設計判断 | 見逃しと誤検知を、どう数えるか | A）機械が数える。見逃しの候補は、マージから14日以内の`fix:`、`fix(`、`Revert`、`revert:`で、同じファイルを1つ以上変えたPRである。ラベル`not-escape`が無い限り数える。規則で見えない分は、任意のIssueも数える。誤検知は、同じコミットで`Quality`が失敗したあと再実行で成功したものと、ラベル`false-positive`である。`size-exception`は数えない。広げる月は、見逃し0件、誤検知率20%以下、`Quality`が失敗したPRが5件以上、見本の見逃し0件である。見逃し0件の判定は、測る月が終わってから14日後にする。月の終わりにマージされたPRも、14日を全部数える。広げるかは持ち主が決める。この段階では変数を作らない | 同じ | 2026-12-05 |
 | [verification-pipeline/guard-tests](../discussions/verification-pipeline.md) | 設計判断 | 安全を守る試験と、行を減らす変更を、自動マージするか | A）自動マージ、レビューの判定、hookを守る試験と`tests/ci/`は対象外にする。ファイルの削除と、試験で削除行が追加行より多い変更は、人がマージする | 同じ | 2026-12-07 |
 
-## AIの仮決定（65件）
+## AIの仮決定（67件）
 
 大関さんが異議なしで承認するか、PRのマージで決定に移るまで、決まったこととして扱わない。
 
@@ -333,6 +337,8 @@
 | [merch/mc22-entry-summary-failure](../discussions/merch.md) | 画面の体験 | S-07で入口の数を読めないとき、入口をどう出すか | A）数を読めるまでは、または読めなかったときは、数なしの「グッズ」の入口を出し、S-15へは進めるようにする | （推奨で仮に決めた） | 2026-12-22 |
 | [merch/mc-requested-empty-copy](../discussions/merch.md) | 画面の体験 | 頼んだ物が0件のときの案内文をどうするか | A）見出しを「頼んだ物はありません」、説明を「自分が頼んだ品目がここに並びます。」にし、「買う物」と同じ`EmptyState`と袋の印を使う | （推奨で仮に決めた） | 2026-12-28 |
 | [studio-design/studio-days-left](../discussions/studio-design.md) | アプリの決まり | 「あと○日」をどう数えるか | A）日本時間の今日の日付から公演日までの日数で数え、当日は「本日」にする | （推奨で仮に決めた） | 2026-12-19 |
+| [user-guide/guide-scope](../discussions/user-guide.md) | 画面の体験 | ページに何を載せるか | A）招待で参加した人が使うこと（通知の設定、公演、申込、グッズ、参戦記録） | （推奨で仮に決めた） |  |
+| [user-guide/guide-banner-period](../discussions/user-guide.md) | 画面の体験 | ホームの帯を、いつまで出すか | A）参加して7日のあいだ出す。読むか閉じると、その端末では消える | （推奨で仮に決めた） |  |
 
 ## 置き換えた決定（67件）
 
