@@ -323,16 +323,22 @@ export function catalogDraftsModule(options: CatalogServiceOptions) {
     }
   }
 
-  async function concertsExist(groupId: string, concertIds: string[]) {
-    let count = 0;
+  async function confirmedConcertsWithoutDraft(groupId: string, draftId: string, concertIds: string[]) {
+    const rows: { id: string; sourceDraftId: string | null }[] = [];
     for (const values of chunk(concertIds, 99)) {
       if (values.length === 0) continue;
       const placeholders = values.map(() => "?").join(", ");
-      const row = await query(`SELECT count(*) AS count FROM catalog_concerts
-        WHERE group_id = ? AND id IN (${placeholders})`, groupId, ...values).first<{ count: number }>();
-      count += row?.count ?? 0;
+      const { results } = await query(`SELECT id, source_draft_id AS sourceDraftId FROM catalog_concerts
+        WHERE group_id = ? AND id IN (${placeholders})`, groupId, ...values)
+        .all<{ id: string; sourceDraftId: string | null }>();
+      rows.push(...results);
     }
-    return count === concertIds.length;
+    if (rows.length !== concertIds.length) throw new GroupError("not_found");
+    if (rows.some((row) => row.sourceDraftId !== null && row.sourceDraftId !== draftId)) {
+      throw new GroupError("id_conflict");
+    }
+    if (rows.some((row) => row.sourceDraftId === null)) throw new GroupError("not_found");
+    return { concertIds, status: 200 as const };
   }
 
   function validateConfirmInput(input: unknown) {
@@ -403,10 +409,10 @@ export function catalogDraftsModule(options: CatalogServiceOptions) {
           const concertId = confirm.concertIds[concertIndex];
           if (concertId === undefined) throw new GroupError("invalid_input");
           return query(`INSERT INTO catalog_concerts
-            (id, group_id, tour_id, venue_id, title, date, doors_open_at, starts_at, official_url)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            (id, group_id, tour_id, venue_id, title, date, doors_open_at, starts_at, official_url, source_draft_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             concertId, groupId, resolution.tourId, resolved.venueId, resolved.concert.title, resolved.concert.date,
-            resolved.concert.doorsOpenAt, resolved.concert.startsAt, resolved.concert.officialUrl);
+            resolved.concert.doorsOpenAt, resolved.concert.startsAt, resolved.concert.officialUrl, draftId);
         }),
         ...insertConcertArtistStatements(performers),
         query("DELETE FROM catalog_drafts WHERE id = ? AND group_id = ?", draftId, groupId),
@@ -416,10 +422,7 @@ export function catalogDraftsModule(options: CatalogServiceOptions) {
       if (isGuardFailure(error)) {
         await checkGuardFailure(error, authUserId, groupId);
         const latest = await draftById(draftId);
-        if (latest === null) {
-          if (await concertsExist(groupId, confirm.concertIds)) return { concertIds: confirm.concertIds, status: 200 };
-          throw new GroupError("not_found");
-        }
+        if (latest === null) return confirmedConcertsWithoutDraft(groupId, draftId, confirm.concertIds);
         if (latest.groupId !== groupId || latest.createdBy !== actor.id) throw new GroupError("not_found");
         if (latest.payload !== row.payload) throw new DraftPayloadChanged();
         throw new GroupError("not_found");
@@ -436,8 +439,7 @@ export function catalogDraftsModule(options: CatalogServiceOptions) {
     const existing = await draftById(draftId);
     if (existing === null || existing.groupId !== groupId) {
       await readGroup(authUserId, groupId, true);
-      if (await concertsExist(groupId, confirm.concertIds)) return { concertIds: confirm.concertIds, status: 200 };
-      throw new GroupError("not_found");
+      return confirmedConcertsWithoutDraft(groupId, draftId, confirm.concertIds);
     }
     let artistConflicts = 0;
     for (let attempt = 0; attempt < 3; attempt += 1) {

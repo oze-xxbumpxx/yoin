@@ -6,7 +6,7 @@
 
 番号は出典へのリンクで、論点の記録は`<機能名>/<論点のid>`、ADRは`ADR-0008/3`の形。ADRの選んだ案と推奨と同じかは、ADRの本文と論点の記録にある。
 
-## 大関さんの決定（268件）
+## 大関さんの決定（269件）
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
@@ -102,6 +102,7 @@
 | [concert-catalog/cc-in-use-copy](../discussions/concert-catalog.md) | 画面の体験 | in_useの問題応答を画面に出す文 | A）「ほかのデータが使っているため、いまは消せません。」と出す | 同じ | 2026-12-13 |
 | [concert-catalog/cc-notice-bits](../discussions/concert-catalog.md) | 設計判断 | 公演を直したときの印の項目を、いつの値と比べて決めるか | A）印の項目を`batch()`の中のSQLで、今の列の値と送った値を比べて決める。印の文をUPDATEより前に置く | 同じ | 2026-12-13 |
 | [concert-catalog/cc-notice-recreate](../discussions/concert-catalog.md) | 設計判断 | 消えた印を、遅れた更新が古い時刻で作り直すのを許すか | A）今回は許し、この記録に残す。気になったら別のIssueで直す | 同じ | 2026-12-13 |
+| [concert-catalog/cc-draft-confirm-source](../discussions/concert-catalog.md) | 設計判断 | 下書きの確定の送り直しを、どの下書きの結果と区別するか | A）公演と品目の表に、null可の`source_draft_id`を足す。確定で作った行に下書きのIDを書き、送り直しは同じIDだけを成功にする | 同じ | 2026-12-29 |
 | [dark-visibility/dsv-base](../discussions/dark-visibility.md) | 画面の体験 | 画面をどこまで明るくするか | B）暗いまま、全体を一段明るくする | 同じ | 2026-12-28 |
 | [dark-visibility/dsv-focus](../discussions/dark-visibility.md) | 画面の体験 | 入力中の欄を、どう目立たせるか | B）欄を明るくして、黄色の枠と光をつけ、項目名も黄色にする | 同じ | 2026-12-28 |
 | [dev-tools/language](../discussions/dev-tools.md) | 設計判断 | LambdaとPWAを、どの言語で書くか | A）LambdaもPWAもTypeScript（Node.js） | 同じ | 2026-11-17 |

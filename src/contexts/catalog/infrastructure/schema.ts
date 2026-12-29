@@ -43,6 +43,7 @@ export const catalogConcerts = sqliteTable("catalog_concerts", {
   doorsOpenAt: text("doors_open_at"),
   startsAt: text("starts_at"),
   officialUrl: text("official_url"),
+  sourceDraftId: text("source_draft_id"),
 }, (t) => [
   foreignKey({
     columns: [t.groupId, t.tourId],

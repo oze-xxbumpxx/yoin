@@ -191,6 +191,7 @@ describe("MM merch migration", () => {
 
     expect(Number(column(sqlite, "merch_items", "price").notnull)).toBe(0);
     expect(Number(column(sqlite, "merch_items", "image_key").notnull)).toBe(0);
+    expect(Number(column(sqlite, "merch_items", "source_draft_id").notnull)).toBe(0);
     expect(Number(column(sqlite, "merch_object_deletions", "attempts").notnull)).toBe(1);
     expect(Number(column(sqlite, "merch_object_deletions", "claim_token").notnull)).toBe(0);
     expect(Number(column(sqlite, "merch_object_deletions", "claim_expires_at").notnull)).toBe(0);
