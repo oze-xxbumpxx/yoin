@@ -139,6 +139,22 @@ describe("W01 routes and return paths", () => {
     await screen.findByRole("heading", { name: "ページが見つかりません" });
   });
 
+  it("opens the legal screens without a session and without group tabs", async () => {
+    const { router, initialAccountReady } = renderApp("/terms", true, {
+      legalOperator: async () => ({ name: null }),
+    });
+    await initialAccountReady;
+
+    expect((await screen.findByRole("heading", { name: "利用規約" }))).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/terms");
+    expect(screen.queryByRole("navigation", { name: "グループのナビゲーション" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("link", { name: "プライバシーポリシー" }));
+    expect((await screen.findByRole("heading", { name: "プライバシーポリシー" }))).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/privacy");
+    expect(screen.queryByRole("navigation", { name: "グループのナビゲーション" })).toBeNull();
+  });
+
   it("opens the faq screen on its group route", async () => {
     const { router, initialAccountReady } = renderApp("/groups/band/faq", true, catalogApiOverrides(), concertAccount.user.userId);
     await initialAccountReady;

@@ -17,6 +17,7 @@ import { ConcertList } from "./concert-list";
 import { GroupHome } from "./home";
 import { Faq } from "./faq";
 import { UserGuide } from "./guide";
+import { Privacy, Terms } from "./legal";
 import { GroupSettings } from "./group-settings";
 import { GroupSwitch } from "./group-switch";
 import { GroupUnavailable, isGroupNotFound, listenGroupNotFound, notifyGroupNotFound, wrapGroupNotFoundApi } from "./group-unavailable";
@@ -225,6 +226,8 @@ export const appRoutes: RouteObject[] = [{
     { path: "join", element: <Join /> },
     { path: "setup", element: <Setup /> },
     { path: "recover/:token", element: <Recovery /> },
+    { path: "terms", element: <Terms /> },
+    { path: "privacy", element: <Privacy /> },
     {
       path: "groups/:groupId",
       element: <RequireSession />,

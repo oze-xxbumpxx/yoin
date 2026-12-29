@@ -139,11 +139,13 @@ it("C04 configures one Worker, two D1 bindings, one R2 binding, one scheduled jo
     .toEqual(["first-slice.ts"]);
   expect(cron).toBe("* * * * *");
   expect(Object.keys(secretSchema).sort()).toEqual([
-    "BETTER_AUTH_SECRET", "INVITE_TOKEN_SECRET", "MAINTENANCE", "RECOVERY_TOKEN_SECRET",
+    "BETTER_AUTH_SECRET", "INVITE_TOKEN_SECRET", "MAINTENANCE", "OPERATOR_NAME", "RECOVERY_TOKEN_SECRET",
     "SETUP_PASSPHRASE", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT",
   ]);
-  for (const schema of Object.values(secretSchema)) {
-    expect(await schema["~standard"].validate(undefined)).toHaveProperty("issues");
+  for (const [name, schema] of Object.entries(secretSchema)) {
+    const result = await schema["~standard"].validate(undefined);
+    if (name === "OPERATOR_NAME") expect(result).not.toHaveProperty("issues");
+    else expect(result).toHaveProperty("issues");
   }
 });
 

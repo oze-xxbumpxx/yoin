@@ -123,6 +123,8 @@ describe("W02 registration screens", () => {
     });
     const link = await screen.findByRole("link", { name: "通知先を確かめる" });
     expect(link.getAttribute("href")).toBe("/groups/band/push");
+    expect(screen.getByRole("link", { name: "利用規約" }).getAttribute("href")).toBe("/terms");
+    expect(screen.getByRole("link", { name: "プライバシーポリシー" }).getAttribute("href")).toBe("/privacy");
   });
 
   it("shows the notification destination count and failure badge in account settings", async () => {
@@ -245,6 +247,34 @@ describe("W02 registration screens", () => {
     expect(registerPasskey).toHaveBeenCalledTimes(2);
     expect(completeSetup).toHaveBeenCalledTimes(phase === "register" ? 1 : 2);
     expect(signOut).toHaveBeenCalledTimes(phase === "register" ? 0 : 1);
+  });
+
+  it("opens legal documents over the invite screen and keeps the display name", async () => {
+    const token = "b".repeat(64);
+    const router = renderApp(`/join?token=${token}`, {
+      readAccount: async () => ({ kind: "provisional" }),
+      readInvite: async () => ({ groupName: "Band", usable: true, registered: false, member: false }),
+      legalOperator: async () => ({ name: "テスト運営者" }),
+    });
+    const displayName = await screen.findByLabelText("表示名");
+    fireEvent.change(displayName, { target: { value: "ゆう" } });
+    expect(screen.getByRole("button", { name: "利用規約" }).parentElement?.textContent).toBe("参加すると、利用規約とプライバシーポリシーに同意したことになります。");
+
+    fireEvent.click(screen.getByRole("button", { name: "利用規約" }));
+    expect((await screen.findByRole("heading", { name: "利用規約" }))).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/join");
+    expect(router.state.location.search).toBe(`?token=${token}`);
+
+    fireEvent.click(screen.getByRole("button", { name: "プライバシーポリシー" }));
+    expect((await screen.findByRole("heading", { name: "プライバシーポリシー" }))).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/join");
+    expect(router.state.location.search).toBe(`?token=${token}`);
+
+    fireEvent.click(screen.getByRole("button", { name: "戻る" }));
+    expect((await screen.findByRole("heading", { name: "「Band」に招待されました。" }))).toBeTruthy();
+    expect((screen.getByLabelText("表示名") as HTMLInputElement).value).toBe("ゆう");
+    expect(router.state.location.pathname).toBe("/join");
+    expect(router.state.location.search).toBe(`?token=${token}`);
   });
 
   it("does not offer restart until a provisional participant is rejected", async () => {

@@ -8,6 +8,7 @@ export const secretSchema = {
   VAPID_PRIVATE_KEY: string(),
   VAPID_SUBJECT: string(),
   MAINTENANCE: string(),
+  OPERATOR_NAME: string().optional(),
 };
 
 export default defineEnv(secretSchema);

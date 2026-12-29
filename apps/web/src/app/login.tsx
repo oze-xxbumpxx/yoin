@@ -167,7 +167,7 @@ export function AccountSettings() {
         <section className="grid gap-3" aria-labelledby="account-yoin">
           <h2 id="account-yoin" className="text-[15px] font-bold">yoin</h2>
           <div className="overflow-hidden rounded-2xl bg-card">
-            {[["../guide", "使い方"], ["../faq", "よくある質問"]].map(([to, label]) => (
+            {[["../guide", "使い方"], ["../faq", "よくある質問"], ["/terms", "利用規約"], ["/privacy", "プライバシーポリシー"]].map(([to, label]) => (
               <Link key={label} to={to as string} className="flex min-h-14 items-center gap-3 border-border px-4 font-bold not-last:border-b focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
                 <span className="flex-1">{label}</span>
                 <span aria-hidden="true" className="text-muted-foreground">›</span>
