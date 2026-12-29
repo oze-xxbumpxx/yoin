@@ -2,7 +2,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { newUuid7 } from "../../../src/contexts/group/index.ts";
-import { e2eDay, e2eHour, japanDateInput, japanDateTimeInput, japanMonthDayTime, japanTimestampFromInput } from "../../support/first-slice/dates.ts";
+import { e2eDay, japanDateInput, japanDateTimeInput, japanMonthDayTime, japanTimestampFromInput } from "../../support/first-slice/dates.ts";
 import {
   captureMobilePrScreen,
   createConcert,
@@ -402,8 +402,9 @@ test("X01: オーナーと2人目が公演と申込を受取済みまで進め�
     quantity: "2",
     resultAnnouncedAt: japanDateTimeInput(2 * e2eDay),
     paymentDeadline: japanDateTimeInput(5 * e2eDay),
-    pickupStartsAt: japanDateTimeInput(-e2eHour),
+    pickupStartsAt: japanDateTimeInput(6 * e2eDay),
     seatOrEntryNumber: "E2E-1",
+    invalidPaymentDeadline: japanDateTimeInput(-60_000),
   });
   flow.firstApplicationId = applicationUrl.split("/").at(-1) ?? "";
   if (flow.firstApplicationId === "") throw new Error("ticket application id is missing");
@@ -412,6 +413,17 @@ test("X01: オーナーと2人目が公演と申込を受取済みまで進め�
   await expect(flow.member.page.getByText("NEXT LIVE")).toBeVisible();
   await expect(flow.member.page.getByRole("region", { name: "次にすること" }).getByText("結果発表")).toBeVisible();
   await captureMobilePrScreen(flow.member.page, "home-next");
+
+  const concertId = flow.concertUrl.split("/concerts/")[1];
+  if (concertId === undefined) throw new Error("concert id is missing");
+  const expiredSaleName = `E2E期限切れ ${japanDateInput(7)}`;
+  const expiredId = await createTicketApplicationThroughApi(flow.member.page, flow.groupId, concertId, {
+    saleName: expiredSaleName,
+    status: "won",
+    paymentDeadline: Date.now() + 2_000,
+  });
+  await delay(2_100);
+
   await flow.member.page.goto(applicationUrl);
   await expect(flow.member.page.getByRole("heading", { name: "チケット申込" })).toBeVisible();
   await progressTicketToPickedUp(flow.member.page);
@@ -420,8 +432,6 @@ test("X01: オーナーと2人目が公演と申込を受取済みまで進め�
   await capturePrScreen(flow.member.page, "ticket-delete-confirm");
   await flow.member.page.getByRole("button", { name: "やめる" }).click();
 
-  const concertId = flow.concertUrl.split("/concerts/")[1];
-  if (concertId === undefined) throw new Error("concert id is missing");
   const lostSaleName = `E2E落選 ${japanDateInput(7)}`;
   const lostId = await createTicketApplicationThroughApi(flow.member.page, flow.groupId, concertId, {
     saleName: lostSaleName,
@@ -435,12 +445,6 @@ test("X01: オーナーと2人目が公演と申込を受取済みまで進め�
   await expect(flow.member.page.getByRole("list", { name: "申込の段階" })).toHaveCount(0);
   await capturePrScreen(flow.member.page, "ticket-state-lost");
 
-  const expiredSaleName = `E2E期限切れ ${japanDateInput(7)}`;
-  const expiredId = await createTicketApplicationThroughApi(flow.member.page, flow.groupId, concertId, {
-    saleName: expiredSaleName,
-    status: "won",
-    paymentDeadline: japanTimestampFromInput(japanDateTimeInput(-e2eHour)),
-  });
   await flow.member.page.goto(`${origin}/groups/${flow.groupId}/ticket-applications/${expiredId}`);
   await expect(flow.member.page.getByRole("heading", { name: "チケット申込" })).toBeVisible();
   await expect(flow.member.page.getByRole("region", { name: "申込の内容" }).getByText("期限切れ", { exact: true })).toBeVisible();
