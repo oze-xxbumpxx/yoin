@@ -221,6 +221,7 @@ export async function createTicketApplication(page: Page, concertUrl: string, in
   pickupStartsAt: string;
   seatOrEntryNumber: string;
   pickupMethod?: "convenience" | "smart";
+  invalidPaymentDeadline?: string;
 }): Promise<string> {
   await page.goto(concertUrl);
   await page.getByRole("link", { name: "申込を追加" }).click();
@@ -230,7 +231,17 @@ export async function createTicketApplication(page: Page, concertUrl: string, in
   if (input.pickupMethod === "smart") await page.getByText("スマートチケット", { exact: true }).click();
   await page.getByRole("button", { name: "次へ" }).click();
   await page.getByLabel("結果発表日時").fill(input.resultAnnouncedAt);
+  if (input.invalidPaymentDeadline !== undefined) {
+    await page.getByLabel("入金期限").fill(input.invalidPaymentDeadline);
+    await expect(page.getByText("入金期限は、今の時刻より後の日時を入れてください。")).toBeVisible();
+    await capturePrScreen(page, "ticket-date-error");
+    await page.getByRole("button", { name: "次へ" }).click();
+    await expect(page.getByRole("heading", { name: "日付" })).toBeVisible();
+  }
   await page.getByLabel("入金期限").fill(input.paymentDeadline);
+  if (input.invalidPaymentDeadline !== undefined) {
+    await expect(page.getByText("入金期限は、今の時刻より後の日時を入れてください。")).toHaveCount(0);
+  }
   await page.getByLabel("受取開始日時").fill(input.pickupStartsAt);
   await page.getByRole("button", { name: "次へ" }).click();
   await page.getByLabel("座席・整理番号").fill(input.seatOrEntryNumber);

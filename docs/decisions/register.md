@@ -6,7 +6,7 @@
 
 番号は出典へのリンクで、論点の記録は`<機能名>/<論点のid>`、ADRは`ADR-0008/3`の形。ADRの選んだ案と推奨と同じかは、ADRの本文と論点の記録にある。
 
-## 大関さんの決定（260件）
+## 大関さんの決定（268件）
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
@@ -217,6 +217,8 @@
 | [next-feature/nf-next-2](../discussions/next-feature.md) | 設計判断 | 公演カタログとセトリの次に、要件と設計を書く機能は、どれか | A）参戦記録（行く予定、誰が行くか、座席・同行者・ひとこと、自分の参戦の一覧、アーティストごと） | 同じ | 2026-12-14 |
 | [next-feature/nf-scope-2](../discussions/next-feature.md) | 設計判断 | 参戦記録を選んだとき、1本の要件にどこまで入れるか | A）参戦記録をまとめて1本（A-01〜A-05） | 同じ | 2026-12-14 |
 | [next-feature/nf-order-rest](../discussions/next-feature.md) | 設計判断 | 参戦記録のあと、残りの機能をどの順で作るか | A）参戦記録、グッズリスト、チケットの残り、グループの管理、仕上げ | 同じ | 2026-12-14 |
+| [press-feedback/prf-style](../discussions/press-feedback.md) | 画面の体験 | 押した時の反応を、どの形にするか | B）枠をやめて、押せる所の形ごとに使い分ける | 同じ | 2026-12-29 |
+| [press-feedback/prf-input](../discussions/press-feedback.md) | 画面の体験 | 入力中の欄の黄色い枠と光も直すか | B）欄の色と項目名は残し、枠を細い1本と淡い光にする | 同じ | 2026-12-29 |
 | [review-measurement/review-measurement](../discussions/review-measurement.md) | 設計判断 | どの方法でレビューの効果を確かめるか | A）修正前後5組を各3回評価し、週次の集計も変更の種類で分ける | 同じ | 2026-12-12 |
 | [studio-design/studio-theme](../discussions/studio-design.md) | 画面の体験 | 明るい表示を残すか | A）暗い表示だけにする | 同じ | 2026-12-18 |
 | [studio-design/studio-artwork](../discussions/studio-design.md) | 画面の体験 | 公演の絵をどう用意するか | C）公演ごとに絵を選べるようにする | 違う | 2026-12-18 |
@@ -236,6 +238,12 @@
 | [swipe-review/sr-where](../discussions/swipe-review.md) | 設計判断 | どこで開いて、結果をどう返すか | B）claude.aiの非公開のページにswipe-reviewの画面を載せ、結果をページに保存する。Claudeはボードと同じ道で結果を読む | 同じ | 2026-11-30 |
 | [swipe-review/sr-reasons](../discussions/swipe-review.md) | 画面の体験 | 差し戻しの理由をどう選ぶか | A）バッチごとに理由の一覧を渡せるようにする。要件と設計では「別の案にする」「抜けがある」「ほかと食い違う」「読みにくい」「その他」を使う | 同じ | 2026-11-30 |
 | [swipe-review/sr-devin](../discussions/swipe-review.md) | 設計判断 | Devinの実装計画と試験計画にも使うか | A）まず要件と設計だけで使う。実装計画は、要件と設計で2回使ってから決め直す | 同じ | 2026-11-30 |
+| [ticket-dates/past-payment](../discussions/ticket-dates.md) | アプリの決まり | 入金期限に、過ぎた日時を入れたらどうするか | B）今の時刻より前は保存できない | 違う | 2026-12-29 |
+| [ticket-dates/past-pickup](../discussions/ticket-dates.md) | アプリの決まり | 受取開始日時にも、過ぎた日付を断るか | A）入金期限と同じように断る／決定の補足: （入金期限と同じ扱いなので、今の時刻より前を断る） | 同じ | 2026-12-29 |
+| [ticket-dates/date-order](../discussions/ticket-dates.md) | アプリの決まり | 日付の前後が合わない組み合わせも断るか | A）公演日より後と、結果発表より前の、入金期限・受取開始を断る | 同じ | 2026-12-29 |
+| [ticket-dates/keep-past](../discussions/ticket-dates.md) | アプリの決まり | 直すときに、変えていない過去の日時はそのまま保存できるか | A）そのまま保存できる。変えた日時だけを確かめる | 同じ | 2026-12-29 |
+| [ticket-dates/past-result](../discussions/ticket-dates.md) | アプリの決まり | 結果発表日時は、過去でも入れられるままにするか | A）過去でも入れられる | 同じ | 2026-12-29 |
+| [ticket-dates/past-concert](../discussions/ticket-dates.md) | アプリの決まり | 公演の日付は、過去でも入れられるままにするか | A）過去でも入れられる | 同じ | 2026-12-29 |
 | [ticket-rest/tr-scope](../discussions/ticket-rest.md) | 設計判断 | チケットの残りの2本を、1つの設計にまとめるか | A）1つの設計書（L2）にまとめ、実装計画で分配と端末を外すの2つのタスクに分ける | 同じ | 2026-12-23 |
 | [ticket-rest/tr-dist-method](../discussions/ticket-rest.md) | アプリの決まり | 紙のチケット（コンビニ発券）も、誰に渡したかを記録できるようにするか | A）スマチケだけ。受取方法がコンビニ発券の申込には、分配の行を出さない | 同じ | 2026-12-23 |
 | [ticket-rest/tr-dist-when](../discussions/ticket-rest.md) | アプリの決まり | スマチケの渡し先を、いつから決められるようにするか | B）当選してから決められる。「渡した」はいつでも付けられる | 違う | 2026-12-23 |

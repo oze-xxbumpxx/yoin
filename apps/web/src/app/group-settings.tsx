@@ -6,6 +6,7 @@ import { BackButton } from "../components/ui/back-button";
 import { Button } from "../components/ui/button";
 import { InitialAvatar } from "../components/ui/initial-avatar";
 import { useAccount } from "./account-provider";
+import { FaqEntryLink, FaqScreen } from "./faq";
 import { clearLastGroup, selectOpeningGroup, writeLastGroup } from "./group-storage";
 import { memberColor } from "./member-color";
 import { RegistrationError } from "./registration";
@@ -269,6 +270,7 @@ function LeaveConfirmScreen({
   const [retrySubmit, setRetrySubmit] = useState(false);
   const [lastMember, setLastMember] = useState(false);
   const [pending, setPending] = useState(false);
+  const [faqOpen, setFaqOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -377,6 +379,8 @@ function LeaveConfirmScreen({
       ? `${selectedCandidate.displayName}に引き継いで抜ける`
       : "グループを抜ける";
 
+  if (faqOpen) return <FaqScreen onBack={() => setFaqOpen(false)} />;
+
   return (
     <RegistrationScreen
       title="グループを抜ける"
@@ -416,6 +420,7 @@ function LeaveConfirmScreen({
             submitMessage={submitMessage}
             leaveLabel={leaveLabel}
             onSelectOwner={setSelectedOwnerId}
+            onOpenFaq={() => setFaqOpen(true)}
             onSubmit={submitLeave}
           />
         ))}
@@ -477,6 +482,7 @@ function LeaveConfirmReady({
   submitMessage,
   leaveLabel,
   onSelectOwner,
+  onOpenFaq,
   onSubmit,
 }: {
   preview: RemovalPreview;
@@ -488,6 +494,7 @@ function LeaveConfirmReady({
   submitMessage: string | null;
   leaveLabel: string;
   onSelectOwner: (userId: string) => void;
+  onOpenFaq: () => void;
   onSubmit: () => void;
 }) {
   return (
@@ -510,6 +517,7 @@ function LeaveConfirmReady({
         <ErasureImpact preview={preview} kind="leave" />
       </section>
       <Notice message={submitMessage} />
+      <FaqEntryLink disabled={pending} onOpen={onOpenFaq} />
       <Button
         className="w-full bg-destructive text-background hover:brightness-105"
         aria-busy={pending}
@@ -618,6 +626,7 @@ function DisbandConfirmScreen({
   const [submitMessage, setSubmitMessage] = useState<string | null>(null);
   const [retrySubmit, setRetrySubmit] = useState(false);
   const [pending, setPending] = useState(false);
+  const [faqOpen, setFaqOpen] = useState(false);
   const [reloadingName, setReloadingName] = useState(false);
 
   useEffect(() => {
@@ -717,6 +726,8 @@ function DisbandConfirmScreen({
   const canSubmit =
     preview !== null && nameMatches && !pending && !reloadingName;
 
+  if (faqOpen) return <FaqScreen onBack={() => setFaqOpen(false)} />;
+
   return (
     <RegistrationScreen
       title="グループを解散する"
@@ -756,6 +767,7 @@ function DisbandConfirmScreen({
             setName(value);
             setSubmitMessage(null);
           }}
+          onOpenFaq={() => setFaqOpen(true)}
           onSubmit={submit}
         />
       )}
@@ -773,6 +785,7 @@ function DisbandConfirmForm({
   retrySubmit,
   canSubmit,
   onNameChange,
+  onOpenFaq,
   onSubmit,
 }: {
   preview: DisbandPreview;
@@ -784,6 +797,7 @@ function DisbandConfirmForm({
   retrySubmit: boolean;
   canSubmit: boolean;
   onNameChange: (value: string) => void;
+  onOpenFaq: () => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
 }) {
   return (
@@ -812,6 +826,7 @@ function DisbandConfirmForm({
         />
       </div>
       <Notice message={submitMessage} />
+      <FaqEntryLink disabled={pending} onOpen={onOpenFaq} />
       <Button
         type="submit"
         className={`w-full ${canSubmit ? "bg-destructive text-background hover:brightness-105" : "bg-secondary text-muted-foreground"}`}

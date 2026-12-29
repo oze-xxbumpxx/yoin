@@ -19,9 +19,9 @@ import {
 } from "./registration-screen";
 import {
   formTicketDisplayStatus, formatJapanDateTime, formatJapanShortDateTime, japanInputToIso, japanInputValue, nextTicketActions,
-  ticketStatusLabels,
+  ticketDateErrorMessage, ticketStatusLabels, validateTicketDates,
 } from "./ticket-utils";
-import type { NextTicketAction } from "./ticket-utils";
+import type { NextTicketAction, TicketDateError } from "./ticket-utils";
 
 function useApi() {
   const account = useAccount();
@@ -34,6 +34,14 @@ function ticketError(error: unknown) {
     if (error.code === "stale_version") return "ほかの画面で申込が変わっています。最新の内容を読み直します。もう一度やり直してください。";
     if (error.code === "invalid_transition") return "その状態には進めません。画面を読み直しました。";
     if (error.code === "invalid_input" && error.errors.length > 0) {
+      const dateErrors = error.errors.flatMap((entry): TicketDateError[] => {
+        if ((entry.path === "paymentDeadline" || entry.path === "pickupStartsAt") &&
+          (entry.code === "past" || entry.code === "after_concert" || entry.code === "before_result")) {
+          return [{ path: entry.path, reason: entry.code }];
+        }
+        return [];
+      });
+      if (dateErrors.length > 0) return ticketDateErrorMessage(dateErrors);
       const labels = new Map([
         ["saleName", "受付名"], ["quantity", "枚数"], ["pickupMethod", "受取方法"], ["resultAnnouncedAt", "結果発表日時"],
         ["paymentDeadline", "入金期限"], ["pickupStartsAt", "受取開始日時"], ["seatOrEntryNumber", "座席・整理番号"],
@@ -168,8 +176,19 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
     stepHeadingRef.current?.focus();
   }, [step]);
 
+  const initialDateValues = initial === null ? undefined : {
+    resultAnnouncedAt: initial.resultAnnouncedAt,
+    paymentDeadline: initial.paymentDeadline,
+    pickupStartsAt: initial.pickupStartsAt,
+  };
+  const initialDateInputs = initial === null ? undefined : {
+    resultAnnouncedAt: japanInputValue(initial.resultAnnouncedAt),
+    paymentDeadline: japanInputValue(initial.paymentDeadline),
+    pickupStartsAt: japanInputValue(initial.pickupStartsAt),
+  };
+
   const applicantName = account?.account?.kind === "registered" ? account.account.user.displayName : "あなた";
-  const previewPaymentDeadline = japanInputToIso(paymentDeadline);
+  const previewPaymentDeadline = inputDateValue(paymentDeadline, "paymentDeadline");
   const previewStatus = formTicketDisplayStatus(initial?.status ?? status, previewPaymentDeadline, Date.now());
   const previewApplication: ApplicationTicketValues = {
     id: initial?.id ?? "00000000-0000-0000-0000-000000000000",
@@ -185,8 +204,37 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
     || paymentDeadline !== japanInputValue(initial?.paymentDeadline ?? null) || pickupStartsAt !== japanInputValue(initial?.pickupStartsAt ?? null)
     || seatOrEntryNumber !== (initial?.seatOrEntryNumber ?? "");
 
+  function inputDateValue(value: string, path: keyof NonNullable<typeof initialDateValues>) {
+    if (initialDateValues !== undefined && initialDateInputs !== undefined && value === initialDateInputs[path]) {
+      return initialDateValues[path];
+    }
+    return japanInputToIso(value);
+  }
+
+  function dateValues() {
+    return {
+      resultAnnouncedAt: inputDateValue(resultAnnouncedAt, "resultAnnouncedAt"),
+      paymentDeadline: inputDateValue(paymentDeadline, "paymentDeadline"),
+      pickupStartsAt: inputDateValue(pickupStartsAt, "pickupStartsAt"),
+    };
+  }
+
+  function currentDateErrors() {
+    return validateTicketDates(dateValues(), {
+      concertDate: concert.date,
+      now: Date.now(),
+      ...(initialDateValues === undefined ? {} : { initial: initialDateValues }),
+    });
+  }
+
+  const dateErrors = currentDateErrors();
+  const paymentDeadlineError = ticketDateErrorMessage(dateErrors.filter((entry) => entry.path === "paymentDeadline"));
+  const pickupStartsAtError = ticketDateErrorMessage(dateErrors.filter((entry) => entry.path === "pickupStartsAt"));
+
   function goNext(form: HTMLFormElement | null) {
-    if (form?.reportValidity() !== false) setStep((value) => Math.min(value + 1, applicationFormSteps.length - 1));
+    if (form?.reportValidity() === false) return;
+    if (step === 1 && currentDateErrors().length > 0) return;
+    setStep((value) => Math.min(value + 1, applicationFormSteps.length - 1));
   }
 
   function payload(): TicketApplicationInput {
@@ -195,9 +243,7 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
       saleName: text(saleName),
       quantity: Number(quantity),
       pickupMethod,
-      resultAnnouncedAt: japanInputToIso(resultAnnouncedAt),
-      paymentDeadline: japanInputToIso(paymentDeadline),
-      pickupStartsAt: japanInputToIso(pickupStartsAt),
+      ...dateValues(),
       seatOrEntryNumber: text(seatOrEntryNumber),
     };
   }
@@ -236,6 +282,14 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
 
   async function save() {
     const value = payload();
+    if (validateTicketDates(value, {
+      concertDate: concert.date,
+      now: Date.now(),
+      ...(initialDateValues === undefined ? {} : { initial: initialDateValues }),
+    }).length > 0) {
+      setStep(1);
+      return;
+    }
     const removed = removedDistributionCount(value);
     if (removed > 0) {
       setDistributionRemovalCount(removed);
@@ -297,8 +351,18 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
           {step === 1 && <section aria-labelledby="ticket-form-dates" className="space-y-3 rounded-2xl bg-card p-4">
             <div><h2 ref={stepHeadingRef} tabIndex={-1} id="ticket-form-dates" className="text-[15px] font-bold focus-visible:outline-2 focus-visible:outline-ring">日付</h2><p className="mt-1 text-[13px] text-muted-foreground">分かるものだけ入れます。申込の状態に合わせて通知します。</p></div>
             <label className={ticketLabelClass}>結果発表日時<input className={ticketFieldClass} type="datetime-local" value={resultAnnouncedAt} onChange={(event) => setResultAnnouncedAt(event.currentTarget.value)} /></label>
-            <label className={ticketLabelClass}>入金期限<input className={ticketFieldClass} type="datetime-local" value={paymentDeadline} onChange={(event) => setPaymentDeadline(event.currentTarget.value)} /></label>
-            <label className={ticketLabelClass}>受取開始日時<input className={ticketFieldClass} type="datetime-local" value={pickupStartsAt} onChange={(event) => setPickupStartsAt(event.currentTarget.value)} /></label>
+            <div>
+              <label className={ticketLabelClass}>入金期限<input className={ticketFieldClass} type="datetime-local" value={paymentDeadline}
+                aria-invalid={paymentDeadlineError !== ""} aria-describedby={paymentDeadlineError === "" ? undefined : "payment-deadline-error"}
+                onChange={(event) => setPaymentDeadline(event.currentTarget.value)} /></label>
+              {paymentDeadlineError !== "" && <p id="payment-deadline-error" className="mt-1 text-[13px] font-bold text-destructive">{paymentDeadlineError}</p>}
+            </div>
+            <div>
+              <label className={ticketLabelClass}>受取開始日時<input className={ticketFieldClass} type="datetime-local" value={pickupStartsAt}
+                aria-invalid={pickupStartsAtError !== ""} aria-describedby={pickupStartsAtError === "" ? undefined : "pickup-starts-at-error"}
+                onChange={(event) => setPickupStartsAt(event.currentTarget.value)} /></label>
+              {pickupStartsAtError !== "" && <p id="pickup-starts-at-error" className="mt-1 text-[13px] font-bold text-destructive">{pickupStartsAtError}</p>}
+            </div>
           </section>}
           {step === 2 && <section aria-labelledby="ticket-form-review" className="space-y-3 rounded-2xl bg-card p-4">
             <div><h2 ref={stepHeadingRef} tabIndex={-1} id="ticket-form-review" className="text-[15px] font-bold focus-visible:outline-2 focus-visible:outline-ring">確認</h2></div>
@@ -337,6 +401,14 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
         onConfirm={() => {
           const value = payload();
           setDistributionRemovalCount(null);
+          if (validateTicketDates(value, {
+            concertDate: concert.date,
+            now: Date.now(),
+            ...(initialDateValues === undefined ? {} : { initial: initialDateValues }),
+          }).length > 0) {
+            setStep(1);
+            return;
+          }
           void action.run(() => savePayload(value), "save", ticketError);
         }}
       />

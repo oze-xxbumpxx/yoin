@@ -96,12 +96,15 @@ describe("S-27 user guide screen", () => {
 
     const link = await screen.findByRole("link", { name: /使い方/u });
     expect(link.getAttribute("href")).toBe("/groups/g/guide");
+    const faqLink = screen.getByRole("link", { name: /よくある質問/u });
+    expect(faqLink.getAttribute("href")).toBe("/groups/g/faq");
     const yoin = screen.getByRole("heading", { name: "yoin" }).closest("section");
     const notification = screen.getByRole("heading", { name: "通知" }).closest("section");
     expect(yoin).not.toBeNull();
     expect(notification).not.toBeNull();
     if (yoin === null || notification === null) throw new Error("account sections are missing");
     expect((notification.compareDocumentPosition(yoin) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0).toBe(true);
+    expect((link.compareDocumentPosition(faqLink) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0).toBe(true);
   });
 });
 

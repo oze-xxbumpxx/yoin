@@ -58,7 +58,7 @@ function emptySummary(): NotificationSendSummary {
 }
 
 export function notificationSender({ db, sendLogDb, vapid, now = () => Date.now(), fetchImplementation = fetch,
-  claimLimit = 3, deviceLimit = 5 }: {
+  claimLimit = 3, deviceLimit = 5, appOrigin }: {
   db: GroupDatabase;
   sendLogDb: GroupDatabase;
   vapid: VapidCredentials;
@@ -66,6 +66,7 @@ export function notificationSender({ db, sendLogDb, vapid, now = () => Date.now(
   fetchImplementation?: typeof fetch;
   claimLimit?: number;
   deviceLimit?: number;
+  appOrigin?: string;
 }) {
   const { query, guard } = groupQueries(db);
 
@@ -300,7 +301,7 @@ export function notificationSender({ db, sendLogDb, vapid, now = () => Date.now(
       try {
         result = await sendWebPush(subscription, {
           title: reminder.title, body: reminder.body, url: reminder.url,
-        } satisfies PushMessage, preparedVapid, timestamp, (reminder.recoverUntil - timestamp) / 1000, fetchImplementation);
+        } satisfies PushMessage, preparedVapid, timestamp, (reminder.recoverUntil - timestamp) / 1000, fetchImplementation, appOrigin);
       } catch {
         result = "failed";
       }

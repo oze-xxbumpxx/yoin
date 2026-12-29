@@ -139,6 +139,16 @@ describe("W01 routes and return paths", () => {
     await screen.findByRole("heading", { name: "ページが見つかりません" });
   });
 
+  it("opens the faq screen on its group route", async () => {
+    const { router, initialAccountReady } = renderApp("/groups/band/faq", true, catalogApiOverrides(), concertAccount.user.userId);
+    await initialAccountReady;
+
+    expect((await screen.findByRole("heading", { name: "よくある質問" }))).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/groups/band/faq");
+    const navigation = screen.getByRole("navigation", { name: "グループのナビゲーション" });
+    expect(within(navigation).getByRole("link", { name: /自分/u }).getAttribute("aria-current")).toBe("page");
+  });
+
   it("connects the concert screen to the edit and setlist screens and back", async () => {
     const concert = concertDetail();
     const detailPath = `/groups/band/concerts/${concert.id}`;

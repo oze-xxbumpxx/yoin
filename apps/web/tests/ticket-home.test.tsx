@@ -14,7 +14,7 @@ import { appRoutes } from "../src/app/routes";
 import { createSessionStore } from "../src/app/session";
 import { SessionProvider } from "../src/app/session-provider";
 import { NewTicketApplicationScreen, TicketApplicationScreen } from "../src/app/ticket";
-import { concertDaysRemaining, formatJapanDateTime, nextTicketActions, selectSeatApplication } from "../src/app/ticket-utils";
+import { concertDaysRemaining, formatJapanDateTime, japanInputToIso, japanInputValue, nextTicketActions, selectSeatApplication } from "../src/app/ticket-utils";
 
 type Api = ReturnType<typeof createRegistrationApi>;
 
@@ -41,6 +41,19 @@ const concertListItem: ConcertListItem = { ...concert, changed: null };
 
 function isoInDays(days: number) {
   return new Date(Date.now() + days * 24 * 60 * 60_000).toISOString();
+}
+
+function isoInDaysAtMinute(days: number) {
+  const timestamp = Date.now() + days * 24 * 60 * 60_000;
+  return new Date(Math.floor(timestamp / 60_000) * 60_000).toISOString();
+}
+
+function japanDateInDays(days: number) {
+  return new Date(Date.now() + days * 24 * 60 * 60_000 + 9 * 60 * 60_000).toISOString().slice(0, 10);
+}
+
+function concertDetailOn(date: string) {
+  return { ...concertDetail, date };
 }
 
 function application(overrides: Partial<TicketApplication> = {}): TicketApplication {
@@ -127,6 +140,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 describe("W04 ticket application screen privacy and seat selection", () => {
@@ -233,9 +247,80 @@ describe("W04 ticket application screen privacy and seat selection", () => {
     expect(await screen.findByText("入金期限を確かめてください。")).toBeTruthy();
   });
 
-  it("moves through three steps while keeping the ticket preview in sync", async () => {
+  it("shows API date rejection reasons with their field names", async () => {
     const api = apiFor("user-b", {
       concert: vi.fn(async () => concertDetail),
+      createTicketApplication: vi.fn(async () => {
+        throw new RegistrationError(422, "invalid_input", [
+          { path: "paymentDeadline", code: "past" },
+          { path: "pickupStartsAt", code: "after_concert" },
+          { path: "pickupStartsAt", code: "before_result" },
+        ]);
+      }),
+    });
+    renderWithAccount(`/groups/g/ticket-applications/new?concertId=${concert.id}`, "/groups/:groupId/ticket-applications/new", <NewTicketApplicationScreen />, api);
+    await moveTicketFormToReview();
+    fireEvent.click(await screen.findByRole("button", { name: "保存" }));
+    expect(await screen.findByText(/入金期限は、今の時刻より後の日時を入れてください。/u)).toBeTruthy();
+    expect(screen.getByText(/受取開始日時は、公演日までの日時を入れてください。/u)).toBeTruthy();
+    expect(screen.getByText(/受取開始日時は、結果発表日時と同じか後の日時を入れてください。/u)).toBeTruthy();
+  });
+
+  it("shows date errors before saving and keeps the form on the date step", async () => {
+    const create = vi.fn(async () => application());
+    const api = apiFor("user-b", {
+      concert: vi.fn(async () => concertDetailOn(japanDateInDays(20))),
+      createTicketApplication: create,
+    });
+    renderWithAccount(`/groups/g/ticket-applications/new?concertId=${concert.id}`, "/groups/:groupId/ticket-applications/new", <NewTicketApplicationScreen />, api);
+    fireEvent.click(await screen.findByRole("button", { name: "次へ" }));
+
+    fireEvent.change(await screen.findByLabelText("入金期限"), { target: { value: japanInputValue(isoInDays(-1)) } });
+    expect(await screen.findByText("入金期限は、今の時刻より後の日時を入れてください。")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "次へ" }));
+    expect(screen.getByRole("heading", { name: "日付" })).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("入金期限"), { target: { value: japanInputValue(isoInDays(2)) } });
+    fireEvent.change(screen.getByLabelText("結果発表日時"), { target: { value: japanInputValue(isoInDays(3)) } });
+    expect(await screen.findByText("入金期限は、結果発表日時と同じか後の日時を入れてください。")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("受取開始日時"), { target: { value: japanInputValue(isoInDays(21)) } });
+    expect(await screen.findByText("受取開始日時は、公演日までの日時を入れてください。")).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("入金期限"), { target: { value: japanInputValue(isoInDays(4)) } });
+    fireEvent.change(screen.getByLabelText("受取開始日時"), { target: { value: japanInputValue(isoInDays(10)) } });
+    await waitFor(() => expect(screen.queryByText(/公演日までの日時を入れてください。/u)).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "次へ" }));
+    expect(await screen.findByRole("heading", { name: "確認" })).toBeTruthy();
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("keeps an unchanged expired deadline editable when only the seat changes", async () => {
+    const expired = application({
+      resultAnnouncedAt: null,
+      paymentDeadline: new Date(Date.parse(isoInDaysAtMinute(-1)) + 30_123).toISOString(),
+      pickupStartsAt: null,
+    });
+    const update = vi.fn<Api["updateTicketApplication"]>(async () => expired);
+    const api = apiFor("user-b", {
+      ticketApplication: vi.fn(async () => expired),
+      concert: vi.fn(async () => concertDetailOn(japanDateInDays(20))),
+      updateTicketApplication: update,
+    });
+    renderWithAccount(`/groups/g/ticket-applications/${expired.id}?edit=1`, "/groups/:groupId/ticket-applications/:applicationId", <TicketApplicationScreen />, api);
+    await moveTicketFormToReview();
+    expect(screen.queryByText(/今の時刻より後の日時を入れてください。/u)).toBeNull();
+    fireEvent.change(await screen.findByLabelText("座席・整理番号"), { target: { value: "Aブロック 12番" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(update).toHaveBeenCalled());
+    const patch = update.mock.calls[0]?.[2];
+    if (patch === undefined) throw new Error("ticket application patch is missing");
+    expect(patch.paymentDeadline).toBe(expired.paymentDeadline);
+    expect(patch.seatOrEntryNumber).toBe("Aブロック 12番");
+  });
+
+  it("moves through three steps while keeping the ticket preview in sync", async () => {
+    const api = apiFor("user-b", {
+      concert: vi.fn(async () => concertDetailOn(japanDateInDays(20))),
       createTicketApplication: vi.fn(async () => application()),
     });
     renderWithAccount(`/groups/g/ticket-applications/new?concertId=${concert.id}`, "/groups/:groupId/ticket-applications/new", <NewTicketApplicationScreen />, api);
@@ -244,10 +329,11 @@ describe("W04 ticket application screen privacy and seat selection", () => {
     expect(screen.queryByLabelText("入金期限")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "次へ" }));
     expect(document.activeElement).toBe(screen.getByRole("heading", { name: "日付" }));
-    fireEvent.change(await screen.findByLabelText("入金期限"), { target: { value: "2027-01-10T21:00" } });
+    const deadlineInput = japanInputValue(isoInDays(9));
+    fireEvent.change(await screen.findByLabelText("入金期限"), { target: { value: deadlineInput } });
     fireEvent.click(screen.getByRole("button", { name: "次へ" }));
     expect(document.activeElement).toBe(screen.getByRole("heading", { name: "確認" }));
-    expect(await screen.findByText(/1\/10（日） 21:00/u)).toBeTruthy();
+    expect(await screen.findByText(formatJapanDateTime(japanInputToIso(deadlineInput) ?? ""))).toBeTruthy();
     fireEvent.change(screen.getByLabelText("座席・整理番号"), { target: { value: "Aブロック 12番" } });
     expect(within(screen.getByRole("region", { name: "確認" })).getByDisplayValue("Aブロック 12番")).toBeTruthy();
   });
@@ -256,7 +342,7 @@ describe("W04 ticket application screen privacy and seat selection", () => {
     const longSaleName = "長い受付名".repeat(13).slice(0, 100);
     const longSeat = "長い座席番号".repeat(29).slice(0, 200);
     const api = apiFor("user-b", {
-      concert: vi.fn(async () => concertDetail),
+      concert: vi.fn(async () => concertDetailOn(japanDateInDays(20))),
       createTicketApplication: vi.fn(async () => application()),
     });
     renderWithAccount(`/groups/g/ticket-applications/new?concertId=${concert.id}`, "/groups/:groupId/ticket-applications/new", <NewTicketApplicationScreen />, api);
@@ -266,10 +352,11 @@ describe("W04 ticket application screen privacy and seat selection", () => {
     fireEvent.click(screen.getByLabelText("スマートチケット"));
     fireEvent.click(screen.getByLabelText("当選"));
     fireEvent.click(screen.getByRole("button", { name: "次へ" }));
-    fireEvent.change(await screen.findByLabelText("入金期限"), { target: { value: "2020-01-01T21:00" } });
-    expect(within(screen.getByRole("region", { name: "申込の内容" })).getByText("期限切れ")).toBeTruthy();
+    fireEvent.change(await screen.findByLabelText("入金期限"), { target: { value: japanInputValue(isoInDays(1 / 24)) } });
     fireEvent.click(screen.getByRole("button", { name: "次へ" }));
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 2 * 60 * 60_000);
     fireEvent.change(await screen.findByLabelText("座席・整理番号"), { target: { value: longSeat } });
+    expect(within(screen.getByRole("region", { name: "申込の内容" })).getByText("期限切れ")).toBeTruthy();
 
     const review = screen.getByRole("region", { name: "確認" });
     expect(review.textContent).toContain(longSaleName);

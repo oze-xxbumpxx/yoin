@@ -13,6 +13,7 @@ const migrations = "db/migrations";
 const start = Date.UTC(2027, 0, 1);
 const origin = "https://yoin.test";
 const hour = 60 * 60_000;
+const day = 24 * hour;
 let sqlite: DatabaseSync;
 let sendSqlite: DatabaseSync;
 let db: GroupDatabase;
@@ -256,6 +257,211 @@ describe("A08 ticket application API authorization, validation and idempotency",
     });
   });
 
+  it("rejects payment and pickup datetimes at or before now and accepts future or empty values", async () => {
+    const response = await api("createTicketApplication", {
+      input: inputFor({
+        resultAnnouncedAt: null,
+        paymentDeadline: new Date(now).toISOString(),
+        pickupStartsAt: new Date(now - 1).toISOString(),
+      }),
+    });
+    expect(response.status).toBe(422);
+    expect(response.body).toMatchObject({
+      code: "invalid_input",
+      errors: [
+        { path: "paymentDeadline", code: "past" },
+        { path: "pickupStartsAt", code: "past" },
+      ],
+    });
+    expect(count("ticket_ticket_applications")).toBe(0);
+
+    const future = await create({
+      resultAnnouncedAt: null,
+      paymentDeadline: new Date(now + 1).toISOString(),
+      pickupStartsAt: null,
+    });
+    expect(future.response.status).toBe(201);
+    const empty = await create({ resultAnnouncedAt: null, paymentDeadline: null, pickupStartsAt: null });
+    expect(empty.response.status).toBe(201);
+  });
+
+  it("keeps the concert day and the result time as boundaries and rejects dates outside them", async () => {
+    const concertDate = sqlite.prepare("SELECT date FROM catalog_concerts WHERE id = ?").get(concertId)?.date as string;
+    const concertDayEnd = `${concertDate}T23:59:59+09:00`;
+    const concertDay = await create({
+      resultAnnouncedAt: null,
+      paymentDeadline: concertDayEnd,
+      pickupStartsAt: concertDayEnd,
+    });
+    expect(concertDay.response.status).toBe(201);
+
+    const [year, month, date] = concertDate.split("-").map(Number);
+    const nextDate = new Date(Date.UTC(year, month - 1, date + 1)).toISOString().slice(0, 10);
+    const afterConcert = await api("createTicketApplication", {
+      input: inputFor({ resultAnnouncedAt: null, paymentDeadline: `${nextDate}T00:00:00+09:00` }),
+    });
+    expect(afterConcert.status).toBe(422);
+    expect(afterConcert.body).toMatchObject({
+      code: "invalid_input",
+      errors: [{ path: "paymentDeadline", code: "after_concert" }],
+    });
+
+    const resultAt = now + 5 * day;
+    const beforeResult = await api("createTicketApplication", {
+      input: inputFor({
+        resultAnnouncedAt: new Date(resultAt).toISOString(),
+        paymentDeadline: new Date(resultAt - 1).toISOString(),
+        pickupStartsAt: null,
+      }),
+    });
+    expect(beforeResult.status).toBe(422);
+    expect(beforeResult.body).toMatchObject({
+      code: "invalid_input",
+      errors: [{ path: "paymentDeadline", code: "before_result" }],
+    });
+    const sameTime = await create({
+      resultAnnouncedAt: new Date(resultAt).toISOString(),
+      paymentDeadline: new Date(resultAt).toISOString(),
+      pickupStartsAt: new Date(resultAt).toISOString(),
+    });
+    expect(sameTime.response.status).toBe(201);
+  });
+
+  it("keeps an unchanged expired deadline editable and rejects it only when the value changes", async () => {
+    const deadline = now + hour;
+    const { input, response } = await create({
+      status: "won",
+      resultAnnouncedAt: null,
+      paymentDeadline: new Date(deadline).toISOString(),
+      pickupStartsAt: null,
+    });
+    expect(response.status).toBe(201);
+    vi.mocked(Date.now).mockReturnValue(deadline + 1);
+
+    const detail = await api("ticketApplication", { as: "b", resourceId: input.id });
+    expect(detail.status).toBe(200);
+    const current = detail.body as {
+      resultAnnouncedAt: string | null; paymentDeadline: string | null; pickupStartsAt: string | null;
+    };
+    const saved = await patch(input.id, {
+      seatOrEntryNumber: "A12",
+      resultAnnouncedAt: current.resultAnnouncedAt,
+      paymentDeadline: current.paymentDeadline,
+      pickupStartsAt: current.pickupStartsAt,
+    });
+    expect(saved.status).toBe(200);
+    expect(saved.body).toMatchObject({ seatOrEntryNumber: "A12" });
+
+    const rejected = await patch(input.id, {
+      seatOrEntryNumber: "B34",
+      paymentDeadline: new Date(deadline - 1).toISOString(),
+    });
+    expect(rejected.status).toBe(422);
+    expect(rejected.body).toMatchObject({
+      code: "invalid_input",
+      errors: [{ path: "paymentDeadline", code: "past" }],
+    });
+    expect(sqlite.prepare("SELECT seat_or_entry_number AS seatOrEntryNumber FROM ticket_ticket_applications WHERE id = ?")
+      .get(input.id)).toMatchObject({ seatOrEntryNumber: "A12" });
+  });
+
+  it("checks before_result when either side changes and after_concert only when the deadline changes", async () => {
+    const resultAt = now + 2 * day;
+    const paymentAt = now + 5 * day;
+    const { input, response } = await create({
+      resultAnnouncedAt: new Date(resultAt).toISOString(),
+      paymentDeadline: new Date(paymentAt).toISOString(),
+      pickupStartsAt: null,
+    });
+    expect(response.status).toBe(201);
+
+    const resultAfterPayment = new Date(paymentAt + hour).toISOString();
+    const rejected = await patch(input.id, { resultAnnouncedAt: resultAfterPayment });
+    expect(rejected.status).toBe(422);
+    expect(rejected.body).toMatchObject({
+      code: "invalid_input",
+      errors: [{ path: "paymentDeadline", code: "before_result" }],
+    });
+    expect(sqlite.prepare("SELECT result_announced_at AS resultAnnouncedAt FROM ticket_ticket_applications WHERE id = ?")
+      .get(input.id)).toMatchObject({ resultAnnouncedAt: resultAt });
+
+    const movedTogether = await patch(input.id, {
+      resultAnnouncedAt: resultAfterPayment,
+      paymentDeadline: new Date(paymentAt + 2 * hour).toISOString(),
+    });
+    expect(movedTogether.status).toBe(200);
+
+    const concertDateBeforePayment = new Date(paymentAt + 2 * hour + 9 * hour - day).toISOString().slice(0, 10);
+    sqlite.prepare("UPDATE catalog_concerts SET date = ? WHERE id = ?").run(concertDateBeforePayment, concertId);
+    const detail = await api("ticketApplication", { as: "b", resourceId: input.id });
+    const current = detail.body as { resultAnnouncedAt: string | null; paymentDeadline: string | null; pickupStartsAt: string | null };
+    const unrelatedEdit = await patch(input.id, {
+      saleName: "日付は変えない",
+      resultAnnouncedAt: current.resultAnnouncedAt,
+      paymentDeadline: current.paymentDeadline,
+      pickupStartsAt: current.pickupStartsAt,
+    });
+    expect(unrelatedEdit.status).toBe(200);
+    const changedDeadline = await patch(input.id, { paymentDeadline: new Date(paymentAt + 3 * hour).toISOString() });
+    expect(changedDeadline.status).toBe(422);
+    expect(changedDeadline.body).toMatchObject({
+      code: "invalid_input",
+      errors: [{ path: "paymentDeadline", code: "after_concert" }],
+    });
+  });
+
+  it("replays an identical create without revalidating dates after time or the concert date changes", async () => {
+    const deadline = now + hour;
+    const input = inputFor({
+      status: "won",
+      resultAnnouncedAt: null,
+      paymentDeadline: new Date(deadline).toISOString(),
+      pickupStartsAt: null,
+    });
+    const first = await api("createTicketApplication", { as: "b", input });
+    expect(first.status).toBe(201);
+    vi.mocked(Date.now).mockReturnValue(deadline);
+    const japanDateBeforeDeadline = new Date(deadline + 9 * hour - day).toISOString().slice(0, 10);
+    sqlite.prepare("UPDATE catalog_concerts SET date = ? WHERE id = ?").run(japanDateBeforeDeadline, concertId);
+
+    const second = await api("createTicketApplication", { as: "b", input });
+    expect(second.status).toBe(200);
+    expect(second.body).toMatchObject({ id: input.id, displayStatus: "expired" });
+    expect(count("ticket_ticket_applications")).toBe(1);
+  });
+
+  it("returns stale_version before validating dates in a patch from an old version", async () => {
+    const oldDeadline = now + hour;
+    const oldDeadlineText = new Date(oldDeadline).toISOString();
+    const { input, response } = await create({
+      status: "won",
+      resultAnnouncedAt: null,
+      paymentDeadline: oldDeadlineText,
+      pickupStartsAt: null,
+    });
+    expect(response.status).toBe(201);
+    const staleUpdatedAt = (response.body as { updatedAt: string }).updatedAt;
+
+    const extended = await patch(input.id, { paymentDeadline: new Date(now + 2 * hour).toISOString() });
+    expect(extended.status).toBe(200);
+    vi.mocked(Date.now).mockReturnValue(oldDeadline + 1);
+
+    const stale = await api("updateTicketApplication", {
+      as: "b", resourceId: input.id, method: "PATCH",
+      input: {
+        seatOrEntryNumber: "A12",
+        resultAnnouncedAt: null,
+        paymentDeadline: oldDeadlineText,
+        pickupStartsAt: null,
+        updatedAt: staleUpdatedAt,
+      },
+    });
+    expect(stale.status).toBe(409);
+    expect(stale.body).toMatchObject({ code: "stale_version" });
+    expect(sqlite.prepare("SELECT payment_deadline AS paymentDeadline, seat_or_entry_number AS seatOrEntryNumber FROM ticket_ticket_applications WHERE id = ?")
+      .get(input.id)).toMatchObject({ paymentDeadline: now + 2 * hour, seatOrEntryNumber: null });
+  });
+
   it("requires the editing version and rejects a patch from an old version without changing deadlines or reminders", async () => {
     const deadline = Date.UTC(2027, 0, 10, 12);
     const deadlineText = new Date(deadline).toISOString();
@@ -297,7 +503,11 @@ describe("A08 ticket application API authorization, validation and idempotency",
 
     const before = await api("ticketApplication", { as: "b", resourceId: input.id });
     const changed = await api("createTicketApplication", {
-      as: "b", input: { ...input, resultAnnouncedAt: "2027-01-06T12:00:00+09:00" },
+      as: "b", input: {
+        ...input,
+        resultAnnouncedAt: "2027-01-06T12:00:00+09:00",
+        paymentDeadline: new Date(now - hour).toISOString(),
+      },
     });
     expect(changed.status).toBe(409);
     expect(changed.body).toMatchObject({ code: "id_conflict" });
@@ -363,10 +573,15 @@ describe("A08 ticket application API authorization, validation and idempotency",
   });
 
   it("computes expired and pickup availability at the exact deadline", async () => {
-    const deadline = new Date(start).toISOString();
-    const { response } = await create({ status: "won", resultAnnouncedAt: null, paymentDeadline: deadline, pickupStartsAt: deadline });
+    const deadline = start + hour;
+    const deadlineText = new Date(deadline).toISOString();
+    const { input, response } = await create({
+      status: "won", resultAnnouncedAt: null, paymentDeadline: deadlineText, pickupStartsAt: deadlineText,
+    });
     expect(response.status).toBe(201);
-    expect(response.body).toMatchObject({ displayStatus: "expired", pickupAvailable: true });
+    vi.mocked(Date.now).mockReturnValue(deadline);
+    const detail = await api("ticketApplication", { as: "b", resourceId: input.id });
+    expect(detail.body).toMatchObject({ displayStatus: "expired", pickupAvailable: true });
   });
 });
 
@@ -791,9 +1006,12 @@ describe("N02 ticket status state machine properties", () => {
   });
 
   it("does not store expired and still allows won to become paid after the deadline", async () => {
-    const { input } = await create({
-      status: "won", resultAnnouncedAt: null, paymentDeadline: new Date(start - 1).toISOString(),
+    const deadline = start + hour;
+    const { input, response } = await create({
+      status: "won", resultAnnouncedAt: null, paymentDeadline: new Date(deadline).toISOString(),
     });
+    expect(response.status).toBe(201);
+    vi.mocked(Date.now).mockReturnValue(deadline + 1);
     const detail = await api("ticketApplication", { as: "b", resourceId: input.id });
     expect(detail.body).toMatchObject({ status: "won", displayStatus: "expired" });
     const paid = await api("changeTicketApplicationStatus", { as: "b", resourceId: input.id, method: "PUT", input: { status: "paid" } });
