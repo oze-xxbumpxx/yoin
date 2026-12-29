@@ -4,6 +4,7 @@ import { useNavigate } from "react-router";
 import { BackButton } from "../components/ui/back-button";
 import { Button } from "../components/ui/button";
 import { useAccount } from "./account-provider";
+import { FaqEntryLink, FaqScreen } from "./faq";
 import { formatTicketDate } from "./concert-utils";
 import { clearLastGroup } from "./group-storage";
 import { currentPushEndpoint, unsubscribeCurrentPushDevice } from "./push-client";
@@ -182,6 +183,7 @@ export function Withdrawal({ onBack }: { onBack: () => void }) {
   const [retry, setRetry] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [uncertain, setUncertain] = useState(false);
+  const [faqOpen, setFaqOpen] = useState(false);
 
   useEffect(() => {
     if (api === null) return;
@@ -230,6 +232,7 @@ export function Withdrawal({ onBack }: { onBack: () => void }) {
   }
 
   const exact = phrase === confirmationPhrase;
+  if (faqOpen) return <FaqScreen onBack={() => setFaqOpen(false)} />;
   return (
     <RegistrationScreen title="退会する" group header={<WithdrawalHeader onBack={onBack} />}>
       <LoadError message={loadError} />
@@ -253,6 +256,7 @@ export function Withdrawal({ onBack }: { onBack: () => void }) {
               }}
             />
             <Notice message={message} />
+            <FaqEntryLink disabled={pending} onOpen={() => setFaqOpen(true)} />
             {uncertain ? (
               <Button className="w-full" onClick={proceedToLogin}>ログインへ進む</Button>
             ) : (
