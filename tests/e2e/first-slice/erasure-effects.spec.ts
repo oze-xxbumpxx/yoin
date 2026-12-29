@@ -38,6 +38,7 @@ type ErasureScenario = {
   futureConcertTitle: string;
   ownerPastAttendanceId: string;
   memberPastAttendanceId: string;
+  ownerFutureAttendanceId: string;
   memberFutureAttendanceId: string;
   memberApplicationId: string;
   ownerApplicationId: string;
@@ -260,6 +261,7 @@ async function createErasureScenario(browser: Browser, label: string): Promise<E
       futureConcertTitle,
       ownerPastAttendanceId,
       memberPastAttendanceId,
+      ownerFutureAttendanceId,
       memberFutureAttendanceId,
       memberApplicationId,
       ownerApplicationId,
@@ -408,8 +410,8 @@ async function expectMemberSnapshotScreen(scenario: ErasureScenario): Promise<vo
   await expect(memberPage.getByRole("link", { name: new RegExp(scenario.pastConcertTitle, "u") })).toBeVisible();
   await expect(memberPage.getByText("以前のグループ")).toBeVisible();
   await memberPage.goto(`${origin}/me/attendances?tab=upcoming`);
-  await expect(memberPage.getByRole("link", { name: new RegExp(scenario.futureConcertTitle, "u") })).toHaveCount(0);
   await expect(memberPage.getByText("これからの参戦はありません。")).toBeVisible();
+  await expect(memberPage.getByRole("link", { name: new RegExp(scenario.futureConcertTitle, "u") })).toHaveCount(0);
 }
 
 test("G-07: 外すと、残ったメンバーの画面で対象のデータだけが消える", async ({ browser }) => {
@@ -493,6 +495,8 @@ test("G-06: 解散すると、写しだけが残り、品目と画像と申込�
     expect(countRows(`SELECT count(*) AS count FROM catalog_drafts WHERE group_id = ${group}`)).toBe(0);
     expect(countRows(`SELECT count(*) AS count FROM merch_drafts WHERE group_id = ${group}`)).toBe(0);
     expect(countRows(`SELECT count(*) AS count FROM attendance_attendances WHERE group_id = ${group} AND concert_id IS NOT NULL`)).toBe(0);
+    expect(countRows(`SELECT count(*) AS count FROM attendance_attendances WHERE id = ${sqlText(scenario.ownerFutureAttendanceId)}`)).toBe(0);
+    expect(countRows(`SELECT count(*) AS count FROM attendance_attendances WHERE id = ${sqlText(scenario.memberFutureAttendanceId)}`)).toBe(0);
     expect(countRows(`SELECT count(*) AS count FROM merch_object_deletions WHERE object_key = ${sqlText(scenario.imageKey)}`)).toBe(1);
     expect(localR2ObjectKeys()).not.toContain(scenario.imageKey);
 
@@ -510,6 +514,7 @@ test("G-06: 解散すると、写しだけが残り、品目と画像と申込�
       await expect(page.getByRole("link", { name: new RegExp(scenario.pastConcertTitle, "u") })).toBeVisible();
       await expect(page.getByText("以前のグループ")).toBeVisible();
       await page.goto(`${origin}/me/attendances?tab=upcoming`);
+      await expect(page.getByText("これからの参戦はありません。")).toBeVisible();
       await expect(page.getByRole("link", { name: new RegExp(scenario.futureConcertTitle, "u") })).toHaveCount(0);
     }
   } finally {
