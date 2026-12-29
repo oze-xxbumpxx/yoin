@@ -6,7 +6,7 @@
 
 番号は出典へのリンクで、論点の記録は`<機能名>/<論点のid>`、ADRは`ADR-0008/3`の形。ADRの選んだ案と推奨と同じかは、ADRの本文と論点の記録にある。
 
-## 大関さんの決定（257件）
+## 大関さんの決定（260件）
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
@@ -113,6 +113,9 @@
 | [dev-tools/foundation-issue-planning-order](../discussions/dev-tools.md) |  | 土台のIssueをいつ作るか | 実装計画と試験計画を先に書き、マージ後に計画から土台のIssueを作り直す。 |  | 2026-11-24 |
 | [diff-size/ds-plan](../discussions/diff-size.md) | 暗黙知 | 実装計画に、1つのタスクの大きさの目安を書くか | A）書く（新しく書く行は1タスク400行までを目安にし、ファイルを分けるだけの変更は別のタスクにする） | 同じ | 2026-12-14 |
 | [diff-size/ds-remove-size-gate](../discussions/diff-size.md) | 設計判断 | 品質確認と修復の400行の上限を残すか | A）CIの`diff-size`と修復の`over-400`を外し、大きいPRでもCIと自動修復を進める | 同じ | 2026-12-14 |
+| [faq/faq-place](../discussions/faq.md) | 画面の体験 | よくある質問を、アプリのどこに置くか | A）「よくある質問」の画面を足し、「自分」の「使い方」の下に行を置く | 同じ | 2026-12-29 |
+| [faq/faq-entry](../discussions/faq.md) | 画面の体験 | 確かめの画面からも開けるようにするか | A）「自分」に加えて、確かめの画面にも「よくある質問を見る」を置く | 同じ | 2026-12-29 |
+| [faq/screen-faq](../discussions/faq.md) | 画面の体験 | よくある質問の画面は、どう組むか | A）上に操作ごとの早見の札、下に押すと開く質問を並べる | 同じ | 2026-12-29 |
 | [first-slice-cloudflare/fs-env](../discussions/first-slice-cloudflare.md) | 設計判断 | 結合検証と本番を分けるか | A）本番だけにする。PRごとにCIと手元のD1で確かめ、iPhoneへの通知は本番で確かめる | 同じ | 2026-11-28 |
 | [first-slice-cloudflare/fs-domain](../discussions/first-slice-cloudflare.md) | 設計判断 | あとで替えられないドメインをどれにするか | A）`workers.dev`の名前を使う（例: `yoin.<アカウントの名前>.workers.dev`） | 同じ | 2026-11-28 |
 | [first-slice-cloudflare/fs-owner-setup](../discussions/first-slice-cloudflare.md) | アプリの決まり | 最初のオーナーをどう作るか | A）大関さんがsecretに置いた合言葉で、はじめの画面から1回だけ登録できるようにする | 同じ | 2026-11-28 |
