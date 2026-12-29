@@ -422,7 +422,7 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
 function FoldedSection({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
     <details className="rounded-2xl bg-card p-4">
-      <summary className="flex min-h-11 cursor-pointer items-center rounded-lg focus-visible:outline-2 focus-visible:outline-ring">
+      <summary data-press-kind="row" className="flex min-h-11 cursor-pointer items-center rounded-lg focus-visible:outline-2 focus-visible:outline-ring">
         <h2 id={id} className="text-xl font-bold">{title}</h2>
       </summary>
       <div className="space-y-3 pt-3">
@@ -609,7 +609,7 @@ function ColorPicker({ legend, name, value, onChange }: {
   return <fieldset>
     <legend className="text-[13px] font-bold">{legend}</legend>
     <div className="mt-2 flex flex-wrap gap-2">
-      {artistColors.map((color) => <label key={color} className="grid min-h-11 min-w-11 cursor-pointer place-items-center rounded-full focus-within:outline-2 focus-within:outline-ring">
+      {artistColors.map((color) => <label key={color} data-press-kind="icon" className="grid min-h-11 min-w-11 cursor-pointer place-items-center rounded-full focus-within:outline-2 focus-within:outline-ring">
         <input type="radio" className="sr-only" name={name} value={color} checked={value === color} onChange={() => onChange(color)} />
         <span aria-hidden="true" className={`size-8 rounded-full border-2 ${value === color ? "border-foreground" : "border-transparent"}`} style={{ backgroundColor: color }} />
         <span className="sr-only">{color}</span>

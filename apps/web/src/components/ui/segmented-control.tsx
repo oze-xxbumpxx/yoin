@@ -39,6 +39,7 @@ export function SegmentedControl<T extends string>({ label, options, value, onVa
             ref={(button) => { buttonRefs.current[index] = button; }}
             type="button"
             role="radio"
+            data-press-kind="row"
             aria-checked={selected}
             tabIndex={selected ? 0 : -1}
             className={cn("min-h-11 rounded-[10px] px-3 text-[15px] font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring", selected ? "bg-border text-foreground" : "text-muted-foreground hover:text-foreground")}

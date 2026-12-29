@@ -1,15 +1,34 @@
 /* 押せる所の反応。`data-tapped`は`press-feedback.ts`が付ける。
    ユーティリティのtransitionより優先するため、レイヤーの外に置く */
 :where(button, a[href], summary, [role="button"], label:has(input[type="radio"], input[type="checkbox"], input[type="file"])) {
-  transition: outline-color 220ms ease-out, opacity 220ms ease-out, filter 150ms ease, color 150ms ease, background-color 150ms ease, border-color 150ms ease;
+  transition: transform 220ms cubic-bezier(.2,.8,.2,1), filter 220ms cubic-bezier(.2,.8,.2,1), opacity 220ms cubic-bezier(.2,.8,.2,1), color 220ms cubic-bezier(.2,.8,.2,1), background-color 220ms cubic-bezier(.2,.8,.2,1), border-color 220ms cubic-bezier(.2,.8,.2,1);
 }
 
-/* 大きさは変えない。縮めると、端を押したときに指が要素の外になり、クリックが届かない */
 [data-tapped] {
-  outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
-  outline-offset: -2px;
-  opacity: 0.6;
-  transition-duration: 0ms;
+  transition-duration: 60ms;
+}
+
+[data-tapped][data-tapped-kind="primary"] {
+  transform: scale(.965);
+  filter: brightness(.9);
+}
+
+[data-tapped][data-tapped-kind="filled"] {
+  transform: scale(.965);
+  filter: brightness(1.1);
+}
+
+[data-tapped][data-tapped-kind="icon"] {
+  transform: scale(.88);
+  filter: brightness(1.1);
+}
+
+[data-tapped][data-tapped-kind="row"] {
+  background-color: var(--field-focus);
+}
+
+[data-tapped][data-tapped-kind="text"] {
+  opacity: .45;
 }
 
 /* 足したばかりの行を一度だけ光らせる */
@@ -25,5 +44,9 @@
 
 @media (prefers-reduced-motion: reduce) {
   .row-added { animation: none; }
-  :where(button, a[href], summary, [role="button"], label) { transition: none; }
+  :where(button, a[href], summary, [role="button"], label:has(input[type="radio"], input[type="checkbox"], input[type="file"])) { transition: none; }
+  [data-tapped] { transition: none; }
+  [data-tapped][data-tapped-kind="primary"],
+  [data-tapped][data-tapped-kind="filled"],
+  [data-tapped][data-tapped-kind="icon"] { transform: none; }
 }
