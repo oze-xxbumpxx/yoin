@@ -328,7 +328,7 @@
 | [first-slice/aborted-revocation-retention-start](../discussions/first-slice.md) | 設計判断 | 中止した失効の記録の90日をどこから数えるか | A）中止した記録は、作った時刻から90日で消す | （推奨で仮に決めた） |  |
 | [first-slice/push-redirect-status-retry](../discussions/first-slice.md) | 設計判断 | Pushサービスの3xx応答をどう扱うか | A）一時失敗として送り直す | （推奨で仮に決めた） |  |
 | [first-slice/push-service-ttl](../discussions/first-slice.md) | 設計判断 | Pushサービスに通知をどのくらい預けるか | A）送信を始めた時刻から`recover_until`までの残り秒数を`TTL`にする | （推奨で仮に決めた） |  |
-| [legal-docs/liability-cap](../discussions/legal-docs.md) | 設計判断 | 軽い過失で損害が出たときの賠償に、上限を置くか | A）1万円を上限にする | （推奨で仮に決めた） |  |
+| [legal-docs/liability-cap](../discussions/legal-docs.md) | 設計判断 | 軽い過失で損害が出たときの賠償に、上限を置くか | B）上限の金額は置かず、直接かつ通常の損害に限る | （推奨で仮に決めた） |  |
 | [merch/md-image-cache-actual](../discussions/merch.md) | 設計判断 | 画像の応答が`no-store`に書き換わることを、受け入れるか | A）いまの`no-store`を受け入れ、設計と試験の書き方を実際に合わせる | （推奨で仮に決めた） | 2026-12-24 |
 | [merch/mp-image-unavailable-copy](../discussions/merch.md) | 画面の体験 | R2の読み書きに失敗したときの共通画面文を、どうするか | A）「写真を読み書きできませんでした。しばらくしてからやり直してください。」にする | （推奨で仮に決めた） | 2026-12-20 |
 | [merch/mp-image-confirmation-retry-started-at](../discussions/merch.md) | 設計判断 | 確定中の行をやり直すとき、started_atをどうするか | A）確定中の行は1つに保ち、やり直しのたびに`started_at`をその回の時刻へ更新する。APIは自分の`batch()`に書いた時刻を使う | （推奨で仮に決めた） | 2026-12-21 |
