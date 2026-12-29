@@ -266,8 +266,8 @@ test("T-03: 入金期限と受取開始の通知が申込者の端末だけに�
     const concertTitle = "E2E通知公演 T03";
     const concertUrl = await createConcertThroughScreen(fixture.member.page, fixture.groupId, concertTitle);
     const saleName = "E2E通知受付 T03";
-    const paymentDeadlineInput = japanDateTimeInput(26 * hour);
-    const pickupStartsAtInput = japanDateTimeInput(30 * hour);
+    const paymentDeadlineInput = japanDateTimeInput(50 * hour);
+    const pickupStartsAtInput = japanDateTimeInput(54 * hour);
     const paymentDeadline = japanTimestampFromInput(paymentDeadlineInput);
     const pickupStartsAt = japanTimestampFromInput(pickupStartsAtInput);
     const applicationUrl = await createTicketApplicationThroughScreen(fixture.member.page, concertUrl, {
