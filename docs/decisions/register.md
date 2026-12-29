@@ -271,7 +271,7 @@
 | [verification-pipeline/count-escapes](../discussions/verification-pipeline.md) | 設計判断 | 見逃しと誤検知を、どう数えるか | A）機械が数える。見逃しの候補は、マージから14日以内の`fix:`、`fix(`、`Revert`、`revert:`で、同じファイルを1つ以上変えたPRである。ラベル`not-escape`が無い限り数える。規則で見えない分は、任意のIssueも数える。誤検知は、同じコミットで`Quality`が失敗したあと再実行で成功したものと、ラベル`false-positive`である。`size-exception`は数えない。広げる月は、見逃し0件、誤検知率20%以下、`Quality`が失敗したPRが5件以上、見本の見逃し0件である。見逃し0件の判定は、測る月が終わってから14日後にする。月の終わりにマージされたPRも、14日を全部数える。広げるかは持ち主が決める。この段階では変数を作らない | 同じ | 2026-12-05 |
 | [verification-pipeline/guard-tests](../discussions/verification-pipeline.md) | 設計判断 | 安全を守る試験と、行を減らす変更を、自動マージするか | A）自動マージ、レビューの判定、hookを守る試験と`tests/ci/`は対象外にする。ファイルの削除と、試験で削除行が追加行より多い変更は、人がマージする | 同じ | 2026-12-07 |
 
-## AIの仮決定（65件）
+## AIの仮決定（68件）
 
 大関さんが異議なしで承認するか、PRのマージで決定に移るまで、決まったこととして扱わない。
 
@@ -342,6 +342,9 @@
 | [merch/mc22-entry-summary-failure](../discussions/merch.md) | 画面の体験 | S-07で入口の数を読めないとき、入口をどう出すか | A）数を読めるまでは、または読めなかったときは、数なしの「グッズ」の入口を出し、S-15へは進めるようにする | （推奨で仮に決めた） | 2026-12-22 |
 | [merch/mc-requested-empty-copy](../discussions/merch.md) | 画面の体験 | 頼んだ物が0件のときの案内文をどうするか | A）見出しを「頼んだ物はありません」、説明を「自分が頼んだ品目がここに並びます。」にし、「買う物」と同じ`EmptyState`と袋の印を使う | （推奨で仮に決めた） | 2026-12-28 |
 | [studio-design/studio-days-left](../discussions/studio-design.md) | アプリの決まり | 「あと○日」をどう数えるか | A）日本時間の今日の日付から公演日までの日数で数え、当日は「本日」にする | （推奨で仮に決めた） | 2026-12-19 |
+| [ticket-dates/keep-past](../discussions/ticket-dates.md) | アプリの決まり | 直すときに、変えていない過去の日時はそのまま保存できるか | A）そのまま保存できる。変えた日時だけを確かめる | （推奨で仮に決めた） |  |
+| [ticket-dates/past-result](../discussions/ticket-dates.md) | アプリの決まり | 結果発表日時は、過去でも入れられるままにするか | A）過去でも入れられる | （推奨で仮に決めた） |  |
+| [ticket-dates/past-concert](../discussions/ticket-dates.md) | アプリの決まり | 公演の日付は、過去でも入れられるままにするか | A）過去でも入れられる | （推奨で仮に決めた） |  |
 
 ## 置き換えた決定（67件）
 
