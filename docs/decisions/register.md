@@ -6,7 +6,7 @@
 
 番号は出典へのリンクで、論点の記録は`<機能名>/<論点のid>`、ADRは`ADR-0008/3`の形。ADRの選んだ案と推奨と同じかは、ADRの本文と論点の記録にある。
 
-## 大関さんの決定（266件）
+## 大関さんの決定（268件）
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
@@ -217,6 +217,8 @@
 | [next-feature/nf-next-2](../discussions/next-feature.md) | 設計判断 | 公演カタログとセトリの次に、要件と設計を書く機能は、どれか | A）参戦記録（行く予定、誰が行くか、座席・同行者・ひとこと、自分の参戦の一覧、アーティストごと） | 同じ | 2026-12-14 |
 | [next-feature/nf-scope-2](../discussions/next-feature.md) | 設計判断 | 参戦記録を選んだとき、1本の要件にどこまで入れるか | A）参戦記録をまとめて1本（A-01〜A-05） | 同じ | 2026-12-14 |
 | [next-feature/nf-order-rest](../discussions/next-feature.md) | 設計判断 | 参戦記録のあと、残りの機能をどの順で作るか | A）参戦記録、グッズリスト、チケットの残り、グループの管理、仕上げ | 同じ | 2026-12-14 |
+| [press-feedback/prf-style](../discussions/press-feedback.md) | 画面の体験 | 押した時の反応を、どの形にするか | B）枠をやめて、押せる所の形ごとに使い分ける | 同じ | 2026-12-29 |
+| [press-feedback/prf-input](../discussions/press-feedback.md) | 画面の体験 | 入力中の欄の黄色い枠と光も直すか | B）欄の色と項目名は残し、枠を細い1本と淡い光にする | 同じ | 2026-12-29 |
 | [review-measurement/review-measurement](../discussions/review-measurement.md) | 設計判断 | どの方法でレビューの効果を確かめるか | A）修正前後5組を各3回評価し、週次の集計も変更の種類で分ける | 同じ | 2026-12-12 |
 | [studio-design/studio-theme](../discussions/studio-design.md) | 画面の体験 | 明るい表示を残すか | A）暗い表示だけにする | 同じ | 2026-12-18 |
 | [studio-design/studio-artwork](../discussions/studio-design.md) | 画面の体験 | 公演の絵をどう用意するか | C）公演ごとに絵を選べるようにする | 違う | 2026-12-18 |
