@@ -6,7 +6,7 @@
 
 番号は出典へのリンクで、論点の記録は`<機能名>/<論点のid>`、ADRは`ADR-0008/3`の形。ADRの選んだ案と推奨と同じかは、ADRの本文と論点の記録にある。
 
-## 大関さんの決定（269件）
+## 大関さんの決定（277件）
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
@@ -193,6 +193,14 @@
 | [human-decisions/hd-review](../discussions/human-decisions.md) | 設計判断 | レビューで、決めたことと差分をどう突き合わせるか | A）PRの雛形に「関わる決定」（台帳の番号）と「新しく決めたこと」の欄を足す。`REVIEW.md`に、台帳の決定と食い違う差分は`must`、「新しく決めたこと」が空でないPRは「必ず見る」に入れる、の2行を足す | 同じ | 2026-11-30 |
 | [human-decisions/hd-tacit](../discussions/human-decisions.md) | 暗黙知 | 大関さんの好みをリポジトリに書くか | A）問いはボードの形、色を使う、短い段落、返事は日本語、の4つを`ask-questions`と`.claude/rules/writing-style.md`に書く。PR #132のマージのあとに、別のPRで足す | 同じ | 2026-12-01 |
 | [human-decisions/hd-redraw](../discussions/human-decisions.md) | 設計判断 | 人が決める範囲を、いつ引き直すか | A）日曜レトロ（`sprint-review`）で、台帳の「推奨と同じか」とスワイプの差し戻しを領域ごとに数える。推奨どおりが続く領域は確認をスワイプに下げ、外れが多い領域はボードに上げる案を出す | 同じ | 2026-12-01 |
+| [legal-docs/address](../discussions/legal-docs.md) | セキュリティ方針 | 運営者の住所を、ポリシーに載せるか | A）氏名は載せ、住所は求められたら答える | 同じ | 2026-12-29 |
+| [legal-docs/contact](../discussions/legal-docs.md) | 暗黙知 | 問い合わせの連絡先を何にするか | C）アプリには載せず、LINEなどの仲間内の連絡で受けると書く | 違う | 2026-12-29 |
+| [legal-docs/consent](../discussions/legal-docs.md) | 画面の体験 | 規約とポリシーを、どこで見せて同意を取るか | A）参加の画面に一文とリンクを置き、「自分」タブからも読めるようにする | 同じ | 2026-12-29 |
+| [legal-docs/liability-cap](../discussions/legal-docs.md) | 設計判断 | 軽い過失で損害が出たときの賠償に、上限を置くか | B）上限の金額は置かず、直接かつ通常の損害に限る | 違う | 2026-12-29 |
+| [legal-docs/age](../discussions/legal-docs.md) | 設計判断 | 未成年の人を登録させるか | A）保護者の同意があれば登録できると書く | 同じ | 2026-12-29 |
+| [legal-docs/operator-name](../discussions/legal-docs.md) | セキュリティ方針 | 運営者の氏名を、公開のリポジトリに書くか | A）本番の設定にだけ置き、画面で読み出す | 同じ | 2026-12-29 |
+| [legal-docs/screen-terms](../discussions/legal-docs.md) | 画面の体験 | 利用規約の画面を、どう見せるか | A）見出しと本文を、上から順にすべて開いて並べる | 同じ | 2026-12-29 |
+| [legal-docs/screen-privacy](../discussions/legal-docs.md) | 画面の体験 | プライバシーポリシーの表を、どう見せるか | A）表の1行を1枚の札にして、縦に並べる | 同じ | 2026-12-29 |
 | [merch/mc-scope](../discussions/merch.md) | 設計判断 | グッズリストを選んだとき、1本の要件にどこまで入れるか | A）M-01〜M-06をまとめて1本。画像の仕組みは実装計画で別のタスクに分ける | 同じ | 2026-12-19 |
 | [merch/mc-photo-crop](../discussions/merch.md) | 画面の体験 | 公式のグッズ一覧のスクショ1枚と、品目をどう結びつけるか | A）品目ごとに写真を1枚。スクショから品目の部分を画面で切り抜いて上げる | 同じ | 2026-12-19 |
 | [merch/mc-item-scope](../discussions/merch.md) | アプリの決まり | ツアーのある公演に、公演限定グッズを作れるか | A）作れる。品目の属する先に、ツアーか公演を選ぶ。用語集の一文を直す | 同じ | 2026-12-19 |

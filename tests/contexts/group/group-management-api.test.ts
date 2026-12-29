@@ -1,4 +1,3 @@
-import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,6 +10,7 @@ import { groupRegistration, newUuid7, registrationAuth } from "../../../src/cont
 import type { GroupDatabase, GroupStatement, RegistrationSession } from "../../../src/contexts/group/index.ts";
 import { merchDraftObjectsPrefix } from "../../../src/contexts/merch/index.ts";
 import type { MerchStorage } from "../../../src/contexts/merch/index.ts";
+import { applyMigrations } from "../../support/apply-migrations.ts";
 import { createCatalogFixture, sqliteDatabase, start } from "../catalog/write-test-utils.ts";
 
 const origin = "https://yoin.test";
@@ -23,13 +23,6 @@ type Operation = Parameters<typeof groupRequest>[0];
 type TestQueue = NonNullable<Parameters<typeof groupRequest>[2]["QUEUE_ERASURE"]>;
 type Method = "GET" | "POST" | "PATCH" | "DELETE";
 type ApiBody = Record<string, unknown> | unknown[] | null;
-
-function applyMigrations(sqlite: DatabaseSync, directory: string) {
-  sqlite.exec("PRAGMA foreign_keys = ON");
-  for (const file of readdirSync(directory).filter((name) => name.endsWith(".sql")).sort()) {
-    sqlite.exec(readFileSync(join(directory, file), "utf8"));
-  }
-}
 
 function createFixture() {
   const catalog = createCatalogFixture();
@@ -90,7 +83,7 @@ let sendDb: GroupDatabase;
 beforeEach(() => {
   fixture = createFixture();
   sendSqlite = new DatabaseSync(":memory:");
-  applyMigrations(sendSqlite, sendLogMigrations);
+  applyMigrations(sendSqlite, sendLogMigrations, { foreignKeys: true });
   sendDb = sqliteDatabase(sendSqlite);
 });
 
@@ -464,7 +457,7 @@ function disbandPreview(as: UserKey | null, groupId: string) {
 
 async function completeSetupWithName(groupName: string) {
   const setupSqlite = new DatabaseSync(":memory:");
-  applyMigrations(setupSqlite, migrations);
+  applyMigrations(setupSqlite, migrations, { foreignKeys: true });
   const setupDb = sqliteDatabase(setupSqlite);
   try {
     const clock = Date.now();
