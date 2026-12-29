@@ -131,7 +131,6 @@ function validateTicketDates(
   concertDate: string,
   timestamp: number,
   base?: TicketApplicationInput,
-  options: { skipPast?: boolean } = {},
 ): TicketDateError[] {
   const errors: TicketDateError[] = [];
   const resultChanged = base === undefined || values.resultAnnouncedAt !== base.resultAnnouncedAt;
@@ -139,7 +138,7 @@ function validateTicketDates(
     const value = values[path];
     if (value === null) continue;
     const changed = base === undefined || value !== base[path];
-    if (changed && options.skipPast !== true && value <= timestamp) errors.push({ path, code: "past" });
+    if (changed && value <= timestamp) errors.push({ path, code: "past" });
     if (changed && japanDate(value) > concertDate) errors.push({ path, code: "after_concert" });
     if ((changed || resultChanged) && values.resultAnnouncedAt !== null && value < values.resultAnnouncedAt) {
       errors.push({ path, code: "before_result" });
@@ -458,14 +457,15 @@ export function ticketApplicationService({ db, now = Date.now }: { db: GroupData
     const concert = await requireConcert(groupId, data.concertId);
     const currentTimestamp = now();
     const existingBeforeCreate = await applicationRow(data.id);
-    const exactReplay = existingBeforeCreate !== null && existingBeforeCreate.groupId === groupId &&
-      existingBeforeCreate.concertId === data.concertId && existingBeforeCreate.applicantUserId === actor.id &&
-      existingBeforeCreate.status === data.status && sameInput(existingBeforeCreate, values);
-    throwTicketDateErrors(validateTicketDates(values, concert.date, currentTimestamp, undefined, { skipPast: exactReplay }));
-    if (exactReplay) {
+    if (existingBeforeCreate !== null) {
+      const exactReplay = existingBeforeCreate.groupId === groupId &&
+        existingBeforeCreate.concertId === data.concertId && existingBeforeCreate.applicantUserId === actor.id &&
+        existingBeforeCreate.status === data.status && sameInput(existingBeforeCreate, values);
+      if (!exactReplay) throw new GroupError("id_conflict");
       const { row: joined } = await applicationForRead(authUserId, groupId, data.id);
       return { application: mapApplication(joined), status: 200 };
     }
+    throwTicketDateErrors(validateTicketDates(values, concert.date, currentTimestamp));
     const row: ApplicationRow = {
       id: data.id,
       groupId,

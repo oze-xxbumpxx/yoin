@@ -297,7 +297,7 @@ describe("W04 ticket application screen privacy and seat selection", () => {
   it("keeps an unchanged expired deadline editable when only the seat changes", async () => {
     const expired = application({
       resultAnnouncedAt: null,
-      paymentDeadline: isoInDaysAtMinute(-1),
+      paymentDeadline: new Date(Date.parse(isoInDaysAtMinute(-1)) + 30_123).toISOString(),
       pickupStartsAt: null,
     });
     const update = vi.fn<Api["updateTicketApplication"]>(async () => expired);
@@ -314,7 +314,7 @@ describe("W04 ticket application screen privacy and seat selection", () => {
     await waitFor(() => expect(update).toHaveBeenCalled());
     const patch = update.mock.calls[0]?.[2];
     if (patch === undefined) throw new Error("ticket application patch is missing");
-    expect(Date.parse(patch.paymentDeadline ?? "")).toBe(Date.parse(expired.paymentDeadline ?? ""));
+    expect(patch.paymentDeadline).toBe(expired.paymentDeadline);
     expect(patch.seatOrEntryNumber).toBe("Aブロック 12番");
   });
 

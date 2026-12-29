@@ -176,8 +176,19 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
     stepHeadingRef.current?.focus();
   }, [step]);
 
+  const initialDateValues = initial === null ? undefined : {
+    resultAnnouncedAt: initial.resultAnnouncedAt,
+    paymentDeadline: initial.paymentDeadline,
+    pickupStartsAt: initial.pickupStartsAt,
+  };
+  const initialDateInputs = initial === null ? undefined : {
+    resultAnnouncedAt: japanInputValue(initial.resultAnnouncedAt),
+    paymentDeadline: japanInputValue(initial.paymentDeadline),
+    pickupStartsAt: japanInputValue(initial.pickupStartsAt),
+  };
+
   const applicantName = account?.account?.kind === "registered" ? account.account.user.displayName : "あなた";
-  const previewPaymentDeadline = japanInputToIso(paymentDeadline);
+  const previewPaymentDeadline = inputDateValue(paymentDeadline, "paymentDeadline");
   const previewStatus = formTicketDisplayStatus(initial?.status ?? status, previewPaymentDeadline, Date.now());
   const previewApplication: ApplicationTicketValues = {
     id: initial?.id ?? "00000000-0000-0000-0000-000000000000",
@@ -193,17 +204,18 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
     || paymentDeadline !== japanInputValue(initial?.paymentDeadline ?? null) || pickupStartsAt !== japanInputValue(initial?.pickupStartsAt ?? null)
     || seatOrEntryNumber !== (initial?.seatOrEntryNumber ?? "");
 
-  const initialDateValues = initial === null ? undefined : {
-    resultAnnouncedAt: initial.resultAnnouncedAt,
-    paymentDeadline: initial.paymentDeadline,
-    pickupStartsAt: initial.pickupStartsAt,
-  };
+  function inputDateValue(value: string, path: keyof NonNullable<typeof initialDateValues>) {
+    if (initialDateValues !== undefined && initialDateInputs !== undefined && value === initialDateInputs[path]) {
+      return initialDateValues[path];
+    }
+    return japanInputToIso(value);
+  }
 
   function dateValues() {
     return {
-      resultAnnouncedAt: japanInputToIso(resultAnnouncedAt),
-      paymentDeadline: japanInputToIso(paymentDeadline),
-      pickupStartsAt: japanInputToIso(pickupStartsAt),
+      resultAnnouncedAt: inputDateValue(resultAnnouncedAt, "resultAnnouncedAt"),
+      paymentDeadline: inputDateValue(paymentDeadline, "paymentDeadline"),
+      pickupStartsAt: inputDateValue(pickupStartsAt, "pickupStartsAt"),
     };
   }
 
@@ -231,9 +243,7 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
       saleName: text(saleName),
       quantity: Number(quantity),
       pickupMethod,
-      resultAnnouncedAt: japanInputToIso(resultAnnouncedAt),
-      paymentDeadline: japanInputToIso(paymentDeadline),
-      pickupStartsAt: japanInputToIso(pickupStartsAt),
+      ...dateValues(),
       seatOrEntryNumber: text(seatOrEntryNumber),
     };
   }

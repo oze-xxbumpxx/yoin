@@ -410,7 +410,7 @@ describe("A08 ticket application API authorization, validation and idempotency",
     });
   });
 
-  it("replays an identical create without the past check after the deadline passes", async () => {
+  it("replays an identical create without revalidating dates after time or the concert date changes", async () => {
     const deadline = now + hour;
     const input = inputFor({
       status: "won",
@@ -421,6 +421,8 @@ describe("A08 ticket application API authorization, validation and idempotency",
     const first = await api("createTicketApplication", { as: "b", input });
     expect(first.status).toBe(201);
     vi.mocked(Date.now).mockReturnValue(deadline);
+    const japanDateBeforeDeadline = new Date(deadline + 9 * hour - day).toISOString().slice(0, 10);
+    sqlite.prepare("UPDATE catalog_concerts SET date = ? WHERE id = ?").run(japanDateBeforeDeadline, concertId);
 
     const second = await api("createTicketApplication", { as: "b", input });
     expect(second.status).toBe(200);
@@ -501,7 +503,11 @@ describe("A08 ticket application API authorization, validation and idempotency",
 
     const before = await api("ticketApplication", { as: "b", resourceId: input.id });
     const changed = await api("createTicketApplication", {
-      as: "b", input: { ...input, resultAnnouncedAt: "2027-01-06T12:00:00+09:00" },
+      as: "b", input: {
+        ...input,
+        resultAnnouncedAt: "2027-01-06T12:00:00+09:00",
+        paymentDeadline: new Date(now - hour).toISOString(),
+      },
     });
     expect(changed.status).toBe(409);
     expect(changed.body).toMatchObject({ code: "id_conflict" });
