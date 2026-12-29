@@ -322,6 +322,30 @@ describe("confirmMerchDraft", () => {
     expect(count(fixture.catalog.sqlite, "merch_items")).toBe(itemCount + 1);
   });
 
+  it("下書きが無い再送では、別グループの品目をid_conflictのままにする", async () => {
+    const itemId = fixture.catalog.id();
+    const otherConcertId = fixture.catalog.id();
+    insertConcert(fixture.catalog.sqlite, {
+      id: otherConcertId,
+      groupId: fixture.catalog.otherGroupId,
+      venueId: fixture.catalog.otherVenueId,
+      title: "Other concert",
+      date: "2027-01-13",
+    });
+    insertMerchItem(fixture.catalog.sqlite, {
+      id: itemId,
+      groupId: fixture.catalog.otherGroupId,
+      concertId: otherConcertId,
+      name: "別グループの品目",
+      position: 1,
+    });
+
+    await expectGroupError(
+      confirmMerchDraft(fixture.dependencies(), "auth-a", fixture.catalog.groupId, fixture.catalog.id(), { itemId }),
+      "id_conflict",
+    );
+  });
+
   it("確定のbatchの前に下書きが消えていたら、同じ下書きの品目を200で返す", async () => {
     const draftId = insertDraft(fixture);
     const itemId = fixture.catalog.id();

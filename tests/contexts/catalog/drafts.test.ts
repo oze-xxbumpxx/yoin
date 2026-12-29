@@ -645,6 +645,10 @@ describe("A07 concert draft authorization and idempotent writes", () => {
     expect(missing.status).toBe(404);
     expect(missing.body).toMatchObject({ code: "not_found" });
     expect(count("catalog_concerts")).toBe(before + 1);
+
+    const missingRow = await api("confirmConcertDraft", { resourceId: id(), input: { concertIds: [id()] } });
+    expect(missingRow.status).toBe(404);
+    expect(missingRow.body).toMatchObject({ code: "not_found" });
   });
 
   it("distinguishes a completed retry when the draft disappears before the confirm batch", async () => {
