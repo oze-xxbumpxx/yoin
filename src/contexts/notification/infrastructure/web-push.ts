@@ -100,13 +100,40 @@ async function vapidAuthorization(endpoint: string, credentials: PreparedVapidCr
   return `vapid t=${header}.${claims}.${bytesToBase64Url(signature)}, k=${bytesToBase64Url(publicKey)}`;
 }
 
-export function pushPayload(message: PushMessage): string {
+const productionAppOrigin = "https://yoin.yoin-live.workers.dev";
+
+function validAppOrigin(value: string | undefined): string {
+  if (value !== undefined) {
+    try {
+      const url = new URL(value);
+      const isOrigin = url.username === "" && url.password === "" && url.pathname === "/" && url.search === "" && url.hash === "";
+      if ((url.protocol === "https:" || url.protocol === "http:") && isOrigin) return url.origin;
+    } catch {
+      return productionAppOrigin;
+    }
+  }
+  return productionAppOrigin;
+}
+
+function notificationNavigate(url: string | null, appOrigin: string | undefined): string {
+  const origin = validAppOrigin(appOrigin);
+  const fallback = `${origin}/`;
+  if (url === null) return fallback;
+  try {
+    const destination = new URL(url, fallback);
+    return destination.origin === origin ? destination.href : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export function pushPayload(message: PushMessage, appOrigin?: string): string {
   return JSON.stringify({
     web_push: 8030,
     notification: {
       title: message.title,
       body: message.body,
-      navigate: message.url ?? "/",
+      navigate: notificationNavigate(message.url, appOrigin),
     },
   });
 }
@@ -143,8 +170,9 @@ export async function sendWebPush(
   now: number,
   ttlSeconds: number,
   fetchImplementation: typeof fetch = fetch,
+  appOrigin?: string,
 ): Promise<PushSendResult> {
-  const body = await encryptPushPayload(subscription, pushPayload(message));
+  const body = await encryptPushPayload(subscription, pushPayload(message, appOrigin));
   const authorization = await vapidAuthorization(subscription.endpoint, credentials, now);
   let response: Response;
   try {
