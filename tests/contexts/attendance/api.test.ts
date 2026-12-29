@@ -1,10 +1,10 @@
-import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { attendanceInputSchemas } from "../../../routes/api/_catalog-input.ts";
 import { groupRequest } from "../../../routes/api/_group.ts";
 import type { GroupDatabase, RegistrationSession } from "../../../src/contexts/group/index.ts";
+import { applyMigrations } from "../../support/apply-migrations.ts";
 import {
   createAttendanceFixture,
   insertAttendance,
@@ -32,12 +32,6 @@ type ApiResult = {
   body: Record<string, unknown> | unknown[] | null;
   headers: Headers;
 };
-
-function applyMigrations(sqlite: DatabaseSync, directory: string) {
-  for (const file of readdirSync(directory).filter((name) => name.endsWith(".sql")).sort()) {
-    sqlite.exec(readFileSync(join(directory, file), "utf8"));
-  }
-}
 
 function session(name: ApiUser): RegistrationSession {
   return { authSessionId: `session-${name}`, authUserId: `auth-${name}`, registrationTicketId: null, recoveryId: null };

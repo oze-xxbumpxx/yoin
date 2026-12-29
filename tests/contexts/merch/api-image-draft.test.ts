@@ -1,5 +1,3 @@
-import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { groupRequest } from "../../../routes/api/_group.ts";
@@ -13,6 +11,7 @@ import {
 } from "../../../src/contexts/merch/index.ts";
 import type { MerchOwner } from "../../../src/contexts/merch/index.ts";
 import type { MerchStorage, MerchStorageValue } from "../../../src/contexts/merch/storage.ts";
+import { applyMigrations } from "../../support/apply-migrations.ts";
 import { createCatalogFixture, start, sqliteDatabase } from "../catalog/write-test-utils.ts";
 import {
   insertMerchItem,
@@ -136,12 +135,6 @@ function createMemoryStorage() {
       getError = error;
     },
   };
-}
-
-function applyMigrations(sqlite: DatabaseSync, directory: string) {
-  for (const file of readdirSync(directory).filter((name) => name.endsWith(".sql")).sort()) {
-    sqlite.exec(readFileSync(join(directory, file), "utf8"));
-  }
 }
 
 function createFixture() {

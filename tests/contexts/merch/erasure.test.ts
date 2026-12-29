@@ -1,5 +1,3 @@
-import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { leaveErasureJobId } from "../../../src/erasure-types.ts";
@@ -27,6 +25,7 @@ import {
   insertUser,
   insertVenue,
 } from "./write-test-utils.ts";
+import { applyMigrations } from "../../support/apply-migrations.ts";
 import { sqliteDatabase } from "../../support/sqlite-database.ts";
 
 const migrations = "db/migrations";
@@ -128,16 +127,9 @@ function createMemoryStorage() {
   };
 }
 
-function applyMigrations(sqlite: DatabaseSync, directory: string) {
-  sqlite.exec("PRAGMA foreign_keys = ON");
-  for (const file of readdirSync(directory).filter((name) => name.endsWith(".sql")).sort()) {
-    sqlite.exec(readFileSync(join(directory, file), "utf8"));
-  }
-}
-
 function createFixture() {
   const sqlite = new DatabaseSync(":memory:");
-  applyMigrations(sqlite, migrations);
+  applyMigrations(sqlite, migrations, { foreignKeys: true });
   const db = sqliteDatabase(sqlite);
   const memoryStorage = createMemoryStorage();
   insertUser(sqlite, { id: ids.userU, authUserId: "auth-u", displayName: "Uta" });
