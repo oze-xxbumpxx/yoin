@@ -343,7 +343,7 @@ export async function groupRequest(
     const actor = session?.authUserId ?? null;
     if (actor === null && operation !== "verifySetup" && operation !== "readInvite" && operation !== "readRecovery" &&
       operation !== "completeRecovery" && operation !== "readOwnerRecovery" && operation !== "legalOperator") return problem("unauthenticated");
-    if (actor !== null && session !== null && !await auth.canUseSession(session)) return problem("recovery_pending");
+    if (actor !== null && session !== null && operation !== "legalOperator" && !await auth.canUseSession(session)) return problem("recovery_pending");
     const schema = inputSchema ?? merchInputSchemas[operation] ?? catalogInputSchemas[operation];
     if (isGroupRoute && (schema !== undefined || isGroupWriteOperation(operation))) {
       const { group } = await access.requireGroup(actor, id);

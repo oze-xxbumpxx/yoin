@@ -53,6 +53,13 @@ test("LG-01: 法務文書をログインなしで読み、招待の入力を保�
     await expect(member.page.locator('[data-legal-document="terms"]')).toBeVisible();
     expect(member.page.url()).toBe(inviteUrl);
 
+    await member.page.goBack();
+    await expect(member.page.getByRole("heading", { name: `「${groupName}」に招待されました。` })).toBeVisible();
+    await expect(member.page.getByLabel("表示名")).toHaveValue(memberName);
+    expect(member.page.url()).toBe(inviteUrl);
+
+    await member.page.getByRole("button", { name: "利用規約" }).click();
+    await expect(member.page.getByRole("heading", { name: "利用規約" })).toBeVisible();
     await member.page.locator('[data-legal-document="terms"]').getByRole("button", { name: "プライバシーポリシー" }).click();
     await expect(member.page.getByRole("heading", { name: "プライバシーポリシー" })).toBeVisible();
     await expect(member.page.locator('[data-legal-document="privacy"]')).toBeVisible();

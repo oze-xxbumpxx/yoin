@@ -57,4 +57,27 @@ describe("GET /api/legal/operator", () => {
       expect(await response.json()).toEqual({ name: null });
     }
   });
+
+  it("returns the name even when the browser still has an unusable session", async () => {
+    const response = await groupRequest("legalOperator", new Request(`${origin}/api/legal/operator`, {
+      method: "GET",
+      headers: { Origin: origin },
+    }), {
+      DB: database,
+      SEND_LOG_DB: sendLogDatabase,
+      BETTER_AUTH_SECRET: "fixture-auth",
+      INVITE_TOKEN_SECRET: "fixture-invite",
+      RECOVERY_TOKEN_SECRET: "fixture-recovery",
+      SETUP_PASSPHRASE: "fixture-setup",
+      MAINTENANCE: "0",
+      OPERATOR_NAME: "テスト運営者",
+    }, {
+      authSessionId: "stale-session",
+      authUserId: "stale-user",
+      registrationTicketId: null,
+      recoveryId: null,
+    }, "");
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ name: "テスト運営者" });
+  });
 });
