@@ -61,7 +61,9 @@ it("TD-01/TD-06/TD-07 saves members, guests, empty tickets and time-only rows", 
     expect(paid.status).toBe(200);
     expect((await putDistributions(paidId, [distributionInputItem(1, { guestName: "入金済み" })])).status).toBe(200);
 
-    const expiredId = await createSmartApplication({ paymentDeadline: new Date(start - 1).toISOString() });
+    const expiredDeadline = start + 60 * 60_000;
+    const expiredId = await createSmartApplication({ paymentDeadline: new Date(expiredDeadline).toISOString() });
+    vi.mocked(Date.now).mockReturnValue(expiredDeadline + 1);
     expect((await putDistributions(expiredId, [distributionInputItem(1, { guestName: "期限切れ" })])).status).toBe(200);
 
     const pickedUpId = await createSmartApplication();

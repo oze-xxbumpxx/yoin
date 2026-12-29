@@ -63,6 +63,64 @@ export function japanInputToIso(value: string) {
   return `${value.length === 16 ? `${value}:00` : value}+09:00`;
 }
 
+export type TicketDateField = "paymentDeadline" | "pickupStartsAt";
+export type TicketDateReason = "past" | "after_concert" | "before_result";
+export type TicketDateError = { path: TicketDateField; reason: TicketDateReason };
+export type TicketDateValues = {
+  resultAnnouncedAt: string | null;
+  paymentDeadline: string | null;
+  pickupStartsAt: string | null;
+};
+
+function timestampOrNull(value: string | null) {
+  if (value === null) return null;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function sameTimestamp(left: string | null, right: string | null) {
+  if (left === null || right === null) return left === right;
+  const leftTimestamp = timestampOrNull(left);
+  const rightTimestamp = timestampOrNull(right);
+  return leftTimestamp !== null && rightTimestamp !== null && leftTimestamp === rightTimestamp;
+}
+
+function japanDateText(timestamp: number) {
+  return new Date(timestamp + jstOffset).toISOString().slice(0, 10);
+}
+
+export function validateTicketDates(values: TicketDateValues, options: {
+  concertDate: string;
+  now: number;
+  initial?: TicketDateValues;
+}): TicketDateError[] {
+  const errors: TicketDateError[] = [];
+  const resultTimestamp = timestampOrNull(values.resultAnnouncedAt);
+  const resultChanged = options.initial === undefined || !sameTimestamp(values.resultAnnouncedAt, options.initial.resultAnnouncedAt);
+  for (const path of ["paymentDeadline", "pickupStartsAt"] as const) {
+    const value = timestampOrNull(values[path]);
+    if (value === null) continue;
+    const changed = options.initial === undefined || !sameTimestamp(values[path], options.initial[path]);
+    if (changed && value <= options.now) errors.push({ path, reason: "past" });
+    if (changed && japanDateText(value) > options.concertDate) errors.push({ path, reason: "after_concert" });
+    if ((changed || resultChanged) && resultTimestamp !== null && value < resultTimestamp) {
+      errors.push({ path, reason: "before_result" });
+    }
+  }
+  return errors;
+}
+
+export function ticketDateErrorText(error: TicketDateError) {
+  const label = error.path === "paymentDeadline" ? "入金期限" : "受取開始日時";
+  if (error.reason === "past") return `${label}は、今の時刻より後の日時を入れてください。`;
+  if (error.reason === "after_concert") return `${label}は、公演日までの日時を入れてください。`;
+  return `${label}は、結果発表日時と同じか後の日時を入れてください。`;
+}
+
+export function ticketDateErrorMessage(errors: TicketDateError[]) {
+  return Array.from(new Set(errors.map(ticketDateErrorText))).join(" ");
+}
+
 export function nextTicketActions(applications: TicketApplication[], now: number): NextTicketAction[] {
   const actions: NextTicketAction[] = [];
   for (const application of applications) {

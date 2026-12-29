@@ -117,6 +117,40 @@ function timestamp(value: unknown, path: string): number | null {
   return parsed;
 }
 
+function japanDate(timestamp: number) {
+  return new Date(timestamp + 9 * 60 * 60_000).toISOString().slice(0, 10);
+}
+
+type TicketDateError = {
+  path: "paymentDeadline" | "pickupStartsAt";
+  code: "past" | "after_concert" | "before_result";
+};
+
+function validateTicketDates(
+  values: TicketApplicationInput,
+  concertDate: string,
+  timestamp: number,
+  base?: TicketApplicationInput,
+): TicketDateError[] {
+  const errors: TicketDateError[] = [];
+  const resultChanged = base === undefined || values.resultAnnouncedAt !== base.resultAnnouncedAt;
+  for (const path of ["paymentDeadline", "pickupStartsAt"] as const) {
+    const value = values[path];
+    if (value === null) continue;
+    const changed = base === undefined || value !== base[path];
+    if (changed && value <= timestamp) errors.push({ path, code: "past" });
+    if (changed && japanDate(value) > concertDate) errors.push({ path, code: "after_concert" });
+    if ((changed || resultChanged) && values.resultAnnouncedAt !== null && value < values.resultAnnouncedAt) {
+      errors.push({ path, code: "before_result" });
+    }
+  }
+  return errors;
+}
+
+function throwTicketDateErrors(errors: TicketDateError[]) {
+  if (errors.length > 0) throw new GroupError("invalid_input", { errors });
+}
+
 function quantity(value: unknown): number {
   if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > 99) invalid("quantity");
   return value;
@@ -421,7 +455,17 @@ export function ticketApplicationService({ db, now = Date.now }: { db: GroupData
     if (data.status !== "applied" && data.status !== "won") invalid("status");
     const values = inputFrom(data);
     const concert = await requireConcert(groupId, data.concertId);
-    const timestamp = now();
+    const currentTimestamp = now();
+    const existingBeforeCreate = await applicationRow(data.id);
+    if (existingBeforeCreate !== null) {
+      const exactReplay = existingBeforeCreate.groupId === groupId &&
+        existingBeforeCreate.concertId === data.concertId && existingBeforeCreate.applicantUserId === actor.id &&
+        existingBeforeCreate.status === data.status && sameInput(existingBeforeCreate, values);
+      if (!exactReplay) throw new GroupError("id_conflict");
+      const { row: joined } = await applicationForRead(authUserId, groupId, data.id);
+      return { application: mapApplication(joined), status: 200 };
+    }
+    throwTicketDateErrors(validateTicketDates(values, concert.date, currentTimestamp));
     const row: ApplicationRow = {
       id: data.id,
       groupId,
@@ -435,8 +479,8 @@ export function ticketApplicationService({ db, now = Date.now }: { db: GroupData
       paymentDeadline: values.paymentDeadline,
       pickupStartsAt: values.pickupStartsAt,
       seatOrEntryNumber: values.seatOrEntryNumber,
-      createdAt: timestamp,
-      updatedAt: timestamp,
+      createdAt: currentTimestamp,
+      updatedAt: currentTimestamp,
     };
     const createAlignment = await reminders.alignTicketReminders(snapshot(row, concert.title));
     let inserted = false;
@@ -489,7 +533,10 @@ export function ticketApplicationService({ db, now = Date.now }: { db: GroupData
     if (!("updatedAt" in data)) invalid("updatedAt", "required");
     const clientUpdatedAt = timestamp(data.updatedAt, "updatedAt");
     if (clientUpdatedAt === null) invalid("updatedAt");
+    if (clientUpdatedAt !== row.updatedAt) throw new GroupError("stale_version");
     const values = inputFrom(data, row);
+    const currentTimestamp = now();
+    throwTicketDateErrors(validateTicketDates(values, concert.date, currentTimestamp, row));
     const next: ApplicationRow = { ...row, ...values };
     const alignment = await reminders.alignTicketReminders(snapshot(next, concert.title));
     const assignments: string[] = [];
@@ -509,7 +556,7 @@ export function ticketApplicationService({ db, now = Date.now }: { db: GroupData
       parameters.push(values[key]);
     }
     assignments.push("updated_at = max(?, updated_at + 1)");
-    parameters.push(now());
+    parameters.push(currentTimestamp);
     const removeAllDistributions = next.pickupMethod === "convenience";
     const removeOverflowDistributions = !removeAllDistributions && next.quantity < row.quantity;
     const removalValues: BindValue[] = removeAllDistributions
