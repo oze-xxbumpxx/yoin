@@ -20,7 +20,8 @@
       }
     },
     "plan": {
-      "state": "pending"
+      "state": "skipped",
+      "reason": "大関さんが2026-12-29に実装計画を省くと承認"
     },
     "implement": {
       "state": "pending"
@@ -35,5 +36,5 @@
       "state": "pending"
     }
   },
-  "updated_at": "2026-12-29T13:12:59.579Z"
+  "updated_at": "2026-12-29T13:31:17.057Z"
 }

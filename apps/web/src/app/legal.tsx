@@ -190,7 +190,7 @@ function LegalHeader({ title, onBack }: { title: string; onBack?: () => void }) 
   useEffect(() => {
     headingRef.current?.focus();
   }, [title]);
-  return <div className="flex items-center gap-4">
+  return <div data-entry-header="" className="flex items-center gap-4">
     {onBack === undefined ? <HistoryBackButton fallback="/" replaceFallback /> : <BackButton onClick={onBack} />}
     <div className="min-w-0">
       <h1 ref={headingRef} tabIndex={-1} className="text-lg font-bold text-balance wrap-anywhere [line-break:strict] focus-visible:outline-none">{title}</h1>
