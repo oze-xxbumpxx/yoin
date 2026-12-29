@@ -303,3 +303,31 @@ describe("GW-39 retry after a lost response", () => {
     expect(screen.getByRole("button", { name: "もう一度送る" })).toBeTruthy();
   });
 });
+
+describe("S-28 faq entry in withdrawal confirmation", () => {
+  it("keeps the typed phrase after opening the faq and disables the entry while sending", async () => {
+    let finishWithdrawal: (value: { accepted: boolean }) => void = () => undefined;
+    const withdrawalRequest = new Promise<{ accepted: boolean }>((resolve) => {
+      finishWithdrawal = resolve;
+    });
+    const withdraw = vi.fn<Api["withdraw"]>(() => withdrawalRequest);
+    renderWithdrawal({ withdraw });
+    await openWithdrawal();
+
+    fireEvent.change(screen.getByLabelText("退会する"), { target: { value: "退会する" } });
+    fireEvent.click(screen.getByRole("button", { name: "よくある質問を見る" }));
+
+    expect(await screen.findByRole("heading", { name: "よくある質問" })).toBeTruthy();
+    expect(screen.getByText("アカウント、参戦と記録（以前のグループから残っていた分も含みます）、申し込んだチケット、頼まれ物、下書き、通知先、自分用グループが消えます。すべての端末でログアウトします。申し込んだチケットは、ほかの人に渡す分の記録も一緒に消えます。これからの公演の当選分があるときは、確かめの画面の上に目立つように出ます。", { exact: false })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "戻る" }));
+
+    expect(await screen.findByRole("heading", { name: "退会する" })).toBeTruthy();
+    expect((screen.getByLabelText("退会する") as HTMLInputElement).value).toBe("退会する");
+
+    fireEvent.click(screen.getByRole("button", { name: "退会する" }));
+    expect((screen.getByRole("button", { name: "よくある質問を見る" }) as HTMLButtonElement).disabled).toBe(true);
+    finishWithdrawal({ accepted: true });
+    expect(await screen.findByRole("heading", { name: "退会を受け付けました" })).toBeTruthy();
+  });
+});
