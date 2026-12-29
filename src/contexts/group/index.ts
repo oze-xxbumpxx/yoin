@@ -1,7 +1,7 @@
 export {
   groupErasureJobs, groupInviteLinks, groupMembers, groupRecoveryLinks, groups, groupSetupState, groupUsers, writeGuards,
 } from "./infrastructure/schema.ts";
-export { groupQueries, isGuardFailure, primaryDatabase } from "./infrastructure/queries.ts";
+export { groupQueries, isForeignKeyFailure, isGuardFailure, isUniqueFailure, primaryDatabase } from "./infrastructure/queries.ts";
 export type { GroupDatabase, GroupStatement } from "./infrastructure/queries.ts";
 export { GroupError, groupAccess } from "./group-access.ts";
 export { groupRegistration } from "./registration.ts";

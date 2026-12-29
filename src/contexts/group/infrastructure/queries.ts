@@ -49,7 +49,20 @@ export function groupQueries(db: GroupDatabase) {
   };
 }
 
+function errorIs(error: unknown, fragment: string) {
+  return error instanceof Error && (error.message.includes(fragment) ||
+    (error.cause instanceof Error && error.cause.message.includes(fragment)));
+}
+
 export function isGuardFailure(error: unknown): boolean {
   return error instanceof Error && (error.message.includes("CHECK constraint failed: write_guard") ||
     (error.cause instanceof Error && error.cause.message.includes("CHECK constraint failed: write_guard")));
+}
+
+export function isUniqueFailure(error: unknown, fragment: string): boolean {
+  return errorIs(error, "UNIQUE constraint failed") && errorIs(error, fragment);
+}
+
+export function isForeignKeyFailure(error: unknown): boolean {
+  return errorIs(error, "FOREIGN KEY constraint failed");
 }
