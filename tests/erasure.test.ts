@@ -1,5 +1,3 @@
-import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { erasureRunner, erasureSweepDelayMilliseconds } from "../src/erasure.ts";
@@ -24,6 +22,7 @@ import {
   sqliteDatabase,
   start,
 } from "./contexts/attendance/write-test-utils.ts";
+import { applyMigrations } from "./support/apply-migrations.ts";
 
 type StoredJob = {
   id: string;
@@ -39,13 +38,6 @@ type StoredJob = {
   updated_at: number;
   queued_at: number;
 };
-
-function applyMigrations(sqlite: DatabaseSync, directory: string) {
-  sqlite.exec("PRAGMA foreign_keys = ON");
-  for (const file of readdirSync(directory).filter((name) => name.endsWith(".sql")).sort()) {
-    sqlite.exec(readFileSync(join(directory, file), "utf8"));
-  }
-}
 
 function streamOf(bytes: Uint8Array): ReadableStream<Uint8Array> {
   return new ReadableStream<Uint8Array>({
@@ -112,7 +104,7 @@ function createMemoryStorage() {
 function createRunnerFixture(options: { queryLimit?: number; db?: GroupDatabase } = {}) {
   const base = createAttendanceFixture();
   const sendSqlite = new DatabaseSync(":memory:");
-  applyMigrations(sendSqlite, "db/migrations/send-log");
+  applyMigrations(sendSqlite, "db/migrations/send-log", { foreignKeys: true });
   const sendDb = sqliteDatabase(sendSqlite);
   const memoryStorage = createMemoryStorage();
   let clock = start;

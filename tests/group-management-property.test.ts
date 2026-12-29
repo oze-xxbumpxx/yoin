@@ -1,5 +1,3 @@
-import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
@@ -18,21 +16,15 @@ import {
   sqliteDatabase,
   start,
 } from "./contexts/attendance/write-test-utils.ts";
+import { applyMigrations } from "./support/apply-migrations.ts";
 
 type Fixture = ReturnType<typeof createAttendanceFixture>;
 type AcceptanceKind = "remove" | "leave" | "disband" | "withdraw";
 type WriteKind = "concert" | "ticket" | "attendance" | "merch";
 
-function applyMigrations(sqlite: DatabaseSync, directory: string) {
-  sqlite.exec("PRAGMA foreign_keys = ON");
-  for (const file of readdirSync(directory).filter((name) => name.endsWith(".sql")).sort()) {
-    sqlite.exec(readFileSync(join(directory, file), "utf8"));
-  }
-}
-
 function createSendDb() {
   const sqlite = new DatabaseSync(":memory:");
-  applyMigrations(sqlite, "db/migrations/send-log");
+  applyMigrations(sqlite, "db/migrations/send-log", { foreignKeys: true });
   return { sqlite, db: sqliteDatabase(sqlite) };
 }
 
