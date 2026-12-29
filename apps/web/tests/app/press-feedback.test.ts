@@ -61,6 +61,12 @@ describe("installPressFeedback", () => {
     expect(tapped("label")).toBe(false);
   });
 
+  it("押下表示を外した引きずる部品には反応を出さない", () => {
+    document.body.innerHTML = '<button id="drag" data-no-press-feedback>引きずる</button>';
+    pointer(button("drag"), "pointerdown");
+    vi.advanceTimersByTime(60);
+    expect(tapped("drag")).toBe(false);
+  });
 
   it("主なボタンはprimary、地のあるボタンはfilled、文字だけはtextに分ける", () => {
     document.documentElement.style.setProperty("--accent", "#FFCB5A");

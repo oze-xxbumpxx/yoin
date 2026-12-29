@@ -19,6 +19,8 @@ type Press = {
   element: Element;
   kind: PressKind;
   pointerId: number | null;
+  captured: boolean;
+  bounds: { left: number; right: number; top: number; bottom: number };
   x: number;
   y: number;
   shownAt: number | null;
@@ -139,18 +141,24 @@ function capturePointer(press: Press) {
   if (press.pointerId === null || !scalingKinds.includes(press.kind)) return;
   try {
     press.element.setPointerCapture(press.pointerId);
+    press.captured = true;
   } catch {
     // 指がすでに離れたあとは取れない。見た目の反応は変えない。
   }
 }
 
 function releasePointer(press: Press) {
-  if (press.pointerId === null) return;
+  if (!press.captured || press.pointerId === null) return;
+  press.captured = false;
   try {
     press.element.releasePointerCapture(press.pointerId);
   } catch {
     // ブラウザがすでに解放していることがある。
   }
+}
+
+function outsideOriginalBounds(event: PointerEvent, current: Press): boolean {
+  return event.clientX < current.bounds.left || event.clientX > current.bounds.right || event.clientY < current.bounds.top || event.clientY > current.bounds.bottom;
 }
 
 /**
@@ -187,9 +195,11 @@ export function installPressFeedback(target: Document): () => void {
     cancel();
     if (!event.isPrimary || event.button !== 0 || !(event.target instanceof Element)) return;
     const element = event.target.closest(pressableSelector);
-    if (element === null || element.matches(':disabled, [aria-disabled="true"], :has(input:disabled)')) return;
+    if (element === null || element.matches('[data-no-press-feedback], :disabled, [aria-disabled="true"], :has(input:disabled)')) return;
     const pointerId = typeof event.pointerId === "number" ? event.pointerId : null;
-    const current: Press = { element, kind: pressKindFor(element), pointerId, x: event.clientX, y: event.clientY, shownAt: null, showTimer: 0 };
+    const rect = element.getBoundingClientRect();
+    const bounds = { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
+    const current: Press = { element, kind: pressKindFor(element), pointerId, captured: false, bounds, x: event.clientX, y: event.clientY, shownAt: null, showTimer: 0 };
     capturePointer(current);
     current.showTimer = window.setTimeout(() => show(current), showDelay);
     press = current;
@@ -200,7 +210,8 @@ export function installPressFeedback(target: Document): () => void {
   }
 
   function onMove(event: PointerEvent) {
-    if (press !== null && samePointer(event, press) && Math.hypot(event.clientX - press.x, event.clientY - press.y) > moveLimit) cancel();
+    if (press === null || !samePointer(event, press)) return;
+    if (outsideOriginalBounds(event, press) || Math.hypot(event.clientX - press.x, event.clientY - press.y) > moveLimit) cancel();
   }
 
   function onCancel(event: PointerEvent) {

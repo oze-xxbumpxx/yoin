@@ -214,6 +214,26 @@ async function shiftCropFrame(page: Page, dx: number, dy: number): Promise<void>
   await page.mouse.up();
 }
 
+async function dragSouthEastCornerOutsideStage(page: Page): Promise<void> {
+  const frame = page.locator("[data-crop-frame]");
+  const stage = page.locator("[data-crop-stage]");
+  const corner = page.getByLabel("右下を動かして大きさを変える");
+  const stageBox = await stage.boundingBox();
+  const cornerBox = await corner.boundingBox();
+  if (stageBox === null || cornerBox === null) throw new Error("crop stage or corner is missing");
+  const frameHeight = async () => Number.parseFloat(await frame.evaluate((node) => node.style.height));
+  const before = await frameHeight();
+  const startX = cornerBox.x + cornerBox.width / 2;
+  const startY = cornerBox.y + cornerBox.height / 2;
+  const outsideX = stageBox.x + stageBox.width + 60;
+  await page.mouse.move(startX, startY);
+  await page.mouse.down();
+  await page.mouse.move(outsideX, startY, { steps: 8 });
+  await page.mouse.move(outsideX, startY + stageBox.height * 0.15, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(frameHeight).toBeGreaterThan(before + 5);
+}
+
 async function previewFingerprint(image: Locator): Promise<string> {
   return await image.evaluate(async (node) => {
     if (!(node instanceof HTMLImageElement)) throw new Error("preview is not an image");
@@ -424,6 +444,22 @@ test("MX-01準備: オーナーとメンバーのグループにツアー公演�
   const match = /\/concerts\/([0-9a-f-]+)$/u.exec(firstConcertUrl);
   if (match === null) throw new Error("tour concert URL did not include a concert ID");
   flow.concertId = match[1] as string;
+});
+
+test("MX-01: 切り抜きの角を枠の外で引いても大きさを変えられる", async () => {
+  const flow = requireShared();
+  const { origin } = voidServerInfo();
+  const page = flow.owner.page;
+  const lineupFile = await createGoodsLineupFile(page);
+
+  await page.goto(`${origin}/groups/${flow.groupId}/concerts/${flow.concertId}/merch-drafts/new`);
+  await expect(page.getByRole("heading", { name: "品目を追加" })).toBeVisible();
+  await page.locator('input[type="file"]').setInputFiles(lineupFile);
+  const editor = page.getByRole("dialog", { name: "写真の切り抜き" });
+  await expect(editor).toBeVisible();
+  await dragSouthEastCornerOutsideStage(page);
+  await editor.getByRole("button", { name: "閉じる" }).click();
+  await expect(editor).toBeHidden();
 });
 
 test("MX-01: オーナーが同じ画像から品目を切り抜き、写真なし品目と残す下書きを作る", async () => {

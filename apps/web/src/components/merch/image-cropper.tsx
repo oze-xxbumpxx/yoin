@@ -304,6 +304,7 @@ export function ImageCropper({ initialImage = null, onCrop, className }: ImageCr
                       type="button"
                       aria-label={corner.label}
                       data-crop-corner={corner.mode}
+                      data-no-press-feedback
                       className={cn("absolute z-10 size-11 touch-none rounded-full border-2 border-accent bg-background shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring", corner.className)}
                       onPointerDown={(event) => beginDrag(event, corner.mode)}
                     />

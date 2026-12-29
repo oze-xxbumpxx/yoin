@@ -168,6 +168,13 @@ select:not(.appearance-none) {
 /* 入力の誤りがある欄は、枠の注意の色を残す */
 :is(input, textarea, select)[aria-invalid="true"]:focus { border-color: var(--danger); }
 
+/* 強制色モードでは地と光が消えるので、操作している欄だけ輪郭線を残す */
+@media (forced-colors: active) {
+  :is(input:not([type="radio"], [type="checkbox"], [type="file"], [type="range"]), textarea, select):focus-visible {
+    outline: 1px solid CanvasText;
+  }
+}
+
 label:has(input:not([type="radio"], [type="checkbox"], [type="file"]):focus, textarea:focus, select:focus) {
   color: var(--accent);
 }

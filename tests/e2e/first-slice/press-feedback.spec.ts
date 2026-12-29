@@ -98,6 +98,24 @@ test("主なボタンの端を押してもクリックが届く", async ({ page 
   await expect(page).toHaveURL(/\/login$/u);
 });
 
+test("ボタンの外で離したときはクリックしない", async ({ page }) => {
+  const { origin } = voidServerInfo();
+  await gotoWelcome(page, origin);
+  const login = page.getByRole("link", { name: "ログインへ" });
+  await expect(login).toBeVisible();
+  const box = await login.boundingBox();
+  if (box === null) throw new Error("login link is not visible");
+  const startX = box.x + box.width - 5;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(startX, y);
+  await page.mouse.down();
+  await page.waitForTimeout(180);
+  await page.mouse.move(startX + 7, y);
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+  expect(page.url()).toBe(`${origin}/`);
+});
+
 test("動きを減らす設定では縮まずに反応する", async ({ page }) => {
   const { origin } = voidServerInfo();
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -188,6 +206,9 @@ test("形ごとの反応が出て、札の端を押してもクリックが届�
   await capturePrScreen(page, "press-feedback-input-focus");
   await titleField.evaluate((element) => element.setAttribute("aria-invalid", "true"));
   await expect(titleField).toHaveCSS("border-top-color", "rgb(255, 155, 173)");
+  await page.emulateMedia({ forcedColors: "active" });
+  await expect(titleField).toHaveCSS("outline-style", "solid");
+  await page.emulateMedia({ forcedColors: null });
 
   await page.goto(`${origin}/groups/${seeded.groupId}/ticket-applications/new?concertId=${concert}`);
   await expect(page.getByRole("heading", { name: "申込を追加", level: 1 })).toBeVisible();
