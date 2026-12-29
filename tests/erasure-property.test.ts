@@ -1,5 +1,3 @@
-import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
@@ -27,6 +25,7 @@ import {
   sqliteDatabase,
   start,
 } from "./contexts/attendance/write-test-utils.ts";
+import { applyMigrations } from "./support/apply-migrations.ts";
 import {
   insertMerchBuyer,
   insertMerchDraft,
@@ -49,13 +48,6 @@ type GeneratedCase = {
 
 const joinedAt = start + 1;
 const encoder = new TextEncoder();
-
-function applyMigrations(sqlite: DatabaseSync, directory: string) {
-  sqlite.exec("PRAGMA foreign_keys = ON");
-  for (const file of readdirSync(directory).filter((name) => name.endsWith(".sql")).sort()) {
-    sqlite.exec(readFileSync(join(directory, file), "utf8"));
-  }
-}
 
 function streamOf(bytes: Uint8Array): ReadableStream<Uint8Array> {
   return new ReadableStream<Uint8Array>({
@@ -128,7 +120,7 @@ function createPropertyFixture(input: GeneratedCase) {
   try {
     const base = createAttendanceFixture();
     const sendSqlite = new DatabaseSync(":memory:");
-    applyMigrations(sendSqlite, "db/migrations/send-log");
+    applyMigrations(sendSqlite, "db/migrations/send-log", { foreignKeys: true });
     const memory = createMemoryStorage();
     const runner = erasureRunner({
       db: base.db,

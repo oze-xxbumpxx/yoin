@@ -1,11 +1,10 @@
-import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { groupRequest } from "../../../routes/api/_group.ts";
 import type { GroupDatabase, RegistrationSession } from "../../../src/contexts/group/index.ts";
 import { merchItemObjectKey } from "../../../src/contexts/merch/index.ts";
 import type { MerchStorage, MerchStorageValue } from "../../../src/contexts/merch/storage.ts";
+import { applyMigrations } from "../../support/apply-migrations.ts";
 import { createCatalogFixture, sqliteDatabase } from "../catalog/write-test-utils.ts";
 import {
   insertConcert,
@@ -173,12 +172,6 @@ type Fixture = ReturnType<typeof createFixture>;
 let fixture: Fixture;
 let sendSqlite: DatabaseSync;
 let sendDb: GroupDatabase;
-
-function applyMigrations(sqlite: DatabaseSync, directory: string) {
-  for (const file of readdirSync(directory).filter((name) => name.endsWith(".sql")).sort()) {
-    sqlite.exec(readFileSync(join(directory, file), "utf8"));
-  }
-}
 
 beforeEach(() => {
   fixture = createFixture();

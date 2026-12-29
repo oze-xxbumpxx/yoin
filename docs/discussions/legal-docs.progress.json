@@ -3,13 +3,17 @@
   "title": "利用規約とプライバシーポリシー",
   "level": "L2",
   "page": "https://claude.ai/artifact/84CYCUC3ni5toHAVfHGjcM",
-  "round": 1,
+  "round": 2,
   "stages": {
     "requirements": {
-      "state": "waiting"
+      "state": "skipped",
+      "reason": "L2なので要件定義書は作らない"
     },
     "design": {
-      "state": "active"
+      "state": "approval",
+      "docs": [
+        "docs/designs/legal-docs.md"
+      ]
     },
     "plan": {
       "state": "pending"
@@ -27,5 +31,5 @@
       "state": "pending"
     }
   },
-  "updated_at": "2026-12-28T03:52:52.229Z"
+  "updated_at": "2026-12-29T10:58:58.193Z"
 }
