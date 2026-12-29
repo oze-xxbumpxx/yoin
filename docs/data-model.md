@@ -285,7 +285,7 @@ yoinに登録した人。Better Authの言葉はこのテーブルの`auth_user_
 | `doors_open_at` | time | null可。開場時刻。過去の公演は空でもよい |
 | `starts_at` | time | null可。開演時刻 |
 | `official_url` | text | null可 |
-| `source_draft_id` | uuid | null可。この公演を作った下書きのID。確定の送り直しを同じ下書きに限る。外部キーと索引は付けない。2026-12-29より前の行はnull |
+| `source_draft_id` | uuid | null可。この公演を作った下書きのID。確定の送り直しを同じ下書きに限る。外部キーと索引は付けない。この列を足すmigrationより前に作った行はnull |
 
 #### `catalog.concert_artists`公演とアーティストの対応
 
@@ -447,7 +447,7 @@ yoinに登録した人。Better Authの言葉はこのテーブルの`auth_user_
 | `price` | int | null可。円 |
 | `image_key` | text | null可。R2のオブジェクトキー（`groups/<group_id>/items/`の下）。下書きを確定したら、下書きの画像をここにコピーして引き継ぐ |
 | `position` | smallint | 一覧の並び順 |
-| `source_draft_id` | uuid | null可。この品目を作った下書きのID。確定の送り直しを同じ下書きに限る。外部キーと索引は付けない。2026-12-29より前の行はnull |
+| `source_draft_id` | uuid | null可。この品目を作った下書きのID。確定の送り直しを同じ下書きに限る。外部キーと索引は付けない。この列を足すmigrationより前に作った行はnull |
 
 #### `merch.merch_lists`グッズリスト`MerchList`
 
