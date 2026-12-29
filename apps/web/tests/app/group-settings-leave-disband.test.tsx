@@ -441,3 +441,71 @@ describe("GW-28 disband stale_version", () => {
     expect(disbandGroup).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("S-28 faq entries in group confirmations", () => {
+  it("opens the faq over the leave confirmation without changing the route and keeps the selected next owner", async () => {
+    const { router } = renderGroupSettings({
+      removalPreview: async () => removalPreview({
+        nextOwnerCandidates: [
+          { userId: "user-b", displayName: "Ben" },
+          { userId: "user-c", displayName: "Cloe" },
+        ],
+      }),
+    });
+
+    await openLeaveConfirm();
+    fireEvent.click(await screen.findByRole("radio", { name: /Cloe/u }));
+    fireEvent.click(screen.getByRole("button", { name: "よくある質問を見る" }));
+
+    expect(await screen.findByRole("heading", { name: "よくある質問" })).toBeTruthy();
+    expect(screen.getByText("どの操作も元には戻せません。実行する前の画面で、消えるものと残るものを件数つきで確かめられます。")).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/groups/band/settings");
+
+    fireEvent.click(screen.getByRole("button", { name: "戻る" }));
+
+    expect(await screen.findByRole("heading", { name: "グループを抜ける" })).toBeTruthy();
+    expect((screen.getByRole("radio", { name: /Cloe/u }) as HTMLInputElement).checked).toBe(true);
+  });
+
+  it("keeps the typed group name after opening the faq from the disband confirmation", async () => {
+    renderGroupSettings();
+
+    const input = await openDisbandConfirm();
+    fireEvent.change(input, { target: { value: "入力中の名前" } });
+    fireEvent.click(screen.getByRole("button", { name: "よくある質問を見る" }));
+
+    expect(await screen.findByRole("heading", { name: "よくある質問" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "戻る" }));
+
+    expect(await screen.findByRole("heading", { name: "グループを解散する" })).toBeTruthy();
+    expect((screen.getByLabelText("グループ名") as HTMLInputElement).value).toBe("入力中の名前");
+  });
+
+  it("disables the faq entries while a leave or disband request is pending", async () => {
+    const pendingLeave = deferred<{ accepted: boolean }>();
+    renderGroupSettings({
+      group: async () => group({ isOwner: false }),
+      removalPreview: async () => removalPreview({ nextOwnerCandidates: null }),
+      removeMember: vi.fn<RegistrationApi["removeMember"]>(() => pendingLeave.promise),
+    });
+
+    await openLeaveConfirm();
+    fireEvent.click(screen.getByRole("button", { name: "グループを抜ける" }));
+    expect((screen.getByRole("button", { name: "よくある質問を見る" }) as HTMLButtonElement).disabled).toBe(true);
+    pendingLeave.resolve({ accepted: true });
+    await waitFor(() => expect(screen.queryByRole("button", { name: "よくある質問を見る" })).toBeNull());
+
+    cleanup();
+
+    const pendingDisband = deferred<{ accepted: boolean }>();
+    renderGroupSettings({
+      disbandGroup: vi.fn<RegistrationApi["disbandGroup"]>(() => pendingDisband.promise),
+    });
+    const input = await openDisbandConfirm();
+    fireEvent.change(input, { target: { value: "いつもの4人" } });
+    fireEvent.click(screen.getByRole("button", { name: "解散する" }));
+    expect((screen.getByRole("button", { name: "よくある質問を見る" }) as HTMLButtonElement).disabled).toBe(true);
+    pendingDisband.resolve({ accepted: true });
+    await waitFor(() => expect(screen.queryByRole("button", { name: "よくある質問を見る" })).toBeNull());
+  });
+});
