@@ -1,5 +1,7 @@
-import { GroupError, groupAccess } from "../group/index.ts";
+import { GroupError, groupAccess, isGuardFailure } from "../group/index.ts";
 import type { GroupDatabase, GroupStatement } from "../group/index.ts";
+
+export { isForeignKeyFailure, isGuardFailure, isUniqueFailure } from "../group/index.ts";
 
 export type BindValue = string | number | null;
 export type Query = (sql: string, ...values: BindValue[]) => GroupStatement;
@@ -93,18 +95,6 @@ export function validUrl(value: unknown, path: string, mode: LimitValidation): s
 export function errorIs(error: unknown, fragment: string) {
   return error instanceof Error && (error.message.includes(fragment) ||
     (error.cause instanceof Error && error.cause.message.includes(fragment)));
-}
-
-export function isGuardFailure(error: unknown) {
-  return errorIs(error, "CHECK constraint failed: write_guard");
-}
-
-export function isUniqueFailure(error: unknown, fragment: string) {
-  return errorIs(error, "UNIQUE constraint failed") && errorIs(error, fragment);
-}
-
-export function isForeignKeyFailure(error: unknown) {
-  return errorIs(error, "FOREIGN KEY constraint failed");
 }
 
 export function japanToday(now: number) {
