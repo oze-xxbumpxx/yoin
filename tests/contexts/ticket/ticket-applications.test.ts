@@ -428,6 +428,38 @@ describe("A08 ticket application API authorization, validation and idempotency",
     expect(count("ticket_ticket_applications")).toBe(1);
   });
 
+  it("returns stale_version before validating dates in a patch from an old version", async () => {
+    const oldDeadline = now + hour;
+    const oldDeadlineText = new Date(oldDeadline).toISOString();
+    const { input, response } = await create({
+      status: "won",
+      resultAnnouncedAt: null,
+      paymentDeadline: oldDeadlineText,
+      pickupStartsAt: null,
+    });
+    expect(response.status).toBe(201);
+    const staleUpdatedAt = (response.body as { updatedAt: string }).updatedAt;
+
+    const extended = await patch(input.id, { paymentDeadline: new Date(now + 2 * hour).toISOString() });
+    expect(extended.status).toBe(200);
+    vi.mocked(Date.now).mockReturnValue(oldDeadline + 1);
+
+    const stale = await api("updateTicketApplication", {
+      as: "b", resourceId: input.id, method: "PATCH",
+      input: {
+        seatOrEntryNumber: "A12",
+        resultAnnouncedAt: null,
+        paymentDeadline: oldDeadlineText,
+        pickupStartsAt: null,
+        updatedAt: staleUpdatedAt,
+      },
+    });
+    expect(stale.status).toBe(409);
+    expect(stale.body).toMatchObject({ code: "stale_version" });
+    expect(sqlite.prepare("SELECT payment_deadline AS paymentDeadline, seat_or_entry_number AS seatOrEntryNumber FROM ticket_ticket_applications WHERE id = ?")
+      .get(input.id)).toMatchObject({ paymentDeadline: now + 2 * hour, seatOrEntryNumber: null });
+  });
+
   it("requires the editing version and rejects a patch from an old version without changing deadlines or reminders", async () => {
     const deadline = Date.UTC(2027, 0, 10, 12);
     const deadlineText = new Date(deadline).toISOString();

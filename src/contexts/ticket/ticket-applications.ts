@@ -533,6 +533,7 @@ export function ticketApplicationService({ db, now = Date.now }: { db: GroupData
     if (!("updatedAt" in data)) invalid("updatedAt", "required");
     const clientUpdatedAt = timestamp(data.updatedAt, "updatedAt");
     if (clientUpdatedAt === null) invalid("updatedAt");
+    if (clientUpdatedAt !== row.updatedAt) throw new GroupError("stale_version");
     const values = inputFrom(data, row);
     const currentTimestamp = now();
     throwTicketDateErrors(validateTicketDates(values, concert.date, currentTimestamp, row));
