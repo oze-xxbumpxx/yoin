@@ -97,15 +97,15 @@ export function RegistrationScreen({ title, headingRef, eyebrow, description, in
       {children}
       {group && <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
         <nav aria-label="グループのナビゲーション" className="mx-auto flex h-16 w-full max-w-lg justify-around text-xs font-bold">
-          <Link to={groupHome} aria-current={homeActive ? "page" : undefined} className={`flex min-h-11 min-w-16 flex-col items-center justify-center gap-1 rounded-lg focus-visible:outline-2 focus-visible:outline-ring ${homeActive ? "text-accent-ink" : "text-muted-foreground"}`}>
+          <Link to={groupHome} data-press-kind="text" aria-current={homeActive ? "page" : undefined} className={`flex min-h-11 min-w-16 flex-col items-center justify-center gap-1 rounded-lg focus-visible:outline-2 focus-visible:outline-ring ${homeActive ? "text-accent-ink" : "text-muted-foreground"}`}>
             <svg aria-hidden="true" viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round"><path d="m3 10 9-7 9 7v10h-6v-6H9v6H3z" /></svg>
             ホーム
           </Link>
-          <Link to={groupConcerts} aria-current={concertsActive ? "page" : undefined} className={`flex min-h-11 min-w-16 flex-col items-center justify-center gap-1 rounded-lg focus-visible:outline-2 focus-visible:outline-ring ${concertsActive ? "text-accent-ink" : "text-muted-foreground"}`}>
+          <Link to={groupConcerts} data-press-kind="text" aria-current={concertsActive ? "page" : undefined} className={`flex min-h-11 min-w-16 flex-col items-center justify-center gap-1 rounded-lg focus-visible:outline-2 focus-visible:outline-ring ${concertsActive ? "text-accent-ink" : "text-muted-foreground"}`}>
             <svg aria-hidden="true" viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round"><path d="M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4z" /><path d="M13 6v12" strokeDasharray="2 3" /></svg>
             公演
           </Link>
-          <Link to={groupAccount} aria-current={accountActive ? "page" : undefined} className={`flex min-h-11 min-w-16 flex-col items-center justify-center gap-1 rounded-lg focus-visible:outline-2 focus-visible:outline-ring ${accountActive ? "text-accent-ink" : "text-muted-foreground"}`}>
+          <Link to={groupAccount} data-press-kind="text" aria-current={accountActive ? "page" : undefined} className={`flex min-h-11 min-w-16 flex-col items-center justify-center gap-1 rounded-lg focus-visible:outline-2 focus-visible:outline-ring ${accountActive ? "text-accent-ink" : "text-muted-foreground"}`}>
             <svg aria-hidden="true" viewBox="0 0 24 24" className="size-6" fill="currentColor"><circle cx="12" cy="7" r="4" /><path d="M4 21a8 8 0 0 1 16 0z" /></svg>
             自分
           </Link>

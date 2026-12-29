@@ -252,7 +252,7 @@ export function ImageCropper({ initialImage = null, onCrop, className }: ImageCr
 
   return (
     <div className={cn("space-y-2", className)}>
-      <label className="flex min-h-36 w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-border bg-card px-4 py-6 text-center transition-colors hover:border-accent focus-within:outline-2 focus-within:outline-offset-4 focus-within:outline-ring">
+      <label data-press-kind="filled" className="flex min-h-36 w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-border bg-card px-4 py-6 text-center transition-colors hover:border-accent focus-within:outline-2 focus-within:outline-offset-4 focus-within:outline-ring">
         <input type="file" accept="image/*" className="sr-only" onChange={selectImage} disabled={loading} />
         <svg aria-hidden="true" viewBox="0 0 32 26" className="h-8 w-9 text-muted-foreground" fill="none" stroke="currentColor" strokeWidth="1.8">
           <rect x="2" y="3" width="28" height="20" rx="3" /><circle cx="10" cy="9" r="2" /><path d="m5 21 7-7 5 5 4-4 6 6" />

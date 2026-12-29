@@ -275,6 +275,7 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
               <legend className="text-[13px] font-bold">受取方法</legend>
               <div className="mt-2 grid grid-cols-2 gap-2">
                 {([["convenience", "コンビニ発券"], ["smart", "スマートチケット"]] as const).map(([value, label]) => <label key={value}
+                  data-press-kind="filled"
                   className={`${ticketChoiceClass} ${pickupMethod === value ? "border-accent bg-accent text-accent-foreground" : "border-transparent bg-secondary"}`}>
                   <input type="radio" name="pickup-method" className="sr-only" checked={pickupMethod === value} onChange={() => setPickupMethod(value)} />
                   {label}
@@ -285,6 +286,7 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
               <legend className="text-[13px] font-bold">今の状態</legend>
               <div className="mt-2 grid grid-cols-2 gap-2">
                 {([["applied", "申込済み"], ["won", "当選"]] as const).map(([value, label]) => <label key={value}
+                  data-press-kind="filled"
                   className={`${ticketChoiceClass} ${status === value ? "border-accent bg-accent text-accent-foreground" : "border-transparent bg-secondary"}`}>
                   <input type="radio" name="ticket-status" className="sr-only" checked={status === value} onChange={() => setStatus(value)} />
                   {label}

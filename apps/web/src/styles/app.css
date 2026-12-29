@@ -160,9 +160,8 @@ select:not(.appearance-none) {
 :is(input:not([type="radio"], [type="checkbox"], [type="file"], [type="range"]), textarea, select):focus {
   background-color: var(--field-focus);
   border-color: var(--accent);
-  outline: 1px solid var(--accent);
-  outline-offset: 0;
-  box-shadow: 0 0 0 5px rgb(255 203 90 / 28%);
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(255 203 90 / 14%);
   caret-color: var(--accent);
 }
 

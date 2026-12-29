@@ -281,7 +281,7 @@ function SetlistForm({ groupId, concertId, data, api }: {
           <Button variant="outline" className="min-h-14 w-full rounded-2xl text-base" disabled={rows.length >= itemLimit || action.pending} onClick={addRow}><span aria-hidden="true" className="text-xl leading-none">+</span>曲を追加</Button>
         </section>
         <details className="rounded-2xl">
-          <summary className="flex min-h-11 cursor-pointer items-center justify-center font-bold focus-visible:outline-2 focus-visible:outline-ring">まとめて貼り付ける</summary>
+          <summary data-press-kind="row" className="flex min-h-11 cursor-pointer items-center justify-center font-bold focus-visible:outline-2 focus-visible:outline-ring">まとめて貼り付ける</summary>
           <div className="space-y-3 pt-2">
             <p className={detailClass}>1行に1曲ずつ貼ります。</p>
             <label className={labelClass}>貼り付け文

@@ -554,6 +554,7 @@ function LeaveNextOwnerPicker({
           return (
             <label
               key={candidate.userId}
+              data-press-kind="row"
               className="flex cursor-pointer items-center gap-3 border-t border-border px-4 py-3 first:border-t-0"
             >
               <InitialAvatar
