@@ -57,6 +57,25 @@ describe("W06 service worker notification fallback", () => {
     });
   });
 
+  it("keeps a same-origin absolute destination in the notification data", async () => {
+    const target = `${window.location.origin}/groups/g/ticket-applications/application?from=push#top`;
+    const waits: Promise<void>[] = [];
+    listeners.push({
+      data: {
+        json: () => ({
+          web_push: 8030,
+          notification: { title: "結果発表は1/5 12:00です", body: "Spring Live / FC先行", navigate: target },
+        }),
+      },
+      waitUntil: (promise: Promise<void>) => waits.push(promise),
+    });
+    await waits[0];
+    expect(showNotification).toHaveBeenCalledWith("結果発表は1/5 12:00です", {
+      body: "Spring Live / FC先行",
+      data: { url: target },
+    });
+  });
+
   it("ignores malformed push payloads without showing a notification", async () => {
     const waits: Promise<void>[] = [];
     for (const value of [null, { notification: null }, { notification: "bad" }]) {

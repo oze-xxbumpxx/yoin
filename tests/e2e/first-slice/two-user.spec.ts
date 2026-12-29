@@ -816,6 +816,6 @@ test("X02: 同じブラウザで人を替え、Bの端末にだけ結果発表�
   expect(payload.notification).toEqual({
     title: `結果発表は${japanMonthDayTime(resultTimestamp)}です`,
     body: `${flow.concertTitle} / ${resultSaleName}`,
-    navigate: `/groups/${flow.groupId}/ticket-applications/${applicationId}`,
+    navigate: `https://yoin.yoin-live.workers.dev/groups/${flow.groupId}/ticket-applications/${applicationId}`,
   });
 });

@@ -55,6 +55,7 @@ export default defineScheduled(async (_controller, env) => {
         publicKey: env.VAPID_PUBLIC_KEY as string,
         subject: env.VAPID_SUBJECT as string,
       },
+      appOrigin: env.APP_ORIGIN as string | undefined,
     }).sendDueReminders({ cleanup }));
     if (cleanup) await step("registration_cleanup_failed", () => deleteAbandonedAuthUsers(db, () => Date.now()));
     await step("merch_image_cleanup_failed", async () => {

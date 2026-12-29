@@ -115,13 +115,14 @@ function reminderRow(reminderId: string) {
     FROM notification_reminders WHERE id = ?`).get(reminderId) as Record<string, unknown>;
 }
 
-function sender(fetchImplementation: typeof fetch) {
+function sender(fetchImplementation: typeof fetch, appOrigin?: string) {
   return notificationSender({
     db,
     sendLogDb: sendDb,
     vapid: { privateKey: vapidPrivateKey, publicKey: vapidPublicKey, subject: "mailto:push-test@example.invalid" },
     now: () => now,
     fetchImplementation,
+    appOrigin,
   });
 }
 
@@ -350,10 +351,12 @@ describe("N04-N07 reminder sender", () => {
         notification: {
           title: reminder.title,
           body: reminder.body,
-          navigate: reminder.url,
+          navigate: `https://yoin.yoin-live.workers.dev${reminder.url ?? "/"}`,
         },
       });
       expect(reminderRow(reminder.id)).toMatchObject({ status: "sent", attempts: 1, retryAt: null, claimedAt: null, sentAt: now });
+      expect(sqlite.prepare("SELECT url FROM notification_reminders WHERE id = ?").get(reminder.id))
+        .toEqual({ url: "/groups/group/ticket-applications/application" });
       expect(sendSqlite.prepare("SELECT reminder_id AS reminderId, push_subscription_id AS subscriptionId, attempt_no AS attemptNo, sent_at AS sentAt, send_at AS sendAt FROM send_log").all())
         .toEqual([{ reminderId: reminder.id, subscriptionId: device.id, attemptNo: 1, sentAt: now, sendAt: reminder.sendAt }]);
       expect(sqlite.prepare("SELECT status, attempt_no AS attemptNo FROM notification_reminder_deliveries").all())
@@ -366,6 +369,23 @@ describe("N04-N07 reminder sender", () => {
       const again = await sender(fetch).sendDueReminders();
       expect(again.claimed).toBe(0);
       expect(receiver.received).toHaveLength(1);
+    } finally {
+      await receiver.close();
+    }
+  });
+
+  it("uses the production origin and keeps sending when the configured origin is invalid", async () => {
+    const receiver = await pushReceiver();
+    try {
+      const device = await makeDevice(receiver.endpoint("/invalid-origin"));
+      insertReminder();
+      const summary = await sender(fetch, "not a url").sendDueReminders();
+      expect(summary).toMatchObject({ claimed: 1, attemptedDevices: 1, completed: 1 });
+      expect(receiver.received).toHaveLength(1);
+      const payload = JSON.parse(await decryptPush(receiver.received[0].body, device)) as {
+        notification: { navigate: string };
+      };
+      expect(payload.notification.navigate).toBe("https://yoin.yoin-live.workers.dev/groups/group/ticket-applications/application");
     } finally {
       await receiver.close();
     }
@@ -1060,11 +1080,29 @@ describe("N04-N07 reminder sender", () => {
 });
 
 describe("N07 payload construction", () => {
-  it("uses absolute JST text stored on the reminder and omits the sale name when empty", () => {
-    const payload = JSON.parse(pushPayload({ title: "入金期限は1/10 12:00です", body: "Spring Live", url: null })) as {
-      web_push: number; notification: Record<string, string>;
-    };
+  it("uses the application origin for a relative destination", () => {
+    const payload = JSON.parse(pushPayload({
+      title: "結果発表は1/5 12:00です", body: "Spring Live", url: "/groups/g/ticket-applications/application",
+    }, "https://yoin.example")) as { web_push: number; notification: Record<string, string> };
     expect(payload.web_push).toBe(8030);
-    expect(payload.notification).toEqual({ title: "入金期限は1/10 12:00です", body: "Spring Live", navigate: "/" });
+    expect(payload.notification).toEqual({
+      title: "結果発表は1/5 12:00です",
+      body: "Spring Live",
+      navigate: "https://yoin.example/groups/g/ticket-applications/application",
+    });
+  });
+
+  it("uses the origin root when the reminder has no destination", () => {
+    const payload = JSON.parse(pushPayload({ title: "入金期限は1/10 12:00です", body: "Spring Live", url: null }, "https://yoin.example")) as {
+      notification: Record<string, string>;
+    };
+    expect(payload.notification.navigate).toBe("https://yoin.example/");
+  });
+
+  it.each([undefined, "not a url", "javascript:alert(1)", "https://yoin.example/not-origin"])("uses the production origin when the configured origin is missing or invalid", (origin) => {
+    const payload = JSON.parse(pushPayload({
+      title: "入金期限は1/10 12:00です", body: "Spring Live", url: "/groups/g/ticket-applications/application",
+    }, origin)) as { notification: Record<string, string> };
+    expect(payload.notification.navigate).toBe("https://yoin.yoin-live.workers.dev/groups/g/ticket-applications/application");
   });
 });

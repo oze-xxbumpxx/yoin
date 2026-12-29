@@ -3,7 +3,10 @@ import { defineConfig } from "void/config";
 export const worker = {
   name: "yoin",
   compatibility_date: "2026-02-24",
-  vars: { VAPID_PUBLIC_KEY: process.env.VAPID_PUBLIC_KEY },
+  vars: {
+    VAPID_PUBLIC_KEY: process.env.VAPID_PUBLIC_KEY,
+    APP_ORIGIN: process.env.APP_ORIGIN ?? "https://yoin.yoin-live.workers.dev",
+  },
   observability: {
     redact_query_string: true,
     logs: { enabled: true, invocation_logs: true },

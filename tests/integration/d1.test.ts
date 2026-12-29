@@ -504,7 +504,7 @@ INSERT INTO notification_reminders
       expect(Number(request.ttl)).toBeGreaterThan(0);
       expect(JSON.parse(await decryptPush(request.body, device))).toEqual({
         web_push: 8030,
-        notification: { title, body, navigate: url },
+        notification: { title, body, navigate: `https://yoin.yoin-live.workers.dev${url}` },
       });
 
       const reminder = rows<{
