@@ -6,7 +6,7 @@
 
 番号は出典へのリンクで、論点の記録は`<機能名>/<論点のid>`、ADRは`ADR-0008/3`の形。ADRの選んだ案と推奨と同じかは、ADRの本文と論点の記録にある。
 
-## 大関さんの決定（268件）
+## 大関さんの決定（272件）
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
@@ -192,6 +192,10 @@
 | [human-decisions/hd-review](../discussions/human-decisions.md) | 設計判断 | レビューで、決めたことと差分をどう突き合わせるか | A）PRの雛形に「関わる決定」（台帳の番号）と「新しく決めたこと」の欄を足す。`REVIEW.md`に、台帳の決定と食い違う差分は`must`、「新しく決めたこと」が空でないPRは「必ず見る」に入れる、の2行を足す | 同じ | 2026-11-30 |
 | [human-decisions/hd-tacit](../discussions/human-decisions.md) | 暗黙知 | 大関さんの好みをリポジトリに書くか | A）問いはボードの形、色を使う、短い段落、返事は日本語、の4つを`ask-questions`と`.claude/rules/writing-style.md`に書く。PR #132のマージのあとに、別のPRで足す | 同じ | 2026-12-01 |
 | [human-decisions/hd-redraw](../discussions/human-decisions.md) | 設計判断 | 人が決める範囲を、いつ引き直すか | A）日曜レトロ（`sprint-review`）で、台帳の「推奨と同じか」とスワイプの差し戻しを領域ごとに数える。推奨どおりが続く領域は確認をスワイプに下げ、外れが多い領域はボードに上げる案を出す | 同じ | 2026-12-01 |
+| [legal-docs/address](../discussions/legal-docs.md) | セキュリティ方針 | 運営者の住所を、ポリシーに載せるか | A）氏名は載せ、住所は求められたら答える | 同じ | 2026-12-29 |
+| [legal-docs/contact](../discussions/legal-docs.md) | 暗黙知 | 問い合わせの連絡先を何にするか | C）アプリには載せず、LINEなどの仲間内の連絡で受けると書く | 違う | 2026-12-29 |
+| [legal-docs/consent](../discussions/legal-docs.md) | 画面の体験 | 規約とポリシーを、どこで見せて同意を取るか | A）参加の画面に一文とリンクを置き、「自分」タブからも読めるようにする | 同じ | 2026-12-29 |
+| [legal-docs/age](../discussions/legal-docs.md) | 設計判断 | 未成年の人を登録させるか | A）保護者の同意があれば登録できると書く | 同じ | 2026-12-29 |
 | [merch/mc-scope](../discussions/merch.md) | 設計判断 | グッズリストを選んだとき、1本の要件にどこまで入れるか | A）M-01〜M-06をまとめて1本。画像の仕組みは実装計画で別のタスクに分ける | 同じ | 2026-12-19 |
 | [merch/mc-photo-crop](../discussions/merch.md) | 画面の体験 | 公式のグッズ一覧のスクショ1枚と、品目をどう結びつけるか | A）品目ごとに写真を1枚。スクショから品目の部分を画面で切り抜いて上げる | 同じ | 2026-12-19 |
 | [merch/mc-item-scope](../discussions/merch.md) | アプリの決まり | ツアーのある公演に、公演限定グッズを作れるか | A）作れる。品目の属する先に、ツアーか公演を選ぶ。用語集の一文を直す | 同じ | 2026-12-19 |
@@ -279,7 +283,7 @@
 | [verification-pipeline/count-escapes](../discussions/verification-pipeline.md) | 設計判断 | 見逃しと誤検知を、どう数えるか | A）機械が数える。見逃しの候補は、マージから14日以内の`fix:`、`fix(`、`Revert`、`revert:`で、同じファイルを1つ以上変えたPRである。ラベル`not-escape`が無い限り数える。規則で見えない分は、任意のIssueも数える。誤検知は、同じコミットで`Quality`が失敗したあと再実行で成功したものと、ラベル`false-positive`である。`size-exception`は数えない。広げる月は、見逃し0件、誤検知率20%以下、`Quality`が失敗したPRが5件以上、見本の見逃し0件である。見逃し0件の判定は、測る月が終わってから14日後にする。月の終わりにマージされたPRも、14日を全部数える。広げるかは持ち主が決める。この段階では変数を作らない | 同じ | 2026-12-05 |
 | [verification-pipeline/guard-tests](../discussions/verification-pipeline.md) | 設計判断 | 安全を守る試験と、行を減らす変更を、自動マージするか | A）自動マージ、レビューの判定、hookを守る試験と`tests/ci/`は対象外にする。ファイルの削除と、試験で削除行が追加行より多い変更は、人がマージする | 同じ | 2026-12-07 |
 
-## AIの仮決定（65件）
+## AIの仮決定（66件）
 
 大関さんが異議なしで承認するか、PRのマージで決定に移るまで、決まったこととして扱わない。
 
@@ -324,6 +328,7 @@
 | [first-slice/aborted-revocation-retention-start](../discussions/first-slice.md) | 設計判断 | 中止した失効の記録の90日をどこから数えるか | A）中止した記録は、作った時刻から90日で消す | （推奨で仮に決めた） |  |
 | [first-slice/push-redirect-status-retry](../discussions/first-slice.md) | 設計判断 | Pushサービスの3xx応答をどう扱うか | A）一時失敗として送り直す | （推奨で仮に決めた） |  |
 | [first-slice/push-service-ttl](../discussions/first-slice.md) | 設計判断 | Pushサービスに通知をどのくらい預けるか | A）送信を始めた時刻から`recover_until`までの残り秒数を`TTL`にする | （推奨で仮に決めた） |  |
+| [legal-docs/liability-cap](../discussions/legal-docs.md) | 設計判断 | 軽い過失で損害が出たときの賠償に、上限を置くか | A）1万円を上限にする | （推奨で仮に決めた） |  |
 | [merch/md-image-cache-actual](../discussions/merch.md) | 設計判断 | 画像の応答が`no-store`に書き換わることを、受け入れるか | A）いまの`no-store`を受け入れ、設計と試験の書き方を実際に合わせる | （推奨で仮に決めた） | 2026-12-24 |
 | [merch/mp-image-unavailable-copy](../discussions/merch.md) | 画面の体験 | R2の読み書きに失敗したときの共通画面文を、どうするか | A）「写真を読み書きできませんでした。しばらくしてからやり直してください。」にする | （推奨で仮に決めた） | 2026-12-20 |
 | [merch/mp-image-confirmation-retry-started-at](../discussions/merch.md) | 設計判断 | 確定中の行をやり直すとき、started_atをどうするか | A）確定中の行は1つに保ち、やり直しのたびに`started_at`をその回の時刻へ更新する。APIは自分の`batch()`に書いた時刻を使う | （推奨で仮に決めた） | 2026-12-21 |
