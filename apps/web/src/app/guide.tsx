@@ -33,8 +33,8 @@ const sections: GuideSection[] = [
   },
   {
     number: 3,
-    title: "チケットの申込を足す",
-    description: "締切、当落発表、入金の日が近づくと通知します。",
+    title: "チケットの申込を追加する",
+    description: "結果発表と受取開始の時刻、入金期限の前日と3時間前に通知します。",
     art: "ticket",
     button: "ホームを開く",
     to: "..",
