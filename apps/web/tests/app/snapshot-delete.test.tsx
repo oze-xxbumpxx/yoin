@@ -156,7 +156,7 @@ describe("GW-40 写しだけに消す入口", () => {
       await screen.findByRole("heading", { name: "解散前のライブ" }),
     ).toBeTruthy();
     expect(
-      screen.getByRole("button", { name: "この公演の記録を消す" }),
+      screen.getByRole("button", { name: "この公演の記録を削除" }),
     ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "編集" })).toBeNull();
     expect(screen.queryByRole("link", { name: "編集" })).toBeNull();
@@ -169,7 +169,7 @@ describe("GW-40 写しだけに消す入口", () => {
 
     expect(await screen.findByText("この参戦は公演の画面で開けます。"))
       .toBeTruthy();
-    expect(screen.queryByRole("button", { name: "この公演の記録を消す" }))
+    expect(screen.queryByRole("button", { name: "この公演の記録を削除" }))
       .toBeNull();
   });
 });
@@ -183,7 +183,9 @@ describe("GW-41 写しを消す", () => {
       async (filter: { when?: "upcoming" | "past"; year?: number } = {}) =>
         filter.when === "past" && !deleted ? [row] : [],
     );
+    const deletion = Promise.withResolvers<null>();
     const deleteSnapshotAttendance = vi.fn(async () => {
+      await deletion.promise;
       deleted = true;
       return null;
     });
@@ -211,15 +213,17 @@ describe("GW-41 写しを消す", () => {
     await waitFor(() => expect(myAttendances).toHaveBeenCalledTimes(2));
     const initialReads = myAttendances.mock.calls.length;
     fireEvent.click(
-      await screen.findByRole("button", { name: "この公演の記録を消す" }),
+      await screen.findByRole("button", { name: "この公演の記録を削除" }),
     );
     const dialog = await screen.findByRole("alertdialog", {
-      name: "この公演の記録を消しますか",
+      name: "この公演の記録を削除しますか",
     });
     expect(dialog.textContent).toContain(
       "5/1 Old Hallの公演、セトリ、あなたの記録が「自分」から消えます。元には戻せません。",
     );
-    fireEvent.click(within(dialog).getByRole("button", { name: "消す" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "削除する" }));
+    expect(await within(dialog).findByText("削除しています")).toBeTruthy();
+    deletion.resolve(null);
 
     await waitFor(() => expect(deleteSnapshotAttendance).toHaveBeenCalledWith("snapshot-1"));
     await waitFor(() => expect(view.router.state.location.search).toBe("?tab=past"));
@@ -227,7 +231,7 @@ describe("GW-41 写しを消す", () => {
     const artistSummaryLink = await screen.findByRole("link", {
       name: "アーティストごとに見る",
     });
-    expect(await screen.findByText("行った公演はありません。")).toBeTruthy();
+    expect(await screen.findByText("行った公演は、まだありません。")).toBeTruthy();
     expect(screen.queryByRole("link", { name: /解散前のライブ/u })).toBeNull();
 
     fireEvent.click(artistSummaryLink);
@@ -266,19 +270,19 @@ describe("GW-42 写しの削除失敗", () => {
     await waitFor(() => expect(myAttendances).toHaveBeenCalledTimes(2));
     const initialReads = myAttendances.mock.calls.length;
     fireEvent.click(
-      await screen.findByRole("button", { name: "この公演の記録を消す" }),
+      await screen.findByRole("button", { name: "この公演の記録を削除" }),
     );
     fireEvent.click(
       within(
-        await screen.findByRole("alertdialog", { name: "この公演の記録を消しますか" }),
-      ).getByRole("button", { name: "消す" }),
+        await screen.findByRole("alertdialog", { name: "この公演の記録を削除しますか" }),
+      ).getByRole("button", { name: "削除する" }),
     );
 
     await waitFor(() => expect(deleteSnapshotAttendance).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(view.router.state.location.search).toBe("?tab=past"));
     await waitFor(() => expect(myAttendances).toHaveBeenCalledTimes(initialReads + 2));
     await screen.findByRole("link", { name: "アーティストごとに見る" });
-    expect(await screen.findByText("行った公演はありません。")).toBeTruthy();
+    expect(await screen.findByText("行った公演は、まだありません。")).toBeTruthy();
     expect(screen.queryByRole("link", { name: /解散前のライブ/u })).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
   });
@@ -307,12 +311,12 @@ describe("GW-42 写しの削除失敗", () => {
       initialReads = myAttendances.mock.calls.length;
 
       fireEvent.click(
-        await screen.findByRole("button", { name: "この公演の記録を消す" }),
+        await screen.findByRole("button", { name: "この公演の記録を削除" }),
       );
       const dialog = await screen.findByRole("alertdialog", {
-        name: "この公演の記録を消しますか",
+        name: "この公演の記録を削除しますか",
       });
-      fireEvent.click(within(dialog).getByRole("button", { name: "消す" }));
+      fireEvent.click(within(dialog).getByRole("button", { name: "削除する" }));
 
       const alert = await within(dialog).findByRole("alert");
       expect(alert.textContent).toContain(

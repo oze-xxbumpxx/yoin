@@ -162,7 +162,7 @@ describe("GW-18 rename", () => {
     const input = within(dialog).getByLabelText("グループ名") as HTMLInputElement;
     expect(input.value).toBe("いつもの4人");
     fireEvent.change(input, { target: { value: "新しい名前" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "保存する" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
 
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "グループ名を変える" })).toBeNull());
     expect(renameGroup).toHaveBeenCalledTimes(1);
@@ -182,7 +182,7 @@ describe("GW-18 rename", () => {
     const dialog = await openRenameSheet();
     const input = within(dialog).getByLabelText("グループ名") as HTMLInputElement;
     fireEvent.change(input, { target: { value: `  ${fifty}  ` } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "保存する" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
 
     await waitFor(() => expect(renameGroup).toHaveBeenCalledWith("band", { name: fifty }));
   });
@@ -195,7 +195,7 @@ describe("GW-18 rename", () => {
     const input = within(dialog).getByLabelText("グループ名") as HTMLInputElement;
     for (const value of ["   ", `${"あ".repeat(50)}😊`]) {
       fireEvent.change(input, { target: { value } });
-      fireEvent.click(within(dialog).getByRole("button", { name: "保存する" }));
+      fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
       expect((await within(dialog).findByRole("alert")).textContent).toBe("グループ名は1〜50字で入力してください。");
     }
     expect(renameGroup).not.toHaveBeenCalled();
@@ -212,7 +212,7 @@ describe("GW-19 unchanged name", () => {
     expect(await screen.findByRole("button", { name: "グループ名を変える" })).toBeTruthy();
     readGroup.mockClear();
     const dialog = await openRenameSheet();
-    fireEvent.click(within(dialog).getByRole("button", { name: "保存する" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
 
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "グループ名を変える" })).toBeNull());
     expect(renameGroup).not.toHaveBeenCalled();
@@ -225,7 +225,7 @@ describe("GW-19 unchanged name", () => {
     renderGroupSettings({ group: async () => group({ name: existing }), renameGroup });
 
     const dialog = await openRenameSheet();
-    fireEvent.click(within(dialog).getByRole("button", { name: "保存する" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
 
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "グループ名を変える" })).toBeNull());
     expect(renameGroup).not.toHaveBeenCalled();
@@ -247,7 +247,7 @@ describe("GW-20 rename failure", () => {
     const dialog = await openRenameSheet();
     const input = within(dialog).getByLabelText("グループ名") as HTMLInputElement;
     fireEvent.change(input, { target: { value: "別の名前" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "保存する" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
 
     expect((await within(dialog).findByRole("alert")).textContent).toBe("名前を変えられませんでした。時間をおいて、もう一度お試しください。");
     await waitFor(() => expect(readGroup).toHaveBeenCalledTimes(1));
@@ -267,7 +267,7 @@ describe("GW-20 rename failure", () => {
     const dialog = await openRenameSheet();
     const input = within(dialog).getByLabelText("グループ名") as HTMLInputElement;
     fireEvent.change(input, { target: { value: "別の名前" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "保存する" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
 
     expect((await within(dialog).findByRole("alert")).textContent).toBe("名前を変えられませんでした。時間をおいて、もう一度お試しください。");
     expect(input.value).toBe("別の名前");

@@ -265,7 +265,7 @@ function UpcomingAttendances({
   navigationState: MyGroupNavigationState | null;
 }) {
   if (attendances.length === 0)
-    return <p className={detailClass}>これからの参戦はありません。</p>;
+    return <p className={detailClass}>これからの参戦は、まだありません。</p>;
   return (
     <ul className="overflow-hidden rounded-2xl bg-card">
       {attendances.map((attendance) => (
@@ -356,7 +356,7 @@ function PastAttendances({
       {attendances.length === 0 ? (
         <p className={detailClass}>
           {selectedYear === null
-            ? "行った公演はありません。"
+            ? "行った公演は、まだありません。"
             : `${selectedYear}年に行った公演はありません。`}
         </p>
       ) : (
@@ -706,7 +706,7 @@ function SnapshotAttendanceContent({ detail, onDeleted }: { detail: SnapshotAtte
           disabled={deletePending}
           onClick={openDeleteConfirm}
         >
-          この公演の記録を消す
+          この公演の記録を削除
         </Button>
       </div>
       <SnapshotDeleteDialog
@@ -745,7 +745,7 @@ function SnapshotDeleteDialog({ open, detail, pending, error, onClose, onConfirm
       }}
     >
       <div className="space-y-4">
-        <h2 id="snapshot-delete-title" className="text-xl font-bold">この公演の記録を消しますか</h2>
+        <h2 id="snapshot-delete-title" className="text-xl font-bold">この公演の記録を削除しますか</h2>
         <p id="snapshot-delete-description" className="text-[15px] leading-7">
           {snapshotDeleteDescription(detail)}
         </p>
@@ -753,7 +753,7 @@ function SnapshotDeleteDialog({ open, detail, pending, error, onClose, onConfirm
         <div className="grid grid-cols-2 gap-3">
           <Button ref={stayButtonRef} variant="outline" disabled={pending} onClick={onClose}>やめる</Button>
           <Button className="bg-destructive text-background hover:brightness-105" aria-busy={pending} disabled={pending} onClick={onConfirm}>
-            {pending ? <ActionProgress>消しています</ActionProgress> : "消す"}
+            {pending ? <ActionProgress>削除しています</ActionProgress> : "削除する"}
           </Button>
         </div>
       </div>

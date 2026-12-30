@@ -142,7 +142,8 @@ describe("W06 push device screen", () => {
     });
     const view = renderPushDevices(api);
     const registerButton = await screen.findByRole("button", { name: "この端末を登録する" });
-    expect(screen.getByText("通知先がありません")).toBeTruthy();
+    expect(screen.getByText("通知先は、まだありません")).toBeTruthy();
+    expect(screen.getByText("この端末を登録すると、チケットの期限の通知を受け取れます。")).toBeTruthy();
     expect(screen.getByText(/ロック画面に公演名と受付名が出ます/u)).toBeTruthy();
     await waitFor(() => expect(view.store.getSnapshot()).not.toBeNull());
     const session = view.store.getSnapshot()!;
@@ -150,7 +151,7 @@ describe("W06 push device screen", () => {
     fireEvent.click(registerButton);
     await screen.findByText("この端末");
     expect(session.queryClient.getQueryData(appQueryKeys.home(session, "g"))).toBeUndefined();
-    expect(screen.queryByText("通知先がありません")).toBeNull();
+    expect(screen.queryByText("通知先は、まだありません")).toBeNull();
     await screen.findByText("iPhone Safari");
     expect(register).toHaveBeenCalledWith(subscriptionJson());
     expect(document.body.textContent).not.toContain(endpoint);
@@ -335,7 +336,7 @@ describe("W06 push device screen", () => {
     expect(removePushSubscription).toHaveBeenCalledTimes(1);
 
     removal.resolve(null);
-    await screen.findByText("通知先がありません");
+    await screen.findByText("通知先は、まだありません");
     expect(session.queryClient.getQueryData(appQueryKeys.home(session, "g"))).toBeUndefined();
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(screen.queryByText("iPhone")).toBeNull();
@@ -389,7 +390,7 @@ describe("W06 push device screen", () => {
       expect(unsubscribeCurrentPushDeviceMock).toHaveBeenCalledTimes(1),
     );
     expect(unsubscribeCurrentPushDeviceMock).toHaveBeenCalledWith(row().endpoint);
-    await screen.findByText("通知先がありません");
+    await screen.findByText("通知先は、まだありません");
   });
 
   it("PW-07 does not unsubscribe when removing another device", async () => {
@@ -406,7 +407,7 @@ describe("W06 push device screen", () => {
     );
     fireEvent.click(await screen.findByRole("button", { name: "外す" }));
 
-    await screen.findByText("通知先がありません");
+    await screen.findByText("通知先は、まだありません");
     expect(unsubscribeCurrentPushDeviceMock).not.toHaveBeenCalled();
   });
 
@@ -425,7 +426,7 @@ describe("W06 push device screen", () => {
     );
     fireEvent.click(await screen.findByRole("button", { name: "外す" }));
 
-    await screen.findByText("通知先がありません");
+    await screen.findByText("通知先は、まだありません");
     expect(removePushSubscription).toHaveBeenCalledTimes(1);
     expect(unsubscribeCurrentPushDeviceMock).toHaveBeenCalledTimes(1);
     expect(screen.queryByText("通信を確かめて、時間をおいてもう一度お試しください。")).toBeNull();

@@ -139,7 +139,7 @@ function PushDevicesContent() {
       <div className="grid gap-6">
         {loading && <p className={detailClass}>読み込んでいます。</p>}
         {!loading && subscriptions !== null && subscriptions.length === 0 && (
-          <EmptyState icon={bellIcon} title="通知先がありません" description="この端末を登録するとチケットの期限を受け取れます。" action={<div className="grid gap-3">{registrationControls}</div>} />
+          <EmptyState icon={bellIcon} title="通知先は、まだありません" description="この端末を登録すると、チケットの期限の通知を受け取れます。" action={<div className="grid gap-3">{registrationControls}</div>} />
         )}
         {subscriptions !== null && subscriptions.length > 0 && (
           <>

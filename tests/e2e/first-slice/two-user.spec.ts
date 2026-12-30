@@ -483,6 +483,7 @@ test("S26: 止めたリマインドを開いて撮り、送らないに決める
 
   await flow.owner.page.goto(`${origin}/groups/${flow.groupId}/members`);
   await expect(flow.owner.page.getByRole("heading", { name: "メンバーと招待" })).toBeVisible();
+  await captureMobilePrScreen(flow.owner.page, "members-held-reminders-link");
   await flow.owner.page.getByRole("link", { name: "止めたリマインドを決める" }).click();
   await expect(flow.owner.page.getByRole("heading", { name: "止めたリマインド" })).toBeVisible();
   await expect(flow.owner.page.getByText(flow.memberName, { exact: false })).toBeVisible();

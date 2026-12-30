@@ -155,7 +155,7 @@ export function MembersAndInvites() {
           {current.group.isOwner && current.heldCount > 0 && (
             <Link to={`/groups/${groupId}/held-reminders`} aria-label="止めたリマインドを決める" className="flex min-h-11 items-center gap-3 rounded-lg px-1 focus-visible:outline-2 focus-visible:outline-ring">
               <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5 shrink-0 text-muted-foreground" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" /><path d="M10 20a2 2 0 0 0 4 0" /></svg>
-              <span className="min-w-0 flex-1">停止中のリマインド <span className="font-latin font-bold">{current.heldCount}</span>件</span>
+              <span className="min-w-0 flex-1">止めたリマインド <span className="font-latin font-bold">{current.heldCount}</span>件</span>
               <span aria-hidden="true" className="shrink-0 text-muted-foreground">›</span>
             </Link>
           )}

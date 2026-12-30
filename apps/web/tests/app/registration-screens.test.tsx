@@ -703,8 +703,10 @@ describe("W02 registration screens", () => {
     });
     const entry = await screen.findByRole("link", { name: "止めたリマインドを決める" });
     expect(entry.getAttribute("href")).toBe("/groups/band/held-reminders");
+    expect(entry.textContent).toContain("止めたリマインド");
     fireEvent.click(entry);
     await screen.findByRole("heading", { name: "止めたリマインド" });
+    expect(screen.getByText(/データの復元で、リマインドを止めました。/u)).toBeTruthy();
     expect(screen.getByText("入金期限（3時間前）")).toBeTruthy();
     expect(screen.getByText("Member・Spring Live")).toBeTruthy();
     expect(screen.getByRole("link", { name: "戻る" }).className).toContain("size-11");
