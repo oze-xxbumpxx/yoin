@@ -107,7 +107,7 @@ describe("MW-09 S-14 registration target and required name", () => {
 
     expect((await screen.findByRole("radio", { name: "ツアー" })).getAttribute("aria-checked")).toBe("true");
     expect(screen.getByRole("radio", { name: "この公演" }).getAttribute("aria-checked")).toBe("false");
-    fireEvent.click(screen.getByRole("button", { name: "追加する" }));
+    fireEvent.click(screen.getByRole("button", { name: "追加" }));
 
     expect(await screen.findByText("品名を入力してください。")).toBeTruthy();
     expect((screen.getByLabelText("品名") as HTMLInputElement).getAttribute("aria-invalid")).toBe("true");
@@ -128,12 +128,12 @@ describe("MW-09 S-14 registration target and required name", () => {
 
     fireEvent.change(await screen.findByLabelText("品名"), { target: { value: "タオル" } });
     fireEvent.change(screen.getByLabelText("価格（円）"), { target: { value: "1000000" } });
-    fireEvent.click(screen.getByRole("button", { name: "追加する" }));
+    fireEvent.click(screen.getByRole("button", { name: "追加" }));
     expect(await screen.findByText("価格は0〜999,999円で入力してください。")).toBeTruthy();
     expect(createMerchDraft).not.toHaveBeenCalled();
 
     fireEvent.change(screen.getByLabelText("価格（円）"), { target: { value: "999999" } });
-    fireEvent.click(screen.getByRole("button", { name: "追加する" }));
+    fireEvent.click(screen.getByRole("button", { name: "追加" }));
     await waitFor(() => expect(confirmMerchDraft).toHaveBeenCalledTimes(1));
     expect(createInputOf(createMerchDraft).price).toBe(999999);
   });
@@ -151,12 +151,12 @@ describe("MW-09 S-14 registration target and required name", () => {
 
     fireEvent.change(await screen.findByLabelText("品名"), { target: { value: "😀".repeat(201) } });
     expect(Array.from((screen.getByLabelText("品名") as HTMLInputElement).value)).toHaveLength(201);
-    fireEvent.click(screen.getByRole("button", { name: "追加する" }));
+    fireEvent.click(screen.getByRole("button", { name: "追加" }));
     expect(await screen.findByText("品名は200字までです。")).toBeTruthy();
     expect(createMerchDraft).not.toHaveBeenCalled();
 
     fireEvent.change(screen.getByLabelText("品名"), { target: { value: "😀".repeat(200) } });
-    fireEvent.click(screen.getByRole("button", { name: "追加する" }));
+    fireEvent.click(screen.getByRole("button", { name: "追加" }));
     await waitFor(() => expect(confirmMerchDraft).toHaveBeenCalledTimes(1));
     expect(createInputOf(createMerchDraft).name).toBe("😀".repeat(200));
   });
@@ -177,7 +177,7 @@ describe("MW-09 S-14 registration target and required name", () => {
     expect(screen.queryByRole("radiogroup", { name: "登録先" })).toBeNull();
     expect(screen.getByText("この公演")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("品名"), { target: { value: "ペンライト" } });
-    fireEvent.click(screen.getByRole("button", { name: "追加する" }));
+    fireEvent.click(screen.getByRole("button", { name: "追加" }));
 
     await waitFor(() => expect(confirmMerchDraft).toHaveBeenCalledTimes(1));
     expect(uploadMerchImage).not.toHaveBeenCalled();
@@ -190,7 +190,7 @@ describe("MW-09 S-14 registration target and required name", () => {
     expect(input.id).toMatch(uuid7);
     expect("uploadKey" in input).toBe(false);
     await waitFor(() => expect(router.state.location.pathname).toBe(`/groups/band/concerts/${concertId}/merch`));
-    expect(await screen.findByText("公演限定グッズはありません。")).toBeTruthy();
+    expect(await screen.findByText("公演限定グッズは、まだありません。")).toBeTruthy();
   });
 });
 
@@ -213,7 +213,7 @@ describe("MW-10 S-14 confirm order and retry", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "切り抜き結果を使う" }));
     await fillRequiredFields();
-    fireEvent.click(screen.getByRole("button", { name: "追加する" }));
+    fireEvent.click(screen.getByRole("button", { name: "追加" }));
 
     await waitFor(() => expect(confirmMerchDraft).toHaveBeenCalledTimes(1));
     expect(calls).toEqual(["upload", "create", "confirm"]);
@@ -251,11 +251,11 @@ describe("MW-10 S-14 confirm order and retry", () => {
     renderNewDraft({ createMerchDraft, updateMerchDraft, confirmMerchDraft }, singleConcert());
 
     await fillRequiredFields();
-    fireEvent.click(screen.getByRole("button", { name: "追加する" }));
+    fireEvent.click(screen.getByRole("button", { name: "追加" }));
     expect(await screen.findByText("通信を確かめて、時間をおいてもう一度お試しください。")).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText("価格（円）"), { target: { value: "2800" } });
-    fireEvent.click(screen.getByRole("button", { name: "追加する" }));
+    fireEvent.click(screen.getByRole("button", { name: "追加" }));
     await waitFor(() => expect(confirmMerchDraft).toHaveBeenCalledTimes(2));
     expect(order).toEqual(["confirm", "update", "confirm"]);
     expect(patchInputOf(updateMerchDraft)).toEqual({ price: 2800 });
@@ -278,11 +278,11 @@ describe("MW-10 S-14 confirm order and retry", () => {
     renderNewDraft({ createMerchDraft, updateMerchDraft, confirmMerchDraft }, singleConcert());
 
     await fillRequiredFields();
-    fireEvent.click(screen.getByRole("button", { name: "追加する" }));
+    fireEvent.click(screen.getByRole("button", { name: "追加" }));
     expect(await screen.findByText("通信を確かめて、時間をおいてもう一度お試しください。")).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText("品名"), { target: { value: "直したTシャツ" } });
-    fireEvent.click(screen.getByRole("button", { name: "追加する" }));
+    fireEvent.click(screen.getByRole("button", { name: "追加" }));
     await waitFor(() => expect(confirmMerchDraft).toHaveBeenCalledTimes(2));
     expect(updateMerchDraft).toHaveBeenCalledTimes(1);
     const firstConfirm = confirmMerchDraft.mock.calls[0] as unknown as [string, string, { itemId: string }];
@@ -314,11 +314,11 @@ describe("MW-10 S-14 confirm order and retry", () => {
     renderNewDraft({ createMerchDraft, updateMerchDraft, confirmMerchDraft, merchDrafts }, singleConcert());
 
     await fillRequiredFields();
-    fireEvent.click(screen.getByRole("button", { name: "追加する" }));
+    fireEvent.click(screen.getByRole("button", { name: "追加" }));
     expect(await screen.findByText("通信を確かめて、時間をおいてもう一度お試しください。")).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText("価格（円）"), { target: { value: "2800" } });
-    fireEvent.click(screen.getByRole("button", { name: "追加する" }));
+    fireEvent.click(screen.getByRole("button", { name: "追加" }));
     expect(await screen.findByText("下書きか公演が見つかりません。")).toBeTruthy();
     expect(merchDrafts).toHaveBeenCalledTimes(1);
     expect(confirmMerchDraft).toHaveBeenCalledTimes(1);
@@ -334,10 +334,10 @@ describe("MW-10 S-14 confirm order and retry", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "切り抜き結果を使う" }));
     await fillRequiredFields();
-    fireEvent.click(screen.getByRole("button", { name: "追加する" }));
+    fireEvent.click(screen.getByRole("button", { name: "追加" }));
     expect(await screen.findByText("処理できませんでした。時間をおいて、もう一度お試しください。")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "追加する" }));
+    fireEvent.click(screen.getByRole("button", { name: "追加" }));
     await waitFor(() => expect(confirmMerchDraft).toHaveBeenCalledTimes(2));
     expect(uploadMerchImage).toHaveBeenCalledTimes(1);
     expect(createMerchDraft).toHaveBeenCalledTimes(1);
@@ -367,11 +367,11 @@ describe("MW-11 S-14 image failures", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "切り抜き結果を使う" }));
     await fillRequiredFields();
-    fireEvent.click(screen.getByRole("button", { name: "追加する" }));
-    expect(await screen.findByText("今は写真を追加できません")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "追加" }));
+    expect(await screen.findByText("今は写真を追加できません。")).toBeTruthy();
     expect(createMerchDraft).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("button", { name: "追加する" }));
+    fireEvent.click(screen.getByRole("button", { name: "追加" }));
     await waitFor(() => expect(confirmMerchDraft).toHaveBeenCalledTimes(1));
     expect(uploadMerchImage).toHaveBeenCalledTimes(1);
     expect("uploadKey" in createInputOf(createMerchDraft)).toBe(false);
@@ -396,11 +396,11 @@ describe("MW-11 S-14 image failures", () => {
       confirmMerchDraft,
     });
 
-    fireEvent.click(await screen.findByRole("button", { name: "追加する" }));
-    expect(await screen.findByText("今は写真を追加できません")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "追加" }));
+    expect(await screen.findByText("今は写真を追加できません。")).toBeTruthy();
     expect(updateMerchDraft).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("button", { name: "追加する" }));
+    fireEvent.click(screen.getByRole("button", { name: "追加" }));
     await waitFor(() => expect(confirmMerchDraft).toHaveBeenCalledTimes(2));
     expect(createMerchDraft).not.toHaveBeenCalled();
     expect(updateMerchDraft).toHaveBeenCalledTimes(1);
@@ -416,7 +416,7 @@ describe("MW-11 S-14 image failures", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "切り抜き結果を使う" }));
     await fillRequiredFields();
-    fireEvent.click(screen.getByRole("button", { name: "追加する" }));
+    fireEvent.click(screen.getByRole("button", { name: "追加" }));
 
     expect(await screen.findByText("写真を読み書きできませんでした。時間をおいて、もう一度お試しください。")).toBeTruthy();
   });
@@ -430,7 +430,7 @@ describe("MW-11 S-14 image failures", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "切り抜き結果を使う" }));
     await fillRequiredFields();
-    fireEvent.click(screen.getByRole("button", { name: "追加する" }));
+    fireEvent.click(screen.getByRole("button", { name: "追加" }));
 
     expect(await screen.findByText("時間をおいて、もう一度お試しください。")).toBeTruthy();
     expect(createMerchDraft).not.toHaveBeenCalled();
@@ -447,7 +447,7 @@ describe("MW-12 S-14 next crop from the same screenshot", () => {
     fireEvent.click(await screen.findByRole("button", { name: "切り抜き結果を使う" }));
     await fillRequiredFields();
     fireEvent.click(screen.getByRole("radio", { name: "この公演" }));
-    fireEvent.click(screen.getByRole("button", { name: "追加する" }));
+    fireEvent.click(screen.getByRole("button", { name: "追加" }));
     await screen.findByRole("dialog");
 
     fireEvent.click(screen.getByRole("button", { name: "同じスクショで次を切り抜く" }));
@@ -465,12 +465,12 @@ describe("MW-12 S-14 next crop from the same screenshot", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "切り抜き結果を使う" }));
     await fillRequiredFields();
-    fireEvent.click(screen.getByRole("button", { name: "追加する" }));
+    fireEvent.click(screen.getByRole("button", { name: "追加" }));
     await screen.findByRole("dialog");
 
     fireEvent.click(screen.getByRole("button", { name: "グッズリストへ" }));
     await waitFor(() => expect(router.state.location.pathname).toBe(`/groups/band/concerts/${concertId}/merch`));
-    expect(await screen.findByText("ツアーグッズはありません。")).toBeTruthy();
+    expect(await screen.findByText("ツアーグッズは、まだありません。")).toBeTruthy();
   });
 
   it("does not ask to crop again when the next item is confirmed without cropping", async () => {
@@ -481,17 +481,17 @@ describe("MW-12 S-14 next crop from the same screenshot", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "切り抜き結果を使う" }));
     await fillRequiredFields();
-    fireEvent.click(screen.getByRole("button", { name: "追加する" }));
+    fireEvent.click(screen.getByRole("button", { name: "追加" }));
     await screen.findByRole("dialog");
     fireEvent.click(screen.getByRole("button", { name: "同じスクショで次を切り抜く" }));
     await waitFor(() => expect((screen.getByLabelText("品名") as HTMLInputElement).value).toBe(""));
 
     await fillRequiredFields("3000");
-    fireEvent.click(screen.getByRole("button", { name: "追加する" }));
+    fireEvent.click(screen.getByRole("button", { name: "追加" }));
     await waitFor(() => expect(confirmMerchDraft).toHaveBeenCalledTimes(2));
     expect(screen.queryByRole("dialog")).toBeNull();
     await waitFor(() => expect(router.state.location.pathname).toBe(`/groups/band/concerts/${concertId}/merch`));
-    expect(await screen.findByText("ツアーグッズはありません。")).toBeTruthy();
+    expect(await screen.findByText("ツアーグッズは、まだありません。")).toBeTruthy();
     expect(uploadMerchImage).toHaveBeenCalledTimes(1);
     const secondCreate = (createMerchDraft.mock.calls[1] as unknown as [string, MerchDraftCreateInput])[1];
     expect("uploadKey" in secondCreate).toBe(false);
@@ -525,7 +525,7 @@ describe("MW-13 S-14 existing draft", () => {
 
     fireEvent.change(screen.getByLabelText("品名"), { target: { value: "タオル" } });
     fireEvent.click(screen.getByRole("radio", { name: "この公演" }));
-    fireEvent.click(screen.getByRole("button", { name: "追加する" }));
+    fireEvent.click(screen.getByRole("button", { name: "追加" }));
 
     await waitFor(() => expect(confirmMerchDraft).toHaveBeenCalledTimes(1));
     expect(createMerchDraft).not.toHaveBeenCalled();
@@ -560,14 +560,14 @@ describe("MW-13 S-14 existing draft", () => {
 
     expect((await screen.findByLabelText("価格（円）") as HTMLInputElement).value).toBe("5000");
     fireEvent.click(screen.getByRole("radio", { name: "この公演" }));
-    fireEvent.click(screen.getByRole("button", { name: "追加する" }));
+    fireEvent.click(screen.getByRole("button", { name: "追加" }));
 
     expect(await screen.findByText("ほかの画面で下書きが変わりました。最新の内容を確かめてから、もう一度確定してください。")).toBeTruthy();
     expect(confirmMerchDraft).not.toHaveBeenCalled();
     expect(patchInputOf(updateMerchDraft)).toEqual({ owner: { kind: "concert", id: concertId } });
     expect((screen.getByLabelText("価格（円）") as HTMLInputElement).value).toBe("2800");
 
-    fireEvent.click(screen.getByRole("button", { name: "追加する" }));
+    fireEvent.click(screen.getByRole("button", { name: "追加" }));
     await waitFor(() => expect(confirmMerchDraft).toHaveBeenCalledTimes(1));
   });
 
@@ -598,11 +598,11 @@ describe("MW-28 S-14 owner capacity", () => {
     renderNewDraft({ createMerchDraft, updateMerchDraft, confirmMerchDraft }, tourConcert());
 
     await fillRequiredFields();
-    fireEvent.click(screen.getByRole("button", { name: "追加する" }));
-    expect(await screen.findByText("この登録先はこれ以上増やせません。")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "追加" }));
+    expect(await screen.findByText("この登録先には、これ以上品目を追加できません。")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("radio", { name: "この公演" }));
-    fireEvent.click(screen.getByRole("button", { name: "追加する" }));
+    fireEvent.click(screen.getByRole("button", { name: "追加" }));
     await waitFor(() => expect(confirmMerchDraft).toHaveBeenCalledTimes(2));
     expect(updateMerchDraft).toHaveBeenCalledTimes(1);
     expect(patchInputOf(updateMerchDraft).owner).toEqual({ kind: "concert", id: concertId });

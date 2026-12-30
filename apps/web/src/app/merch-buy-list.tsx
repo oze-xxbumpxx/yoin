@@ -120,7 +120,7 @@ function EmptyBuyList() {
     <EmptyState
       description="購入を担当する品目がここに並びます。"
       icon={<BuyListEmptyIcon />}
-      title="買う物はありません"
+      title="買う物は、まだありません"
     />
   );
 }

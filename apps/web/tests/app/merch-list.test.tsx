@@ -182,7 +182,7 @@ describe("MW-15 S-15 item images", () => {
       list: merchList({ imagesPaused: true }),
       drafts: [merchDraft({ imageUrl: "/api/groups/band/images/groups/band/drafts/draft/image" })],
     });
-    expect(await screen.findByText("今月は画像を表示できません")).toBeTruthy();
+    expect(await screen.findByText("今月は写真を表示できません")).toBeTruthy();
     expect(document.querySelector('img[src^="/api/groups/band/images/"]')).toBeNull();
   });
 });
@@ -580,7 +580,7 @@ describe("MW-19 S-15 item edit", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "切り抜き結果を使う" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "品目を保存" }));
 
-    expect(await within(dialog).findByText("今は写真を追加できません")).toBeTruthy();
+    expect(await within(dialog).findByText("今は写真を追加できません。")).toBeTruthy();
     expect(uploadMerchImage).toHaveBeenCalledTimes(1);
     fireEvent.click(within(dialog).getByRole("button", { name: "品目を保存" }));
     await waitFor(() => expect(updateMerchItem).toHaveBeenCalledTimes(1));
@@ -636,7 +636,7 @@ describe("MW-19 S-15 item edit", () => {
       await updatePromise.catch(() => undefined);
     });
 
-    expect(within(secondDialog).queryByText("今は写真を追加できません")).toBeNull();
+    expect(within(secondDialog).queryByText("今は写真を追加できません。")).toBeNull();
     expect((within(secondDialog).getByRole("button", { name: "品目を保存" }) as HTMLButtonElement).disabled).toBe(false);
   });
 

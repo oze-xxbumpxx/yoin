@@ -251,7 +251,7 @@ describe("MW-23 S-16 purchase status", () => {
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("担当か品目が変わったため、印を付けられませんでした。最新の一覧を確かめてください。");
     expect(alert.textContent).not.toContain("グループが見つかりません。");
-    await waitFor(() => expect(screen.getByRole("heading", { name: "買う物はありません" })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("heading", { name: "買う物は、まだありません" })).toBeTruthy());
     expect(screen.queryByRole("heading", { name: /Tシャツ/ })).toBeNull();
     expect(myMerchPurchases).toHaveBeenCalledTimes(2);
   });
@@ -319,7 +319,7 @@ describe("MW-24 S-16 empty and paused images", () => {
       myMerchPurchases: async () => purchaseList({ items: [], total: 0, totalExcludingSoldOut: 0 }),
     });
 
-    expect(await screen.findByRole("heading", { name: "買う物はありません" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "買う物は、まだありません" })).toBeTruthy();
     expect(screen.getByText("購入を担当する品目がここに並びます。")).toBeTruthy();
     expect(screen.queryByText("売り切れを除いた合計")).toBeNull();
   });
@@ -336,7 +336,7 @@ describe("MW-24 S-16 empty and paused images", () => {
       }),
     });
 
-    expect((await screen.findAllByText("今月は画像を表示できません")).length).toBe(1);
+    expect((await screen.findAllByText("今月は写真を表示できません")).length).toBe(1);
     expect(merchListMock).toHaveBeenCalledWith("band", concertId);
     expect(screen.queryByRole("img", { name: "Tシャツの写真" })).toBeNull();
     expect(document.querySelector('img[src^="/api/groups/band/images/"]')).toBeNull();

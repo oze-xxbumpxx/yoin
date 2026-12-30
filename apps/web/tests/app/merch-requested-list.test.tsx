@@ -179,7 +179,7 @@ describe("頼んだ物の画面", () => {
   test("画像の停止中は案内を出し、品目の画像を要求しない（MW-26）", async () => {
     renderRequestedList({ list: merchList({ imagesPaused: true }) });
 
-    expect(await screen.findByText("今月は画像を表示できません")).toBeTruthy();
+    expect(await screen.findByText("今月は写真を表示できません")).toBeTruthy();
     expect(screen.queryByRole("img", { name: "Tシャツの写真" })).toBeNull();
     expect(screen.getByText("T")).toBeTruthy();
   });
@@ -187,7 +187,7 @@ describe("頼んだ物の画面", () => {
   test("頼んだ物が0件のとき、買う物と同じ空の案内を出す", async () => {
     renderRequestedList({ requested: requestedList({ items: [], total: 0 }) });
 
-    expect(await screen.findByRole("heading", { name: "頼んだ物はありません" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "頼んだ物は、まだありません" })).toBeTruthy();
     expect(screen.getByText("自分が頼んだ品目がここに並びます。")).toBeTruthy();
   });
 });

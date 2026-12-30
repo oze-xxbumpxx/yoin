@@ -24,8 +24,8 @@ import { useModalDialog } from "./use-modal-dialog";
 
 const merchNameMax = 200;
 const nameTooLongError = "品名は200字までです。";
-const ownerCapacityMessage = "この登録先はこれ以上増やせません。";
-const photoLimitMessage = "今は写真を追加できません";
+const ownerCapacityMessage = "この登録先には、これ以上品目を追加できません。";
+const photoLimitMessage = "今は写真を追加できません。";
 const draftChangedMessage = "ほかの画面で下書きが変わりました。最新の内容を確かめてから、もう一度確定してください。";
 
 type OwnerKind = MerchOwner["kind"];
@@ -553,7 +553,7 @@ function MerchDraftScreen() {
 
   return (
     <RegistrationScreen title="品目を追加" group back>
-      {loadState.kind === "loading" && <p className="text-[13px] text-muted-foreground">読み込んでいます</p>}
+      {loadState.kind === "loading" && <p className="text-[13px] text-muted-foreground">読み込んでいます。</p>}
       {loadState.kind === "error" && <Notice message={loadState.message} />}
       {loadState.kind === "ready" && <MerchDraftForm
         concert={loadState.concert}
@@ -662,7 +662,7 @@ function MerchDraftForm({ concert, draft, name, priceInput, ownerKind, crop, pre
         </div>
         <Notice message={actionMessage} />
         <Button type="submit" className="w-full" aria-busy={pending} disabled={pending}>
-          {pending ? <ActionProgress>追加しています</ActionProgress> : "追加する"}
+          {pending ? <ActionProgress>追加しています</ActionProgress> : "追加"}
         </Button>
       </fieldset>
     </form>

@@ -123,8 +123,21 @@ describe("ImageCropper", () => {
       target: { files: [makeFile()] },
     });
 
-    expect(await screen.findByText("この写真は読めません")).toBeTruthy();
+    expect(await screen.findByText("この写真は読み込めません。別の写真を選んでください。")).toBeTruthy();
     expect(screen.queryByRole("dialog", { name: "写真の切り抜き" })).toBeNull();
+    expect(onCrop).not.toHaveBeenCalled();
+  });
+
+  it("切り抜けない写真では次の操作を示すエラーを出し、切り抜き結果を返さない", async () => {
+    const { onCrop } = await openCropper(1600, 800);
+    const canvasMock = mockCanvas([100]);
+    canvasMock.drawImage.mockImplementation(() => {
+      throw new Error("draw failed");
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "切り抜く" }));
+
+    expect(await screen.findByText("この写真は切り抜けません。別の写真を選んでください。")).toBeTruthy();
     expect(onCrop).not.toHaveBeenCalled();
   });
 

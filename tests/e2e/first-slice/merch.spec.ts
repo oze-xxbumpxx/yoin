@@ -289,7 +289,7 @@ async function confirmMerchDraft(page: Page, groupId: string, imageAttached: boo
     const pathname = new URL(response.url()).pathname;
     return response.request().method() === "POST" && pathname.startsWith(`${draftsPath}/`) && pathname.endsWith("/confirm");
   });
-  await page.getByRole("button", { name: "追加する" }).click();
+  await page.getByRole("button", { name: "追加", exact: true }).click();
   const [createResponse, confirmResponse] = await Promise.all([createResponsePromise, confirmResponsePromise]);
   expect(createResponse.status()).toBe(201);
   expect(confirmResponse.status()).toBe(201);

@@ -171,7 +171,7 @@ export function ImageCropper({ initialImage = null, onCrop, className }: ImageCr
       setEditorOpen(true);
     } catch {
       if (loadId === loadIdRef.current) {
-        setError("この写真は読めません");
+        setError("この写真は読み込めません。別の写真を選んでください。");
         setEditorOpen(false);
       }
     } finally {
@@ -244,7 +244,7 @@ export function ImageCropper({ initialImage = null, onCrop, className }: ImageCr
       });
       setEditorOpen(false);
     } catch {
-      setError("この写真は切り抜けません");
+      setError("この写真は切り抜けません。別の写真を選んでください。");
     } finally {
       setCropping(false);
     }

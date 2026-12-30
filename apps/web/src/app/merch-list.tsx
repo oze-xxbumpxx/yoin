@@ -68,7 +68,7 @@ type MerchItemSaveInput = {
 const quantityMin = 1;
 const quantityMax = 99;
 const quantityErrorMessage = "欲しい数は1〜99で入力してください。";
-const photoLimitMessage = "今は写真を追加できません";
+const photoLimitMessage = "今は写真を追加できません。";
 
 function encodedMerchPath(groupId: string, concertId: string) {
   return `/groups/${encodeURIComponent(groupId)}/concerts/${encodeURIComponent(concertId)}/merch`;
@@ -945,7 +945,7 @@ export function MerchList() {
           <section aria-labelledby="merch-items-heading" className="space-y-3">
             <h2 id="merch-items-heading" className="text-[15px] font-bold">{effectiveScope === "tour" ? "ツアーグッズ" : "公演限定グッズ"}</h2>
             {items.length === 0 ? (
-              <p className={detailClass}>{effectiveScope === "tour" ? "ツアーグッズはありません。" : "公演限定グッズはありません。"}</p>
+              <p className={detailClass}>{effectiveScope === "tour" ? "ツアーグッズは、まだありません。" : "公演限定グッズは、まだありません。"}</p>
             ) : (
               <ul className="overflow-hidden rounded-2xl bg-card">
                 {items.map((item) => (
