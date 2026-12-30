@@ -1396,7 +1396,7 @@ function DeadlineAndReminders({ application, pushSubscriptions }: {
         const stateText = (reminder: NonNullable<TicketApplication["reminders"]>[number]) =>
           reminder.status === "scheduled" ? "通知します"
           : reminder.status === "canceled" ? "取り消しました"
-          : reminder.sentToAnyDevice ? "届きました" : "送れませんでした";
+          : reminder.sentToAnyDevice ? "届きました" : "送信なし";
         const scheduled = reminders.some((reminder) => reminder.status === "scheduled");
         const healthyPushDevice = pushSubscriptions !== null && pushSubscriptions.length > 0 &&
           pushSubscriptions.every((subscription) => subscription.lastFailedAt === null);
@@ -1427,7 +1427,7 @@ function DeadlineAndReminders({ application, pushSubscriptions }: {
           } else if (reminders.length > 0) {
             const reminder = reminders[0];
             reminderText = reminder.status === "sent" && reminder.sentToAnyDevice ? "通知が届きました。"
-              : reminder.status === "sent" ? "送れませんでした。"
+              : reminder.status === "sent" ? "送信なし。"
               : reminder.status === "canceled" ? "取り消しました。" : "通知します。";
             if (reminder.status === "scheduled") reminderText = withTargetLink(reminderText);
           } else reminderText = row.inactive ? "今の状態では通知しません。" : "通知の予定はありません。";

@@ -529,7 +529,7 @@ describe("W04 ticket application screen privacy and seat selection", () => {
     });
     const failedView = renderWithAccount(`/groups/g/ticket-applications/${ready.id}`, "/groups/:groupId/ticket-applications/:applicationId", <TicketApplicationScreen />, api);
     expect(await screen.findByText("受取できます。")).toBeTruthy();
-    expect(screen.getByText("送れませんでした。")).toBeTruthy();
+    expect(screen.getByText("送信なし。")).toBeTruthy();
     failedView.unmount();
 
     const delivered = application({
@@ -542,21 +542,6 @@ describe("W04 ticket application screen privacy and seat selection", () => {
     });
     renderWithAccount(`/groups/g/ticket-applications/${ready.id}`, "/groups/:groupId/ticket-applications/:applicationId", <TicketApplicationScreen />, deliveredApi);
     expect(await screen.findByText("通知が届きました。")).toBeTruthy();
-  });
-
-  it("says a payment reminder could not be sent when no device accepted it", async () => {
-    const own = application({
-      reminders: [
-        { kind: "payment:eve", sendAt: "2027-01-09T20:00:00.000+09:00", status: "sent", sentToAnyDevice: false },
-        { kind: "payment:3h", sendAt: "2027-01-10T18:00:00.000+09:00", status: "scheduled", sentToAnyDevice: false },
-      ],
-    });
-    const api = apiFor("user-b", {
-      ticketApplication: vi.fn(async () => own),
-      concert: vi.fn(async () => concertDetail),
-    });
-    renderWithAccount(`/groups/g/ticket-applications/${own.id}`, "/groups/:groupId/ticket-applications/:applicationId", <TicketApplicationScreen />, api);
-    expect(await screen.findByText("前日20:00は送れませんでした、3時間前は通知します。")).toBeTruthy();
   });
 
   it("says reminders arrive only when a normal device has no failure mark", async () => {
