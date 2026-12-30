@@ -1,0 +1,25 @@
+
+http://localhost:5173
+  [dark-glow] Colored box-shadow glow (#b9387f) on dark page
+    → Colored glow shadows — a zero-offset chromatic halo (box- or text-shadow) on any background, or any colored blurred shadow on a dark background — are the default "cool" look of AI-generated UIs. Use neutral elevation shadows and subtle, purposeful lighting instead.
+
+1 anti-pattern found.
+
+--- 追加で確かめた公開ページ（未ログイン）---
+
+http://localhost:5173/login  1件
+  [dark-glow] Colored box-shadow glow (#b9387f) on dark page
+
+http://localhost:5173/join  1件
+  [dark-glow] Colored box-shadow glow (#b9387f) on dark page
+
+http://localhost:5173/setup  1件
+  [dark-glow] Colored box-shadow glow (#b9387f) on dark page
+
+http://localhost:5173/terms  2件
+  [flat-type-hierarchy] Role sizes: body 14px, h2 16px, h1 18px (largest adjacent step 1.14:1; target 1.25:1; weight separates headings from body text)
+  [dark-glow] Colored box-shadow glow (#b9387f) on dark page
+
+http://localhost:5173/privacy  2件
+  [flat-type-hierarchy] Role sizes: body 14px, h3 15px, h2 16px, h1 18px (largest adjacent step 1.13:1; target 1.25:1; weight separates headings from body text)
+  [dark-glow] Colored box-shadow glow (#b9387f) on dark page
