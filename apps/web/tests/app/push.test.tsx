@@ -156,6 +156,33 @@ describe("W06 push device screen", () => {
     expect(document.body.textContent).not.toContain(endpoint);
   });
 
+  it("does not keep the old device list when the reload after registration fails", async () => {
+    notificationPermission = "granted";
+    let reads = 0;
+    const pushSubscriptions = vi.fn(async () => {
+      reads += 1;
+      if (reads === 1) return [row({ label: "古い端末" })];
+      throw new Error("network down");
+    });
+    registerCurrentPushDeviceMock.mockImplementationOnce(async (registerSubscription: (subscription: unknown) => Promise<unknown>) => {
+      await registerSubscription(subscriptionJson());
+      return "registered";
+    });
+    const api = apiWithPush({
+      pushSubscriptions,
+      registerPushSubscription: vi.fn(async () => row({ label: "新しい端末" })),
+    });
+    const view = renderPushDevices(api);
+    expect(await screen.findByText("古い端末")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "この端末を登録する" }));
+
+    expect((await screen.findByRole("alert")).textContent).toContain("通信を確かめて");
+    expect(screen.queryByText("古い端末")).toBeNull();
+    await waitFor(() => expect(view.store.getSnapshot()).not.toBeNull());
+    const session = view.store.getSnapshot()!;
+    expect(session.queryClient.getQueryData(appQueryKeys.pushSubscriptions(session))).toBeUndefined();
+  });
+
   it("keeps denied-permission guidance on the device screen", async () => {
     notificationPermission = "denied";
     renderPushDevices(apiWithPush({}));

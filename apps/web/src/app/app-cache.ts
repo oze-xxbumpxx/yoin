@@ -138,7 +138,7 @@ export function removePushHomeCaches(queryClient: QueryClient) {
   });
 }
 
-export async function invalidatePushSubscriptionCaches(queryClient: QueryClient, session: Session) {
-  await queryClient.invalidateQueries({ queryKey: appQueryKeys.pushSubscriptions(session) });
+export async function resetPushSubscriptionCaches(queryClient: QueryClient, session: Session) {
   removePushHomeCaches(queryClient);
+  await queryClient.resetQueries({ queryKey: appQueryKeys.pushSubscriptions(session) });
 }

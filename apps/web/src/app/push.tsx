@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "../components/ui/button";
 import { EmptyState } from "../components/ui/empty-state";
 import { useAccount } from "./account-provider";
-import { appQueryKeys, invalidatePushSubscriptionCaches, removePushHomeCaches } from "./app-cache";
+import { appQueryKeys, removePushHomeCaches, resetPushSubscriptionCaches } from "./app-cache";
 import { currentPushEndpoint, pushPermission, registerCurrentPushDevice, unsubscribeCurrentPushDevice } from "./push-client";
 import type { PushSubscription } from "./registration";
 import { RegistrationError } from "./registration";
@@ -86,7 +86,7 @@ function PushDevicesContent() {
       const result = await registerCurrentPushDevice((subscription) => api.registerPushSubscription(subscription));
       setPermission(pushPermission());
       if (session !== null) {
-        await invalidatePushSubscriptionCaches(queryClient, session);
+        await resetPushSubscriptionCaches(queryClient, session);
         await endpointQuery.refetch();
       } else await reload();
       if (result === "denied") throw new RegistrationError(409, "notification_denied");
