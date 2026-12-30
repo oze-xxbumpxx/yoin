@@ -544,6 +544,21 @@ describe("W04 ticket application screen privacy and seat selection", () => {
     expect(await screen.findByText("通知が届きました。")).toBeTruthy();
   });
 
+  it("says a payment reminder was not sent when no device received it", async () => {
+    const own = application({
+      reminders: [
+        { kind: "payment:eve", sendAt: "2027-01-09T20:00:00.000+09:00", status: "sent", sentToAnyDevice: false },
+        { kind: "payment:3h", sendAt: "2027-01-10T18:00:00.000+09:00", status: "scheduled", sentToAnyDevice: false },
+      ],
+    });
+    const api = apiFor("user-b", {
+      ticketApplication: vi.fn(async () => own),
+      concert: vi.fn(async () => concertDetail),
+    });
+    renderWithAccount(`/groups/g/ticket-applications/${own.id}`, "/groups/:groupId/ticket-applications/:applicationId", <TicketApplicationScreen />, api);
+    expect(await screen.findByText("前日20:00は送信なし、3時間前は通知します。")).toBeTruthy();
+  });
+
   it("says reminders arrive only when a normal device has no failure mark", async () => {
     const own = application({
       reminders: [
