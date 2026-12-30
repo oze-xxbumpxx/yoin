@@ -244,6 +244,18 @@ test("GX-05: 解散すると、全員の行った公演が写しで残り、切�
   const groupName = "GM25解散グループ";
   try {
     owner = await createOwnerResources(browser, "gm05-owner", "しろ", groupName);
+    const ownerPage = owner.session.page;
+    const groupId = owner.seeded.groupId;
+    const { origin } = voidServerInfo();
+
+    await ownerPage.goto(`${origin}/groups/${groupId}/settings`);
+    await ownerPage.getByRole("button", { name: "グループを抜ける" }).click();
+    await expect(ownerPage.getByRole("heading", { name: "あなたが最後のメンバーです" })).toBeVisible();
+    await expect(ownerPage.getByRole("button", { name: "解散の内容を確かめる" })).toBeVisible();
+    await captureMobilePrScreen(ownerPage, "gm05-last-member-leave-guidance");
+    await ownerPage.getByRole("button", { name: "やめる" }).click();
+    await expect(ownerPage.getByRole("heading", { name: "グループの設定" })).toBeVisible();
+
     member = await createMemberResources(browser, "gm05-member", "ゆう", owner.seeded.groupId);
     const concert = seedConcertAttendances({
       groupId: owner.seeded.groupId,
@@ -253,9 +265,6 @@ test("GX-05: 解散すると、全員の行った公演が写しで残り、切�
       artistName: "GM25解散アーティスト",
       venueName: "GM25解散ホール",
     });
-    const ownerPage = owner.session.page;
-    const groupId = owner.seeded.groupId;
-    const { origin } = voidServerInfo();
 
     await ownerPage.goto(`${origin}/groups/${groupId}/settings`);
     await ownerPage.getByRole("button", { name: "グループを解散する" }).click();
