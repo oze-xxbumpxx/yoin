@@ -170,11 +170,11 @@ test.describe("外す結果と残った写し", () => {
     await page.goto(`${origin}/me/attendances?tab=past`);
     await page.getByRole("link", { name: new RegExp(scenario.pastConcert.title, "u") }).click();
     await expect(page.getByRole("heading", { name: scenario.pastConcert.title })).toBeVisible();
-    await page.getByRole("button", { name: "この公演の記録を削除" }).click();
-    const dialog = page.getByRole("alertdialog", { name: "この公演の記録を削除しますか" });
+    await page.getByRole("button", { name: "この公演の記録を消す" }).click();
+    const dialog = page.getByRole("alertdialog", { name: "この公演の記録を消しますか" });
     await expect(dialog).toBeVisible();
     await captureMobilePrScreen(page, "gm03-snapshot-delete-confirm");
-    await dialog.getByRole("button", { name: "削除する", exact: true }).click();
+    await dialog.getByRole("button", { name: "消す", exact: true }).click();
 
     await expect(page).toHaveURL(/\/me\/attendances\?tab=past$/u);
     await expect(page.getByRole("link", { name: new RegExp(scenario.pastConcert.title, "u") })).toHaveCount(0);

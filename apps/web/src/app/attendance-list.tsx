@@ -706,7 +706,7 @@ function SnapshotAttendanceContent({ detail, onDeleted }: { detail: SnapshotAtte
           disabled={deletePending}
           onClick={openDeleteConfirm}
         >
-          この公演の記録を削除
+          この公演の記録を消す
         </Button>
       </div>
       <SnapshotDeleteDialog
@@ -745,7 +745,7 @@ function SnapshotDeleteDialog({ open, detail, pending, error, onClose, onConfirm
       }}
     >
       <div className="space-y-4">
-        <h2 id="snapshot-delete-title" className="text-xl font-bold">この公演の記録を削除しますか</h2>
+        <h2 id="snapshot-delete-title" className="text-xl font-bold">この公演の記録を消しますか</h2>
         <p id="snapshot-delete-description" className="text-[15px] leading-7">
           {snapshotDeleteDescription(detail)}
         </p>
@@ -753,7 +753,7 @@ function SnapshotDeleteDialog({ open, detail, pending, error, onClose, onConfirm
         <div className="grid grid-cols-2 gap-3">
           <Button ref={stayButtonRef} variant="outline" disabled={pending} onClick={onClose}>やめる</Button>
           <Button className="bg-destructive text-background hover:brightness-105" aria-busy={pending} disabled={pending} onClick={onConfirm}>
-            {pending ? <ActionProgress>削除しています</ActionProgress> : "削除する"}
+            {pending ? <ActionProgress>消しています</ActionProgress> : "消す"}
           </Button>
         </div>
       </div>

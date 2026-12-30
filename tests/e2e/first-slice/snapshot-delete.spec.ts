@@ -80,15 +80,15 @@ INSERT INTO attendance_companions (id, attendance_id, user_id, name)
   await expect(page.getByText("2階B列")).toBeVisible();
   await captureMobilePrScreen(page, "snapshot-delete-detail");
 
-  await page.getByRole("button", { name: "この公演の記録を削除" }).click();
-  const dialog = page.getByRole("alertdialog", { name: "この公演の記録を削除しますか" });
+  await page.getByRole("button", { name: "この公演の記録を消す" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "この公演の記録を消しますか" });
   await expect(dialog).toBeVisible();
   const month = Number(date.slice(5, 7));
   const day = Number(date.slice(8, 10));
   await expect(dialog).toContainText(`${month}/${day} ${venueName}の公演、セトリ、あなたの記録が「自分」から消えます。元には戻せません。`);
   await captureMobilePrScreen(page, "snapshot-delete-confirm");
 
-  await dialog.getByRole("button", { name: "削除する", exact: true }).click();
+  await dialog.getByRole("button", { name: "消す", exact: true }).click();
   await expect(page).toHaveURL(/\/me\/attendances\?tab=past$/u);
   await expect(page.getByRole("link", { name: new RegExp(title, "u") })).toHaveCount(0);
   await expect(page.getByText("行った公演は、まだありません。")).toBeVisible();

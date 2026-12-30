@@ -156,7 +156,7 @@ describe("GW-40 写しだけに消す入口", () => {
       await screen.findByRole("heading", { name: "解散前のライブ" }),
     ).toBeTruthy();
     expect(
-      screen.getByRole("button", { name: "この公演の記録を削除" }),
+      screen.getByRole("button", { name: "この公演の記録を消す" }),
     ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "編集" })).toBeNull();
     expect(screen.queryByRole("link", { name: "編集" })).toBeNull();
@@ -169,7 +169,7 @@ describe("GW-40 写しだけに消す入口", () => {
 
     expect(await screen.findByText("この参戦は公演の画面で開けます。"))
       .toBeTruthy();
-    expect(screen.queryByRole("button", { name: "この公演の記録を削除" }))
+    expect(screen.queryByRole("button", { name: "この公演の記録を消す" }))
       .toBeNull();
   });
 });
@@ -213,16 +213,16 @@ describe("GW-41 写しを消す", () => {
     await waitFor(() => expect(myAttendances).toHaveBeenCalledTimes(2));
     const initialReads = myAttendances.mock.calls.length;
     fireEvent.click(
-      await screen.findByRole("button", { name: "この公演の記録を削除" }),
+      await screen.findByRole("button", { name: "この公演の記録を消す" }),
     );
     const dialog = await screen.findByRole("alertdialog", {
-      name: "この公演の記録を削除しますか",
+      name: "この公演の記録を消しますか",
     });
     expect(dialog.textContent).toContain(
       "5/1 Old Hallの公演、セトリ、あなたの記録が「自分」から消えます。元には戻せません。",
     );
-    fireEvent.click(within(dialog).getByRole("button", { name: "削除する" }));
-    expect(await within(dialog).findByText("削除しています")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "消す" }));
+    expect(await within(dialog).findByText("消しています")).toBeTruthy();
     deletion.resolve(null);
 
     await waitFor(() => expect(deleteSnapshotAttendance).toHaveBeenCalledWith("snapshot-1"));
@@ -270,12 +270,12 @@ describe("GW-42 写しの削除失敗", () => {
     await waitFor(() => expect(myAttendances).toHaveBeenCalledTimes(2));
     const initialReads = myAttendances.mock.calls.length;
     fireEvent.click(
-      await screen.findByRole("button", { name: "この公演の記録を削除" }),
+      await screen.findByRole("button", { name: "この公演の記録を消す" }),
     );
     fireEvent.click(
       within(
-        await screen.findByRole("alertdialog", { name: "この公演の記録を削除しますか" }),
-      ).getByRole("button", { name: "削除する" }),
+        await screen.findByRole("alertdialog", { name: "この公演の記録を消しますか" }),
+      ).getByRole("button", { name: "消す" }),
     );
 
     await waitFor(() => expect(deleteSnapshotAttendance).toHaveBeenCalledTimes(1));
@@ -311,12 +311,12 @@ describe("GW-42 写しの削除失敗", () => {
       initialReads = myAttendances.mock.calls.length;
 
       fireEvent.click(
-        await screen.findByRole("button", { name: "この公演の記録を削除" }),
+        await screen.findByRole("button", { name: "この公演の記録を消す" }),
       );
       const dialog = await screen.findByRole("alertdialog", {
-        name: "この公演の記録を削除しますか",
+        name: "この公演の記録を消しますか",
       });
-      fireEvent.click(within(dialog).getByRole("button", { name: "削除する" }));
+      fireEvent.click(within(dialog).getByRole("button", { name: "消す" }));
 
       const alert = await within(dialog).findByRole("alert");
       expect(alert.textContent).toContain(
