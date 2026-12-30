@@ -50,6 +50,7 @@ type ItemRow = {
   price: number | null;
   imageKey: string | null;
   position: number;
+  sourceDraftId: string | null;
 };
 
 function invalid(path: string, code = "invalid"): never {
@@ -125,7 +126,8 @@ async function draftById(query: Query, id: string): Promise<DraftRow | null> {
 
 async function itemById(query: Query, id: string): Promise<ItemRow | null> {
   return query(`SELECT id, group_id AS groupId, tour_id AS tourId, concert_id AS concertId,
-    name, price, image_key AS imageKey, position FROM merch_items WHERE id = ?`, id).first<ItemRow>();
+    name, price, image_key AS imageKey, position, source_draft_id AS sourceDraftId
+    FROM merch_items WHERE id = ?`, id).first<ItemRow>();
 }
 
 function ownerOf(row: ItemRow): MerchOwner {
@@ -189,21 +191,24 @@ function insertItem(
   query: Query,
   itemId: string,
   groupId: string,
+  draftId: string,
   payload: DraftPayload,
   imageKey: string | null,
 ): GroupStatement {
   if (payload.owner.kind === "tour") {
-    return query(`INSERT INTO merch_items (id, group_id, tour_id, concert_id, name, price, image_key, position)
+    return query(`INSERT INTO merch_items
+      (id, group_id, tour_id, concert_id, name, price, image_key, position, source_draft_id)
       VALUES (?, ?, ?, NULL, ?, ?, ?, (
         SELECT COALESCE(MAX(position), 0) + 1 FROM merch_items WHERE tour_id = ?
-      ))`,
-    itemId, groupId, payload.owner.id, payload.name, payload.price, imageKey, payload.owner.id);
+      ), ?)`,
+    itemId, groupId, payload.owner.id, payload.name, payload.price, imageKey, payload.owner.id, draftId);
   }
-  return query(`INSERT INTO merch_items (id, group_id, tour_id, concert_id, name, price, image_key, position)
+  return query(`INSERT INTO merch_items
+    (id, group_id, tour_id, concert_id, name, price, image_key, position, source_draft_id)
     VALUES (?, ?, NULL, ?, ?, ?, ?, (
       SELECT COALESCE(MAX(position), 0) + 1 FROM merch_items WHERE concert_id = ?
-    ))`,
-  itemId, groupId, payload.owner.id, payload.name, payload.price, imageKey, payload.owner.id);
+    ), ?)`,
+  itemId, groupId, payload.owner.id, payload.name, payload.price, imageKey, payload.owner.id, draftId);
 }
 
 function deleteDraft(query: Query, draftId: string, groupId: string, userId: string): GroupStatement {
@@ -230,6 +235,13 @@ async function rethrowAccessFailure(
   if (group.status !== "active") throw new GroupError("group_closing");
 }
 
+function completedItemResult(item: ItemRow, draftId: string, groupId: string): MerchDraftConfirmResult {
+  if (item.groupId !== groupId) throw new GroupError("id_conflict");
+  if (item.sourceDraftId !== null && item.sourceDraftId !== draftId) throw new GroupError("id_conflict");
+  if (item.sourceDraftId === null) throw new GroupError("not_found");
+  return { item: responseFrom(item), status: 200 };
+}
+
 async function completedResult(
   query: Query,
   draftId: string,
@@ -238,8 +250,7 @@ async function completedResult(
 ): Promise<MerchDraftConfirmResult | null> {
   const [draft, item] = await Promise.all([draftById(query, draftId), itemById(query, itemId)]);
   if (draft !== null || item === null) return null;
-  if (item.groupId !== groupId) throw new GroupError("id_conflict");
-  return { item: responseFrom(item), status: 200 };
+  return completedItemResult(item, draftId, groupId);
 }
 
 async function classifyConfirmFailure(
@@ -265,10 +276,7 @@ async function classifyConfirmFailure(
     throw new GroupError("not_found");
   }
   if (draft === null) {
-    if (item !== null) {
-      if (item.groupId === groupId) return { item: responseFrom(item), status: 200 };
-      throw new GroupError("id_conflict");
-    }
+    if (item !== null) return completedItemResult(item, draftId, groupId);
     throw new GroupError("not_found");
   }
   if (item !== null) throw new GroupError("id_conflict");
@@ -279,7 +287,7 @@ async function classifyConfirmFailure(
 }
 
 /**
- * 同じ`itemId`の再送は、下書きが消えたあとでも同じグループの品目を200で返す。
+ * 同じ`itemId`の再送は、下書きが消えたあとでも、品目の`source_draft_id`がその下書きのときだけ200で返す。
  * 画像つきの下書きでは、コピー先のキーは`confirmImageCopy`の確定コールバックが返す値だけを使う。
  * @throws {GroupError} `not_found`（下書きが無い、他人の下書き、確定中にpayloadか属する先が変わった）、`id_conflict`（`itemId`の品目が既にある）、`invalid_input`（`itemId`の形式、属する先の品目数の上限）。
  */
@@ -300,11 +308,8 @@ export async function confirmMerchDraft(
     throw new GroupError("not_found");
   }
   if (draft === null) {
-    const item = await itemById(query, data.itemId);
-    if (item !== null) {
-      if (item.groupId !== groupId) throw new GroupError("id_conflict");
-      return { item: responseFrom(item), status: 200 };
-    }
+    const completed = await completedResult(query, draftId, data.itemId, groupId);
+    if (completed !== null) return completed;
     throw new GroupError("not_found");
   }
 
@@ -327,7 +332,7 @@ export async function confirmMerchDraft(
       await db.batch([
         access.membershipGuard(actor.id, groupId),
         ...guardStatements,
-        insertItem(query, data.itemId, groupId, payload, null),
+        insertItem(query, data.itemId, groupId, draft.id, payload, null),
         deleteDraftStatement,
       ]);
     } catch (error) {
@@ -348,7 +353,7 @@ export async function confirmMerchDraft(
         target: { kind: "item", itemId: data.itemId },
         finalizeStatements: (copy) => [
           ...guardStatements,
-          insertItem(query, data.itemId, groupId, payload, copy.destinationKey),
+          insertItem(query, data.itemId, groupId, draft.id, payload, copy.destinationKey),
           deleteDraftStatement,
           insertObjectDeletion(query, copy.sourceKey, copy.startedAt),
         ],

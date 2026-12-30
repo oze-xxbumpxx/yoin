@@ -12,6 +12,7 @@ export const merchItems = sqliteTable("merch_items", {
   price: integer(),
   imageKey: text("image_key"),
   position: integer().notNull(),
+  sourceDraftId: text("source_draft_id"),
 }, (t) => [
   index("merch_items_tour_id").on(t.tourId),
   index("merch_items_concert_id").on(t.concertId),

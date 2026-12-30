@@ -1,6 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { GroupError } from "../../../src/contexts/group/index.ts";
+import type { GroupStatement } from "../../../src/contexts/group/index.ts";
 import { confirmMerchDraft } from "../../../src/contexts/merch/draft-confirm.ts";
 import { listMerchList } from "../../../src/contexts/merch/list.ts";
 import { merchDraftObjectKey } from "../../../src/contexts/merch/index.ts";
@@ -286,6 +287,91 @@ describe("confirmMerchDraft", () => {
     expect(count(fixture.catalog.sqlite, "merch_items")).toBe(3);
   });
 
+  it("確定の送り直しを、品目を作った下書きで区別する", async () => {
+    const draftId = insertDraft(fixture);
+    const itemId = fixture.catalog.id();
+    const created = await confirmMerchDraft(fixture.dependencies(), "auth-a", fixture.catalog.groupId, draftId, { itemId });
+    expect(created.status).toBe(201);
+    const stored = fixture.catalog.sqlite.prepare("SELECT source_draft_id AS sourceDraftId FROM merch_items WHERE id = ?")
+      .get(itemId) as { sourceDraftId?: string | null } | undefined;
+    expect(stored?.sourceDraftId).toBe(draftId);
+
+    const repeated = await confirmMerchDraft(fixture.dependencies(), "auth-a", fixture.catalog.groupId, draftId, { itemId });
+    expect(repeated.status).toBe(200);
+    expect(repeated.item).toEqual(created.item);
+
+    const itemCount = count(fixture.catalog.sqlite, "merch_items");
+    await expectGroupError(
+      confirmMerchDraft(fixture.dependencies(), "auth-a", fixture.catalog.groupId, fixture.catalog.id(), { itemId }),
+      "id_conflict",
+    );
+    expect(count(fixture.catalog.sqlite, "merch_items")).toBe(itemCount);
+
+    const legacyItemId = fixture.catalog.id();
+    insertMerchItem(fixture.catalog.sqlite, {
+      id: legacyItemId,
+      groupId: fixture.catalog.groupId,
+      tourId: fixture.tourId,
+      name: "既存の品目",
+      position: 2,
+    });
+    await expectGroupError(
+      confirmMerchDraft(fixture.dependencies(), "auth-a", fixture.catalog.groupId, fixture.catalog.id(), { itemId: legacyItemId }),
+      "not_found",
+    );
+    expect(count(fixture.catalog.sqlite, "merch_items")).toBe(itemCount + 1);
+  });
+
+  it("下書きが無い再送では、別グループの品目をid_conflictのままにする", async () => {
+    const itemId = fixture.catalog.id();
+    const otherConcertId = fixture.catalog.id();
+    insertConcert(fixture.catalog.sqlite, {
+      id: otherConcertId,
+      groupId: fixture.catalog.otherGroupId,
+      venueId: fixture.catalog.otherVenueId,
+      title: "Other concert",
+      date: "2027-01-13",
+    });
+    insertMerchItem(fixture.catalog.sqlite, {
+      id: itemId,
+      groupId: fixture.catalog.otherGroupId,
+      concertId: otherConcertId,
+      name: "別グループの品目",
+      position: 1,
+    });
+
+    await expectGroupError(
+      confirmMerchDraft(fixture.dependencies(), "auth-a", fixture.catalog.groupId, fixture.catalog.id(), { itemId }),
+      "id_conflict",
+    );
+  });
+
+  it("確定のbatchの前に下書きが消えていたら、同じ下書きの品目を200で返す", async () => {
+    const draftId = insertDraft(fixture);
+    const itemId = fixture.catalog.id();
+    const originalBatch = fixture.catalog.db.batch.bind(fixture.catalog.db);
+    let simulated = false;
+    fixture.catalog.db.batch = async <T,>(statements: GroupStatement[]) => {
+      const writesItem = statements.some((statement) => ((statement as { sql?: string }).sql ?? "").includes("INSERT INTO merch_items"));
+      if (writesItem && !simulated) {
+        simulated = true;
+        fixture.catalog.sqlite.prepare(`INSERT INTO merch_items
+          (id, group_id, tour_id, concert_id, name, price, image_key, position, source_draft_id)
+          VALUES (?, ?, ?, NULL, '確定済み', NULL, NULL, 1, ?)`)
+          .run(itemId, fixture.catalog.groupId, fixture.tourId, draftId);
+        fixture.catalog.sqlite.prepare("DELETE FROM merch_drafts WHERE id = ?").run(draftId);
+      }
+      return originalBatch<T>(statements);
+    };
+
+    const repeated = await confirmMerchDraft(fixture.dependencies(), "auth-a", fixture.catalog.groupId, draftId, { itemId });
+
+    expect(simulated).toBe(true);
+    expect(repeated.status).toBe(200);
+    expect(repeated.item).toMatchObject({ id: itemId, name: "確定済み" });
+    expect(count(fixture.catalog.sqlite, "merch_items", "WHERE id = ?", [itemId])).toBe(1);
+  });
+
   it("MB-04: 属する先の199件目までは確定でき、200件ではinvalid_inputになる", async () => {
     for (let index = 0; index < 199; index += 1) {
       insertMerchItem(fixture.catalog.sqlite, {
@@ -348,6 +434,9 @@ describe("confirmMerchDraft", () => {
     expect(fixture.memory.puts).toEqual([itemImageKey]);
     expect(count(fixture.catalog.sqlite, "merch_object_deletions", "WHERE object_key = ?", [sourceKey])).toBe(1);
     expect(count(fixture.catalog.sqlite, "merch_object_deletions", "WHERE object_key = ?", [itemImageKey])).toBe(0);
+    const stored = fixture.catalog.sqlite.prepare("SELECT source_draft_id AS sourceDraftId FROM merch_items WHERE id = ?")
+      .get(itemId) as { sourceDraftId?: string | null } | undefined;
+    expect(stored?.sourceDraftId).toBe(draftId);
     expect(count(fixture.catalog.sqlite, "merch_image_confirmations")).toBe(0);
     expect(count(fixture.catalog.sqlite, "merch_drafts", "WHERE id = ?", [draftId])).toBe(0);
 

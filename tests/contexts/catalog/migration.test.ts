@@ -7,6 +7,8 @@ const migrationDirectory = "db/migrations";
 const files = readdirSync(migrationDirectory).filter((file) => file.endsWith(".sql")).sort();
 const catalogMigration = files.find((file) => readFileSync(join(migrationDirectory, file), "utf8").includes("catalog_setlists"));
 if (catalogMigration === undefined) throw new Error("Catalog setlist migration missing");
+const sourceDraftMigration = files.find((file) => readFileSync(join(migrationDirectory, file), "utf8").includes("source_draft_id"));
+if (sourceDraftMigration === undefined) throw new Error("Source draft migration missing");
 
 function database(through?: string) {
   const sqlite = new DatabaseSync(":memory:");
@@ -74,6 +76,35 @@ describe("C06 catalog migration", () => {
     expect(() => incremental.exec(readFileSync(join(migrationDirectory, catalogMigration), "utf8"))).toThrow();
     empty.close();
     incremental.close();
+  });
+
+  it("adds nullable source draft IDs without filling existing concerts and merch items", () => {
+    const index = files.indexOf(sourceDraftMigration);
+    const previous = files[index - 1];
+    expect(previous).toBeDefined();
+    const sqlite = database(previous);
+    const fixture = insertCatalogFixture(sqlite);
+    const item = "00000000-0000-7000-8000-000000000031";
+    sqlite.prepare(`INSERT INTO merch_items (id, group_id, concert_id, name, position)
+      VALUES (?, ?, ?, 'Existing item', 1)`).run(item, fixture.group, fixture.concert);
+
+    sqlite.exec(readFileSync(join(migrationDirectory, sourceDraftMigration), "utf8"));
+
+    for (const table of ["catalog_concerts", "merch_items"]) {
+      expect(Number(column(sqlite, table, "source_draft_id").notnull)).toBe(0);
+      const foreignKeys = sqlite.prepare(`PRAGMA foreign_key_list(${table})`).all();
+      expect(foreignKeys.some((row) => String(row.from) === "source_draft_id")).toBe(false);
+      const indexedColumns = sqlite.prepare(`PRAGMA index_list(${table})`).all()
+        .flatMap((indexRow) => sqlite.prepare(`PRAGMA index_info(${String(indexRow.name)})`).all());
+      expect(indexedColumns.some((row) => String(row.name) === "source_draft_id")).toBe(false);
+    }
+    expect(sqlite.prepare("SELECT source_draft_id AS sourceDraftId FROM catalog_concerts WHERE id = ?")
+      .get(fixture.concert)).toMatchObject({ sourceDraftId: null });
+    expect(sqlite.prepare("SELECT source_draft_id AS sourceDraftId FROM merch_items WHERE id = ?")
+      .get(item)).toMatchObject({ sourceDraftId: null });
+    expect(sqlite.prepare("SELECT count(*) AS n FROM catalog_concerts WHERE id = ?").get(fixture.concert)).toMatchObject({ n: 1 });
+    expect(sqlite.prepare("SELECT count(*) AS n FROM merch_items WHERE id = ?").get(item)).toMatchObject({ n: 1 });
+    sqlite.close();
   });
 
   it("creates the catalog keys, indexes, required columns and delete actions required by the data model", () => {

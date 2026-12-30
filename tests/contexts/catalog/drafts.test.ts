@@ -616,6 +616,69 @@ describe("A07 concert draft authorization and idempotent writes", () => {
       .toEqual(["Second Act", "First Act"]);
   });
 
+  it("distinguishes confirm retries by the draft that created the concerts", async () => {
+    const input = completeInput();
+    await api("createConcertDraft", { input });
+    const concertId = id();
+    const confirmed = await api("confirmConcertDraft", { resourceId: input.id, input: { concertIds: [concertId] } });
+    expect(confirmed.status).toBe(201);
+    const stored = sqlite.prepare("SELECT source_draft_id AS sourceDraftId, venue_id AS venueId FROM catalog_concerts WHERE id = ?")
+      .get(concertId) as { sourceDraftId?: string | null; venueId?: string } | undefined;
+    expect(stored?.sourceDraftId).toBe(input.id);
+
+    const retried = await api("confirmConcertDraft", { resourceId: input.id, input: { concertIds: [concertId] } });
+    expect(retried.status).toBe(200);
+    expect(retried.body).toEqual({ concertIds: [concertId] });
+
+    const before = count("catalog_concerts");
+    const otherDraftId = id();
+    const conflict = await api("confirmConcertDraft", { resourceId: otherDraftId, input: { concertIds: [concertId] } });
+    expect(conflict.status).toBe(409);
+    expect(conflict.body).toMatchObject({ code: "id_conflict" });
+    expect(count("catalog_concerts")).toBe(before);
+
+    const legacyConcertId = id();
+    sqlite.prepare(`INSERT INTO catalog_concerts (id, group_id, venue_id, title, date)
+      VALUES (?, ?, ?, 'Legacy Live', '2027-01-11')`)
+      .run(legacyConcertId, groupId, stored?.venueId ?? "");
+    const missing = await api("confirmConcertDraft", { resourceId: id(), input: { concertIds: [legacyConcertId] } });
+    expect(missing.status).toBe(404);
+    expect(missing.body).toMatchObject({ code: "not_found" });
+    expect(count("catalog_concerts")).toBe(before + 1);
+
+    const missingRow = await api("confirmConcertDraft", { resourceId: id(), input: { concertIds: [id()] } });
+    expect(missingRow.status).toBe(404);
+    expect(missingRow.body).toMatchObject({ code: "not_found" });
+  });
+
+  it("distinguishes a completed retry when the draft disappears before the confirm batch", async () => {
+    const input = completeInput();
+    await api("createConcertDraft", { input });
+    const concertId = id();
+    const venueId = id();
+    const originalBatch = db.batch.bind(db);
+    let simulated = false;
+    db.batch = async <T,>(statements: GroupStatement[]) => {
+      const writesConcert = statements.some((statement) => ((statement as { sql?: string }).sql ?? "").includes("INSERT INTO catalog_concerts"));
+      if (writesConcert && !simulated) {
+        simulated = true;
+        sqlite.prepare("INSERT INTO catalog_venues (id, group_id, name) VALUES (?, ?, 'Completed venue')").run(venueId, groupId);
+        sqlite.prepare(`INSERT INTO catalog_concerts
+          (id, group_id, venue_id, title, date, source_draft_id) VALUES (?, ?, ?, 'Completed Live', '2027-01-10', ?)`)
+          .run(concertId, groupId, venueId, input.id);
+        sqlite.prepare("DELETE FROM catalog_drafts WHERE id = ?").run(input.id);
+      }
+      return originalBatch<T>(statements);
+    };
+
+    const retried = await api("confirmConcertDraft", { resourceId: input.id, input: { concertIds: [concertId] } });
+
+    expect(simulated).toBe(true);
+    expect(retried.status).toBe(200);
+    expect(retried.body).toEqual({ concertIds: [concertId] });
+    expect(count("catalog_concerts")).toBe(1);
+  });
+
   it("returns field errors for incomplete drafts and invalid confirm IDs without writing any row", async () => {
     const draftId = id();
     const create = await api("createConcertDraft", { input: { id: draftId } });
@@ -704,9 +767,12 @@ describe("CC03 expanded concert drafts", () => {
     expect(count("catalog_concert_artists")).toBe(3);
     expect(count("catalog_drafts")).toBe(0);
 
-    const concertRows = sqlite.prepare(`SELECT id, tour_id AS tourId, venue_id AS venueId, title
-      FROM catalog_concerts ORDER BY date`).all() as { id: string; tourId: string; venueId: string; title: string | null }[];
+    const concertRows = sqlite.prepare(`SELECT id, tour_id AS tourId, venue_id AS venueId, title, source_draft_id AS sourceDraftId
+      FROM catalog_concerts ORDER BY date`).all() as {
+      id: string; tourId: string; venueId: string; title: string | null; sourceDraftId: string | null;
+    }[];
     expect(concertRows.map((row) => row.tourId)).toEqual([tourId, tourId, tourId]);
+    expect(concertRows.map((row) => row.sourceDraftId)).toEqual([input.id, input.id, input.id]);
     expect(concertRows[0]?.venueId).toBe(concertRows[1]?.venueId);
     expect(concertRows[2]?.venueId).not.toBe(concertRows[0]?.venueId);
     expect(concertRows[0]?.title).toBeNull();
