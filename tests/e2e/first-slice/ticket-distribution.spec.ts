@@ -110,7 +110,7 @@ test("TX-01: AがBとゲストへ分配し、Bの公演の画面に「あなた�
   await sheet.getByRole("button", { name: "2枚目の渡し先を選ぶ" }).click();
   await sheet.getByLabel("yoinを使っていない人の名前").fill(guestName);
   await captureMobilePrScreen(owner.page, "ticket-distribution-sheet");
-  await sheet.getByRole("button", { name: "保存する" }).click();
+  await sheet.getByRole("button", { name: "保存" }).click();
 
   await expect(sheet).toBeHidden();
   await expect(owner.page.getByText(`2枚・${memberDisplayName}、${guestName}`)).toBeVisible();

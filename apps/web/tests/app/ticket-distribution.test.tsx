@@ -74,7 +74,7 @@ async function openSheet() {
 }
 
 async function clickSave(dialog: HTMLElement) {
-  const saveButton = within(dialog).getByRole("button", { name: "保存する" }) as HTMLButtonElement;
+  const saveButton = within(dialog).getByRole("button", { name: "保存" }) as HTMLButtonElement;
   await waitFor(() => expect(saveButton.disabled).toBe(false));
   fireEvent.click(saveButton);
 }
@@ -119,8 +119,8 @@ describe("ticket detail text", () => {
       displayStatus: "applied",
       resultAnnouncedAt: "2099-01-01T10:00:00.000+09:00",
     }));
-    expect(await screen.findByText("Ayaさんが状態を進めます。")).toBeTruthy();
-    expect(screen.queryByText(/ここで状態を進めてください/u)).toBeNull();
+    expect(await screen.findByText("Ayaさんが記録します。")).toBeTruthy();
+    expect(screen.queryByText(/ここで記録してください/u)).toBeNull();
   });
 
   it("does not promise a notification for dates that are already over", async () => {
@@ -190,7 +190,7 @@ describe("TW ticket distribution sheet", () => {
     }));
     const dialog = await openSheet();
     expect(dialog.textContent).toContain("Ben");
-    expect(within(dialog).queryByRole("button", { name: "保存する" })).toBeNull();
+    expect(within(dialog).queryByRole("button", { name: "保存" })).toBeNull();
     expect(within(dialog).queryByRole("button", { name: /渡し先を選ぶ/u })).toBeNull();
     expect(within(dialog).queryByLabelText("yoinを使っていない人の名前")).toBeNull();
   });
@@ -232,7 +232,7 @@ describe("TW ticket distribution sheet", () => {
     await openRecipientPicker(dialog, 1);
     fireEvent.click(within(dialog).getByRole("radio", { name: "Ben" }));
     fireEvent.click(distributedControl(dialog, 2));
-    const saveButton = within(dialog).getByRole("button", { name: "保存する" });
+    const saveButton = within(dialog).getByRole("button", { name: "保存" });
     fireEvent.click(saveButton);
     fireEvent.click(saveButton);
     expect(saveTicketDistributions).toHaveBeenCalledTimes(1);
@@ -286,7 +286,7 @@ describe("TW ticket distribution sheet", () => {
     expect(screen.queryByText("stale_version")).toBeNull();
     expect(read).toHaveBeenCalledTimes(2);
     const reopened = screen.getByRole("dialog", { name: "スマチケの分配" });
-    const saveButton = within(reopened).getByRole("button", { name: "保存する" }) as HTMLButtonElement;
+    const saveButton = within(reopened).getByRole("button", { name: "保存" }) as HTMLButtonElement;
     await waitFor(() => expect(saveButton.disabled).toBe(false));
     fireEvent.click(saveButton);
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "スマチケの分配" })).toBeNull());
@@ -302,7 +302,7 @@ describe("TW ticket distribution sheet", () => {
     await clickSave(dialog);
     expect(await within(dialog).findByText("入力内容を確かめてください。直してからもう一度保存できます。")).toBeTruthy();
     expect(screen.getByRole("dialog", { name: "スマチケの分配" })).toBeTruthy();
-    await waitFor(() => expect((within(dialog).getByRole("button", { name: "保存する" }) as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect((within(dialog).getByRole("button", { name: "保存" }) as HTMLButtonElement).disabled).toBe(false));
   });
 
   it("reports a missing member and reloads the member list (TW-11)", async () => {
@@ -315,7 +315,7 @@ describe("TW ticket distribution sheet", () => {
     await clickSave(dialog);
     expect(await within(dialog).findByText("選んだメンバーが見つかりません。")).toBeTruthy();
     await waitFor(() => expect(membersApi).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect((within(dialog).getByRole("button", { name: "保存する" }) as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect((within(dialog).getByRole("button", { name: "保存" }) as HTMLButtonElement).disabled).toBe(false));
   });
 
   it("asks before saving when reducing the quantity removes distributions (TW-12)", async () => {
@@ -341,7 +341,7 @@ describe("TW ticket distribution sheet", () => {
     expect(updateTicketApplication).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
     const secondConfirmation = await screen.findByRole("alertdialog");
-    fireEvent.click(within(secondConfirmation).getByRole("button", { name: "保存する" }));
+    fireEvent.click(within(secondConfirmation).getByRole("button", { name: "保存" }));
     await waitFor(() => expect(updateTicketApplication).toHaveBeenCalledTimes(1));
     expect(updateTicketApplication.mock.calls[0]?.[2]).toMatchObject({ quantity: 2, pickupMethod: "smart", updatedAt: initial.updatedAt });
   });
@@ -363,7 +363,7 @@ describe("TW ticket distribution sheet", () => {
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
     const confirmation = await screen.findByRole("alertdialog");
     expect(confirmation.textContent).toContain("記録した分配3件が消えます");
-    fireEvent.click(within(confirmation).getByRole("button", { name: "保存する" }));
+    fireEvent.click(within(confirmation).getByRole("button", { name: "保存" }));
     await waitFor(() => expect(updateTicketApplication).toHaveBeenCalledTimes(1));
     expect(updateTicketApplication.mock.calls[0]?.[2]).toMatchObject({ quantity: 3, pickupMethod: "convenience" });
   });
@@ -375,7 +375,7 @@ describe("TW ticket distribution sheet", () => {
     renderTicketDetail(ticketApplication(), { members: membersApi });
     const dialog = await openSheet();
     expect(await within(dialog).findByText("メンバー一覧を読み込めませんでした。閉じて開き直すと読み直します。")).toBeTruthy();
-    expect((within(dialog).getByRole("button", { name: "保存する" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(dialog).getByRole("button", { name: "保存" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(within(dialog).getByRole("button", { name: "閉じる" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "スマチケの分配" })).toBeNull());
     fireEvent.click(screen.getByRole("button", { name: /分配先を記録/u }));
@@ -673,9 +673,9 @@ describe("TW ticket distribution sheet", () => {
     renderTicketDetail(ticketApplication({ quantity: 1 }), { members: vi.fn(() => request.promise) });
     const dialog = await openSheet();
     expect(within(dialog).getByText("メンバー一覧を読み込んでいます。")).toBeTruthy();
-    expect((within(dialog).getByRole("button", { name: "保存する" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(dialog).getByRole("button", { name: "保存" }) as HTMLButtonElement).disabled).toBe(true);
     request.resolve(members);
-    await waitFor(() => expect((within(dialog).getByRole("button", { name: "保存する" }) as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect((within(dialog).getByRole("button", { name: "保存" }) as HTMLButtonElement).disabled).toBe(false));
     expect(within(dialog).queryByText("メンバー一覧を読み込んでいます。")).toBeNull();
   });
 

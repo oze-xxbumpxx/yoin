@@ -228,7 +228,7 @@ export async function createTicketApplication(page: Page, concertUrl: string, in
   await expect(page.getByRole("heading", { name: "申込を追加" })).toBeVisible();
   await page.getByLabel("受付名").fill(input.saleName);
   await page.getByLabel("枚数").fill(input.quantity);
-  if (input.pickupMethod === "smart") await page.getByText("スマートチケット", { exact: true }).click();
+  if (input.pickupMethod === "smart") await page.getByText("スマチケ", { exact: true }).click();
   await page.getByRole("button", { name: "次へ" }).click();
   await page.getByLabel("結果発表日時").fill(input.resultAnnouncedAt);
   if (input.invalidPaymentDeadline !== undefined) {
