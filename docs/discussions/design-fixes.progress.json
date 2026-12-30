@@ -1,0 +1,32 @@
+{
+  "feature": "design-fixes",
+  "title": "画面と文言の直し",
+  "level": "L2",
+  "page": "https://claude.ai/artifact/HxCku7U8DFQTXyQ2ZD88ro",
+  "round": 1,
+  "stages": {
+    "requirements": {
+      "state": "skipped",
+      "reason": "L2なので要件定義書は作らない"
+    },
+    "design": {
+      "state": "waiting"
+    },
+    "plan": {
+      "state": "pending"
+    },
+    "implement": {
+      "state": "pending"
+    },
+    "review": {
+      "state": "pending"
+    },
+    "merge": {
+      "state": "pending"
+    },
+    "reflect": {
+      "state": "pending"
+    }
+  },
+  "updated_at": "2026-12-30T10:03:58.827Z"
+}

@@ -6,7 +6,7 @@
 
 番号は出典へのリンクで、論点の記録は`<機能名>/<論点のid>`、ADRは`ADR-0008/3`の形。ADRの選んだ案と推奨と同じかは、ADRの本文と論点の記録にある。
 
-## 大関さんの決定（277件）
+## 大関さんの決定（283件）
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
@@ -105,6 +105,12 @@
 | [concert-catalog/cc-draft-confirm-source](../discussions/concert-catalog.md) | 設計判断 | 下書きの確定の送り直しを、どの下書きの結果と区別するか | A）公演と品目の表に、null可の`source_draft_id`を足す。確定で作った行に下書きのIDを書き、送り直しは同じIDだけを成功にする | 同じ | 2026-12-29 |
 | [dark-visibility/dsv-base](../discussions/dark-visibility.md) | 画面の体験 | 画面をどこまで明るくするか | B）暗いまま、全体を一段明るくする | 同じ | 2026-12-28 |
 | [dark-visibility/dsv-focus](../discussions/dark-visibility.md) | 画面の体験 | 入力中の欄を、どう目立たせるか | B）欄を明るくして、黄色の枠と光をつけ、項目名も黄色にする | 同じ | 2026-12-28 |
+| [design-fixes/past-due](../discussions/design-fixes.md) | アプリの決まり | 結果発表や入金期限の時刻を過ぎた申込を、ホームに残すか | A）状態が進むまで残し、先頭に「まだ済んでいない」行として出す | 同じ | 2026-12-30 |
+| [design-fixes/friends-apps](../discussions/design-fixes.md) | 画面の体験 | 仲間の申込を、ホームにも出すか | A）自分の行の下に「仲間の申込」を小さく出す | 同じ | 2026-12-30 |
+| [design-fixes/pre-application](../discussions/design-fixes.md) | アプリの決まり | 申し込む前の「申込の締切」と「申し込む予定」を足すか | A）足す。ほかの直しのあと、1月の前に作る | 同じ | 2026-12-30 |
+| [design-fixes/unsaved-input](../discussions/design-fixes.md) | 画面の体験 | 書きかけの参戦記録と公演の編集を、離れても失わないようにする方法 | C）参戦記録は下書き、公演の編集は確認 | 同じ | 2026-12-30 |
+| [design-fixes/accidental-tap](../discussions/design-fixes.md) | 画面の体験 | 「落選にする」「送らない」の押し間違いを、どう防ぐか | A）その場でもう一度確かめる | 同じ | 2026-12-30 |
+| [design-fixes/recovery-link-name](../discussions/design-fixes.md) | 画面の体験 | 端末をなくした人に渡すリンクの呼び名を、どうそろえるか | A）画面の呼び名はそのまま、規約に「画面では再ログイン用のリンク」と添える | 同じ | 2026-12-30 |
 | [dev-tools/language](../discussions/dev-tools.md) | 設計判断 | LambdaとPWAを、どの言語で書くか | A）LambdaもPWAもTypeScript（Node.js） | 同じ | 2026-11-17 |
 | [dev-tools/db-library](../discussions/dev-tools.md) | 設計判断 | DBを読み書きする道具に、何を使うか | A）Drizzle ORM（スキーマをTypeScriptで書き、drizzle-kitでSQLのマイグレーションを作る） | 同じ | 2026-11-17 |
 | [dev-tools/migration-order](../discussions/dev-tools.md) | 設計判断 | 古い時刻のマイグレーションが飛ばされるのを、どう防ぐか | B）PRのマージの前に`main`の上でマイグレーションを作り直し、PRのCIとデプロイの手順2で時刻の並びを確かめる | 同じ | 2026-11-21 |
