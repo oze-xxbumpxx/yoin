@@ -140,13 +140,19 @@ describe("W02 registration screens", () => {
     expect(link.textContent).toContain("1台に送れず");
   });
 
-  it("shows a load failure in account notification settings", async () => {
+  it("shows a load failure in account notification settings and retries in place", async () => {
+    const pushSubscriptions = vi.fn()
+      .mockRejectedValueOnce(new Error("unavailable"))
+      .mockResolvedValue([]);
     renderApp("/groups/band/account", {
       readAccount: async () => ({ kind: "registered", user: { userId: "owner", displayName: "Owner", personalGroupId: "personal", canIssueRecoveryLinks: true } }),
-      pushSubscriptions: async () => { throw new Error("unavailable"); },
+      pushSubscriptions,
     });
     const link = await screen.findByRole("link", { name: "通知先を確かめる" });
     await waitFor(() => expect(link.textContent).toContain("通知先を読み込めませんでした"));
+    fireEvent.click(screen.getByRole("button", { name: "もう一度読み込む" }));
+    await waitFor(() => expect(link.textContent).toContain("通知先はまだありません"));
+    expect(pushSubscriptions).toHaveBeenCalledTimes(2);
   });
 
   it("logs out locally without BroadcastChannel", async () => {
@@ -776,6 +782,7 @@ describe("W02 registration screens", () => {
     expect(screen.queryByText(/通知が拒否されています/u)).toBeNull();
     fireEvent.click(screen.getByRole("link", { name: "あとで" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band"));
-    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Band" }));
+    const heading = await screen.findByRole("heading", { name: "Band" });
+    expect(document.activeElement).toBe(heading);
   });
 });

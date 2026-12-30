@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router";
 import { Button } from "../components/ui/button";
@@ -5,11 +6,11 @@ import { ConcertArtEntryHeader } from "../components/ui/concert-art";
 import { InitialAvatar } from "../components/ui/initial-avatar";
 import { StatusBadge } from "../components/ui/status-badge";
 import { useAccount } from "./account-provider";
+import { appQueryKeys } from "./app-cache";
 import { readLastGroup, selectOpeningGroup, writeLastGroup } from "./group-storage";
 import { memberColor } from "./member-color";
 import { myGroupNavigationState } from "./my-navigation";
 import { RegistrationError } from "./registration";
-import type { PushSubscription } from "./registration";
 import { ActionProgress, Notice, PasskeyIcon, RegistrationScreen, registrationMessage, requirePasskeySupport, useAction } from "./registration-screen";
 import { safeLoginReturnPath } from "./return-path";
 import { useSession } from "./session-provider";
@@ -96,30 +97,29 @@ export function Login() {
 }
 
 export function AccountSettings() {
+  const session = useSession();
+  return <AccountSettingsContent key={session?.id ?? "pending"} />;
+}
+
+function AccountSettingsContent() {
   const { groupId } = useParams();
   const account = useAccount();
   const navigate = useNavigate();
   const action = useAction();
   const user = account?.account?.kind === "registered" ? account.account.user : null;
-  const [subscriptions, setSubscriptions] = useState<PushSubscription[] | null>(null);
-  const [subscriptionLoadFailed, setSubscriptionLoadFailed] = useState(false);
+  const session = useSession();
+  const subscriptionsQuery = useQuery({
+    queryKey: appQueryKeys.pushSubscriptions(session),
+    retry: false,
+    enabled: account?.api !== undefined && session !== null && user !== null,
+    queryFn: () => {
+      if (account?.api === undefined) throw new Error("API is unavailable");
+      return account.api.pushSubscriptions();
+    },
+  });
+  const subscriptions = subscriptionsQuery.data ?? null;
+  const subscriptionLoadFailed = subscriptionsQuery.error !== null;
   const [withdrawalOpen, setWithdrawalOpen] = useState(false);
-
-  useEffect(() => {
-    const api = account?.api;
-    if (api === undefined || user === null) return;
-    let active = true;
-    setSubscriptions(null);
-    setSubscriptionLoadFailed(false);
-    void api.pushSubscriptions().then((rows) => {
-      if (active) setSubscriptions(rows);
-    }).catch(() => {
-      if (!active) return;
-      setSubscriptions(null);
-      setSubscriptionLoadFailed(true);
-    });
-    return () => { active = false; };
-  }, [account?.api, user?.userId]);
 
   const failedCount = subscriptions?.filter((subscription) => subscription.lastFailedAt !== null).length ?? 0;
   const subscriptionSummary = subscriptionLoadFailed
@@ -163,6 +163,7 @@ export function AccountSettings() {
             {failedCount > 0 && <StatusBadge tone="danger">{failedCount}台に送れず</StatusBadge>}
             <span aria-hidden="true" className="shrink-0 text-muted-foreground">›</span>
           </Link>
+          {subscriptionLoadFailed && <Button variant="outline" className="w-full" onClick={() => void subscriptionsQuery.refetch()}>もう一度読み込む</Button>}
         </section>
         <section className="grid gap-3" aria-labelledby="account-yoin">
           <h2 id="account-yoin" className="text-[15px] font-bold">yoin</h2>

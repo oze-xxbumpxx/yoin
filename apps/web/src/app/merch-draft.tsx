@@ -6,8 +6,8 @@ import { ImageCropper } from "../components/merch/image-cropper";
 import type { ImageCropResult } from "../components/merch/image-cropper";
 import { Button } from "../components/ui/button";
 import { SegmentedControl } from "../components/ui/segmented-control";
+import { appQueryKeys, merchInvalidationKeys } from "./app-cache";
 import { useCatalogApi } from "./concert-screen-utils";
-import { merchInvalidationKeys, merchQueryKeys } from "./merch-api";
 import type { MerchDraft, MerchDraftPatchInput, MerchOwner } from "./merch-api";
 import {
   createMerchPreviewUrl,
@@ -16,8 +16,10 @@ import {
   parseMerchPrice,
 } from "./merch-utils";
 import { RegistrationError } from "./registration";
+import type { Session } from "./session";
 import type { ConcertDetail } from "./registration";
 import { ActionProgress, fieldClass, labelClass, newRequestId, Notice, RegistrationScreen, registrationMessage, useAction } from "./registration-screen";
+import { useSession } from "./session-provider";
 import { useModalDialog } from "./use-modal-dialog";
 
 const merchNameMax = 200;
@@ -174,6 +176,7 @@ function merchDraftConfirmFlow(input: {
   loadState: LoadState;
   photoSource: File | Blob | null;
   queryClient: ReturnType<typeof useQueryClient>;
+  session: Session | null;
   navigate: ReturnType<typeof useNavigate>;
   setActionMessage: (message: string | null) => void;
   setLoadState: Dispatch<SetStateAction<LoadState>>;
@@ -187,12 +190,13 @@ function merchDraftConfirmFlow(input: {
 }) {
   const {
     api, groupId, concertId, attemptRef, name, priceInput, ownerKind, crop, skipPhotoUpload,
-    loadState, photoSource, queryClient, navigate, setActionMessage, setLoadState, setName,
+    loadState, photoSource, queryClient, session, navigate, setActionMessage, setLoadState, setName,
     setPriceInput, setOwnerKind, setSkipPhotoUpload, setPhotoError, setOwnerError, setContinueDialogOpen,
   } = input;
 
   function invalidateMerchData() {
-    const keys = [...merchInvalidationKeys(groupId, concertId), merchQueryKeys.drafts(groupId)];
+    if (session === null) return;
+    const keys = [...merchInvalidationKeys(session, groupId, concertId), appQueryKeys.merchDrafts(session, groupId)];
     for (const queryKey of keys) void queryClient.invalidateQueries({ queryKey });
   }
 
@@ -373,6 +377,7 @@ function MerchDraftScreen() {
   const api = useCatalogApi();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const session = useSession();
   const action = useAction();
   const attemptRef = useRef<DraftAttempt | null>(null);
   if (attemptRef.current === null) attemptRef.current = createAttempt(draftId);
@@ -476,6 +481,7 @@ function MerchDraftScreen() {
     loadState,
     photoSource,
     queryClient,
+    session,
     navigate,
     setActionMessage: action.setMessage,
     setLoadState,

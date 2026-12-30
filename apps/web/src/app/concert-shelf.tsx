@@ -3,7 +3,7 @@ import { ConcertArt } from "../components/ui/concert-art";
 import { defaultConcertColor, formatShelfDate, pastConcertFade } from "./concert-utils";
 import { myGroupNavigationState } from "./my-navigation";
 import type { MyAttendanceListItem } from "./registration";
-import { detailClass, Notice } from "./registration-screen";
+import { detailClass, LoadError } from "./registration-screen";
 
 type ShelfAttendance = Pick<MyAttendanceListItem, "attendanceId" | "title" | "date" | "concertId" | "hasRecord" | "artistColor">;
 
@@ -34,11 +34,12 @@ function AttendanceCards({ attendances, groupId }: {
   </ul>;
 }
 
-export function ConcertShelf({ attendances, groupId, loading = false, loadError = false }: {
+export function ConcertShelf({ attendances, groupId, loading = false, loadError = false, onRetry }: {
   attendances: ShelfAttendance[];
   groupId: string;
   loading?: boolean;
   loadError?: boolean;
+  onRetry?: () => void;
 }) {
   const linkedAttendances = attendances.filter((attendance) => attendance.concertId !== null);
   return <section aria-labelledby="home-past-concerts">
@@ -51,7 +52,7 @@ export function ConcertShelf({ attendances, groupId, loading = false, loadError 
     {loading
       ? <p className={detailClass}>読み込んでいます。</p>
       : loadError
-        ? <Notice message="行った公演を読み込めませんでした。時間をおいてやり直してください。" />
+        ? <LoadError message="行った公演を読み込めませんでした。時間をおいてやり直してください。" onRetry={onRetry} />
         : linkedAttendances.length > 0
           ? <AttendanceCards attendances={linkedAttendances} groupId={groupId} />
           : <p className={detailClass}>行った公演がここに並びます。</p>}

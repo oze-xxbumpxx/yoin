@@ -2,10 +2,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { useParams } from "react-router";
 import { useAccount } from "./account-provider";
+import { appQueryKeys, merchInvalidationKeys } from "./app-cache";
 import { Button } from "../components/ui/button";
 import { EmptyState } from "../components/ui/empty-state";
 import { useCatalogApi } from "./concert-screen-utils";
-import { merchInvalidationKeys, merchQueryKeys } from "./merch-api";
 import type { MerchPurchaseItem, MerchPurchaseList, MerchPurchaseStatus } from "./merch-api";
 import {
   formatMerchAmount,
@@ -15,6 +15,7 @@ import {
 } from "./merch-utils";
 import { RegistrationError } from "./registration";
 import { Notice, RegistrationScreen, registrationMessage, useAction } from "./registration-screen";
+import { useSession } from "./session-provider";
 
 const stalePurchaseMessage = "担当か品目が変わったため、印を付けられませんでした。最新の一覧を確かめてください。";
 
@@ -139,24 +140,32 @@ function TotalArtwork() {
 }
 
 export function MerchBuyListScreen() {
+  const session = useSession();
+  return <MerchBuyListContent key={session?.id ?? "pending"} />;
+}
+
+function MerchBuyListContent() {
   const accountContext = useAccount();
   const { groupId = "", concertId = "" } = useParams();
   const api = useCatalogApi();
   const queryClient = useQueryClient();
+  const session = useSession();
   const action = useAction();
   const currentUserId = accountContext?.account?.kind === "registered" ? accountContext.account.user.userId : null;
 
   const listQuery = useQuery({
-    enabled: api !== null && groupId !== "" && concertId !== "",
-    queryKey: merchQueryKeys.list(groupId, concertId),
+    enabled: api !== null && session !== null && groupId !== "" && concertId !== "",
+    queryKey: appQueryKeys.merchList(session, groupId, concertId),
+    retry: false,
     queryFn: () => {
       if (api === null) throw new RegistrationError(0, "unauthenticated");
       return api.merchList(groupId, concertId);
     },
   });
   const purchasesQuery = useQuery({
-    enabled: api !== null && groupId !== "" && concertId !== "",
-    queryKey: merchQueryKeys.myPurchases(groupId, concertId),
+    enabled: api !== null && session !== null && groupId !== "" && concertId !== "",
+    queryKey: appQueryKeys.merchMyPurchases(session, groupId, concertId),
+    retry: false,
     queryFn: () => {
       if (api === null) throw new RegistrationError(0, "unauthenticated");
       return api.myMerchPurchases(groupId, concertId);
@@ -164,8 +173,9 @@ export function MerchBuyListScreen() {
   });
 
   async function reloadMerchQueries() {
+    if (session === null) return;
     await Promise.all(
-      merchInvalidationKeys(groupId, concertId).map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+      merchInvalidationKeys(session, groupId, concertId).map((queryKey) => queryClient.invalidateQueries({ queryKey })),
     );
   }
 
@@ -181,7 +191,7 @@ export function MerchBuyListScreen() {
       try {
         const result = await api.putMerchPurchaseStatus(groupId, concertId, item.id, { purchaseStatus });
         queryClient.setQueryData<MerchPurchaseList>(
-          merchQueryKeys.myPurchases(groupId, concertId),
+          appQueryKeys.merchMyPurchases(session, groupId, concertId),
           (current) => current === undefined ? current : purchaseListWithStatus(current, result.itemId, result.purchaseStatus),
         );
       } catch (error) {

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { appQueryKeys } from "../../src/app/app-cache";
 import type { Group, Member, MyGroup, RemovalPreview } from "../../src/app/registration";
 import { renderConcertApp } from "./concert-test-utils";
 
@@ -389,8 +390,16 @@ describe("GW-33 メンバーを外す", () => {
         };
       }),
     });
-    renderConcertApp("/groups/g/members", { readAccount: harness.account });
+    const { store } = renderConcertApp("/groups/g/members", { readAccount: harness.account });
 
+    await waitFor(() => expect(store.getSnapshot()).not.toBeNull());
+    const session = store.getSnapshot()!;
+    const homeKey = appQueryKeys.home(session, "g");
+    const detailKey = appQueryKeys.concertDetail(session, "g", "concert");
+    const attendanceKey = appQueryKeys.attendanceList(session, null);
+    session.queryClient.setQueryData(homeKey, "stale-home");
+    session.queryClient.setQueryData(detailKey, "stale-detail");
+    session.queryClient.setQueryData(attendanceKey, "stale-attendances");
     const dialog = await openManagementSheet();
     fireEvent.click(within(dialog).getByRole("button", { name: "グループから外す" }));
     const button = await screen.findByRole("button", { name: "グループから外す" });
@@ -406,6 +415,9 @@ describe("GW-33 メンバーを外す", () => {
     await waitFor(() => expect(screen.queryByRole("heading", { name: `${targetMember.displayName}を外す` })).not.toBeTruthy());
     await waitFor(() => expect(harness.counts.members).toBeGreaterThanOrEqual(2));
     expect(screen.queryByText(targetMember.displayName)).not.toBeTruthy();
+    expect(session.queryClient.getQueryData(homeKey)).toBeUndefined();
+    expect(session.queryClient.getQueryData(detailKey)).toBeUndefined();
+    expect(session.queryClient.getQueryData(attendanceKey)).toBeUndefined();
   });
 
   it.each(["forbidden", "not_found"] as const)("外す処理が %s なら一覧を読み直し、内部の文言は出さない", async (code) => {

@@ -1,13 +1,16 @@
 import { Button } from "../components/ui/button";
 import { StatusBadge } from "../components/ui/status-badge";
-import { useEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ConcertArt } from "../components/ui/concert-art";
+import { appQueryKeys, removeSnapshotAttendanceCache } from "./app-cache";
 import { useCatalogApi } from "./concert-screen-utils";
 import { defaultConcertColor } from "./concert-utils";
 import { HistoryBackButton, myGroupNavigationProps, useMyGroupDestination } from "./my-navigation";
 import type { MyGroupDestination, MyGroupNavigationState } from "./my-navigation";
 import { RegistrationError } from "./registration";
+import { useSession } from "./session-provider";
 import { useModalDialog } from "./use-modal-dialog";
 import type {
   AttendanceYear,
@@ -114,8 +117,14 @@ function attendanceGroups(attendances: MyAttendanceListItem[]) {
 }
 
 export function AttendanceList() {
+  const session = useSession();
+  return <AttendanceListContent key={session?.id ?? "pending"} />;
+}
+
+function AttendanceListContent() {
   const [params, setParams] = useSearchParams();
   const api = useCatalogApi();
+  const session = useSession();
   const groupDestination = useMyGroupDestination();
   const tabParam = params.get("tab");
   const yearParam = params.get("year");
@@ -128,35 +137,24 @@ export function AttendanceList() {
       ? Number(yearParam)
       : null;
   const attendanceId = params.get("attendance");
-  const [data, setData] = useState<AttendanceData | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [reloadCount, setReloadCount] = useState(0);
-
-  useEffect(() => {
-    if (api === null) return;
-    let active = true;
-    setData(null);
-    setLoadError(null);
-    const pastFilter: { when: "past"; year?: number } =
-      year === null ? { when: "past" } : { when: "past", year };
-    void Promise.all([
-      api.myAttendances({ when: "upcoming" }),
-      api.myAttendances(pastFilter),
-      api.attendanceYears(),
-    ])
-      .then(([upcoming, past, years]) => {
-        if (active) {
-          setData({ upcoming, past, years });
-          setLoadError(null);
-        }
-      })
-      .catch((error: unknown) => {
-        if (active) setLoadError(attendanceErrorText(error));
-      });
-    return () => {
-      active = false;
-    };
-  }, [api, year, reloadCount]);
+  const attendancesQuery = useQuery({
+    queryKey: appQueryKeys.attendanceList(session, year),
+    retry: false,
+    enabled: api !== null && session !== null,
+    queryFn: async (): Promise<AttendanceData> => {
+      if (api === null) throw new Error("API is unavailable");
+      const pastFilter: { when: "past"; year?: number } =
+        year === null ? { when: "past" } : { when: "past", year };
+      const [upcoming, past, years] = await Promise.all([
+        api.myAttendances({ when: "upcoming" }),
+        api.myAttendances(pastFilter),
+        api.attendanceYears(),
+      ]);
+      return { upcoming, past, years };
+    },
+  });
+  const data = attendancesQuery.data ?? null;
+  const loadError = attendancesQuery.error === null ? null : attendanceErrorText(attendancesQuery.error);
 
   function selectTab(next: AttendanceTab) {
     const target = new URLSearchParams(params);
@@ -178,7 +176,6 @@ export function AttendanceList() {
     const target = new URLSearchParams(params);
     target.delete("attendance");
     setParams(target, { replace: true, state: groupDestination.navigationState });
-    setReloadCount((current) => current + 1);
   }
 
   if (attendanceId !== null)
@@ -202,7 +199,7 @@ export function AttendanceList() {
       {queryMessages.map((message) => (
         <Notice key={message} message={message} />
       ))}
-      <LoadError message={loadError} />
+      <LoadError message={loadError} onRetry={() => void attendancesQuery.refetch()} />
       <div className="grid gap-3">
         <div
           role="group"
@@ -518,30 +515,19 @@ function MusicNoteIcon() {
 
 function SnapshotAttendanceDetail({ attendanceId, destination, onDeleted }: { attendanceId: string; destination: MyGroupDestination; onDeleted: () => void }) {
   const api = useCatalogApi();
+  const session = useSession();
   const [params] = useSearchParams();
-  const [detail, setDetail] = useState<MyAttendance | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (api === null) return;
-    let active = true;
-    setDetail(null);
-    setLoadError(null);
-    void api
-      .myAttendance(attendanceId)
-      .then((result) => {
-        if (active) {
-          setDetail(result);
-          setLoadError(null);
-        }
-      })
-      .catch((error: unknown) => {
-        if (active) setLoadError(attendanceErrorText(error));
-      });
-    return () => {
-      active = false;
-    };
-  }, [api, attendanceId]);
+  const detailQuery = useQuery({
+    queryKey: appQueryKeys.myAttendance(session, attendanceId),
+    retry: false,
+    enabled: api !== null && session !== null,
+    queryFn: () => {
+      if (api === null) throw new Error("API is unavailable");
+      return api.myAttendance(attendanceId);
+    },
+  });
+  const detail = detailQuery.data ?? null;
+  const loadError = detailQuery.error === null ? null : attendanceErrorText(detailQuery.error);
 
   const backParams = new URLSearchParams(params);
   backParams.delete("attendance");
@@ -555,7 +541,7 @@ function SnapshotAttendanceDetail({ attendanceId, destination, onDeleted }: { at
       >
         参戦の一覧へ戻る
       </Link>
-      <LoadError message={loadError} />
+      <LoadError message={loadError} onRetry={() => void detailQuery.refetch()} />
       {detail === null && loadError === null ? (
         <p className={detailClass}>読み込んでいます。</p>
       ) : null}
@@ -593,6 +579,8 @@ function snapshotDeleteDescription(detail: SnapshotAttendance) {
 
 function SnapshotAttendanceContent({ detail, onDeleted }: { detail: SnapshotAttendance; onDeleted: () => void }) {
   const api = useCatalogApi();
+  const session = useSession();
+  const queryClient = useQueryClient();
   const record = detail.record;
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [deletePending, setDeletePending] = useState(false);
@@ -609,9 +597,11 @@ function SnapshotAttendanceContent({ detail, onDeleted }: { detail: SnapshotAtte
     setDeleteError(null);
     try {
       await api.deleteSnapshotAttendance(detail.attendanceId);
+      if (session !== null) removeSnapshotAttendanceCache(queryClient, session);
       onDeleted();
     } catch (error) {
       if (error instanceof RegistrationError && error.status === 404) {
+        if (session !== null) removeSnapshotAttendanceCache(queryClient, session);
         onDeleted();
       } else {
         setDeleteError("通信を確かめて、時間をおいてもう一度お試しください。");

@@ -1,5 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Button } from "../components/ui/button";
@@ -7,15 +7,16 @@ import { ConcertArt } from "../components/ui/concert-art";
 import { StatusBadge } from "../components/ui/status-badge";
 import type { StatusBadgeTone } from "../components/ui/status-badge";
 import { useAccount } from "./account-provider";
+import { appQueryKeys, removeAttendanceCache } from "./app-cache";
 import { concertColor, ticketTextColor } from "./concert-utils";
 import { concertErrorText, useCatalogApi } from "./concert-screen-utils";
 import { HistoryBackButton } from "./history-back-button";
 import { memberColor } from "./member-color";
-import { merchQueryKeys } from "./merch-api";
 import type { MerchSummary } from "./merch-api";
 import { RegistrationError } from "./registration";
 import type { ConcertAttendanceList, ConcertChange, ConcertDetail as ConcertDetailResponse, TicketApplication } from "./registration";
 import { ActionProgress, detailClass, newRequestId, LoadError, Notice, RegistrationScreen, registrationMessage, useAction } from "./registration-screen";
+import { useSession } from "./session-provider";
 import { concertDaysRemaining, selectSeatApplication, ticketStatusLabels } from "./ticket-utils";
 import { useModalDialog } from "./use-modal-dialog";
 
@@ -57,61 +58,77 @@ function companionSummary(record: NonNullable<ConcertAttendanceList["attendances
   return companions.join("、");
 }
 
+function isNotFoundError(error: unknown) {
+  return error instanceof RegistrationError && error.status === 404 && error.code === "not_found";
+}
+
 export function ConcertDetail() {
+  const session = useSession();
+  return <ConcertDetailContent key={session?.id ?? "pending"} />;
+}
+
+function ConcertDetailContent() {
   const { groupId = "", concertId = "" } = useParams();
   const api = useCatalogApi();
   const account = useAccount();
+  const session = useSession();
+  const queryClient = useQueryClient();
   const clearedChangeNotices = useRef<Set<string>>(new Set());
   const createAttempt = useRef<{ concertId: string; id: string } | null>(null);
   const attendanceBusy = useRef(false);
-  const attendanceViewKey = useRef("");
-  const [concert, setConcert] = useState<ConcertDetailResponse | null>(null);
-  const [applications, setApplications] = useState<TicketApplication[]>([]);
-  const [attendanceList, setAttendanceList] = useState<ConcertAttendanceList | null>(null);
-  const [attendanceLoadError, setAttendanceLoadError] = useState<string | null>(null);
   const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [missing, setMissing] = useState(false);
   const now = Date.now();
   const attendanceAction = useAction();
+  const detailQuery = useQuery({
+    queryKey: appQueryKeys.concertDetail(session, groupId, concertId),
+    retry: false,
+    enabled: api !== null && session !== null && groupId !== "" && concertId !== "",
+    queryFn: async (): Promise<{ concert: ConcertDetailResponse; applications: TicketApplication[] } | null> => {
+      if (api === null) throw new RegistrationError(0, "unauthenticated");
+      try {
+        const [concert, applications] = await Promise.all([
+          api.concert(groupId, concertId),
+          api.ticketApplications(groupId, { concertId }),
+        ]);
+        return { concert, applications };
+      } catch (error) {
+        if (isNotFoundError(error)) return null;
+        throw error;
+      }
+    },
+  });
+  const attendancesQuery = useQuery({
+    queryKey: appQueryKeys.concertAttendances(session, groupId, concertId),
+    retry: false,
+    enabled: api !== null && session !== null && groupId !== "" && concertId !== "" && typeof api?.concertAttendances === "function",
+    queryFn: async (): Promise<ConcertAttendanceList | null> => {
+      if (api === null) throw new RegistrationError(0, "unauthenticated");
+      try {
+        return await api.concertAttendances(groupId, concertId);
+      } catch (error) {
+        if (isNotFoundError(error)) return null;
+        throw error;
+      }
+    },
+  });
   const merchSummaryQuery = useQuery({
-    queryKey: merchQueryKeys.summary(groupId, concertId),
+    queryKey: appQueryKeys.merchSummary(session, groupId, concertId),
+    retry: false,
     queryFn: () => {
       if (api === null) throw new RegistrationError(0, "unauthenticated");
       return api.merchSummary(groupId, concertId);
     },
-    enabled: api !== null && groupId !== "" && concertId !== "",
+    enabled: api !== null && session !== null && groupId !== "" && concertId !== "",
   });
-  useEffect(() => {
-    if (api === null) return;
-    let active = true;
-    setMissing(false);
-    void Promise.all([api.concert(groupId, concertId), api.ticketApplications(groupId, { concertId })]).then(([result, tickets]) => {
-      if (active) { setConcert(result); setApplications(tickets); setLoadError(null); }
-    }).catch((error: unknown) => {
-      if (!active) return;
-      if (error instanceof RegistrationError && error.status === 404 && error.code === "not_found") {
-        setMissing(true);
-        return;
-      }
-      setLoadError(concertErrorText(error));
-    });
-    return () => { active = false; };
-  }, [api, groupId, concertId]);
-  useEffect(() => {
-    if (api === null || typeof api.concertAttendances !== "function") return;
-    const viewKey = `${groupId}:${concertId}`;
-    attendanceViewKey.current = viewKey;
-    let active = true;
-    setAttendanceList(null);
-    setAttendanceLoadError(null);
-    void api.concertAttendances(groupId, concertId).then((result) => {
-      if (active && attendanceViewKey.current === viewKey) { setAttendanceList(result); setAttendanceLoadError(null); }
-    }).catch((error: unknown) => {
-      if (active && attendanceViewKey.current === viewKey) setAttendanceLoadError(registrationMessage(error));
-    });
-    return () => { active = false; };
-  }, [api, groupId, concertId]);
+
+  const missing = detailQuery.data === null || attendancesQuery.data === null;
+  const detail = detailQuery.data ?? undefined;
+  const concert = detail?.concert ?? null;
+  const applications = detail?.applications ?? [];
+  const attendanceList = attendancesQuery.data ?? null;
+  const loadError = missing || detailQuery.error === null ? null : concertErrorText(detailQuery.error);
+  const attendanceLoadError = missing || attendancesQuery.error === null ? null : registrationMessage(attendancesQuery.error);
+
   useEffect(() => {
     const changedAt = concert?.changedAt ?? null;
     if (api === null || changedAt === null) return;
@@ -121,35 +138,26 @@ export function ConcertDetail() {
     void api.clearChangeNotice(groupId, concertId, changedAt).catch(() => undefined);
   }, [api, groupId, concertId, concert?.changedAt]);
 
-  const reloadAttendances = useCallback(async () => {
-    if (api === null || typeof api.concertAttendances !== "function") return;
-    const viewKey = `${groupId}:${concertId}`;
-    try {
-      const result = await api.concertAttendances(groupId, concertId);
-      if (attendanceViewKey.current !== viewKey) return;
-      setAttendanceList(result);
-      setAttendanceLoadError(null);
-    } catch (error) {
-      if (attendanceViewKey.current === viewKey) setAttendanceLoadError(registrationMessage(error));
-    }
-  }, [api, groupId, concertId]);
+  async function reloadAttendances() {
+    await attendancesQuery.refetch();
+  }
 
   async function createAttendance() {
     if (api === null || account?.account?.kind !== "registered" || attendanceBusy.current) return;
     attendanceBusy.current = true;
     const user = account.account.user;
-    const viewKey = `${groupId}:${concertId}`;
-    const previous = attendanceList;
+    const attendanceKey = appQueryKeys.concertAttendances(session, groupId, concertId);
+    const previous = queryClient.getQueryData<ConcertAttendanceList>(attendanceKey) ?? null;
     if (createAttempt.current?.concertId !== concertId) createAttempt.current = { concertId, id: newRequestId() };
     const attendanceId = createAttempt.current.id;
-    if (previous !== null) setAttendanceList(withCreatedAttendance(previous, user.userId, user.displayName, attendanceId));
+    if (previous !== null) queryClient.setQueryData(attendanceKey, withCreatedAttendance(previous, user.userId, user.displayName, attendanceId));
     try {
       await api.createAttendance(groupId, concertId, { id: attendanceId });
       createAttempt.current = null;
+      if (session !== null) removeAttendanceCache(queryClient, session, groupId, concertId, false);
       await reloadAttendances();
     } catch (error) {
-      if (attendanceViewKey.current !== viewKey) return;
-      setAttendanceList(previous);
+      if (previous !== null) queryClient.setQueryData(attendanceKey, previous);
       throw error;
     } finally {
       attendanceBusy.current = false;
@@ -159,16 +167,16 @@ export function ConcertDetail() {
   async function cancelAttendance(attendanceId: string) {
     if (api === null || account?.account?.kind !== "registered" || attendanceBusy.current) return;
     attendanceBusy.current = true;
-    const viewKey = `${groupId}:${concertId}`;
-    const previous = attendanceList;
-    if (previous !== null) setAttendanceList(withCanceledAttendance(previous, account.account.user.userId));
+    const attendanceKey = appQueryKeys.concertAttendances(session, groupId, concertId);
+    const previous = queryClient.getQueryData<ConcertAttendanceList>(attendanceKey) ?? null;
+    if (previous !== null) queryClient.setQueryData(attendanceKey, withCanceledAttendance(previous, account.account.user.userId));
     try {
       await api.cancelAttendance(groupId, attendanceId);
       createAttempt.current = null;
+      if (session !== null) removeAttendanceCache(queryClient, session, groupId, concertId, false);
       await reloadAttendances();
     } catch (error) {
-      if (attendanceViewKey.current !== viewKey) return;
-      setAttendanceList(previous);
+      if (previous !== null) queryClient.setQueryData(attendanceKey, previous);
       throw error;
     } finally {
       attendanceBusy.current = false;
@@ -206,8 +214,8 @@ export function ConcertDetail() {
 
   if (missing) return <MissingConcert groupId={groupId} />;
   return (
-    <RegistrationScreen title="公演" group header={<ConcertDetailHeader />}>
-      <LoadError message={loadError} />
+    <RegistrationScreen title="公演" group header={<ConcertDetailHeader showEdit={concert !== null} />}>
+      <LoadError message={loadError} onRetry={() => void detailQuery.refetch()} />
       {concert === null && loadError === null && <p className={detailClass}>読み込んでいます。</p>}
       {concert !== null && <>
         {concert.changed !== null && concert.changed.length > 0 && <section aria-label="変更あり" className="rounded-md bg-accent-soft px-4 py-3 text-accent-ink">
@@ -219,7 +227,7 @@ export function ConcertDetail() {
           <ConcertEntryLink to="setlist" label="セトリ" detail={concert.setlistCount > 0 ? `${concert.setlistCount}曲` : null} icon={<SetlistEntryIcon />} />
           <MerchEntryLink summary={merchSummaryQuery.data ?? null} />
         </section>
-        <LoadError message={attendanceLoadError} />
+        <LoadError message={attendanceLoadError} onRetry={() => void attendancesQuery.refetch()} />
         {attendanceList !== null && currentUser !== null && daysRemaining !== null && <section aria-label="参戦" className="space-y-3">
           {attendanceList.invitedBy.length > 0 && <section aria-label="同行者に入れられた知らせ" className="rounded-md bg-accent-soft p-4 text-accent-ink">
             <p className="text-[13px] font-bold wrap-anywhere">{attendanceList.invitedBy.map((member) => member.displayName).join("、")}さんが同行者に入れました</p>
@@ -337,15 +345,15 @@ function MerchEntryIcon() {
   return <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5 shrink-0 text-accent-ink" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M6 8h12l1 12H5L6 8Z" /><path d="M9 10V7a3 3 0 0 1 6 0v3" /></svg>;
 }
 
-function ConcertDetailHeader() {
+function ConcertDetailHeader({ showEdit }: { showEdit: boolean }) {
   const { groupId = "" } = useParams();
   return (
     <div className="flex items-center gap-3">
       <HistoryBackButton fallback={`/groups/${encodeURIComponent(groupId)}/concerts`} replaceFallback />
       <p className="min-w-0 flex-1 text-xl font-bold">公演</p>
-      <Link to="edit" aria-label="編集" className="flex min-h-11 shrink-0 items-center justify-end gap-1.5 px-1 text-[15px] font-bold text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+      {showEdit && <Link to="edit" aria-label="編集" className="flex min-h-11 shrink-0 items-center justify-end gap-1.5 px-1 text-[15px] font-bold text-foreground focus-visible:outline-2 focus-visible:outline-ring">
         <PencilIcon className="size-4" />編集
-      </Link>
+      </Link>}
     </div>
   );
 }

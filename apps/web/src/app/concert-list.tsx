@@ -1,13 +1,17 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
 import { Button } from "../components/ui/button";
 import { ConcertArt } from "../components/ui/concert-art";
 import { SegmentedControl } from "../components/ui/segmented-control";
+import { appQueryKeys } from "./app-cache";
 import { ChangeBadge } from "./change-badge";
 import { concertColor } from "./concert-utils";
 import { concertErrorText, useCatalogApi } from "./concert-screen-utils";
+import { isGroupNotFound } from "./group-unavailable";
 import type { ConcertDraft, ConcertListItem } from "./registration";
 import { detailClass, LoadError, RegistrationScreen } from "./registration-screen";
+import { useSession } from "./session-provider";
 
 type ConcertData = {
   upcoming: ConcertListItem[]; past: ConcertListItem[]; drafts: ConcertDraft[];
@@ -15,25 +19,42 @@ type ConcertData = {
 type ConcertTab = "upcoming" | "past";
 
 export function ConcertList() {
+  const session = useSession();
+  return <ConcertListContent key={session?.id ?? "pending"} />;
+}
+
+function ConcertListContent() {
   const { groupId = "" } = useParams();
   const api = useCatalogApi();
-  const [data, setData] = useState<ConcertData | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const session = useSession();
   const [tab, setTab] = useState<ConcertTab>("upcoming");
-  useEffect(() => {
-    if (api === null) return;
-    let active = true;
-    void Promise.all([api.concerts(groupId, "upcoming"), api.concerts(groupId, "past"), api.concertDrafts(groupId)])
-      .then(([upcoming, past, drafts]) => {
-        if (active) { setData({ upcoming, past, drafts }); setLoadError(null); }
-      }).catch((error: unknown) => { if (active) setLoadError(concertErrorText(error)); });
-    return () => { active = false; };
-  }, [api, groupId]);
+  const concertsQuery = useQuery({
+    queryKey: appQueryKeys.concertList(session, groupId),
+    retry: false,
+    enabled: api !== null && session !== null,
+    queryFn: async (): Promise<ConcertData | null> => {
+      if (api === null) throw new Error("API is unavailable");
+      try {
+        const [upcoming, past, drafts] = await Promise.all([
+          api.concerts(groupId, "upcoming"),
+          api.concerts(groupId, "past"),
+          api.concertDrafts(groupId),
+        ]);
+        return { upcoming, past, drafts };
+      } catch (error) {
+        if (isGroupNotFound(error)) return null;
+        throw error;
+      }
+    },
+  });
 
-  const concerts = data === null ? [] : tab === "upcoming" ? data.upcoming : data.past;
+  const groupMissing = concertsQuery.data === null;
+  const data = concertsQuery.data ?? undefined;
+  const loadError = groupMissing ? "グループが見つかりません。" : concertsQuery.error === null ? null : concertErrorText(concertsQuery.error);
+  const concerts = data === undefined ? [] : tab === "upcoming" ? data.upcoming : data.past;
   return (
     <RegistrationScreen title="公演" group header={<ConcertListHeader />}>
-      <LoadError message={loadError} />
+      <LoadError message={loadError} onRetry={() => void concertsQuery.refetch()} />
       <SegmentedControl
         label="公演の期間"
         value={tab}
@@ -43,7 +64,7 @@ export function ConcertList() {
           { value: "past", label: "過去" },
         ]}
       />
-      {data !== null && <>
+      {data !== undefined && <>
         {data.drafts.length > 0 && <section aria-labelledby="concert-drafts-heading" className="space-y-3">
           <h2 id="concert-drafts-heading" className="text-xl font-bold">下書き</h2>
           <ul className="overflow-hidden rounded-2xl bg-card">

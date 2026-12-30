@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { BackButton } from "../components/ui/back-button";
@@ -5,6 +6,7 @@ import { Button } from "../components/ui/button";
 import { InitialAvatar } from "../components/ui/initial-avatar";
 import { StatusBadge } from "../components/ui/status-badge";
 import { useAccount } from "./account-provider";
+import { removeGroupMembershipCache } from "./app-cache";
 import { memberColor } from "./member-color";
 import { wrapGroupNotFoundApi } from "./group-unavailable";
 import { LinkActions, MemberManageSheet, MemberRemoveConfirmation } from "./member-manage-sheet";
@@ -41,6 +43,7 @@ export function MembersAndInvites() {
   const { groupId = "" } = useParams();
   const account = useAccount();
   const session = useSession();
+  const queryClient = useQueryClient();
   const client = account?.api;
   const api = useMemo(() => {
     if (!client || !session || typeof window === "undefined") return null;
@@ -94,8 +97,10 @@ export function MembersAndInvites() {
   }, [api, groupId]);
   const removeMember = useCallback(async (userId: string) => {
     if (!api) throw new RegistrationError(0, "internal");
-    return api.removeMember(groupId, userId);
-  }, [api, groupId]);
+    const result = await api.removeMember(groupId, userId);
+    if (session !== null) removeGroupMembershipCache(queryClient, session, groupId);
+    return result;
+  }, [api, groupId, queryClient, session]);
 
   const current = screen?.groupId === groupId ? screen : undefined;
   const currentUser = account?.account?.kind === "registered" ? account.account.user : null;

@@ -1,9 +1,11 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, useEffect } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Button } from "../components/ui/button";
 import { addAndFocus } from "../components/ui/focus-added";
 import { InlineConfirm } from "../components/ui/inline-confirm";
 import { SegmentedControl } from "../components/ui/segmented-control";
+import { removeConcertCatalogCache, removeConcertListCache } from "./app-cache";
 import { RegistrationError } from "./registration";
 import type {
   Artist, ArtistInput, ConcertDraft, ConcertDraftConcert, ConcertDraftPayload, Tour, TourInput, Venue, VenueInput,
@@ -14,6 +16,7 @@ import { NavigationBlocker } from "./navigation-blocker";
 import type { LeaveBlocker } from "./navigation-blocker";
 import type { ConcertRowField } from "./concert-screen-utils";
 import { ActionProgress, detailClass, fieldClass, labelClass, newRequestId, LoadError, Notice, RegistrationScreen, useAction } from "./registration-screen";
+import { useSession } from "./session-provider";
 
 type DraftData = { venues: Venue[]; artists: Artist[]; tours: Tour[]; toursAvailable: boolean; draft: ConcertDraft | null };
 type ArtistEntry = { key: string; existing: boolean; artistId: string; name: string };
@@ -110,6 +113,8 @@ function reviewTimeFor(row: ConcertRow) {
 function ConcertDraftForm({ groupId, data, api, navigate }: {
   groupId: string; data: DraftData; api: NonNullable<ReturnType<typeof useCatalogApi>>; navigate: ReturnType<typeof useNavigate>;
 }) {
+  const session = useSession();
+  const queryClient = useQueryClient();
   const draft = data.draft;
   const draftTour = draft?.tour ?? null;
   const [tourMode, setTourMode] = useState<TourMode>(draftTour === null ? "none" : "tourId" in draftTour ? "existing" : "new");
@@ -259,6 +264,7 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
     savedDraftId.current = saved.id;
     cleanPayload.current = payloadFingerprint(prepared.value);
     setDeletableDraftId(saved.id);
+    if (session !== null) removeConcertListCache(queryClient, session, groupId);
     return saved;
   }
 
@@ -289,6 +295,7 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
     tourAttempt.current ??= newRequestId();
     try {
       const result = await api.confirmConcertDraft(groupId, confirmedDraftId, { tourId: tourAttempt.current, concertIds: prepared.concertIds }, prepared.value);
+      if (session !== null) removeConcertCatalogCache(queryClient, session, groupId);
       const concertId = result.concertIds[0];
       if (concertId !== undefined) await navigate(`/groups/${groupId}/concerts/${concertId}`, { replace: true });
     } catch (error) {
@@ -304,7 +311,10 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
   async function deleteDraft() {
     if (inputLocked) return;
     const deleteId = deletableDraftId ?? savedDraftId.current;
-    if (deleteId !== null) await api.deleteConcertDraft(groupId, deleteId);
+    if (deleteId !== null) {
+      await api.deleteConcertDraft(groupId, deleteId);
+      if (session !== null) removeConcertListCache(queryClient, session, groupId);
+    }
     await navigate(`/groups/${groupId}/concerts`);
   }
 

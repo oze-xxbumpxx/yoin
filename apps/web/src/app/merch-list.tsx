@@ -9,11 +9,8 @@ import { Button } from "../components/ui/button";
 import { InlineConfirm } from "../components/ui/inline-confirm";
 import { SegmentedControl } from "../components/ui/segmented-control";
 import { StatusBadge } from "../components/ui/status-badge";
+import { appQueryKeys, merchInvalidationKeys } from "./app-cache";
 import { useCatalogApi } from "./concert-screen-utils";
-import {
-  merchInvalidationKeys,
-  merchQueryKeys,
-} from "./merch-api";
 import type {
   MerchDeletionImpact,
   MerchDraft,
@@ -21,6 +18,7 @@ import type {
   MerchList,
   MerchListItem,
 } from "./merch-api";
+import { useSession } from "./session-provider";
 import {
   createMerchPreviewUrl,
   formatMerchAmount,
@@ -706,6 +704,7 @@ export function MerchList() {
   const { groupId = "", concertId = "" } = useParams();
   const api = useCatalogApi();
   const queryClient = useQueryClient();
+  const session = useSession();
   const loadRevisionRef = useRef(0);
   const pendingRef = useRef(false);
   const cropUploadRef = useRef<{ itemId: string; crop: ImageCropResult; uploadKey: string } | null>(null);
@@ -760,7 +759,8 @@ export function MerchList() {
   }, [loadData]);
 
   function invalidateMerchData() {
-    const keys = [...merchInvalidationKeys(groupId, concertId), merchQueryKeys.drafts(groupId)];
+    if (session === null) return;
+    const keys = [...merchInvalidationKeys(session, groupId, concertId), appQueryKeys.merchDrafts(session, groupId)];
     for (const queryKey of keys) void queryClient.invalidateQueries({ queryKey });
   }
 

@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { FormEvent, MouseEvent } from "react";
@@ -6,11 +7,13 @@ import { BackButton } from "../components/ui/back-button";
 import { Button } from "../components/ui/button";
 import { InitialAvatar } from "../components/ui/initial-avatar";
 import { useAccount } from "./account-provider";
+import { removeGroupIdentityCache, removeGroupMembershipCache } from "./app-cache";
 import { FaqEntryLink, FaqScreen } from "./faq";
 import { clearLastGroup, selectOpeningGroup, writeLastGroup } from "./group-storage";
 import { memberColor } from "./member-color";
 import { RegistrationError } from "./registration";
 import type { createRegistrationApi, DisbandPreview, ErasureActiveTicket, ErasurePreview, Group, Member, MyGroup, RemovalPreview } from "./registration";
+import { useSession } from "./session-provider";
 import {
   ActionProgress,
   detailClass,
@@ -38,6 +41,8 @@ export function GroupSettings() {
   const { groupId = "" } = useParams();
   const account = useAccount();
   const api = account?.api ?? null;
+  const session = useSession();
+  const queryClient = useQueryClient();
   const [screen, setScreen] = useState<GroupSettingsState | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadCount, setReloadCount] = useState(0);
@@ -68,6 +73,7 @@ export function GroupSettings() {
   async function renameGroup(name: string) {
     if (api === null) throw new Error("missing api");
     await api.renameGroup(groupId, { name });
+    if (session !== null) removeGroupIdentityCache(queryClient, session, groupId);
   }
 
   function reloadGroup() {
@@ -261,6 +267,8 @@ function LeaveConfirmScreen({
   onForbidden: () => void;
 }) {
   const navigate = useNavigate();
+  const session = useSession();
+  const queryClient = useQueryClient();
   const submitting = useRef(false);
   const [preview, setPreview] = useState<RemovalPreview | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -305,6 +313,7 @@ function LeaveConfirmScreen({
   const loading = loadError === null && preview === null;
 
   async function openNextGroup(knownGroups?: MyGroup[]) {
+    if (session !== null) removeGroupMembershipCache(queryClient, session, groupId);
     clearLastGroup(userId);
     try {
       const groups = knownGroups ?? await api.groups();
@@ -617,6 +626,8 @@ function DisbandConfirmScreen({
   onGroupRead: () => void;
 }) {
   const navigate = useNavigate();
+  const session = useSession();
+  const queryClient = useQueryClient();
   const submitting = useRef(false);
   const [preview, setPreview] = useState<DisbandPreview | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -656,6 +667,7 @@ function DisbandConfirmScreen({
   const loading = loadError === null && preview === null;
 
   async function openSwitch() {
+    if (session !== null) removeGroupMembershipCache(queryClient, session, groupId);
     clearLastGroup(userId);
     await navigate(`/groups/${encodeURIComponent(groupId)}/switch`, {
       replace: true,

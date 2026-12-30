@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AccountProvider } from "../../src/app/account-provider";
+import { appQueryKeys } from "../../src/app/app-cache";
 import { GroupSettings } from "../../src/app/group-settings";
 import { readLastGroup, writeLastGroup } from "../../src/app/group-storage";
 import { createRegistrationApi, RegistrationError } from "../../src/app/registration";
@@ -257,12 +258,22 @@ describe("GW-25 accepted leave", () => {
     const accepted = deferred<{ accepted: boolean }>();
     const removeMember = vi.fn<RegistrationApi["removeMember"]>(() => accepted.promise);
     writeLastGroup("user", "band");
-    const { router } = renderGroupSettings({
+    const { router, store } = renderGroupSettings({
       group: async () => group({ isOwner: false }),
       removalPreview: async () => removalPreview({ nextOwnerCandidates: null }),
       removeMember,
     });
 
+    await waitFor(() => expect(store.getSnapshot()).not.toBeNull());
+    const session = store.getSnapshot()!;
+    const cachedKeys = [
+      appQueryKeys.home(session, "band"),
+      appQueryKeys.concertList(session, "band"),
+      appQueryKeys.attendanceList(session, null),
+      appQueryKeys.artistSummary(session),
+      appQueryKeys.guideGroups(session),
+    ];
+    for (const key of cachedKeys) session.queryClient.setQueryData(key, "stale");
     await openLeaveConfirm();
     const submit = await screen.findByRole("button", { name: "グループを抜ける" });
     fireEvent.click(submit);
@@ -274,6 +285,7 @@ describe("GW-25 accepted leave", () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe("/groups/personal"));
     expect(readLastGroup("user")).toBe("personal");
+    for (const key of cachedKeys) expect(session.queryClient.getQueryData(key)).toBeUndefined();
   });
 
   it("offers resend after the response is lost and treats the retry as accepted", async () => {
@@ -364,8 +376,18 @@ describe("GW-26 invalid next owner", () => {
 describe("GW-27 disband name input", () => {
   it("keeps the button disabled for a different name and accepts surrounding whitespace", async () => {
     const disbandGroup = vi.fn<RegistrationApi["disbandGroup"]>(async () => ({ accepted: true }));
-    renderGroupSettings({ disbandGroup });
+    const { store } = renderGroupSettings({ disbandGroup });
 
+    await waitFor(() => expect(store.getSnapshot()).not.toBeNull());
+    const session = store.getSnapshot()!;
+    const cachedKeys = [
+      appQueryKeys.home(session, "band"),
+      appQueryKeys.concertList(session, "band"),
+      appQueryKeys.attendanceList(session, null),
+      appQueryKeys.artistSummary(session),
+      appQueryKeys.guideGroups(session),
+    ];
+    for (const key of cachedKeys) session.queryClient.setQueryData(key, "stale");
     const input = await openDisbandConfirm();
     const submit = screen.getByRole("button", { name: "解散する" }) as HTMLButtonElement;
     expect(submit.disabled).toBe(true);
@@ -377,6 +399,7 @@ describe("GW-27 disband name input", () => {
     fireEvent.click(submit);
 
     await waitFor(() => expect(disbandGroup).toHaveBeenCalledWith("band", { name: "いつもの4人" }));
+    for (const key of cachedKeys) await waitFor(() => expect(session.queryClient.getQueryData(key)).toBeUndefined());
   });
 });
 

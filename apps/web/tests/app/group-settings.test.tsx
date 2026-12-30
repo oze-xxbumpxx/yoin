@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AccountProvider } from "../../src/app/account-provider";
+import { appQueryKeys } from "../../src/app/app-cache";
 import { GroupSettings } from "../../src/app/group-settings";
 import { createRegistrationApi, RegistrationError } from "../../src/app/registration";
 import type { Group, Member } from "../../src/app/registration";
@@ -140,9 +141,22 @@ describe("GW-18 rename", () => {
       current = updated;
       return updated;
     });
-    renderGroupSettings({ group: readGroup, renameGroup });
+    const { store } = renderGroupSettings({ group: readGroup, renameGroup });
 
     expect((await screen.findByRole("button", { name: "グループ名を変える" })).textContent).toContain("いつもの4人");
+    await waitFor(() => expect(store.getSnapshot()).not.toBeNull());
+    const session = store.getSnapshot()!;
+    const cachedKeys = [
+      appQueryKeys.home(session, "band"),
+      appQueryKeys.concertList(session, "band"),
+      appQueryKeys.concertDetail(session, "band", "concert"),
+      appQueryKeys.attendanceList(session, null),
+      appQueryKeys.myAttendance(session, "attendance"),
+      appQueryKeys.guideGroups(session),
+    ];
+    for (const key of cachedKeys) session.queryClient.setQueryData(key, "stale");
+    const artistKey = appQueryKeys.artistSummary(session);
+    session.queryClient.setQueryData(artistKey, "artist-summary");
     readGroup.mockClear();
     const dialog = await openRenameSheet();
     const input = within(dialog).getByLabelText("グループ名") as HTMLInputElement;
@@ -155,6 +169,8 @@ describe("GW-18 rename", () => {
     expect(renameGroup).toHaveBeenCalledWith("band", { name: "新しい名前" });
     await waitFor(() => expect(readGroup).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.getByRole("button", { name: "グループ名を変える" }).textContent).toContain("新しい名前"));
+    for (const key of cachedKeys) expect(session.queryClient.getQueryData(key)).toBeUndefined();
+    expect(session.queryClient.getQueryData(artistKey)).toBe("artist-summary");
   });
 
   it("trims the name and accepts 50 code points", async () => {
