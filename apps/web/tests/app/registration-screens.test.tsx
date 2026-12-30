@@ -581,7 +581,8 @@ describe("W02 registration screens", () => {
       readRecovery: async () => ({ displayName: "Member" }), registerPasskey, completeRecovery,
     });
     await screen.findByText("Member");
-    const button = screen.getByRole("button", { name: /パスキーを登録して戻る/u }) as HTMLButtonElement;
+    const button = screen.getByRole<HTMLButtonElement>("button", { name: /パスキーを登録して戻る/u });
+    await waitFor(() => expect(button.disabled).toBe(false));
     fireEvent.click(button);
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("取り消しました"));
     expect(completeRecovery).toHaveBeenCalledExactlyOnceWith(token);
