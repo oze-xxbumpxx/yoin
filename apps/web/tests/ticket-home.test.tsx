@@ -763,9 +763,9 @@ describe("W05 home next concerts, next actions and empty states", () => {
       ticketApplications: vi.fn(async () => []),
     });
     renderWithAccount("/groups/g", "/groups/:groupId", <GroupHome />, api);
-    expect(await screen.findByText("これからの公演はありません。")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "公演を追加する" })).toBeTruthy();
-    expect(screen.getByText("次にすることはありません。")).toBeTruthy();
+    expect(await screen.findByText("これからの公演は、まだありません")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "公演を追加" })).toBeTruthy();
+    expect(screen.getByText("次にすることは、まだありません。")).toBeTruthy();
     const navigation = screen.getByRole("navigation", { name: "グループのナビゲーション" });
     const tabContainer = navigation.parentElement;
     if (tabContainer === null) throw new Error("bottom tab container is missing");
@@ -910,7 +910,7 @@ describe("行った公演の半券", () => {
 
   it("AW-14 shows a short guide instead of the shelf when there are no attendances", async () => {
     renderHomeWithAttendances([]);
-    expect(await screen.findByText("行った公演がここに並びます。")).toBeTruthy();
+    expect(await screen.findByText("行った公演は、まだありません。行くと、ここに並びます。")).toBeTruthy();
     expect(screen.queryByRole("link", { name: /すべて見る/u })).toBeNull();
     expect(screen.queryByText("行っていない公演")).toBeNull();
   });
@@ -955,7 +955,7 @@ describe("行った公演の半券", () => {
     missing = true;
     await act(async () => { await session.queryClient.invalidateQueries({ queryKey: key }); });
 
-    expect((await screen.findByRole("alert")).textContent).toContain("行った公演を読み込めませんでした");
+    expect((await screen.findByRole("alert")).textContent).toContain("行った公演を読み込めませんでした。時間をおいて、もう一度お試しください。");
     const shelf = screen.getByRole("region", { name: "行った公演" });
     expect(within(shelf).queryByText("読み込んでいます。")).toBeNull();
     expect(within(shelf).queryByText("取り置きの公演")).toBeNull();
@@ -971,9 +971,9 @@ describe("行った公演の半券", () => {
       myAttendances: vi.fn(async () => { throw new RegistrationError(500, "internal"); }),
     });
     renderWithAccount("/groups/g", "/groups/:groupId", <GroupHome />, api);
-    expect((await screen.findByRole("alert")).textContent).toContain("行った公演を読み込めませんでした");
+    expect((await screen.findByRole("alert")).textContent).toContain("行った公演を読み込めませんでした。時間をおいて、もう一度お試しください。");
     expect(screen.getByRole("heading", { name: "いつもの5人" })).toBeTruthy();
-    expect(screen.queryByText("行った公演がここに並びます。")).toBeNull();
+    expect(screen.queryByText("行った公演は、まだありません。行くと、ここに並びます。")).toBeNull();
   });
 
 });

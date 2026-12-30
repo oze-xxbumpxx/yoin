@@ -399,7 +399,7 @@ async function expectRemainingMemberScreens(scenario: ErasureScenario): Promise<
   await expect(ownerPage.getByRole("heading", { name: scenario.pastConcertTitle })).toBeVisible();
   const ownerRecord = ownerPage.getByRole("listitem").filter({ hasText: scenario.ownerName });
   await expect(ownerRecord).toContainText("同行者");
-  await expect(ownerRecord).toContainText("ほか1名");
+  await expect(ownerRecord).toContainText("ほか1人");
   await expect(ownerRecord).not.toContainText(scenario.memberName);
 }
 

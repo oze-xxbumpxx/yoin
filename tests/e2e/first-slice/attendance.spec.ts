@@ -135,7 +135,7 @@ test("AX-01: 2人で参戦と同行者の知らせを通し、参戦の画面を
   await ownerPage.goto(`${origin}/groups/${groupId}`);
   await expect(ownerPage.getByRole("heading", { name: groupName })).toBeVisible();
   const emptyShelf = ownerPage.getByRole("region", { name: "行った公演" });
-  await expect(emptyShelf.getByText("行った公演がここに並びます。")).toBeVisible();
+  await expect(emptyShelf.getByText("行った公演は、まだありません。行くと、ここに並びます。")).toBeVisible();
   await capturePrScreen(ownerPage, "attendance-e2e-shelf-empty");
 
   const futureUrl = await createConcertAtDate(ownerPage, groupId, {

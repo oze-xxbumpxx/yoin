@@ -49,6 +49,23 @@ describe("W03 concert list", () => {
     expect(view.router.state.location.pathname).toBe(`/groups/band/concerts/${concertListItem().id}`);
   });
 
+  it("shows the aligned empty text and untitled draft names", async () => {
+    const draft = concertDraft();
+    renderConcertApp("/groups/band/concerts", {
+      concerts: async () => [],
+      concertDrafts: async () => [
+        { ...draft, id: "draft-empty", concerts: draft.concerts.map((concert) => ({ ...concert, title: null, date: null })) },
+        { ...draft, id: "draft-dated", concerts: draft.concerts.map((concert) => ({ ...concert, title: null })) },
+      ],
+    });
+
+    expect(await screen.findByText("これからの公演は、まだありません。")).toBeTruthy();
+    expect(screen.getByText("公演名未定")).toBeTruthy();
+    expect(screen.getByText("公演名未定（01/10）")).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: "過去" }));
+    expect(screen.getByText("過去の公演は、まだありません。")).toBeTruthy();
+  });
+
   it("groups concerts by year and shows only whether a concert changed", async () => {
     const view = renderConcertApp("/groups/band/concerts", {
       concerts: async (_group, when) => when === "upcoming"

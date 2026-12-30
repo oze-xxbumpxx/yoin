@@ -453,7 +453,7 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
                 <div className="min-w-0 flex-1">
                   <p className="font-bold wrap-anywhere">{concertTitleFor(row, previewTourName)}</p>
                   <p className="mt-0.5 text-muted-foreground">{reviewDateFor(row)}・{venueNameFor(row, data)}</p>
-                  <p className="mt-0.5 text-muted-foreground">{reviewTimeFor(row)}・出演 {artists === "" ? "未入力" : artists}</p>
+                  <p className="mt-0.5 text-muted-foreground">{reviewTimeFor(row)}・アーティスト {artists === "" ? "未入力" : artists}</p>
                   <p className="mt-0.5 wrap-anywhere text-muted-foreground">公式URL {row.officialUrl.trim() === "" ? "未入力" : row.officialUrl.trim()}</p>
                 </div>
               </li>;
@@ -585,7 +585,7 @@ function VenueFields({ row, data, error, errorId, invalid, change }: {
       </select>
     </label>
     {row.venueMode === "none" && <p className={detailClass}>公演を確定するには会場が必要です。未定のあいだは下書きで保存します。</p>}
-    {row.venueMode === "existing" && (data.venues.length === 0 ? <p className={detailClass}>登録済みの会場はありません。</p> : (
+    {row.venueMode === "existing" && (data.venues.length === 0 ? <p className={detailClass}>登録済みの会場は、まだありません。</p> : (
       <label className={labelClass}>登録済みの会場
         <select className={fieldClass} value={row.venueId} onChange={(event) => { const value = event.currentTarget.value; change((current) => ({ ...current, venueId: value })); }}>
           {data.venues.map((venue) => <option key={venue.id} value={venue.id}>{venue.name}</option>)}
@@ -595,7 +595,7 @@ function VenueFields({ row, data, error, errorId, invalid, change }: {
     {row.venueMode === "new" && <>
       <label className={labelClass}>会場名<input className={fieldClass} value={row.venueName} onChange={(event) => { const value = event.currentTarget.value; change((current) => ({ ...current, venueName: value })); }} /></label>
       <label className={labelClass}>最寄り駅<input className={fieldClass} value={row.nearestStation} onChange={(event) => { const value = event.currentTarget.value; change((current) => ({ ...current, nearestStation: value })); }} /></label>
-      <label className={labelClass}>メモ<input className={fieldClass} value={row.venueMemo} onChange={(event) => { const value = event.currentTarget.value; change((current) => ({ ...current, venueMemo: value })); }} /></label>
+      <label className={labelClass}>会場メモ<input className={fieldClass} value={row.venueMemo} onChange={(event) => { const value = event.currentTarget.value; change((current) => ({ ...current, venueMemo: value })); }} /></label>
     </>}
   </fieldset>;
 }

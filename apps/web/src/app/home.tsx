@@ -203,9 +203,9 @@ function HomeContent({ groupId }: { groupId: string }) {
         {nextConcert === null ? (
           <EmptyState
             icon={<TicketIcon className="size-11" />}
-            title="これからの公演はありません。"
-            description="公演を登録すると、ここに次の予定が表示されます。"
-            action={<Button asChild className="w-full"><Link to="concert-drafts/new">公演を追加する</Link></Button>}
+            title="これからの公演は、まだありません"
+            description="公演を追加すると、ここに次の予定が出ます。"
+            action={<Button asChild className="w-full"><Link to="concert-drafts/new">公演を追加</Link></Button>}
           />
         ) : (
           <NextConcertCard concert={nextConcert} now={now} />
@@ -214,7 +214,7 @@ function HomeContent({ groupId }: { groupId: string }) {
 
       <section className="space-y-3" aria-labelledby="home-next-actions">
         <h2 id="home-next-actions" className="text-[15px] font-bold">次にすること</h2>
-        {actions.length === 0 ? <p className={detailClass}>次にすることはありません。</p> : (
+        {actions.length === 0 ? <p className={detailClass}>次にすることは、まだありません。</p> : (
           <ul className="overflow-hidden rounded-2xl bg-card">
             {actions.map((action, index) => <NextActionRow key={`${action.application.id}-${action.kind}`} action={action} nearest={index === 0} now={now} />)}
           </ul>
@@ -231,7 +231,7 @@ function HomeContent({ groupId }: { groupId: string }) {
       )}
 
       {attendancesLoadError && attendances !== undefined && (
-        <LoadError message="行った公演を読み込めませんでした。時間をおいてやり直してください。" onRetry={() => void attendancesQuery.refetch()} />
+        <LoadError message="行った公演を読み込めませんでした。時間をおいて、もう一度お試しください。" onRetry={() => void attendancesQuery.refetch()} />
       )}
       <ConcertShelf attendances={attendances ?? []} groupId={groupId} loading={attendancesQuery.isPending} loadError={attendancesLoadError && attendances === undefined} onRetry={() => void attendancesQuery.refetch()} />
     </RegistrationScreen>

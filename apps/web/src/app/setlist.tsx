@@ -164,8 +164,8 @@ function SetlistForm({ groupId, concertId, data, api }: {
       setRows((items) => [...items, ...added]);
       setAddedKeys(new Set(added.map((item) => item.key)));
     }
-    if (accepted.length === 0) setPasteMessage("曲目は100曲までです。これ以上足せません。");
-    else if (omitted > 0) setPasteMessage(`曲目は100曲までです。${omitted}件は足せませんでした。`);
+    if (accepted.length === 0) setPasteMessage("曲目は100曲までです。これ以上は追加できません。");
+    else if (omitted > 0) setPasteMessage(`曲目は100曲までです。${omitted}件は追加できませんでした。`);
     else {
       setPasteMessage(null);
       setPasteText("");

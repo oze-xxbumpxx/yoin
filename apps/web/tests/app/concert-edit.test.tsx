@@ -136,11 +136,15 @@ describe("concert edit screen", () => {
     renderConcertEdit({ createVenue, createArtist, updateArtist, updateConcert });
     await screen.findByLabelText("公演名");
 
-    fireEvent.change(screen.getByLabelText("会場", { selector: "select" }), { target: { value: "new" } });
+    const venueSelect = screen.getByLabelText("会場", { selector: "select" });
+    expect(within(venueSelect).getByRole("option", { name: "新しく入力する" })).toBeTruthy();
+    fireEvent.change(venueSelect, { target: { value: "new" } });
     fireEvent.change(screen.getByLabelText("新しい会場名"), { target: { value: "New Hall" } });
     fireEvent.change(screen.getByLabelText("最寄り駅"), { target: { value: "New Station" } });
     fireEvent.change(screen.getByLabelText("会場メモ"), { target: { value: "Arena side" } });
-    fireEvent.change(screen.getByLabelText("アーティスト", { selector: "select" }), { target: { value: "new" } });
+    const artistSelect = screen.getByLabelText("アーティスト", { selector: "select" });
+    expect(within(artistSelect).getByRole("option", { name: "新しく入力する" })).toBeTruthy();
+    fireEvent.change(artistSelect, { target: { value: "new" } });
     fireEvent.change(screen.getByLabelText("新しいアーティスト名"), { target: { value: "New Act" } });
     fireEvent.click(screen.getByRole("radio", { name: "#1565C0" }));
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
@@ -341,7 +345,7 @@ describe("concert edit screen", () => {
       updateTour,
     });
     await screen.findByLabelText("公演名");
-    fireEvent.change(screen.getByLabelText("グッズ販売時間など"), { target: { value: "17:00から" } });
+    fireEvent.change(screen.getByLabelText("グッズ販売時間"), { target: { value: "17:00から" } });
     fireEvent.click(screen.getByRole("button", { name: "ツアーを保存" }));
     await waitFor(() => expect(updateTour).toHaveBeenCalledTimes(1));
     expect(updateTour).toHaveBeenCalledExactlyOnceWith("band", "tour", { merchSalesInfo: "17:00から" });
@@ -448,7 +452,7 @@ describe("concert edit screen", () => {
     fireEvent.click(screen.getByRole("button", { name: "Unused Actを削除" }));
     fireEvent.click(screen.getByRole("button", { name: "アーティストを削除" }));
     await waitFor(() => expect(deleteArtist).toHaveBeenCalledExactlyOnceWith("band", "unused-artist"));
-    expect(screen.getByText("アーティストはいません。")).toBeTruthy();
+    expect(screen.getByText("アーティストは、まだ登録されていません。")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
     expect((await screen.findByRole("alert")).textContent).toContain("変更はありません。");
