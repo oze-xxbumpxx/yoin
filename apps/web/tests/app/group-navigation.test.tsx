@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { readLastGroup, writeLastGroup } from "../../src/app/group-storage";
 import { RegistrationError } from "../../src/app/registration";
 import type { Group, Member, MyAttendance, MyGroup } from "../../src/app/registration";
-import { concertDetail, renderConcertApp } from "./concert-test-utils";
+import { concertDetail, concertListItem, renderConcertApp } from "./concert-test-utils";
 
 function groupEntry(id: string, overrides: Partial<MyGroup> = {}): MyGroup {
   return {
@@ -130,6 +130,29 @@ describe("GW-43 group unavailable", () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band/concerts"));
     expect(await screen.findByRole("heading", { name: "このグループは表示できません" })).toBeTruthy();
+    expect(groups).toHaveBeenCalled();
+  });
+
+  it("does not keep showing a cached concert list after the group is lost", async () => {
+    let removed = false;
+    const groups = vi.fn(async () => removed ? [personal] : [band, personal]);
+    renderConcertApp("/groups/band/concerts", navigationApi({
+      groups,
+      concerts: async () => {
+        if (removed) throw new RegistrationError(404, "not_found");
+        return [concertListItem({ title: "Band Cached Live" })];
+      },
+      concertDrafts: async () => [],
+    }));
+
+    expect(await screen.findByRole("link", { name: /Band Cached Live/u })).toBeTruthy();
+    fireEvent.click(within(screen.getByRole("navigation", { name: "グループのナビゲーション" })).getByRole("link", { name: "ホーム" }));
+    expect(await screen.findByRole("heading", { name: "いつもの4人" })).toBeTruthy();
+    removed = true;
+    fireEvent.click(within(screen.getByRole("navigation", { name: "グループのナビゲーション" })).getByRole("link", { name: "公演" }));
+
+    expect(await screen.findByRole("heading", { name: "このグループは表示できません" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /Band Cached Live/u })).toBeNull();
     expect(groups).toHaveBeenCalled();
   });
 

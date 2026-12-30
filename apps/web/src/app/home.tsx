@@ -1,17 +1,21 @@
 import { useCallback, useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
 import { Button } from "../components/ui/button";
 import { ConcertArt } from "../components/ui/concert-art";
 import { EmptyState } from "../components/ui/empty-state";
 import { StatusBadge } from "../components/ui/status-badge";
 import { useAccount } from "./account-provider";
+import { appQueryKeys } from "./app-cache";
 import { ChangeBadge } from "./change-badge";
 import { ConcertShelf } from "./concert-shelf";
 import { concertColor } from "./concert-utils";
 import { browserLocalStorage, dismissGuideBanner, isGuideBannerDismissed, shouldShowGuideBanner } from "./guide-banner";
+import { isGroupNotFound } from "./group-unavailable";
 import { memberRingGradient } from "./member-color";
-import type { ConcertListItem, Group, Member, MyAttendanceListItem, PushSubscription, TicketApplication } from "./registration";
+import type { ConcertListItem, Group, Member, PushSubscription, TicketApplication } from "./registration";
 import { detailClass, LoadError, RegistrationScreen, registrationMessage } from "./registration-screen";
+import { useSession } from "./session-provider";
 import { concertDaysRemaining, formatJapanShortDateTime, nextTicketActions, ticketStatusLabels } from "./ticket-utils";
 import type { NextTicketAction } from "./ticket-utils";
 
@@ -19,16 +23,14 @@ type HomeData = {
   group: Group;
   members: Member[];
   upcoming: ConcertListItem[];
-  attendances: MyAttendanceListItem[];
-  attendancesLoaded: boolean;
-  attendancesLoadError: boolean;
   applications: TicketApplication[];
   pushSubscriptions: PushSubscription[];
 };
 
 export function GroupHome() {
   const { groupId = "" } = useParams();
-  return <HomeContent key={groupId} groupId={groupId} />;
+  const session = useSession();
+  return <HomeContent key={`${groupId}:${session?.id ?? "pending"}`} groupId={groupId} />;
 }
 
 function japanDateKey(value: string) {
@@ -46,83 +48,14 @@ function remainingLabel(days: number) {
   return days === 0 ? "今日" : `あと${days}日`;
 }
 
-function HomeContent({ groupId }: { groupId: string }) {
-  const account = useAccount();
-  const api = account?.api ?? null;
-  const [data, setData] = useState<HomeData | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const loadedGroupId = data?.group.id ?? null;
-  const focusHeading = useCallback((heading: HTMLHeadingElement | null) => {
-    if (loadedGroupId !== null) heading?.focus();
-  }, [loadedGroupId]);
-  const [pushDenied, setPushDenied] = useState(false);
-  const userId = account?.account?.kind === "registered" ? account.account.user.userId : null;
-  const [showGuideBanner, setShowGuideBanner] = useState(false);
-  useEffect(() => {
-    setPushDenied(typeof window !== "undefined" && "Notification" in window && Notification.permission === "denied");
-  }, []);
-  useEffect(() => {
-    setShowGuideBanner(false);
-    if (api === null || userId === null) return;
-    const storage = browserLocalStorage();
-    if (isGuideBannerDismissed(storage, userId)) return;
-    let active = true;
-    void api.groups().then((groups) => {
-      if (active) setShowGuideBanner(shouldShowGuideBanner(groups));
-    }).catch(() => {
-      if (active) setShowGuideBanner(false);
-    });
-    return () => {
-      active = false;
-    };
-  }, [api, userId]);
-  const closeGuideBanner = () => {
-    if (userId !== null) dismissGuideBanner(browserLocalStorage(), userId);
-    setShowGuideBanner(false);
-  };
-  useEffect(() => {
-    if (api === null) return;
-    let active = true;
-    const core = Promise.all([
-      api.group(groupId), api.members(groupId), api.concerts(groupId, "upcoming"), api.ticketApplications(groupId, { applicant: "me" }),
-    ]);
-    let myAttendances: MyAttendanceListItem[] = [];
-    let attendancesLoaded = false;
-    let attendancesLoadError = false;
-    const attendancesPast = api.myAttendances({ when: "past", groupId }).then((items) => {
-      myAttendances = items;
-      attendancesLoaded = true;
-    }).catch(() => { attendancesLoaded = true; attendancesLoadError = true; });
-    const pushSubscriptions = api.pushSubscriptions().catch(() => [] as PushSubscription[]);
-    const sortedAttendances = () => [...myAttendances].sort((left, right) => right.date.localeCompare(left.date));
-    void Promise.all([core, pushSubscriptions]).then(([[group, members, upcoming, applications], subscriptions]) => {
-      if (active) {
-        setData({ group, members, upcoming, attendances: sortedAttendances(), attendancesLoaded, attendancesLoadError, applications, pushSubscriptions: subscriptions });
-        setLoadError(null);
-      }
-    }).catch((error: unknown) => { if (active) setLoadError(registrationMessage(error)); });
-    void attendancesPast.then(() => {
-      if (active) setData((current) => current === null || current.attendancesLoaded ? current : { ...current, attendances: sortedAttendances(), attendancesLoaded, attendancesLoadError });
-    });
-    return () => { active = false; };
-  }, [api, groupId]);
-
-  if (loadError !== null) return <RegistrationScreen title="ホーム" group><LoadError message={loadError} /></RegistrationScreen>;
-  const loading = <RegistrationScreen title="ホーム" group><p className={detailClass}>読み込んでいます。</p></RegistrationScreen>;
-  if (api === null || data === null) return loading;
-  const nextConcert = data.upcoming[0] ?? null;
-  const now = Date.now();
-  const actions = nextTicketActions(data.applications, now);
-  const today = new Date(now + 9 * 60 * 60_000);
-  const todayText = `${today.getUTCMonth() + 1}月${today.getUTCDate()}日（${["日", "月", "火", "水", "木", "金", "土"][today.getUTCDay()]}）`;
-  const notificationText = data.pushSubscriptions.length === 0
-    ? "通知先が未登録です"
-    : data.pushSubscriptions.some((subscription) => subscription.lastFailedAt !== null)
-      ? "送れなかった端末があります"
-      : "通知が拒否されています";
-
-  const header = <div data-concert-home="" className="flex items-center gap-3">
-    {data.group.kind === "shared" && (
+function HomeHeader({ data, todayText, nextConcert, focusHeading }: {
+  data: HomeData | undefined;
+  todayText: string;
+  nextConcert: ConcertListItem | null;
+  focusHeading: (heading: HTMLHeadingElement | null) => void;
+}) {
+  return <div data-concert-home="" className="flex items-center gap-3">
+    {data?.group.kind === "shared" && (
       <Link to="members" aria-label={`メンバーと招待（${data.members.length}人）`} className="flex w-12 shrink-0 flex-col items-center gap-0.5 rounded-lg focus-visible:outline-2 focus-visible:outline-ring">
         <span className="grid size-12 place-items-center rounded-full p-1" style={{ background: memberRingGradient(data.members.map((member) => member.userId)) }}>
           <span className="grid size-full place-items-center rounded-full bg-background font-latin font-bold">{data.members.length}</span>
@@ -132,8 +65,8 @@ function HomeContent({ groupId }: { groupId: string }) {
     )}
     <div className="min-w-0 flex-1">
       <p className="text-[13px] text-muted-foreground">{todayText}</p>
-      <Link to="switch" aria-label={`グループを切り替える（現在: ${data.group.name}）`} className="mt-1 flex min-h-11 items-center gap-1 rounded-lg focus-visible:outline-2 focus-visible:outline-ring">
-        <h1 ref={focusHeading} tabIndex={-1} className="min-w-0 flex-1 line-clamp-2 text-xl leading-tight font-bold wrap-anywhere">{data.group.name}</h1>
+      <Link to="switch" aria-label={`グループを切り替える（現在: ${data?.group.name ?? "ホーム"}）`} className="mt-1 flex min-h-11 items-center gap-1 rounded-lg focus-visible:outline-2 focus-visible:outline-ring">
+        <h1 ref={focusHeading} tabIndex={-1} className="min-w-0 flex-1 line-clamp-2 text-xl leading-tight font-bold wrap-anywhere">{data?.group.name ?? "ホーム"}</h1>
         <span aria-hidden="true" className="shrink-0 text-xl text-muted-foreground">›</span>
       </Link>
     </div>
@@ -141,9 +74,96 @@ function HomeContent({ groupId }: { groupId: string }) {
       <Link to={`ticket-applications/new?concertId=${encodeURIComponent(nextConcert.id)}`}>＋ 申込を追加</Link>
     </Button>}
   </div>;
+}
+
+function HomeContent({ groupId }: { groupId: string }) {
+  const account = useAccount();
+  const api = account?.api ?? null;
+  const session = useSession();
+  const userId = account?.account?.kind === "registered" ? account.account.user.userId : null;
+  const guideDismissed = userId !== null && isGuideBannerDismissed(browserLocalStorage(), userId);
+  const homeQuery = useQuery({
+    queryKey: appQueryKeys.home(session, groupId),
+    retry: false,
+    enabled: api !== null && session !== null,
+    queryFn: async () => {
+      if (api === null) throw new Error("API is unavailable");
+      const [group, members, upcoming, applications, pushSubscriptions] = await Promise.all([
+        api.group(groupId),
+        api.members(groupId),
+        api.concerts(groupId, "upcoming"),
+        api.ticketApplications(groupId, { applicant: "me" }),
+        api.pushSubscriptions().catch(() => [] as PushSubscription[]),
+      ]);
+      return { group, members, upcoming, applications, pushSubscriptions };
+    },
+  });
+  const attendancesQuery = useQuery({
+    queryKey: appQueryKeys.homePastAttendances(session, groupId),
+    retry: false,
+    enabled: api !== null && session !== null,
+    queryFn: async () => {
+      if (api === null) throw new Error("API is unavailable");
+      const items = await api.myAttendances({ when: "past", groupId });
+      return [...items].sort((left, right) => right.date.localeCompare(left.date));
+    },
+  });
+  const guideQuery = useQuery({
+    queryKey: appQueryKeys.guideGroups(session),
+    retry: false,
+    enabled: api !== null && session !== null && userId !== null && !guideDismissed,
+    queryFn: () => {
+      if (api === null) throw new Error("API is unavailable");
+      return api.groups().catch(() => null);
+    },
+  });
+  const [pushDenied, setPushDenied] = useState(false);
+  const [guideClosed, setGuideClosed] = useState(false);
+  useEffect(() => {
+    setPushDenied(typeof window !== "undefined" && "Notification" in window && Notification.permission === "denied");
+  }, []);
+
+  const groupMissing = isGroupNotFound(homeQuery.error) && homeQuery.data !== undefined;
+  const data = groupMissing ? undefined : homeQuery.data;
+  const attendancesMissing = isGroupNotFound(attendancesQuery.error) && attendancesQuery.data !== undefined;
+  const attendances = attendancesMissing ? undefined : attendancesQuery.data;
+  const loadError = homeQuery.error === null ? null : registrationMessage(homeQuery.error);
+  const attendancesLoadError = attendancesQuery.error !== null;
+  const loadedGroupId = data?.group.id ?? null;
+  const focusHeading = useCallback((heading: HTMLHeadingElement | null) => {
+    if (loadedGroupId !== null) heading?.focus();
+  }, [loadedGroupId]);
+  const closeGuideBanner = () => {
+    if (userId !== null) dismissGuideBanner(browserLocalStorage(), userId);
+    setGuideClosed(true);
+  };
+
+  const now = Date.now();
+  const today = new Date(now + 9 * 60 * 60_000);
+  const todayText = `${today.getUTCMonth() + 1}月${today.getUTCDate()}日（${["日", "月", "火", "水", "木", "金", "土"][today.getUTCDay()]}）`;
+  const nextConcert = data?.upcoming[0] ?? null;
+  const header = <HomeHeader data={data} todayText={todayText} nextConcert={nextConcert} focusHeading={focusHeading} />;
+
+  const guideReady = userId !== null && (guideDismissed || !guideQuery.isPending);
+  if (api === null || ((data === undefined || !guideReady) && loadError === null)) {
+    return <RegistrationScreen title="ホーム" group header={header}><p className={detailClass}>読み込んでいます。</p></RegistrationScreen>;
+  }
+  if (data === undefined) {
+    return <RegistrationScreen title="ホーム" group header={header}><LoadError message={loadError} onRetry={() => void homeQuery.refetch()} /></RegistrationScreen>;
+  }
+
+  const actions = nextTicketActions(data.applications, now);
+  const notificationText = data.pushSubscriptions.length === 0
+    ? "通知先が未登録です"
+    : data.pushSubscriptions.some((subscription) => subscription.lastFailedAt !== null)
+      ? "送れなかった端末があります"
+      : "通知が拒否されています";
+  const guideGroups = guideQuery.data ?? null;
+  const showGuideBanner = !guideClosed && !guideDismissed && guideGroups !== null && shouldShowGuideBanner(guideGroups);
 
   return (
     <RegistrationScreen title={data.group.name} group header={header}>
+      <LoadError message={loadError} onRetry={() => void homeQuery.refetch()} />
       {showGuideBanner && (
         <section aria-label="はじめての方へ" className="flex min-h-[76px] items-center gap-3 rounded-2xl bg-accent-soft px-4 py-3">
           <div className="min-w-0 flex-1">
@@ -196,7 +216,10 @@ function HomeContent({ groupId }: { groupId: string }) {
         </Link>
       )}
 
-      <ConcertShelf attendances={data.attendances} groupId={groupId} loading={!data.attendancesLoaded} loadError={data.attendancesLoadError} />
+      {attendancesLoadError && attendances !== undefined && (
+        <LoadError message="行った公演を読み込めませんでした。時間をおいてやり直してください。" onRetry={() => void attendancesQuery.refetch()} />
+      )}
+      <ConcertShelf attendances={attendances ?? []} groupId={groupId} loading={attendances === undefined && attendancesQuery.error === null} loadError={attendancesLoadError && attendances === undefined} onRetry={() => void attendancesQuery.refetch()} />
     </RegistrationScreen>
   );
 }

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { merchInvalidationKeys, merchQueryKeys } from "../../src/app/merch-api";
+import { appQueryKeys, merchInvalidationKeys } from "../../src/app/app-cache";
 import type { MerchList, MerchPurchaseItem, MerchPurchaseList, MerchPurchaseStatusInput } from "../../src/app/merch-api";
 import { RegistrationError } from "../../src/app/registration";
 import { renderConcertApp } from "./concert-test-utils";
@@ -160,7 +160,7 @@ describe("MW-23 S-16 purchase status", () => {
     await waitFor(() => expect(putMerchPurchaseStatus).toHaveBeenCalledTimes(1));
     expect(putMerchPurchaseStatus).toHaveBeenCalledWith("band", concertId, itemId, { purchaseStatus: "bought" });
     const invalidatedKeys = invalidateQueries.mock.calls.map((call) => (call[0] as { queryKey: readonly unknown[] }).queryKey);
-    for (const key of merchInvalidationKeys("band", concertId)) {
+    for (const key of merchInvalidationKeys(store.getSnapshot()!, "band", concertId)) {
       expect(invalidatedKeys).toContainEqual(key);
     }
     await waitFor(() => expect((screen.getByLabelText("Tシャツの印") as unknown as HTMLSelectElement).value).toBe("bought"));
@@ -273,7 +273,7 @@ describe("S-16 load failure", () => {
 
     failList = true;
     vi.useFakeTimers();
-    void queryClient!.invalidateQueries({ queryKey: merchQueryKeys.list("band", concertId) });
+    void queryClient!.invalidateQueries({ queryKey: appQueryKeys.merchList(store.getSnapshot() ?? null, "band", concertId) });
     await vi.advanceTimersByTimeAsync(10_000);
 
     await vi.waitFor(() => expect(screen.getByRole("alert").textContent).toContain("通信を確かめて、時間をおいてもう一度お試しください。"));

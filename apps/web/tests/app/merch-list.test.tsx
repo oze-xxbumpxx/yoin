@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { merchInvalidationKeys } from "../../src/app/app-cache";
 import type { MerchDraft, MerchList, MerchListItem, MerchItemPatchInput } from "../../src/app/merch-api";
 import { RegistrationError } from "../../src/app/registration";
 import type { Member } from "../../src/app/registration";
@@ -440,12 +441,9 @@ describe("MW-17 S-15 buyer assignment", () => {
 
     await waitFor(() => expect(invalidateSpy).toHaveBeenCalled());
     const inputs = invalidateSpy.mock.calls.map((call) => call[0]);
-    expect(inputs).toEqual(expect.arrayContaining([
-      { queryKey: ["merch-list", "band", concertId] },
-      { queryKey: ["merch-my-purchases", "band", concertId] },
-      { queryKey: ["merch-my-requests", "band", concertId] },
-      { queryKey: ["merch-summary", "band", concertId] },
-    ]));
+    expect(inputs).toEqual(expect.arrayContaining(
+      merchInvalidationKeys(store.getSnapshot()!, "band", concertId).map((queryKey) => ({ queryKey })),
+    ));
   });
 });
 

@@ -116,12 +116,6 @@ export function RegistrationScreen({ title, headingRef, eyebrow, description, in
 }
 
 
-const ticketApplicationsChangedEvent = "yoin:ticket-applications-changed";
-
-export function notifyTicketApplicationsChanged() {
-  window.dispatchEvent(new Event(ticketApplicationsChangedEvent));
-}
-
 export function Notice({ message }: { message: string | null }) {
   return message === null ? null : (
     <p role="alert" className="flex items-start gap-2 rounded-lg bg-secondary px-3 py-2 text-[13px]">
@@ -132,10 +126,10 @@ export function Notice({ message }: { message: string | null }) {
 }
 
 /** 読み込みに失敗したときの表示。開き直さなくても、その場で読み直せる。 */
-export function LoadError({ message }: { message: string | null }) {
+export function LoadError({ message, onRetry }: { message: string | null; onRetry?: () => void }) {
   return message === null ? null : <div className="space-y-3">
     <Notice message={message} />
-    <Button variant="outline" className="w-full" onClick={() => window.location.reload()}>もう一度読み込む</Button>
+    <Button variant="outline" className="w-full" onClick={onRetry ?? (() => window.location.reload())}>もう一度読み込む</Button>
   </div>;
 }
 

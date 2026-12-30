@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AccountProvider } from "../../src/app/account-provider";
+import { appQueryKeys } from "../../src/app/app-cache";
 import { ConcertEdit } from "../../src/app/concert-edit";
 import { createRegistrationApi, RegistrationError } from "../../src/app/registration";
 import type { Artist, ConcertPatch, Venue } from "../../src/app/registration";
@@ -40,7 +41,7 @@ function renderConcertEdit(overrides: Partial<ReturnType<typeof createRegistrati
     ...overrides,
   };
   render(<AccountProvider store={store} api={api}><SessionProvider store={store}><RouterProvider router={router} /></SessionProvider></AccountProvider>);
-  return { router, api };
+  return { router, api, store };
 }
 
 describe("concert edit screen", () => {
@@ -52,6 +53,60 @@ describe("concert edit screen", () => {
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
     await waitFor(() => expect(updateConcert).toHaveBeenCalledTimes(1));
     expect(updateConcert).toHaveBeenCalledExactlyOnceWith("band", "00000000-0000-7000-8000-000000000101", { title: "Edited Live" });
+  });
+
+  it("drops cached concert screens after saving an edit, without touching another group", async () => {
+    const updateConcert = vi.fn(async () => concertDetail({ id: "concert", title: "Edited Live" }));
+    const { store } = renderConcertEdit({
+      concert: async () => concertDetail({ id: "concert" }),
+      updateConcert,
+    });
+    await screen.findByLabelText("公演名");
+    await waitFor(() => expect(store.getSnapshot()).not.toBeNull());
+    const session = store.getSnapshot()!;
+    const queryClient = session.queryClient;
+    const keys = [
+      appQueryKeys.home(session, "band"),
+      appQueryKeys.homePastAttendances(session, "band"),
+      appQueryKeys.concertList(session, "band"),
+      appQueryKeys.concertDetail(session, "band", "concert"),
+      appQueryKeys.concertAttendances(session, "band", "concert"),
+      appQueryKeys.attendanceList(session, null),
+      appQueryKeys.myAttendance(session, "attendance"),
+      appQueryKeys.artistSummary(session),
+    ];
+    for (const key of keys) queryClient.setQueryData(key, "stale");
+    queryClient.setQueryData(appQueryKeys.home(session, "other"), "other-group");
+
+    fireEvent.change(screen.getByLabelText("公演名"), { target: { value: "Edited Live" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(updateConcert).toHaveBeenCalledTimes(1));
+
+    for (const key of keys) expect(queryClient.getQueryData(key)).toBeUndefined();
+    expect(queryClient.getQueryData(appQueryKeys.home(session, "other"))).toBe("other-group");
+  });
+
+  it("drops cached concert screens after deleting the concert", async () => {
+    const deleteConcert = vi.fn(async () => null);
+    const { store } = renderConcertEdit({
+      concert: async () => concertDetail({ id: "concert" }),
+      deleteConcert,
+    });
+    await screen.findByLabelText("公演名");
+    await waitFor(() => expect(store.getSnapshot()).not.toBeNull());
+    const session = store.getSnapshot()!;
+    const queryClient = session.queryClient;
+    const keys = [
+      appQueryKeys.home(session, "band"),
+      appQueryKeys.concertList(session, "band"),
+      appQueryKeys.concertDetail(session, "band", "concert"),
+    ];
+    for (const key of keys) queryClient.setQueryData(key, "stale");
+
+    fireEvent.click(screen.getByRole("button", { name: "公演を削除" }));
+    fireEvent.click(screen.getByRole("button", { name: "削除する" }));
+    await waitFor(() => expect(deleteConcert).toHaveBeenCalledTimes(1));
+    for (const key of keys) expect(queryClient.getQueryData(key)).toBeUndefined();
   });
 
   it("does not send untouched concert fields after the response has concurrent changes", async () => {

@@ -1,11 +1,14 @@
-import { useEffect, useId, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useId, useState } from "react";
 import { ConcertArt } from "../components/ui/concert-art";
 import { EmptyState } from "../components/ui/empty-state";
+import { appQueryKeys } from "./app-cache";
 import { useCatalogApi } from "./concert-screen-utils";
 import { HistoryBackButton, myGroupNavigationProps, useMyGroupDestination } from "./my-navigation";
 import type { MyGroupNavigationState } from "./my-navigation";
 import { artistBarColor, defaultConcertColor } from "./concert-utils";
 import type { ArtistSummary as ArtistSummaryEntry } from "./registration";
+import { useSession } from "./session-provider";
 import {
   detailClass,
   LoadError,
@@ -46,31 +49,25 @@ function ArtistSummaryHeader({ navigationState }: { navigationState: MyGroupNavi
 }
 
 export function ArtistSummary() {
-  const api = useCatalogApi();
-  const groupDestination = useMyGroupDestination();
-  const [items, setItems] = useState<ArtistSummaryEntry[] | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const session = useSession();
+  return <ArtistSummaryContent key={session?.id ?? "pending"} />;
+}
 
-  useEffect(() => {
-    if (api === null) return;
-    let active = true;
-    setItems(null);
-    setLoadError(null);
-    void api
-      .artistSummary()
-      .then((result) => {
-        if (active) {
-          setItems(result);
-          setLoadError(null);
-        }
-      })
-      .catch((error: unknown) => {
-        if (active) setLoadError(registrationMessage(error));
-      });
-    return () => {
-      active = false;
-    };
-  }, [api]);
+function ArtistSummaryContent() {
+  const api = useCatalogApi();
+  const session = useSession();
+  const groupDestination = useMyGroupDestination();
+  const summaryQuery = useQuery({
+    queryKey: appQueryKeys.artistSummary(session),
+    retry: false,
+    enabled: api !== null && session !== null,
+    queryFn: () => {
+      if (api === null) throw new Error("API is unavailable");
+      return api.artistSummary();
+    },
+  });
+  const items = summaryQuery.data ?? null;
+  const loadError = summaryQuery.error === null ? null : registrationMessage(summaryQuery.error);
 
   return (
     <RegistrationScreen
@@ -78,7 +75,7 @@ export function ArtistSummary() {
       header={<ArtistSummaryHeader navigationState={groupDestination.navigationState} />}
       {...myGroupNavigationProps(groupDestination)}
     >
-      <LoadError message={loadError} />
+      <LoadError message={loadError} onRetry={() => void summaryQuery.refetch()} />
       <h2 className="text-[15px] font-bold">参戦回数の多い順</h2>
       {items === null && loadError === null ? (
         <p className={detailClass}>読み込んでいます。</p>

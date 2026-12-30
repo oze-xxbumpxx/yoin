@@ -24,7 +24,7 @@ let pastConcertId: string | null = null;
 
 test.describe.configure({ mode: "serial" });
 
-function seedConcert(groupId: string): string {
+function seedConcert(groupId: string, title = concertTitle): string {
   const now = Date.now();
   const venueId = newUuid7(now + 10);
   const seededConcertId = newUuid7(now + 11);
@@ -33,7 +33,7 @@ function seedConcert(groupId: string): string {
     `INSERT INTO catalog_venues (id, group_id, name, nearest_station)
     VALUES (${sqlText(venueId)}, ${sqlText(groupId)}, ${sqlText("E2E戻るホール")}, ${sqlText("E2E戻る駅")});
 INSERT INTO catalog_concerts (id, group_id, tour_id, venue_id, title, date, doors_open_at, starts_at, official_url)
-    VALUES (${sqlText(seededConcertId)}, ${sqlText(groupId)}, NULL, ${sqlText(venueId)}, ${sqlText(concertTitle)}, ${sqlText(japanDateInput(30))}, '17:30', '18:00', NULL);`,
+    VALUES (${sqlText(seededConcertId)}, ${sqlText(groupId)}, NULL, ${sqlText(venueId)}, ${sqlText(title)}, ${sqlText(japanDateInput(30))}, '17:30', '18:00', NULL);`,
   );
   return seededConcertId;
 }
@@ -142,6 +142,48 @@ test("公演と申込を開いた逆順で戻る", async () => {
   await page.getByRole("button", { name: "戻る" }).click();
   await expect(page).toHaveURL(target.list);
   await capturePrScreen(page, "back-navigation-concert-list");
+});
+
+test("一度開いた公演一覧は前の中身を出して裏で取り直す", async () => {
+  const { page, groupId } = requireSession();
+  const { origin } = voidServerInfo();
+  const cacheConcertId = seedConcert(groupId, "E2E取り置き公演");
+  const list = `${origin}/groups/${groupId}/concerts`;
+  const detail = `${origin}/groups/${groupId}/concerts/${cacheConcertId}`;
+
+  await page.goto(list);
+  await page.getByRole("link", { name: /E2E取り置き公演/u }).click();
+  await expect(page).toHaveURL(detail);
+  await expect(page.getByRole("heading", { name: "E2E取り置き公演" })).toBeVisible();
+
+  executeD1(
+    "DB",
+    `UPDATE catalog_concerts SET title = ${sqlText("E2E取り置き公演・更新")} WHERE id = ${sqlText(cacheConcertId)};`,
+  );
+  let releaseRequest: () => void = () => undefined;
+  const requestGate = new Promise<void>((resolve) => { releaseRequest = resolve; });
+  let gateRequest = true;
+  await page.route("**/api/groups/*/concerts?when=upcoming", async (route) => {
+    if (gateRequest) {
+      gateRequest = false;
+      await requestGate;
+    }
+    await route.continue();
+  });
+  try {
+    await page.getByRole("button", { name: "戻る" }).click();
+    await expect(page).toHaveURL(list);
+    const concertLink = page.locator(`a[href$="/concerts/${cacheConcertId}"]`);
+    await expect(concertLink).toContainText("E2E取り置き公演");
+    await expect(concertLink).not.toContainText("・更新");
+
+    releaseRequest();
+    await expect(concertLink).toContainText("E2E取り置き公演・更新");
+    await capturePrScreen(page, "navigation-cache-concert-list");
+  } finally {
+    releaseRequest();
+    await page.unroute("**/api/groups/*/concerts?when=upcoming");
+  }
 });
 
 test("直接開いた公演と申込はアプリ内の親画面へ戻る", async () => {

@@ -5,12 +5,13 @@ import { EmptyState } from "../components/ui/empty-state";
 import { StatusBadge } from "../components/ui/status-badge";
 import { cn } from "../components/ui/utils";
 import type { StatusBadgeTone } from "../components/ui/status-badge";
+import { appQueryKeys } from "./app-cache";
 import { useCatalogApi } from "./concert-screen-utils";
-import { merchQueryKeys } from "./merch-api";
 import type { MerchPurchaseStatus, MerchRequestedItem } from "./merch-api";
 import { formatMerchAmount, formatMerchItemQuantity, merchImagesPausedMessage, merchItemInitial } from "./merch-utils";
 import { RegistrationError } from "./registration";
 import { Notice, RegistrationScreen, registrationMessage } from "./registration-screen";
+import { useSession } from "./session-provider";
 
 const unpricedTotalMessage = "価格なしの品目は合計に入っていません";
 
@@ -172,11 +173,18 @@ function RequestedListContent({ items, total, unpricedCount, imagesPaused }: Req
 }
 
 export function MerchRequestedListRoute() {
+  const session = useSession();
+  return <MerchRequestedListContent key={session?.id ?? "pending"} />;
+}
+
+function MerchRequestedListContent() {
   const { groupId = "", concertId = "" } = useParams();
   const api = useCatalogApi();
-  const enabled = api !== null && groupId !== "" && concertId !== "";
+  const session = useSession();
+  const enabled = api !== null && session !== null && groupId !== "" && concertId !== "";
   const listQuery = useQuery({
-    queryKey: merchQueryKeys.list(groupId, concertId),
+    queryKey: appQueryKeys.merchList(session, groupId, concertId),
+    retry: false,
     queryFn: () => {
       if (api === null) throw new RegistrationError(0, "unauthenticated");
       return api.merchList(groupId, concertId);
@@ -184,7 +192,8 @@ export function MerchRequestedListRoute() {
     enabled,
   });
   const requestedQuery = useQuery({
-    queryKey: merchQueryKeys.myRequests(groupId, concertId),
+    queryKey: appQueryKeys.merchMyRequests(session, groupId, concertId),
+    retry: false,
     queryFn: () => {
       if (api === null) throw new RegistrationError(0, "unauthenticated");
       return api.myMerchRequests(groupId, concertId);

@@ -1,11 +1,14 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../components/ui/button";
 import { EmptyState } from "../components/ui/empty-state";
 import { useAccount } from "./account-provider";
+import { appQueryKeys, invalidatePushSubscriptionCaches, removePushHomeCaches } from "./app-cache";
 import { currentPushEndpoint, pushPermission, registerCurrentPushDevice, unsubscribeCurrentPushDevice } from "./push-client";
 import type { PushSubscription } from "./registration";
 import { RegistrationError } from "./registration";
 import { ActionProgress, detailClass, Notice, RegistrationScreen, registrationMessage, useAction } from "./registration-screen";
+import { useSession } from "./session-provider";
 import { formatJapanShortDateTime } from "./ticket-utils";
 import { useModalDialog } from "./use-modal-dialog";
 
@@ -31,35 +34,50 @@ function deviceIcon(label: string) {
 const bellIcon = <svg aria-hidden="true" viewBox="0 0 24 24" className="size-8" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8" /><path d="M13.7 20a2 2 0 0 1-3.4 0" /></svg>;
 
 export function PushDevices() {
+  const session = useSession();
+  return <PushDevicesContent key={session?.id ?? "pending"} />;
+}
+
+function PushDevicesContent() {
   const account = useAccount();
   const api = account?.api ?? null;
-  const [subscriptions, setSubscriptions] = useState<PushSubscription[] | null>(null);
-  const [currentEndpoint, setCurrentEndpoint] = useState<string | null>(null);
+  const session = useSession();
+  const queryClient = useQueryClient();
   const [permission, setPermission] = useState<NotificationPermission | "unsupported">("unsupported");
-  const [loadError, setLoadError] = useState<string | null>(null);
   const [confirmTarget, setConfirmTarget] = useState<PushSubscription | null>(null);
   const [removeError, setRemoveError] = useState<string | null>(null);
   const [removePending, setRemovePending] = useState(false);
   const action = useAction<"register">();
+  const subscriptionsQuery = useQuery({
+    queryKey: appQueryKeys.pushSubscriptions(session),
+    retry: false,
+    enabled: api !== null && session !== null,
+    queryFn: () => {
+      if (api === null) throw new Error("API is unavailable");
+      return api.pushSubscriptions();
+    },
+  });
+  const endpointQuery = useQuery({
+    queryKey: appQueryKeys.pushCurrentEndpoint(session),
+    retry: false,
+    enabled: session !== null,
+    queryFn: () => currentPushEndpoint(),
+  });
+  const subscriptions = subscriptionsQuery.data ?? null;
+  const currentEndpoint = endpointQuery.data ?? null;
+  const loadError = subscriptionsQuery.error !== null
+    ? pushMessage(subscriptionsQuery.error)
+    : endpointQuery.error !== null
+      ? pushMessage(endpointQuery.error)
+      : null;
+  const loading = subscriptionsQuery.isPending || endpointQuery.isPending;
 
   useEffect(() => {
     setPermission(pushPermission());
-    if (api === null) return;
-    let active = true;
-    void Promise.all([api.pushSubscriptions(), currentPushEndpoint()]).then(([rows, endpoint]) => {
-      if (!active) return;
-      setSubscriptions(rows);
-      setCurrentEndpoint(endpoint);
-      setLoadError(null);
-    }).catch((error: unknown) => { if (active) setLoadError(pushMessage(error)); });
-    return () => { active = false; };
-  }, [api]);
+  }, []);
 
   async function reload() {
-    if (api === null) return;
-    const [rows, endpoint] = await Promise.all([api.pushSubscriptions(), currentPushEndpoint()]);
-    setSubscriptions(rows);
-    setCurrentEndpoint(endpoint);
+    await Promise.all([subscriptionsQuery.refetch(), endpointQuery.refetch()]);
   }
 
   function registerDevice() {
@@ -67,7 +85,10 @@ export function PushDevices() {
     void action.run(async () => {
       const result = await registerCurrentPushDevice((subscription) => api.registerPushSubscription(subscription));
       setPermission(pushPermission());
-      await reload();
+      if (session !== null) {
+        await invalidatePushSubscriptionCaches(queryClient, session);
+        await endpointQuery.refetch();
+      } else await reload();
       if (result === "denied") throw new RegistrationError(409, "notification_denied");
     }, "register", pushMessage);
   }
@@ -83,7 +104,9 @@ export function PushDevices() {
     try {
       await api.removePushSubscription(target.id);
       if (target.endpoint === currentEndpoint) await unsubscribeCurrentPushDevice(target.endpoint);
-      setSubscriptions((current) => current === null ? current : current.filter((subscription) => subscription.id !== target.id));
+      const queryKey = appQueryKeys.pushSubscriptions(session);
+      queryClient.setQueryData<PushSubscription[]>(queryKey, (current) => current?.filter((subscription) => subscription.id !== target.id));
+      removePushHomeCaches(queryClient);
       setConfirmTarget(null);
     } catch (error) {
       setRemoveError(pushMessage(error));
@@ -98,19 +121,24 @@ export function PushDevices() {
     void removeDevice(target).catch(() => undefined).finally(() => setRemovePending(false));
   }
 
+  function retryLoad() {
+    void reload();
+  }
+
   const registrationControls = <>
     <p className={detailClass}>ロック画面に公演名と受付名が出ます。通知は、ここに登録した自分の端末に届きます。</p>
     {permission === "denied" && <p className="rounded-lg bg-secondary p-3 text-[13px]">通知が拒否されています。iPhoneの「設定」→「通知」→「yoin」で通知を許可してから登録してください。</p>}
     {permission === "unsupported" && <p className="rounded-lg bg-secondary p-3 text-[13px]">この端末やブラウザでは通知を使えません。</p>}
     <Notice message={permission === "denied" && action.message === pushMessage(new RegistrationError(409, "notification_denied")) ? loadError : action.message ?? loadError} />
+    {loadError !== null && <Button variant="outline" className="w-full" onClick={retryLoad}>もう一度読み込む</Button>}
     <Button className="w-full" disabled={action.pending || permission === "unsupported"} aria-busy={action.pendingAction === "register"} onClick={registerDevice}>{action.pendingAction === "register" ? <ActionProgress>登録しています</ActionProgress> : "この端末を登録する"}</Button>
   </>;
 
   return (
     <RegistrationScreen title="通知先" group back>
       <div className="grid gap-6">
-        {subscriptions === null && loadError === null && <p className={detailClass}>読み込んでいます。</p>}
-        {subscriptions !== null && subscriptions.length === 0 && (
+        {loading && <p className={detailClass}>読み込んでいます。</p>}
+        {!loading && subscriptions !== null && subscriptions.length === 0 && (
           <EmptyState icon={bellIcon} title="通知先がありません" description="この端末を登録するとチケットの期限を受け取れます。" action={<div className="grid gap-3">{registrationControls}</div>} />
         )}
         {subscriptions !== null && subscriptions.length > 0 && (

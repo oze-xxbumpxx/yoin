@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { memberColor } from "../../src/app/member-color";
-import { merchQueryKeys } from "../../src/app/merch-api";
+import { appQueryKeys } from "../../src/app/app-cache";
 import { RegistrationError } from "../../src/app/registration";
 import type { AttendanceRecord, ConcertAttendance, ConcertAttendanceList, TicketApplication } from "../../src/app/registration";
 import { concertDetail, concertListItem, renderConcertApp } from "./concert-test-utils";
@@ -93,6 +93,41 @@ afterEach(() => {
 });
 
 describe("W03 concert detail", () => {
+  it("does not show the edit action before the concert content loads", async () => {
+    const request = deferred<ReturnType<typeof concertDetail>>();
+    renderConcertApp("/groups/band/concerts/concert", {
+      concert: async () => request.promise,
+      ...attendanceOverrides(attendanceList([])),
+    });
+
+    expect(screen.queryByRole("link", { name: "編集" })).toBeNull();
+    request.resolve(concertDetail());
+    expect(await screen.findByRole("heading", { name: "Spring Live" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "編集" })).toBeTruthy();
+  });
+
+  it("does not keep showing a cached concert when the background reload is not_found", async () => {
+    let concertReads = 0;
+    const view = renderConcertApp("/groups/band/concerts/concert", {
+      concert: async () => {
+        concertReads += 1;
+        if (concertReads > 1) throw new RegistrationError(404, "not_found");
+        return concertDetail();
+      },
+      concerts: async () => [],
+      concertDrafts: async () => [],
+      ...attendanceOverrides(attendanceList([])),
+    });
+
+    expect(await screen.findByRole("heading", { name: "Spring Live" })).toBeTruthy();
+    await act(async () => { await view.router.navigate("/groups/band/concerts"); });
+    await act(async () => { await view.router.navigate("/groups/band/concerts/concert"); });
+
+    expect(await screen.findByText("公演が見つかりません。すでに削除されている可能性があります。公演一覧へ戻ります。")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Spring Live" })).toBeNull();
+    expect(concertReads).toBeGreaterThan(1);
+  });
+
   it("uses the first artist artwork, hides empty fields, and shows a days-remaining badge without a countdown", async () => {
     vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-08T12:00:00+09:00"));
     renderConcertApp("/groups/band/concerts/concert", {
@@ -160,7 +195,7 @@ describe("W03 concert detail", () => {
     });
 
     await waitFor(() => {
-      expect(store.getSnapshot()?.queryClient.getQueryState(merchQueryKeys.summary("band", "concert"))?.status).toBe("pending");
+      expect(store.getSnapshot()?.queryClient.getQueryState(appQueryKeys.merchSummary(store.getSnapshot() ?? null, "band", "concert"))?.status).toBe("pending");
     });
     const entry = await screen.findByRole("link", { name: /^グッズ$/u });
     expect(entry.textContent).toBe("グッズ");
@@ -546,6 +581,70 @@ describe("AW concert attendance", () => {
     expect(within(ben).getByText("Ben")).toBeTruthy();
     expect(within(ben).queryByText(/座席/u)).toBeNull();
     expect(within(ben).queryByText(/同行者/u)).toBeNull();
+  });
+
+  it("drops cached attendance screens after registering attendance", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-08T12:00:00+09:00"));
+    const concertAttendances = vi.fn()
+      .mockResolvedValueOnce(attendanceList())
+      .mockResolvedValue(attendanceList([
+        attendanceMember(),
+        attendanceMember({ userId: userB, displayName: "Ben", attendanceId: "attendance-ben" }),
+      ]));
+    const createAttendance = vi.fn(async (_group: string, _concert: string, data: { id: string }) => attendanceCreated(data.id));
+    const { store } = renderConcertApp("/groups/band/concerts/concert", {
+      concert: async () => concertDetail(),
+      readAccount: async () => registeredAccount(userB, "Ben"),
+      concertAttendances,
+      createAttendance,
+    });
+
+    expect(await screen.findByText("行く予定の人はまだいません")).toBeTruthy();
+    await waitFor(() => expect(store.getSnapshot()).not.toBeNull());
+    const session = store.getSnapshot()!;
+    const queryClient = session.queryClient;
+    const keys = [
+      appQueryKeys.homePastAttendances(session, "band"),
+      appQueryKeys.attendanceList(session, null),
+      appQueryKeys.myAttendance(session, "attendance-ben"),
+      appQueryKeys.artistSummary(session),
+    ];
+    for (const key of keys) queryClient.setQueryData(key, "stale");
+    fireEvent.click(screen.getByRole("button", { name: "行く" }));
+    await waitFor(() => expect(createAttendance).toHaveBeenCalledTimes(1));
+    for (const key of keys) await waitFor(() => expect(queryClient.getQueryData(key)).toBeUndefined());
+  });
+
+  it("drops cached attendance screens after canceling attendance", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-08T12:00:00+09:00"));
+    const concertAttendances = vi.fn()
+      .mockResolvedValueOnce(attendanceList([
+        attendanceMember(),
+        attendanceMember({ userId: userB, displayName: "Ben", attendanceId: "attendance-ben" }),
+      ]))
+      .mockResolvedValue(attendanceList());
+    const cancelAttendance = vi.fn(async () => null);
+    const { store } = renderConcertApp("/groups/band/concerts/concert", {
+      concert: async () => concertDetail(),
+      readAccount: async () => registeredAccount(userB, "Ben"),
+      concertAttendances,
+      cancelAttendance,
+    });
+
+    expect(await screen.findByText("1人が行く")).toBeTruthy();
+    await waitFor(() => expect(store.getSnapshot()).not.toBeNull());
+    const session = store.getSnapshot()!;
+    const queryClient = session.queryClient;
+    const keys = [
+      appQueryKeys.homePastAttendances(session, "band"),
+      appQueryKeys.attendanceList(session, null),
+      appQueryKeys.myAttendance(session, "attendance-ben"),
+      appQueryKeys.artistSummary(session),
+    ];
+    for (const key of keys) queryClient.setQueryData(key, "stale");
+    fireEvent.click(screen.getByRole("button", { name: "行く" }));
+    await waitFor(() => expect(cancelAttendance).toHaveBeenCalledTimes(1));
+    for (const key of keys) await waitFor(() => expect(queryClient.getQueryData(key)).toBeUndefined());
   });
 
   it("AW-05 shows companion invitations with joined names, creates the attendance, and clears the notice", async () => {

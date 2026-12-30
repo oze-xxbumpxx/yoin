@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AccountProvider } from "../../src/app/account-provider";
@@ -10,6 +10,7 @@ import { AccountSettings } from "../../src/app/login";
 import type { MyGroup } from "../../src/app/registration";
 import { createRegistrationApi, RegistrationError } from "../../src/app/registration";
 import { createSessionStore } from "../../src/app/session";
+import { SessionProvider } from "../../src/app/session-provider";
 
 type Api = ReturnType<typeof createRegistrationApi>;
 
@@ -37,13 +38,15 @@ function renderWithAccount(path: string, route: string, element: React.ReactElem
   const parentPath = route.replace(/\/[^/]*$/u, "");
   return render(
     <AccountProvider store={store} api={api}>
-      <MemoryRouter initialEntries={[path]}>
-        <Routes>
-          {parentPath === route
-            ? <Route path={route} element={element} />
-            : <Route path={parentPath}><Route path={route.slice(parentPath.length + 1)} element={element} /></Route>}
-        </Routes>
-      </MemoryRouter>
+      <SessionProvider store={store}>
+        <MemoryRouter initialEntries={[path]}>
+          <Routes>
+            {parentPath === route
+              ? <Route path={route} element={element} />
+              : <Route path={parentPath}><Route path={route.slice(parentPath.length + 1)} element={element} /></Route>}
+          </Routes>
+        </MemoryRouter>
+      </SessionProvider>
     </AccountProvider>,
   );
 }
@@ -130,6 +133,25 @@ describe("guide banner eligibility", () => {
     const banner = await screen.findByRole("region", { name: "はじめての方へ" });
     expect(within(banner).getByText("使い方をまとめました。")).toBeTruthy();
     expect(within(banner).getByRole("link", { name: /読む/u }).getAttribute("href")).toBe("/groups/g/guide");
+  });
+
+  it("keeps the first home content hidden until the guide banner can appear with it", async () => {
+    const groupsRequest = Promise.withResolvers<MyGroup[]>();
+    const api = apiFor({
+      groups: vi.fn(async () => groupsRequest.promise),
+    });
+    renderWithAccount("/groups/g", "/groups/:groupId", <GroupHome />, api);
+
+    await waitFor(() => expect(api.group).toHaveBeenCalled());
+    await act(async () => { await Promise.resolve(); });
+    expect(document.querySelector("[data-concert-home]")).not.toBeNull();
+    expect(screen.queryByRole("region", { name: "はじめての方へ" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "次の公演" })).toBeNull();
+
+    groupsRequest.resolve([joinedGroup(2 * 24 * 60 * 60_000)]);
+    expect(await screen.findByRole("region", { name: "はじめての方へ" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "いつもの5人" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "次の公演" })).toBeTruthy();
   });
 
   it("does not show the home banner when the groups cannot be read, and keeps the home", async () => {

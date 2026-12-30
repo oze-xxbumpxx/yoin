@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MerchDraft, MerchDraftCreateInput, MerchDraftPatchInput } from "../../src/app/merch-api";
-import { merchInvalidationKeys, merchQueryKeys } from "../../src/app/merch-api";
+import { appQueryKeys, merchInvalidationKeys } from "../../src/app/app-cache";
 import { RegistrationError } from "../../src/app/registration";
 import { concertDetail, renderConcertApp } from "./concert-test-utils";
 
@@ -538,7 +538,7 @@ describe("MW-13 S-14 existing draft", () => {
     });
     expect((confirmMerchDraft.mock.calls[0] as unknown as [string, string, { itemId: string }])[2].itemId).toMatch(uuid7);
     const invalidatedKeys = invalidateQueries.mock.calls.map((call) => (call[0] as { queryKey: readonly unknown[] }).queryKey);
-    for (const key of [...merchInvalidationKeys("band", concertId), merchQueryKeys.drafts("band")]) {
+    for (const key of [...merchInvalidationKeys(store.getSnapshot()!, "band", concertId), appQueryKeys.merchDrafts(store.getSnapshot() ?? null, "band")]) {
       expect(invalidatedKeys).toContainEqual(key);
     }
   });

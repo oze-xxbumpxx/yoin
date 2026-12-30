@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 import { Link, useNavigate, useNavigationType, useParams, useSearchParams } from "react-router";
@@ -7,6 +8,7 @@ import { ConcertArt } from "../components/ui/concert-art";
 import { StatusBadge } from "../components/ui/status-badge";
 import type { StatusBadgeTone } from "../components/ui/status-badge";
 import { useAccount } from "./account-provider";
+import { removeTicketApplicationCache } from "./app-cache";
 import { concertColor, ticketTextColor } from "./concert-utils";
 import { canReturnWithHistory, HistoryBackButton } from "./history-back-button";
 import { memberColor } from "./member-color";
@@ -15,8 +17,9 @@ import type { LeaveBlocker } from "./navigation-blocker";
 import type { Concert, Member, PushSubscription, TicketApplication, TicketApplicationInput } from "./registration";
 import { RegistrationError } from "./registration";
 import {
-  ActionProgress, detailClass, newRequestId, LoadError, Notice, notifyTicketApplicationsChanged, RegistrationScreen, registrationMessage, useAction,
+  ActionProgress, detailClass, newRequestId, LoadError, Notice, RegistrationScreen, registrationMessage, useAction,
 } from "./registration-screen";
+import { useSession } from "./session-provider";
 import {
   formTicketDisplayStatus, formatJapanDateTime, formatJapanShortDateTime, japanInputToIso, japanInputValue, nextTicketActions,
   ticketDateErrorMessage, ticketStatusLabels, validateTicketDates,
@@ -134,6 +137,8 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
   groupId: string; concert: Concert; initial: TicketApplication | null; onSaved?: () => void;
 }) {
   const api = useApi();
+  const session = useSession();
+  const queryClient = useQueryClient();
   const account = useAccount();
   const navigate = useNavigate();
   const navigationType = useNavigationType();
@@ -266,7 +271,7 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
         if (error instanceof RegistrationError && error.code === "stale_version") onSaved?.();
         throw error;
       }
-      notifyTicketApplicationsChanged();
+      if (session !== null) removeTicketApplicationCache(queryClient, session, groupId, concert.id);
       setSaved(true);
       onSaved?.();
       if (canReturnWithHistory(navigationType)) await navigate(-1);
@@ -276,7 +281,7 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
     const key = JSON.stringify({ concertId: concert.id, status, ...value });
     if (attempt.current?.key !== key) attempt.current = { key, id: newRequestId() };
     const created = await api.createTicketApplication(groupId, { id: attempt.current.id, concertId: concert.id, status, ...value });
-    notifyTicketApplicationsChanged();
+    if (session !== null) removeTicketApplicationCache(queryClient, session, groupId, concert.id);
     await navigate(`/groups/${groupId}/ticket-applications/${created.id}`, { replace: true });
   }
 
@@ -487,6 +492,8 @@ function TicketDetailHeader({ applicant, groupId, concertId }: { applicant: bool
 function TicketApplicationDetail({ data, reload }: { data: DetailData; reload: () => void }) {
   const { groupId = "" } = useParams();
   const api = useApi();
+  const session = useSession();
+  const queryClient = useQueryClient();
   const account = useAccount();
   const navigate = useNavigate();
   const navigationType = useNavigationType();
@@ -526,7 +533,7 @@ function TicketApplicationDetail({ data, reload }: { data: DetailData; reload: (
     if (api === null) return;
     try {
       await api.changeTicketApplicationStatus(groupId, application.id, status);
-      notifyTicketApplicationsChanged();
+      if (session !== null) removeTicketApplicationCache(queryClient, session, groupId, application.concertId);
     } finally {
       reload();
     }
@@ -535,7 +542,7 @@ function TicketApplicationDetail({ data, reload }: { data: DetailData; reload: (
   async function remove() {
     if (api === null) return;
     await api.deleteTicketApplication(groupId, application.id);
-    notifyTicketApplicationsChanged();
+    if (session !== null) removeTicketApplicationCache(queryClient, session, groupId, application.concertId);
     if (canReturnWithHistory(navigationType)) await navigate(-1);
     else await navigate(`/groups/${groupId}/concerts/${application.concertId}`, { replace: true });
   }
@@ -955,6 +962,8 @@ function TicketDistributionSheet({ open, application, editable, currentUserId, n
 }) {
   const { groupId = "" } = useParams();
   const api = useApi();
+  const session = useSession();
+  const queryClient = useQueryClient();
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const restoreFocusRef = useRef<HTMLElement | null>(null);
@@ -1071,7 +1080,7 @@ function TicketDistributionSheet({ open, application, editable, currentUserId, n
         updatedAt: application.updatedAt,
         items: distributionSaveItems(rows),
       });
-      notifyTicketApplicationsChanged();
+      if (session !== null) removeTicketApplicationCache(queryClient, session, groupId, application.concertId);
       onSaved();
     } catch (error) {
       if (error instanceof RegistrationError && error.code === "stale_version") {

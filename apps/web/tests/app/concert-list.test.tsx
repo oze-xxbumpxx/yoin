@@ -1,7 +1,19 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { concertDetail, concertDraft, concertListItem, renderConcertApp } from "./concert-test-utils";
+
+
+
+function deferred<T>() {
+  let resolve: (value: T) => void = () => undefined;
+  let reject: (error: unknown) => void = () => undefined;
+  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise;
+    reject = rejectPromise;
+  });
+  return { promise, resolve, reject };
+}
 
 afterEach(() => {
   cleanup();
@@ -57,5 +69,76 @@ describe("W03 concert list", () => {
     fireEvent.click(changedLink);
     await screen.findByLabelText("公演の概要");
     expect(view.router.state.location.pathname).toBe(`/groups/band/concerts/${concertListItem().id}`);
+  });
+
+  it("shows the cached list immediately on return and replaces it after the background reload", async () => {
+    let upcomingReads = 0;
+    const refreshed = deferred<ReturnType<typeof concertListItem>[]>();
+    const concerts = vi.fn(async (_group: string, when: "upcoming" | "past") => {
+      if (when === "past") return [];
+      upcomingReads += 1;
+      return upcomingReads === 1 ? [concertListItem({ title: "Cached Live" })] : refreshed.promise;
+    });
+    const view = renderConcertApp("/groups/band/concerts", {
+      concerts,
+      concertDrafts: async () => [],
+      concert: async () => concertDetail({ title: "Cached Live" }),
+    });
+
+    fireEvent.click(await screen.findByRole("link", { name: /Cached Live/u }));
+    await screen.findByLabelText("公演の概要");
+    await act(async () => { await view.router.navigate("/groups/band/concerts"); });
+
+    expect(screen.getByRole("link", { name: /Cached Live/u })).toBeTruthy();
+    expect(screen.queryByText("読み込んでいます。")).toBeNull();
+    expect(upcomingReads).toBe(2);
+    refreshed.resolve([concertListItem({ title: "Reloaded Live" })]);
+    expect(await screen.findByRole("link", { name: /Reloaded Live/u })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /Cached Live/u })).toBeNull();
+  });
+
+  it("keeps the cached list visible when reloading fails and reloads again from the error", async () => {
+    let upcomingReads = 0;
+    const concerts = vi.fn(async (_group: string, when: "upcoming" | "past") => {
+      if (when === "past") return [];
+      upcomingReads += 1;
+      if (upcomingReads === 1) return [concertListItem({ title: "Cached Live" })];
+      if (upcomingReads === 2) throw new Error("network down");
+      return [concertListItem({ title: "Recovered Live" })];
+    });
+    const view = renderConcertApp("/groups/band/concerts", {
+      concerts,
+      concertDrafts: async () => [],
+      concert: async () => concertDetail({ title: "Cached Live" }),
+    });
+
+    fireEvent.click(await screen.findByRole("link", { name: /Cached Live/u }));
+    await screen.findByLabelText("公演の概要");
+    await act(async () => { await view.router.navigate("/groups/band/concerts"); });
+
+    expect(await screen.findByText("通信を確かめて、時間をおいてもう一度お試しください。")).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Cached Live/u })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "もう一度読み込む" }));
+    expect(await screen.findByRole("link", { name: /Recovered Live/u })).toBeTruthy();
+    expect(screen.queryByText("通信を確かめて、時間をおいてもう一度お試しください。")).toBeNull();
+  });
+
+  it("does not show another group's cached concerts while that group's list is loading", async () => {
+    const otherList = deferred<ReturnType<typeof concertListItem>[]>();
+    const view = renderConcertApp("/groups/band/concerts", {
+      concerts: async (group, when) => {
+        if (when === "past") return [];
+        if (group === "band") return [concertListItem({ title: "Band Live" })];
+        return otherList.promise;
+      },
+      concertDrafts: async () => [],
+    });
+
+    expect(await screen.findByRole("link", { name: /Band Live/u })).toBeTruthy();
+    await act(async () => { await view.router.navigate("/groups/other/concerts"); });
+    expect(screen.queryByRole("link", { name: /Band Live/u })).toBeNull();
+
+    otherList.resolve([concertListItem({ title: "Other Live" })]);
+    expect(await screen.findByRole("link", { name: /Other Live/u })).toBeTruthy();
   });
 });

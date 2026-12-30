@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryRouter, MemoryRouter, Route, RouterProvider, Routes } from "react-router";
 import { AccountProvider } from "../src/app/account-provider";
+import { appQueryKeys } from "../src/app/app-cache";
 import { ConcertTicket } from "../src/app/concert-ticket";
 import { contrastRatio, defaultConcertColor, formatShelfDate, pastConcertFade, shade, ticketTextColor } from "../src/app/concert-utils";
 import { GroupHome } from "../src/app/home";
@@ -114,13 +115,16 @@ function apiFor(userId: string, values: Partial<Api>): Api {
 
 function renderWithAccount(path: string, route: string, element: React.ReactElement, api: Api) {
   const store = createSessionStore();
-  return render(
+  const view = render(
     <AccountProvider store={store} api={api}>
-      <MemoryRouter initialEntries={[path]}>
-        <Routes><Route path={route} element={element} /></Routes>
-      </MemoryRouter>
+      <SessionProvider store={store}>
+        <MemoryRouter initialEntries={[path]}>
+          <Routes><Route path={route} element={element} /></Routes>
+        </MemoryRouter>
+      </SessionProvider>
     </AccountProvider>,
   );
+  return Object.assign(view, { store });
 }
 
 async function moveTicketFormToReview() {
@@ -245,6 +249,53 @@ describe("W04 ticket application screen privacy and seat selection", () => {
     await moveTicketFormToReview();
     fireEvent.click(await screen.findByRole("button", { name: "保存" }));
     expect(await screen.findByText("入金期限を確かめてください。")).toBeTruthy();
+  });
+
+  it("drops cached home and concert detail after adding an application", async () => {
+    const create = vi.fn(async () => application());
+    const api = apiFor("user-b", {
+      concert: vi.fn(async () => concertDetail),
+      createTicketApplication: create,
+    });
+    const view = renderWithAccount(`/groups/g/ticket-applications/new?concertId=${concert.id}`, "/groups/:groupId/ticket-applications/new", <NewTicketApplicationScreen />, api);
+    await screen.findByRole("button", { name: "次へ" });
+    await waitFor(() => expect(view.store.getSnapshot()).not.toBeNull());
+    const session = view.store.getSnapshot()!;
+    const queryClient = session.queryClient;
+    const keys = [
+      appQueryKeys.home(session, "g"),
+      appQueryKeys.concertDetail(session, "g", concert.id),
+    ];
+    for (const key of keys) queryClient.setQueryData(key, "stale");
+
+    await moveTicketFormToReview();
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    for (const key of keys) await waitFor(() => expect(queryClient.getQueryData(key)).toBeUndefined());
+  });
+
+  it("drops cached home and concert detail after changing the application state", async () => {
+    const own = application();
+    const changeTicketApplicationStatus = vi.fn(async () => application({ status: "paid", displayStatus: "paid" }));
+    const api = apiFor("user-b", {
+      ticketApplication: vi.fn(async () => own),
+      concert: vi.fn(async () => concertDetail),
+      changeTicketApplicationStatus,
+    });
+    const view = renderWithAccount(`/groups/g/ticket-applications/${own.id}`, "/groups/:groupId/ticket-applications/:applicationId", <TicketApplicationScreen />, api);
+    const button = await screen.findByRole("button", { name: "入金済みにする" });
+    await waitFor(() => expect(view.store.getSnapshot()).not.toBeNull());
+    const session = view.store.getSnapshot()!;
+    const queryClient = session.queryClient;
+    const keys = [
+      appQueryKeys.home(session, "g"),
+      appQueryKeys.concertDetail(session, "g", concert.id),
+    ];
+    for (const key of keys) queryClient.setQueryData(key, "stale");
+
+    fireEvent.click(button);
+    await waitFor(() => expect(changeTicketApplicationStatus).toHaveBeenCalledTimes(1));
+    for (const key of keys) await waitFor(() => expect(queryClient.getQueryData(key)).toBeUndefined());
   });
 
   it("shows API date rejection reasons with their field names", async () => {
@@ -564,7 +615,7 @@ describe("W05 home next concerts, next actions and empty states", () => {
     renderWithAccount("/groups/g", "/groups/:groupId", <GroupHome />, api);
     expect(await screen.findByRole("heading", { name: "いつもの5人" })).toBeTruthy();
 
-    const nextConcert = screen.getByRole("link", { name: `次の公演 ${concert.title}` });
+    const nextConcert = await screen.findByRole("link", { name: `次の公演 ${concert.title}` });
     expect(nextConcert.querySelector('[data-slot="concert-art"][data-shape="banner"]')).not.toBeNull();
     expect(within(nextConcert).getByText("NEXT LIVE")).toBeTruthy();
     expect(within(nextConcert).getByText(concert.title)).toBeTruthy();
@@ -591,6 +642,42 @@ describe("W05 home next concerts, next actions and empty states", () => {
     const pastCard = screen.getByText("HAZE ワンマン").closest("[data-past-concert-card]");
     expect(pastCard?.querySelector('[data-slot="concert-art"]')?.getAttribute("data-artwork")).toBe(concertArtworkForColor("#1565C0", "card"));
     vi.useRealTimers();
+  });
+
+  it("shows the cached home immediately on return and replaces it after the background reload", async () => {
+    let groupReads = 0;
+    let holdGroupReads = false;
+    let finishSecondRead: (group: { id: string; name: string; kind: "shared"; status: "active"; isOwner: boolean }) => void = () => undefined;
+    const secondRead = new Promise<{ id: string; name: string; kind: "shared"; status: "active"; isOwner: boolean }>((resolve) => { finishSecondRead = resolve; });
+    const group = vi.fn(async () => {
+      groupReads += 1;
+      if (!holdGroupReads) return { id: "g", name: "いつもの5人", kind: "shared" as const, status: "active" as const, isOwner: false };
+      return secondRead;
+    });
+    const api = apiFor("user-b", {
+      group,
+      members: vi.fn(async () => []),
+      concerts: vi.fn(async () => []),
+      concertDrafts: vi.fn(async () => []),
+      ticketApplications: vi.fn(async () => []),
+    });
+    const store = createSessionStore();
+    const router = createMemoryRouter(appRoutes, { initialEntries: ["/groups/g"] });
+    render(<AccountProvider store={store} api={api}><SessionProvider store={store}><RouterProvider router={router} /></SessionProvider></AccountProvider>);
+
+    expect(await screen.findByRole("heading", { name: "次の公演" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("link", { name: "公演" }));
+    expect(await screen.findByRole("heading", { name: "公演", level: 1 })).toBeTruthy();
+    const readsBeforeReturn = groupReads;
+    holdGroupReads = true;
+    fireEvent.click(screen.getByRole("link", { name: "ホーム" }));
+
+    expect(screen.getByRole("heading", { name: "次の公演" })).toBeTruthy();
+    expect(screen.queryByText("読み込んでいます。")).toBeNull();
+    await waitFor(() => expect(groupReads).toBeGreaterThan(readsBeforeReturn));
+    finishSecondRead({ id: "g", name: "読み直した5人", kind: "shared", status: "active", isOwner: false });
+    expect(await screen.findByRole("heading", { name: "読み直した5人" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "いつもの5人" })).toBeNull();
   });
 
   it("shows only a change badge on the next concert art and keeps the link to open it", async () => {
@@ -801,7 +888,7 @@ describe("行った公演の半券", () => {
     });
     renderWithAccount("/groups/g", "/groups/:groupId", <GroupHome />, api);
     expect(await screen.findByRole("heading", { name: "いつもの5人" })).toBeTruthy();
-    const shelf = screen.getByRole("region", { name: "行った公演" });
+    const shelf = await screen.findByRole("region", { name: "行った公演" });
     expect(within(shelf).getByText("読み込んでいます。")).toBeTruthy();
     const finish = finishAttendances[0] ?? null;
     if (finish === null) throw new Error("attendance request was not made");

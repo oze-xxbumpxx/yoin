@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createRegistrationApi } from "../../src/app/registration";
-import { merchInvalidationKeys, merchQueryKeys } from "../../src/app/merch-api";
+import { appQueryKeys, merchInvalidationKeys } from "../../src/app/app-cache";
+import { createSessionStore } from "../../src/app/session";
 import {
   formatMerchAmount,
   formatMerchItemQuantity,
@@ -135,18 +136,21 @@ describe("merch API client", () => {
     });
   });
 
-  it("returns the query keys and invalidation key set shared by merch screens", () => {
-    expect(merchQueryKeys.list("group", "concert")).toEqual(["merch-list", "group", "concert"]);
-    expect(merchQueryKeys.myPurchases("group", "concert")).toEqual(["merch-my-purchases", "group", "concert"]);
-    expect(merchQueryKeys.myRequests("group", "concert")).toEqual(["merch-my-requests", "group", "concert"]);
-    expect(merchQueryKeys.summary("group", "concert")).toEqual(["merch-summary", "group", "concert"]);
-    expect(merchQueryKeys.drafts("group")).toEqual(["merch-drafts", "group"]);
-    expect(merchInvalidationKeys("group", "concert")).toEqual([
-      ["merch-list", "group", "concert"],
-      ["merch-my-purchases", "group", "concert"],
-      ["merch-my-requests", "group", "concert"],
-      ["merch-summary", "group", "concert"],
+  it("returns session-scoped query keys and the invalidation key set shared by merch screens", () => {
+    const store = createSessionStore();
+    const session = store.startSession("user");
+    expect(appQueryKeys.merchList(session, "group", "concert")).toEqual(["user", "user", "group", "group", "merch-list", "concert"]);
+    expect(appQueryKeys.merchMyPurchases(session, "group", "concert")).toEqual(["user", "user", "group", "group", "merch-my-purchases", "concert"]);
+    expect(appQueryKeys.merchMyRequests(session, "group", "concert")).toEqual(["user", "user", "group", "group", "merch-my-requests", "concert"]);
+    expect(appQueryKeys.merchSummary(session, "group", "concert")).toEqual(["user", "user", "group", "group", "merch-summary", "concert"]);
+    expect(appQueryKeys.merchDrafts(session, "group")).toEqual(["user", "user", "group", "group", "merch-drafts"]);
+    expect(merchInvalidationKeys(session, "group", "concert")).toEqual([
+      ["user", "user", "group", "group", "merch-list", "concert"],
+      ["user", "user", "group", "group", "merch-my-purchases", "concert"],
+      ["user", "user", "group", "group", "merch-my-requests", "concert"],
+      ["user", "user", "group", "group", "merch-summary", "concert"],
     ]);
+    store.stopSession();
   });
 });
 

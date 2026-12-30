@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { appQueryKeys } from "../../src/app/app-cache";
 import { RegistrationError } from "../../src/app/registration";
 import type { ConcertDraftConcert, ConcertDraftPayload } from "../../src/app/registration";
 import { concertDraft, renderConcertApp } from "./concert-test-utils";
@@ -42,9 +43,9 @@ describe("W03 concert draft", () => {
       calls.push("confirm");
       return { concertIds: ["00000000-0000-7000-8000-000000000103"] };
     });
-    const router = renderConcertApp("/groups/band/concert-drafts/new", {
+    const { router, store } = renderConcertApp("/groups/band/concert-drafts/new", {
       venues: async () => [], artists: async () => [], createConcertDraft, confirmConcertDraft,
-    }).router;
+    });
     fireEvent.change(await screen.findByLabelText("公演名"), { target: { value: "New Live" } });
     fireEvent.change(screen.getByLabelText("公演日"), { target: { value: "2027-01-10" } });
     fireEvent.change(screen.getByLabelText("開場"), { target: { value: "17:30" } });
@@ -65,8 +66,17 @@ describe("W03 concert draft", () => {
     expect(review.textContent).toContain("17:30開場・18:00開演");
     expect(review.textContent).toContain("New Act");
     expect(review.textContent).toContain("https://example.test/live");
+    await waitFor(() => expect(store.getSnapshot()).not.toBeNull());
+    const session = store.getSnapshot()!;
+    const queryClient = session.queryClient;
+    const cachedKeys = [
+      appQueryKeys.home(session, "band"),
+      appQueryKeys.concertList(session, "band"),
+    ];
+    for (const key of cachedKeys) queryClient.setQueryData(key, "stale");
     fireEvent.click(screen.getByRole("button", { name: "公演を確定する" }));
     await waitFor(() => expect(confirmConcertDraft).toHaveBeenCalledTimes(1));
+    for (const key of cachedKeys) expect(queryClient.getQueryData(key)).toBeUndefined();
     expect(createConcertDraft).toHaveBeenCalledTimes(1);
     const [, createInput] = createConcertDraft.mock.calls[0] as unknown as [string, ConcertDraftPayload & { id: string }];
     expect(createInput).toMatchObject({

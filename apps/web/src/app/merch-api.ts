@@ -142,20 +142,3 @@ export const merchApiPaths = {
   myPurchases: (groupId: string, concertId: string) => `${concertMerchPath(groupId, concertId)}/merch-list/my-purchases`,
   myRequests: (groupId: string, concertId: string) => `${concertMerchPath(groupId, concertId)}/merch-list/my-requests`,
 };
-
-export const merchQueryKeys = {
-  list: (groupId: string, concertId: string) => ["merch-list", groupId, concertId] as const,
-  myPurchases: (groupId: string, concertId: string) => ["merch-my-purchases", groupId, concertId] as const,
-  myRequests: (groupId: string, concertId: string) => ["merch-my-requests", groupId, concertId] as const,
-  summary: (groupId: string, concertId: string) => ["merch-summary", groupId, concertId] as const,
-  drafts: (groupId: string) => ["merch-drafts", groupId] as const,
-};
-
-export function merchInvalidationKeys(groupId: string, concertId: string) {
-  return [
-    merchQueryKeys.list(groupId, concertId),
-    merchQueryKeys.myPurchases(groupId, concertId),
-    merchQueryKeys.myRequests(groupId, concertId),
-    merchQueryKeys.summary(groupId, concertId),
-  ] as const;
-}

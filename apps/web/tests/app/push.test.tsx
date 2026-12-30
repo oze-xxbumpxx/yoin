@@ -14,10 +14,12 @@ vi.mock("../../src/app/push-client", async (importOriginal) => {
   };
 });
 import { AccountProvider } from "../../src/app/account-provider";
+import { appQueryKeys } from "../../src/app/app-cache";
 import { PushDevices } from "../../src/app/push";
 import type { PushSubscription } from "../../src/app/registration";
 import { createRegistrationApi, RegistrationError } from "../../src/app/registration";
 import { createSessionStore } from "../../src/app/session";
+import { SessionProvider } from "../../src/app/session-provider";
 
 type Api = ReturnType<typeof createRegistrationApi>;
 type SubscriptionJson = { endpoint: string; expirationTime: null; keys: { p256dh: string; auth: string } };
@@ -94,11 +96,14 @@ function apiWithPush(values: Partial<Api>): Api {
 
 function renderPushDevices(api: Api) {
   const store = createSessionStore();
-  return render(
+  const view = render(
     <AccountProvider store={store} api={api}>
-      <MemoryRouter initialEntries={["/groups/g/push"]}><PushDevices /></MemoryRouter>
+      <SessionProvider store={store}>
+        <MemoryRouter initialEntries={["/groups/g/push"]}><PushDevices /></MemoryRouter>
+      </SessionProvider>
     </AccountProvider>,
   );
+  return Object.assign(view, { store });
 }
 
 function row(overrides: Partial<PushSubscription> = {}): PushSubscription {
@@ -135,12 +140,16 @@ describe("W06 push device screen", () => {
       pushSubscriptions: vi.fn(async () => rows),
       registerPushSubscription: register,
     });
-    renderPushDevices(api);
+    const view = renderPushDevices(api);
     const registerButton = await screen.findByRole("button", { name: "この端末を登録する" });
     expect(screen.getByText("通知先がありません")).toBeTruthy();
     expect(screen.getByText(/ロック画面に公演名と受付名が出ます/u)).toBeTruthy();
+    await waitFor(() => expect(view.store.getSnapshot()).not.toBeNull());
+    const session = view.store.getSnapshot()!;
+    session.queryClient.setQueryData(appQueryKeys.home(session, "g"), "stale-home");
     fireEvent.click(registerButton);
     await screen.findByText("この端末");
+    expect(session.queryClient.getQueryData(appQueryKeys.home(session, "g"))).toBeUndefined();
     expect(screen.queryByText("通知先がありません")).toBeNull();
     await screen.findByText("iPhone Safari");
     expect(register).toHaveBeenCalledWith(subscriptionJson());
@@ -253,15 +262,19 @@ describe("W06 push device screen", () => {
   it("PW-04 removes the row after success, prevents duplicate submission, and shows the empty state", async () => {
     const removal = Promise.withResolvers<null>();
     const removePushSubscription = vi.fn(() => removal.promise);
-    renderPushDevices(
+    const view = renderPushDevices(
       apiWithPush({
         pushSubscriptions: vi.fn(async () => [row({ label: "iPhone" })]),
         removePushSubscription,
       }),
     );
 
+    await screen.findByRole("button", { name: "iPhoneを外す" });
+    await waitFor(() => expect(view.store.getSnapshot()).not.toBeNull());
+    const session = view.store.getSnapshot()!;
+    session.queryClient.setQueryData(appQueryKeys.home(session, "g"), "stale-home");
     fireEvent.click(
-      await screen.findByRole("button", { name: "iPhoneを外す" }),
+      screen.getByRole("button", { name: "iPhoneを外す" }),
     );
     fireEvent.click(await screen.findByRole("button", { name: "外す" }));
 
@@ -277,6 +290,7 @@ describe("W06 push device screen", () => {
 
     removal.resolve(null);
     await screen.findByText("通知先がありません");
+    expect(session.queryClient.getQueryData(appQueryKeys.home(session, "g"))).toBeUndefined();
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(screen.queryByText("iPhone")).toBeNull();
   });

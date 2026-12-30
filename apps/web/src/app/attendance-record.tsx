@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useNavigationType, useParams } from "react-router";
 import { AutoGrowTextarea } from "../components/ui/auto-grow-textarea";
@@ -6,6 +7,7 @@ import { InlineConfirm } from "../components/ui/inline-confirm";
 import { ConcertArt } from "../components/ui/concert-art";
 import { InitialAvatar } from "../components/ui/initial-avatar";
 import { useAccount } from "./account-provider";
+import { removeAttendanceCache } from "./app-cache";
 import { concertColor, formatConcertDate } from "./concert-utils";
 import { memberColor } from "./member-color";
 import { canReturnWithHistory, HistoryBackButton } from "./my-navigation";
@@ -14,6 +16,7 @@ import type { AttendanceCompanionInput, AttendanceRecord, ConcertDetail, Member,
 import {
   ActionProgress, detailClass, LoadError, Notice, RegistrationScreen, registrationMessage, useAction,
 } from "./registration-screen";
+import { useSession } from "./session-provider";
 
 const companionLimit = 20;
 const seatMaxLength = 100;
@@ -253,6 +256,8 @@ function AttendanceRecordForm({ groupId, attendance, concert, members, companion
   currentUserId: string;
 }) {
   const api = useApi();
+  const session = useSession();
+  const queryClient = useQueryClient();
   const navigate = useNavigate();
   const navigationType = useNavigationType();
   const action = useAction<"save" | "delete">();
@@ -295,12 +300,14 @@ function AttendanceRecordForm({ groupId, attendance, concert, members, companion
       comment: nullIfBlank(comment),
       companions: companionInput(companionsToSave.companions),
     });
+    if (session !== null) removeAttendanceCache(queryClient, session, groupId, concert.id);
     await returnToPreviousScreen();
   }
 
   async function removeRecord() {
     if (api === null) return;
     await api.deleteAttendanceRecord(groupId, attendance.attendanceId);
+    if (session !== null) removeAttendanceCache(queryClient, session, groupId, concert.id);
     await returnToPreviousScreen();
   }
 

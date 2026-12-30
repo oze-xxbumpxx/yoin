@@ -1,9 +1,12 @@
+import { useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Button } from "../components/ui/button";
 import { addAndFocus } from "../components/ui/focus-added";
 import { concertErrorText, useCatalogApi } from "./concert-screen-utils";
+import { useSession } from "./session-provider";
+import { removeConcertCatalogCache } from "./app-cache";
 import { RegistrationError } from "./registration";
 import type { Artist, ArtistPatch, ConcertDetail, ConcertPatch, TourPatch, Venue, VenuePatch } from "./registration";
 import { ActionProgress, detailClass, fieldClass, labelClass, newRequestId, LoadError, Notice, RegistrationScreen, registrationMessage, useAction } from "./registration-screen";
@@ -129,6 +132,8 @@ function MissingConcert({ groupId }: { groupId: string }) {
 
 function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; data: EditData }) {
   const navigate = useNavigate();
+  const session = useSession();
+  const queryClient = useQueryClient();
   const [concert, setConcert] = useState(data.concert);
   const [venues, setVenues] = useState(data.venues);
   const [artists, setArtists] = useState(data.artists);
@@ -242,6 +247,7 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
     }
     try {
       const updated = await api.updateConcert(groupId, concert.id, patch);
+      if (session !== null) removeConcertCatalogCache(queryClient, session, groupId, concert.id);
       setTimeOrderError(false);
       concertBaseline.current = advanceConcertBaseline(baseline, patch);
       setConcert(updated);
@@ -257,6 +263,7 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
 
   async function saveVenue(venue: Venue, patch: VenuePatch) {
     const updated = await api.updateVenue(groupId, venue.id, patch);
+    if (session !== null) removeConcertCatalogCache(queryClient, session, groupId);
     setVenues((items) => upsertById(items, updated));
     if (concert.venue.id === venue.id) {
       setConcert((current) => ({
@@ -268,12 +275,14 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
 
   async function removeVenue(venue: Venue) {
     await api.deleteVenue(groupId, venue.id);
+    if (session !== null) removeConcertCatalogCache(queryClient, session, groupId);
     setVenues((items) => items.filter((item) => item.id !== venue.id));
     if (venueChoice === venue.id) setVenueChoice(concert.venue.id);
   }
 
   async function saveArtist(artist: Artist, patch: ArtistPatch) {
     const updated = await api.updateArtist(groupId, artist.id, patch);
+    if (session !== null) removeConcertCatalogCache(queryClient, session, groupId);
     setArtists((items) => upsertById(items, updated));
     setConcert((current) => ({
       ...current,
@@ -285,6 +294,7 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
 
   async function removeArtist(artist: Artist) {
     await api.deleteArtist(groupId, artist.id);
+    if (session !== null) removeConcertCatalogCache(queryClient, session, groupId);
     setArtists((items) => items.filter((item) => item.id !== artist.id));
     setArtistEntries((entries) => entries.filter((entry) => entry.mode !== "existing" || entry.artistId !== artist.id));
   }
@@ -292,9 +302,11 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
   async function deleteConcert() {
     try {
       await api.deleteConcert(groupId, concert.id);
+      if (session !== null) removeConcertCatalogCache(queryClient, session, groupId, concert.id);
       await navigate(`/groups/${groupId}/concerts`);
     } catch (error) {
       if (error instanceof RegistrationError && error.code === "not_found") {
+        if (session !== null) removeConcertCatalogCache(queryClient, session, groupId, concert.id);
         await navigate(`/groups/${groupId}/concerts`);
         return;
       }
@@ -378,7 +390,10 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
         </section>
       </form>
 
-      <TourEditor concert={concert} api={api} groupId={groupId} action={tourAction} onSaved={(tour) => setConcert((current) => ({ ...current, tour }))} />
+      <TourEditor concert={concert} api={api} groupId={groupId} action={tourAction} onSaved={(tour) => {
+        if (session !== null) removeConcertCatalogCache(queryClient, session, groupId, concert.id);
+        setConcert((current) => ({ ...current, tour }));
+      }} />
 
       <FoldedSection id="edit-venues" title="会場の一覧を編集">
         {venues.length === 0 ? <p className={detailClass}>会場はありません。</p> : <ul className="space-y-3">
