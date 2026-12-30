@@ -1,10 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { Button } from "../components/ui/button";
 import { ConcertArtEntryHeader } from "../components/ui/concert-art";
 import { useAccount } from "./account-provider";
 import { writeLastGroup } from "./group-storage";
 import { pushPermission } from "./push-client";
+import { LegalDocumentScreen } from "./legal";
+import type { LegalDocumentKind } from "./legal";
 import { inviteNextStep, RegistrationError } from "./registration";
 import { ActionProgress, detailClass, fieldClass, labelClass, Notice, RegistrationScreen, registrationMessage, useAction } from "./registration-screen";
 
@@ -24,12 +26,25 @@ export function Join() {
   return <InviteJoin key={token} token={token} search={search} />;
 }
 
+function locationStateRecord(state: unknown): Record<string, unknown> | null {
+  return state !== null && typeof state === "object" && !Array.isArray(state) ? state as Record<string, unknown> : null;
+}
+
+function legalOpenFromState(state: unknown): LegalDocumentKind | null {
+  const kind = locationStateRecord(state)?.legalDocument;
+  return kind === "terms" || kind === "privacy" ? kind : null;
+}
+
 function InviteJoin({ token, search }: { token: string; search: string }) {
   const navigate = useNavigate();
   const account = useAccount();
   const api = account?.api;
   const [read, setRead] = useState<{ invite?: Awaited<ReturnType<NonNullable<typeof api>["readInvite"]>>; error?: string }>();
   const [rejected, setRejected] = useState(false);
+  const [displayNameInput, setDisplayNameInput] = useState("");
+  const location = useLocation();
+  const pushedLegal = useRef(false);
+  const legalOpen = legalOpenFromState(location.state);
   const action = useAction<"accept" | "restart">();
   const state = account?.account;
 
@@ -54,10 +69,32 @@ function InviteJoin({ token, search }: { token: string; search: string }) {
     return () => { active = false; };
   }, [api, account?.loading, state, token, navigate]);
 
+  function openLegalDocument(kind: LegalDocumentKind, replace = false) {
+    if (!replace) pushedLegal.current = true;
+    void navigate(`${location.pathname}${location.search}${location.hash}`, {
+      replace,
+      state: { ...(locationStateRecord(location.state) ?? {}), legalDocument: kind },
+    });
+  }
+
+  function closeLegalDocument() {
+    if (pushedLegal.current) {
+      pushedLegal.current = false;
+      void navigate(-1);
+      return;
+    }
+    const state = { ...(locationStateRecord(location.state) ?? {}) };
+    delete state.legalDocument;
+    void navigate(`${location.pathname}${location.search}${location.hash}`, { replace: true, state });
+  }
+
   const invite = read?.invite;
   const step = invite && state ? inviteNextStep(invite, state) : null;
   const loginPath = "/login?" + new URLSearchParams({ returnTo: "/join" + search }).toString();
   if (step === "login") return <Navigate replace to={loginPath} />;
+  if (legalOpen !== null) {
+    return <LegalDocumentScreen kind={legalOpen} onBack={closeLegalDocument} onOpenPrivacy={() => openLegalDocument("privacy", true)} />;
+  }
   const title = invite ? `「${invite.groupName}」に招待されました。` : "招待から参加";
   return (
     <RegistrationScreen title={title} header={<ConcertArtEntryHeader title={title} eyebrow={invite ? "INVITATION" : undefined} description={invite ? "参加するグループを確認してください。" : undefined} />}>
@@ -105,11 +142,18 @@ function InviteJoin({ token, search }: { token: string; search: string }) {
         }}>
           {step === "enter_name" && (
             <div>
-              <label className={labelClass}>表示名<input name="displayName" className={fieldClass} required aria-describedby="join-display-name" /></label>
+              <label className={labelClass}>表示名<input name="displayName" value={displayNameInput} onChange={(event) => setDisplayNameInput(event.target.value)} className={fieldClass} required aria-describedby="join-display-name" /></label>
               <p id="join-display-name" className={`mt-2 ${detailClass}`}>グループの仲間に見える名前です。</p>
             </div>
           )}
           <Button className="w-full" type="submit" aria-busy={action.pendingAction === "accept"} disabled={action.pending}>{action.pendingAction === "accept" ? <ActionProgress>参加しています</ActionProgress> : "参加する"}</Button>
+          <p className="text-center text-[14px] leading-7 text-muted-foreground">
+            参加すると、
+            <button type="button" onClick={() => openLegalDocument("terms")} className="rounded px-1 py-2 -my-2 font-bold text-accent-ink underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">利用規約</button>
+            と
+            <button type="button" onClick={() => openLegalDocument("privacy")} className="rounded px-1 py-2 -my-2 font-bold text-accent-ink underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">プライバシーポリシー</button>
+            に同意したことになります。
+          </p>
         </form>
       )}
       {rejected && state?.kind === "provisional" && (

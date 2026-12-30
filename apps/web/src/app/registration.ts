@@ -53,6 +53,7 @@ export type WithdrawalPreview = ErasurePreview & {
 export type Member = { userId: string; displayName: string; joinedAt: string; isOwner: boolean };
 type Recovery = { displayName: string };
 type RecoveryResult = { recovered: boolean };
+export type LegalOperator = { name: string | null };
 export type Artist = { id: string; name: string; color: string; inUse: boolean };
 export type Venue = { id: string; name: string; nearestStation: string | null; memo: string | null; inUse: boolean };
 export type Tour = { id: string; name: string; merchSalesInfo: string | null; officialUrl: string | null };
@@ -332,6 +333,7 @@ export function createRegistrationApi(baseUrl: string, fetcher: typeof fetch = f
 
   return {
     readAccount, registerPasskey, signIn, signOut,
+    legalOperator: () => call<LegalOperator>("/api/legal/operator", "GET"),
     groups: () => call<MyGroup[]>("/api/me/groups", "GET"),
     createGroup: (data: { id: string; name: string }) =>
       call<{ id: string }>("/api/groups", "POST", data),

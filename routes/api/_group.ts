@@ -60,7 +60,7 @@ export const problems = {
 } as const;
 
 type Operation = "verifySetup" | "completeSetup" | "readInvite" | "restartInvite" | "acceptInvite" | "issueInvite" |
-  "me" | "myGroups" | "group" | "members" | "createGroup" | "renameGroup" | "removalPreview" | "removeMember" | "disbandPreview" | "disbandGroup" | "withdrawalPreview" | "withdraw" | "issueRecoveryLink" | "readRecovery" | "completeRecovery" |
+  "legalOperator" | "me" | "myGroups" | "group" | "members" | "createGroup" | "renameGroup" | "removalPreview" | "removeMember" | "disbandPreview" | "disbandGroup" | "withdrawalPreview" | "withdraw" | "issueRecoveryLink" | "readRecovery" | "completeRecovery" |
   "readOwnerRecovery" | "artists" | "createArtist" | "updateArtist" | "deleteArtist" | "venues" | "createVenue" | "updateVenue" |
   "deleteVenue" | "tours" | "updateTour" | "listConcertDrafts" | "createConcertDraft" | "updateConcertDraft" |
   "deleteConcertDraft" | "confirmConcertDraft" | "concerts" | "concert" | "updateConcert" | "deleteConcert" | "clearChangeNotice" |
@@ -80,7 +80,7 @@ type ErasureQueueProducer = {
 
 type Environment = {
   DB: GroupDatabase; SEND_LOG_DB: GroupDatabase; BETTER_AUTH_SECRET: string; INVITE_TOKEN_SECRET: string;
-  RECOVERY_TOKEN_SECRET: string; SETUP_PASSPHRASE: string; MAINTENANCE: string; STORAGE?: MerchStorage;
+  RECOVERY_TOKEN_SECRET: string; SETUP_PASSPHRASE: string; MAINTENANCE: string; OPERATOR_NAME?: string; STORAGE?: MerchStorage;
   QUEUE_ERASURE?: ErasureQueueProducer;
 };
 
@@ -342,8 +342,8 @@ export async function groupRequest(
     });
     const actor = session?.authUserId ?? null;
     if (actor === null && operation !== "verifySetup" && operation !== "readInvite" && operation !== "readRecovery" &&
-      operation !== "completeRecovery" && operation !== "readOwnerRecovery") return problem("unauthenticated");
-    if (actor !== null && session !== null && !await auth.canUseSession(session)) return problem("recovery_pending");
+      operation !== "completeRecovery" && operation !== "readOwnerRecovery" && operation !== "legalOperator") return problem("unauthenticated");
+    if (actor !== null && session !== null && operation !== "legalOperator" && !await auth.canUseSession(session)) return problem("recovery_pending");
     const schema = inputSchema ?? merchInputSchemas[operation] ?? catalogInputSchemas[operation];
     if (isGroupRoute && (schema !== undefined || isGroupWriteOperation(operation))) {
       const { group } = await access.requireGroup(actor, id);
@@ -354,6 +354,8 @@ export async function groupRequest(
     const validated = await validatedInput(request, schema);
     const ticket = readRegistrationCookie(request.headers);
     switch (operation) {
+      case "legalOperator":
+        return json({ name: typeof env.OPERATOR_NAME === "string" && env.OPERATOR_NAME !== "" ? env.OPERATOR_NAME : null });
       case "verifySetup": {
         const result = await register.verifySetup(await body(request));
         return json({ ownerExists: result.ownerExists }, 200,
@@ -708,6 +710,7 @@ export function groupHandler(
       SEND_LOG_DB: c.env.SEND_LOG_DB as GroupDatabase,
       SETUP_PASSPHRASE: c.env.SETUP_PASSPHRASE as string,
       MAINTENANCE: c.env.MAINTENANCE as string,
+      OPERATOR_NAME: c.env.OPERATOR_NAME as string | undefined,
       STORAGE: c.env.STORAGE as MerchStorage | undefined,
       QUEUE_ERASURE: c.env.QUEUE_ERASURE as ErasureQueueProducer | undefined,
     }, session, param === null ? "" : c.req.param(param) ?? "", resourceParam === null ? "" : c.req.param(resourceParam) ?? "", inputSchema,

@@ -141,6 +141,7 @@ async function main() {
         VAPID_PUBLIC_KEY: vapid.publicKey,
         VAPID_SUBJECT: "mailto:e2e@example.invalid",
         MAINTENANCE: "0",
+        OPERATOR_NAME: "E2E運営者",
         VOID_REMOTE: "0",
       },
       stdio: ["ignore", "pipe", "pipe"],
