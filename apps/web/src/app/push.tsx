@@ -85,11 +85,11 @@ function PushDevicesContent() {
     void action.run(async () => {
       const result = await registerCurrentPushDevice((subscription) => api.registerPushSubscription(subscription));
       setPermission(pushPermission());
+      if (result === "denied") throw new RegistrationError(409, "notification_denied");
       if (session !== null) {
         await resetPushSubscriptionCaches(queryClient, session);
         await endpointQuery.refetch();
       } else await reload();
-      if (result === "denied") throw new RegistrationError(409, "notification_denied");
     }, "register", pushMessage);
   }
 

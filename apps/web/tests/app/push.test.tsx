@@ -183,6 +183,25 @@ describe("W06 push device screen", () => {
     expect(session.queryClient.getQueryData(appQueryKeys.pushSubscriptions(session))).toBeUndefined();
   });
 
+  it("does not reload or clear the device list when permission is denied", async () => {
+    notificationPermission = "denied";
+    let finishRegistration!: (result: "denied") => void;
+    registerCurrentPushDeviceMock.mockImplementationOnce(async () => await new Promise<"denied">((resolve) => { finishRegistration = resolve; }));
+    const pushSubscriptions = vi.fn(async () => [row({ label: "iPhone" })]);
+    const view = renderPushDevices(apiWithPush({ pushSubscriptions }));
+    expect(await screen.findByText("iPhone")).toBeTruthy();
+    const registerButton = screen.getByRole("button", { name: "この端末を登録する" });
+    fireEvent.click(registerButton);
+    await waitFor(() => expect((registerButton as HTMLButtonElement).disabled).toBe(true));
+    finishRegistration("denied");
+    await waitFor(() => expect((registerButton as HTMLButtonElement).disabled).toBe(false));
+
+    expect(pushSubscriptions).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("iPhone")).toBeTruthy();
+    const session = view.store.getSnapshot()!;
+    expect(session.queryClient.getQueryData(appQueryKeys.pushSubscriptions(session))).toHaveLength(1);
+  });
+
   it("keeps denied-permission guidance on the device screen", async () => {
     notificationPermission = "denied";
     renderPushDevices(apiWithPush({}));
