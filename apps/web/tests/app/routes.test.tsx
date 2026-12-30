@@ -172,6 +172,23 @@ describe("W01 routes and return paths", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
+  it("keeps focus in the setup passphrase field when the account check finishes", async () => {
+    const gate = Promise.withResolvers<null>();
+    renderApp("/setup", true, {
+      readAccount: async () => {
+        await gate.promise;
+        return { kind: "anonymous" };
+      },
+    });
+    const input = await screen.findByLabelText("はじめの合言葉");
+    input.focus();
+    expect(document.activeElement).toBe(input);
+
+    await act(async () => { gate.resolve(null); });
+    await waitFor(() => expect((screen.getByRole("button", { name: "確かめる" }) as HTMLButtonElement).disabled).toBe(false));
+    expect(document.activeElement).toBe(input);
+  });
+
   it.each([
     ["/terms", "利用規約"],
     ["/privacy", "プライバシーポリシー"],

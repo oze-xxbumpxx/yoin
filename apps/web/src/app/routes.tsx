@@ -44,7 +44,6 @@ function AppLayout() {
   const { pathname, search } = useLocation();
   const account = useAccount();
   const remoteSignOut = account?.remoteSignOut;
-  const accountLoading = account?.loading;
   const main = useRef<HTMLElement>(null);
   const focusTarget = search;
   useEffect(() => {
@@ -62,7 +61,7 @@ function AppLayout() {
     });
     observer.observe(container, { childList: true, subtree: true });
     return () => { observer.disconnect(); };
-  }, [pathname, focusTarget, remoteSignOut, accountLoading]);
+  }, [pathname, focusTarget, remoteSignOut]);
   return (
     <div className="group/layout mx-auto flex min-h-dvh w-full max-w-lg flex-col px-4 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] has-[[data-registration-screen]]:pt-[max(3.5rem,calc(env(safe-area-inset-top)+0.5rem))]">
       <header className="group-has-[[data-group-shell]]/layout:hidden group-has-[[data-entry-header]]/layout:hidden group-has-[[data-session-loading]]/layout:hidden">
