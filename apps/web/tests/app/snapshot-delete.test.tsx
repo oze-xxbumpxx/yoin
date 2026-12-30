@@ -208,7 +208,7 @@ describe("GW-41 写しを消す", () => {
       },
     );
 
-    await waitFor(() => expect(myAttendances).toHaveBeenCalledTimes(4));
+    await waitFor(() => expect(myAttendances).toHaveBeenCalledTimes(2));
     const initialReads = myAttendances.mock.calls.length;
     fireEvent.click(
       await screen.findByRole("button", { name: "この公演の記録を消す" }),
@@ -263,7 +263,7 @@ describe("GW-42 写しの削除失敗", () => {
       },
     );
 
-    await waitFor(() => expect(myAttendances).toHaveBeenCalledTimes(4));
+    await waitFor(() => expect(myAttendances).toHaveBeenCalledTimes(2));
     const initialReads = myAttendances.mock.calls.length;
     fireEvent.click(
       await screen.findByRole("button", { name: "この公演の記録を消す" }),
@@ -303,7 +303,7 @@ describe("GW-42 写しの削除失敗", () => {
           deleteSnapshotAttendance,
         },
       );
-      await waitFor(() => expect(myAttendances).toHaveBeenCalledTimes(4));
+      await waitFor(() => expect(myAttendances).toHaveBeenCalledTimes(2));
       initialReads = myAttendances.mock.calls.length;
 
       fireEvent.click(

@@ -125,6 +125,69 @@ function renderApp(path: string | { pathname: string; search?: string; state?: u
 }
 
 describe("W01 routes and return paths", () => {
+  it("shows only the loading logo at the entry while checking the account, then the signed-out entry", async () => {
+    const { initialAccountReady } = renderApp("/", true);
+
+    expect(screen.getByRole("status")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "ログインへ" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "ログイン" })).toBeNull();
+
+    await initialAccountReady;
+    expect((await screen.findByRole("link", { name: "ログインへ" }))).toBeTruthy();
+  });
+
+  it("shows only the loading logo at a protected route while checking the account, then login", async () => {
+    const { router, initialAccountReady } = renderApp("/groups/shared?view=next#upcoming", true);
+
+    expect(screen.getByRole("status")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "ログイン" })).toBeNull();
+
+    await initialAccountReady;
+    await screen.findByRole("heading", { name: "ログイン" });
+    await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
+  });
+
+  it("does not show the signed-out entry while a registered account is being confirmed", async () => {
+    const { initialAccountReady } = renderApp("/", true, {
+      readAccount: async () => concertAccount,
+      groups: async () => [groupEntry("band")],
+    });
+
+    expect(screen.getByRole("status")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "ログインへ" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "ログイン" })).toBeNull();
+
+    await initialAccountReady;
+    expect((await screen.findByRole("heading", { name: "Shared" }))).toBeTruthy();
+  });
+
+  it("leaves the entry when the account check fails instead of keeping the loading logo", async () => {
+    const { initialAccountReady } = renderApp("/", true, {
+      readAccount: async () => { throw new Error("network unavailable"); },
+    });
+
+    expect(screen.getByRole("status")).toBeTruthy();
+    await initialAccountReady;
+    expect((await screen.findByRole("link", { name: "ログインへ" }))).toBeTruthy();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it.each([
+    ["/terms", "利用規約"],
+    ["/privacy", "プライバシーポリシー"],
+  ] as const)("calls the legal operator API once when the session starts on %s", async (path, heading) => {
+    const legalOperator = vi.fn(async () => ({ name: "テスト運営者" }));
+    const { initialAccountReady } = renderApp(path, true, {
+      legalOperator,
+      readAccount: async () => concertAccount,
+    });
+
+    await waitFor(() => expect(legalOperator).toHaveBeenCalledTimes(1));
+    await initialAccountReady;
+    expect((await screen.findByRole("heading", { name: heading }))).toBeTruthy();
+    expect(legalOperator).toHaveBeenCalledTimes(1);
+  });
+
   it("navigates between the entry and sign-in, with a separate invitation entry", async () => {
     const { router } = renderApp("/");
     fireEvent.click(screen.getByRole("link", { name: "ログインへ" }));

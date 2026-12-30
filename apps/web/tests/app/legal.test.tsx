@@ -107,6 +107,17 @@ describe("legal document screens", () => {
     expect(counts.tableRowCount).toBeGreaterThan(0);
   });
 
+  it("keeps only screen-reader text and reserved space while the operator name is loading", () => {
+    const pending = new Promise<string | null>(() => undefined);
+    const { container } = renderLegal("terms", async () => pending);
+
+    const reserved = Array.from(container.querySelectorAll('span[aria-hidden="true"]')).find((element) => element.textContent === "読み込んでいます");
+    expect(reserved?.className).toContain("invisible");
+    expect(reserved?.textContent).toBe("読み込んでいます");
+    expect(container.querySelector("span.sr-only")?.textContent).toBe("読み込んでいます");
+    expect(container.querySelector("span.text-muted-foreground")).toBeNull();
+  });
+
   it("shows a reload action for a missing operator name and for a load failure", async () => {
     for (const load of [async () => null, async () => { throw new Error("unavailable"); }] as const) {
       renderLegal("terms", load);

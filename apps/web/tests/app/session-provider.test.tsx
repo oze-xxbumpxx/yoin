@@ -29,7 +29,32 @@ function Screen() {
   return session === null ? <p>ログイン</p> : <Application session={session} />;
 }
 
+function StatefulShell() {
+  const [draft, setDraft] = useState("");
+  return (
+    <>
+      <input aria-label="画面の下書き" value={draft} onChange={(event) => setDraft(event.target.value)} />
+      <Screen />
+    </>
+  );
+}
+
 describe("W01 draft and rendered cache isolation", () => {
+  it("keeps the existing screen tree across session start and end", () => {
+    const store = createSessionStore();
+    render(<SessionProvider store={store}><StatefulShell /></SessionProvider>);
+    const input = screen.getByRole("textbox", { name: "画面の下書き" });
+    fireEvent.change(input, { target: { value: "残したい下書き" } });
+
+    act(() => { store.startSession("member-a"); });
+    expect(screen.getByRole("textbox", { name: "画面の下書き" })).toBe(input);
+    expect(screen.getByDisplayValue("残したい下書き")).toBe(input);
+
+    act(() => { store.stopSession(); });
+    expect(screen.getByRole("textbox", { name: "画面の下書き" })).toBe(input);
+    expect(screen.getByDisplayValue("残したい下書き")).toBe(input);
+  });
+
   it("renders only the signed-out shell on the server, even with a populated store", () => {
     const store = createSessionStore();
     const session = store.startSession("member-a");

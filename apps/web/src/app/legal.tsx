@@ -97,7 +97,12 @@ function useOperatorName(operatorNameLoader?: OperatorNameLoader): OperatorNameS
 }
 
 function OperatorValue({ operator }: { operator: OperatorNameState }) {
-  if (operator.status === "loading") return <span className="text-muted-foreground">読み込んでいます</span>;
+  if (operator.status === "loading") {
+    return <>
+      <span aria-hidden="true" className="invisible">読み込んでいます</span>
+      <span className="sr-only">読み込んでいます</span>
+    </>;
+  }
   if (operator.status === "error" || operator.name === null) {
     return <>
       <span className="text-destructive">読み込めませんでした</span>

@@ -36,6 +36,7 @@ import { myGroupNavigationState } from "./my-navigation";
 import { Recovery } from "./recovery";
 import { safeLoginReturnPath } from "./return-path";
 import { useSession } from "./session-provider";
+import { SessionLoading } from "./session-loading";
 import { SetlistScreen } from "./setlist";
 import { Setup } from "./setup";
 
@@ -43,14 +44,28 @@ function AppLayout() {
   const { pathname, search } = useLocation();
   const account = useAccount();
   const remoteSignOut = account?.remoteSignOut;
+  const accountLoading = account?.loading;
   const main = useRef<HTMLElement>(null);
   const focusTarget = search;
   useEffect(() => {
-    main.current?.querySelector("h1")?.focus();
-  }, [pathname, focusTarget, remoteSignOut]);
+    const container = main.current;
+    if (container === null) return;
+    const focusHeading = () => {
+      const heading = container.querySelector<HTMLElement>("h1");
+      if (heading === null) return false;
+      heading.focus();
+      return true;
+    };
+    if (focusHeading()) return;
+    const observer = new MutationObserver(() => {
+      if (focusHeading()) observer.disconnect();
+    });
+    observer.observe(container, { childList: true, subtree: true });
+    return () => { observer.disconnect(); };
+  }, [pathname, focusTarget, remoteSignOut, accountLoading]);
   return (
     <div className="group/layout mx-auto flex min-h-dvh w-full max-w-lg flex-col px-4 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] has-[[data-registration-screen]]:pt-[max(3.5rem,calc(env(safe-area-inset-top)+0.5rem))]">
-      <header className="group-has-[[data-group-shell]]/layout:hidden group-has-[[data-entry-header]]/layout:hidden">
+      <header className="group-has-[[data-group-shell]]/layout:hidden group-has-[[data-entry-header]]/layout:hidden group-has-[[data-session-loading]]/layout:hidden">
         <Link to="/" className="inline-flex min-h-11 items-center gap-2 rounded-lg font-latin text-2xl font-bold focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
           <img src="/icons/icon-192.png" alt="" width={40} height={40} className="rounded-lg" />
           yoin
@@ -89,7 +104,8 @@ function Welcome() {
     return () => { active = false; };
   }, [account]);
   if (typeof destination === "string") return <Navigate replace to={destination} />;
-  if (destination === undefined && account?.account?.kind === "registered") return null;
+  if (typeof window === "undefined" || account?.loading === true) return <SessionLoading />;
+  if (destination === undefined && account?.account?.kind === "registered") return <SessionLoading />;
   return (
     <RegistrationScreen title="ライブの予定を、仲間と。" header={<ConcertArtEntryHeader title="ライブの予定を、仲間と。" description="公演やチケットの予定を共有できます。" homeLink={false} />}>
       <Button asChild className="w-full"><Link to="/login">ログインへ</Link></Button>
@@ -115,7 +131,7 @@ function RequireSession() {
   const session = useSession();
   const account = useAccount();
   if (session !== null) return <Outlet />;
-  if (typeof window === "undefined" || account?.loading) return <Login />;
+  if (typeof window === "undefined" || account?.loading) return <SessionLoading />;
   const returnTo = safeLoginReturnPath(pathname + search + hash, window.location.origin);
   const loginSearch = returnTo === null ? "" : new URLSearchParams({ returnTo }).toString();
   return (
