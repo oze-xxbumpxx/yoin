@@ -59,10 +59,14 @@ test("UG-01: 参加した人が帯から使い方を開くと、戻ったホー�
     await banner.getByRole("link", { name: /読む/u }).click();
     await expect(page).toHaveURL(new RegExp(`/groups/${owner.seeded.groupId}/guide$`, "u"));
     await expect(page.getByRole("heading", { name: "使い方", exact: true })).toBeVisible();
-    for (const heading of ["通知を受け取る", "公演を追加する", "チケットの申込を足す", "グッズを分担する", "終わったら記録を書く"]) {
+    for (const heading of ["通知を受け取る", "公演を追加する", "チケットの申込を追加する", "グッズを分担する", "終わったら記録を書く"]) {
       await expect(page.getByRole("heading", { name: heading })).toBeVisible();
     }
+    const ticketDescription = page.getByText("結果発表と受取開始の時刻、入金期限の前日と3時間前に通知します。");
+    await expect(ticketDescription).toBeVisible();
     await captureMobilePrScreen(page, "guide-page");
+    await ticketDescription.evaluate((element) => element.scrollIntoView({ block: "center" }));
+    await captureMobilePrScreen(page, "guide-ticket-section");
     await expectLastGuideButtonClearOfTabs(page);
 
     await page.getByRole("button", { name: "戻る" }).click();

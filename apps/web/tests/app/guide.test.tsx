@@ -78,9 +78,10 @@ describe("S-27 user guide screen", () => {
     renderWithAccount("/groups/g/guide", "/groups/:groupId/guide", <UserGuide />, apiFor({}));
 
     expect(await screen.findByRole("heading", { name: "使い方", level: 1 })).toBeTruthy();
-    for (const heading of ["通知を受け取る", "公演を追加する", "チケットの申込を足す", "グッズを分担する", "終わったら記録を書く"]) {
+    for (const heading of ["通知を受け取る", "公演を追加する", "チケットの申込を追加する", "グッズを分担する", "終わったら記録を書く"]) {
       expect(screen.getByRole("heading", { name: heading, level: 2 })).toBeTruthy();
     }
+    expect(screen.getByText("結果発表と受取開始の時刻、入金期限の前日と3時間前に通知します。")).toBeTruthy();
     expect(screen.getByRole("link", { name: "通知先を開く" }).getAttribute("href")).toBe("/groups/g/push");
     expect(screen.getByRole("link", { name: "公演を追加する" }).getAttribute("href")).toBe("/groups/g/concert-drafts/new");
     expect(screen.getByRole("link", { name: "ホームを開く" }).getAttribute("href")).toBe("/groups/g");
