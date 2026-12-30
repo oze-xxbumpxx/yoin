@@ -50,14 +50,18 @@ export function removeGroupCache(queryClient: QueryClient, session: Session, gro
   queryClient.removeQueries({ queryKey: session.queryKey(groupId) });
 }
 
-export function removeGroupMembershipCache(queryClient: QueryClient, session: Session, groupId: string) {
+export function removeGroupIdentityCache(queryClient: QueryClient, session: Session, groupId: string) {
   removeGroupCache(queryClient, session, groupId);
   removeQueryKeys(queryClient, [
     appQueryKeys.guideGroups(session),
     resourcePrefix(session, null, "attendance-list"),
     resourcePrefix(session, null, "my-attendance"),
-    appQueryKeys.artistSummary(session),
   ]);
+}
+
+export function removeGroupMembershipCache(queryClient: QueryClient, session: Session, groupId: string) {
+  removeGroupIdentityCache(queryClient, session, groupId);
+  removeQueryKeys(queryClient, [appQueryKeys.artistSummary(session)]);
 }
 
 export function removeConcertListCache(queryClient: QueryClient, session: Session, groupId: string) {

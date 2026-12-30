@@ -233,7 +233,7 @@ function HomeContent({ groupId }: { groupId: string }) {
       {attendancesLoadError && attendances !== undefined && (
         <LoadError message="行った公演を読み込めませんでした。時間をおいてやり直してください。" onRetry={() => void attendancesQuery.refetch()} />
       )}
-      <ConcertShelf attendances={attendances ?? []} groupId={groupId} loading={attendances === undefined && attendancesQuery.error === null} loadError={attendancesLoadError && attendances === undefined} onRetry={() => void attendancesQuery.refetch()} />
+      <ConcertShelf attendances={attendances ?? []} groupId={groupId} loading={attendancesQuery.isPending} loadError={attendancesLoadError && attendances === undefined} onRetry={() => void attendancesQuery.refetch()} />
     </RegistrationScreen>
   );
 }

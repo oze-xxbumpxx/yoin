@@ -150,8 +150,13 @@ describe("GW-18 rename", () => {
       appQueryKeys.home(session, "band"),
       appQueryKeys.concertList(session, "band"),
       appQueryKeys.concertDetail(session, "band", "concert"),
+      appQueryKeys.attendanceList(session, null),
+      appQueryKeys.myAttendance(session, "attendance"),
+      appQueryKeys.guideGroups(session),
     ];
     for (const key of cachedKeys) session.queryClient.setQueryData(key, "stale");
+    const artistKey = appQueryKeys.artistSummary(session);
+    session.queryClient.setQueryData(artistKey, "artist-summary");
     readGroup.mockClear();
     const dialog = await openRenameSheet();
     const input = within(dialog).getByLabelText("グループ名") as HTMLInputElement;
@@ -165,6 +170,7 @@ describe("GW-18 rename", () => {
     await waitFor(() => expect(readGroup).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.getByRole("button", { name: "グループ名を変える" }).textContent).toContain("新しい名前"));
     for (const key of cachedKeys) expect(session.queryClient.getQueryData(key)).toBeUndefined();
+    expect(session.queryClient.getQueryData(artistKey)).toBe("artist-summary");
   });
 
   it("trims the name and accepts 50 code points", async () => {

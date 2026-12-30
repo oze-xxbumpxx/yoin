@@ -7,7 +7,7 @@ import { BackButton } from "../components/ui/back-button";
 import { Button } from "../components/ui/button";
 import { InitialAvatar } from "../components/ui/initial-avatar";
 import { useAccount } from "./account-provider";
-import { removeGroupCache, removeGroupMembershipCache } from "./app-cache";
+import { removeGroupIdentityCache, removeGroupMembershipCache } from "./app-cache";
 import { FaqEntryLink, FaqScreen } from "./faq";
 import { clearLastGroup, selectOpeningGroup, writeLastGroup } from "./group-storage";
 import { memberColor } from "./member-color";
@@ -73,7 +73,7 @@ export function GroupSettings() {
   async function renameGroup(name: string) {
     if (api === null) throw new Error("missing api");
     await api.renameGroup(groupId, { name });
-    if (session !== null) removeGroupCache(queryClient, session, groupId);
+    if (session !== null) removeGroupIdentityCache(queryClient, session, groupId);
   }
 
   function reloadGroup() {

@@ -1,6 +1,6 @@
 import { concertArtworkForColor } from "../src/components/ui/concert-art";
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryRouter, MemoryRouter, Route, RouterProvider, Routes } from "react-router";
 import { AccountProvider } from "../src/app/account-provider";
@@ -932,6 +932,34 @@ describe("行った公演の半券", () => {
     if (finish === null) throw new Error("attendance request was not made");
     finish([attendance({ title: "遅れて読めた公演", concertId: pastConcert.id })]);
     expect(await within(shelf).findByText("遅れて読めた公演")).toBeTruthy();
+  });
+
+  it("shows a retryable attendance error when a refresh returns not_found", async () => {
+    let missing = false;
+    const myAttendances = vi.fn(async () => {
+      if (missing) throw new RegistrationError(404, "not_found");
+      return [attendance({ title: "取り置きの公演", concertId: pastConcert.id })];
+    });
+    const api = apiFor("user-b", {
+      group: vi.fn(async () => ({ id: "g", name: "いつもの5人", kind: "shared" as const, status: "active" as const, isOwner: false })),
+      members: vi.fn(async () => []),
+      concerts: vi.fn(async () => []),
+      ticketApplications: vi.fn(async () => []),
+      myAttendances,
+    });
+    const view = renderWithAccount("/groups/g", "/groups/:groupId", <GroupHome />, api);
+    expect(await screen.findByText("取り置きの公演")).toBeTruthy();
+    await waitFor(() => expect(view.store.getSnapshot()).not.toBeNull());
+    const session = view.store.getSnapshot()!;
+    const key = appQueryKeys.homePastAttendances(session, "g");
+    missing = true;
+    await act(async () => { await session.queryClient.invalidateQueries({ queryKey: key }); });
+
+    expect((await screen.findByRole("alert")).textContent).toContain("行った公演を読み込めませんでした");
+    const shelf = screen.getByRole("region", { name: "行った公演" });
+    expect(within(shelf).queryByText("読み込んでいます。")).toBeNull();
+    expect(within(shelf).queryByText("取り置きの公演")).toBeNull();
+    expect(within(shelf).getByRole("button", { name: "もう一度読み込む" })).toBeTruthy();
   });
 
   it("shows an attendance error instead of a false empty shelf", async () => {
