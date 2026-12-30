@@ -13,7 +13,7 @@ import { concertColor } from "./concert-utils";
 import { browserLocalStorage, dismissGuideBanner, isGuideBannerDismissed, shouldShowGuideBanner } from "./guide-banner";
 import { isGroupNotFound } from "./group-unavailable";
 import { memberRingGradient } from "./member-color";
-import type { ConcertListItem, Group, Member, PushSubscription, TicketApplication } from "./registration";
+import type { ConcertListItem, Group, Member, MyAttendanceListItem, PushSubscription, TicketApplication } from "./registration";
 import { detailClass, LoadError, RegistrationScreen, registrationMessage } from "./registration-screen";
 import { useSession } from "./session-provider";
 import { concertDaysRemaining, formatJapanShortDateTime, nextTicketActions, ticketStatusLabels } from "./ticket-utils";
@@ -86,26 +86,36 @@ function HomeContent({ groupId }: { groupId: string }) {
     queryKey: appQueryKeys.home(session, groupId),
     retry: false,
     enabled: api !== null && session !== null,
-    queryFn: async () => {
+    queryFn: async (): Promise<HomeData | null> => {
       if (api === null) throw new Error("API is unavailable");
-      const [group, members, upcoming, applications, pushSubscriptions] = await Promise.all([
-        api.group(groupId),
-        api.members(groupId),
-        api.concerts(groupId, "upcoming"),
-        api.ticketApplications(groupId, { applicant: "me" }),
-        api.pushSubscriptions().catch(() => [] as PushSubscription[]),
-      ]);
-      return { group, members, upcoming, applications, pushSubscriptions };
+      try {
+        const [group, members, upcoming, applications, pushSubscriptions] = await Promise.all([
+          api.group(groupId),
+          api.members(groupId),
+          api.concerts(groupId, "upcoming"),
+          api.ticketApplications(groupId, { applicant: "me" }),
+          api.pushSubscriptions().catch(() => [] as PushSubscription[]),
+        ]);
+        return { group, members, upcoming, applications, pushSubscriptions };
+      } catch (error) {
+        if (isGroupNotFound(error)) return null;
+        throw error;
+      }
     },
   });
   const attendancesQuery = useQuery({
     queryKey: appQueryKeys.homePastAttendances(session, groupId),
     retry: false,
     enabled: api !== null && session !== null,
-    queryFn: async () => {
+    queryFn: async (): Promise<MyAttendanceListItem[] | null> => {
       if (api === null) throw new Error("API is unavailable");
-      const items = await api.myAttendances({ when: "past", groupId });
-      return [...items].sort((left, right) => right.date.localeCompare(left.date));
+      try {
+        const items = await api.myAttendances({ when: "past", groupId });
+        return [...items].sort((left, right) => right.date.localeCompare(left.date));
+      } catch (error) {
+        if (isGroupNotFound(error)) return null;
+        throw error;
+      }
     },
   });
   const guideQuery = useQuery({
@@ -123,12 +133,16 @@ function HomeContent({ groupId }: { groupId: string }) {
     setPushDenied(typeof window !== "undefined" && "Notification" in window && Notification.permission === "denied");
   }, []);
 
-  const groupMissing = isGroupNotFound(homeQuery.error) && homeQuery.data !== undefined;
-  const data = groupMissing ? undefined : homeQuery.data;
-  const attendancesMissing = isGroupNotFound(attendancesQuery.error) && attendancesQuery.data !== undefined;
-  const attendances = attendancesMissing ? undefined : attendancesQuery.data;
-  const loadError = homeQuery.error === null ? null : registrationMessage(homeQuery.error);
-  const attendancesLoadError = attendancesQuery.error !== null;
+  const groupMissing = homeQuery.data === null;
+  const data = homeQuery.data ?? undefined;
+  const attendancesMissing = attendancesQuery.data === null;
+  const attendances = attendancesQuery.data ?? undefined;
+  const loadError = groupMissing
+    ? "グループが見つかりません。"
+    : homeQuery.error === null
+      ? null
+      : registrationMessage(homeQuery.error);
+  const attendancesLoadError = attendancesMissing || attendancesQuery.error !== null;
   const loadedGroupId = data?.group.id ?? null;
   const focusHeading = useCallback((heading: HTMLHeadingElement | null) => {
     if (loadedGroupId !== null) heading?.focus();

@@ -106,12 +106,16 @@ describe("W03 concert detail", () => {
     expect(screen.getByRole("link", { name: "編集" })).toBeTruthy();
   });
 
-  it("does not keep showing a cached concert when the background reload is not_found", async () => {
+  it("does not bring back a cached concert when a failure follows not_found", async () => {
     let concertReads = 0;
+    let failure: "not_found" | "network" = "not_found";
     const view = renderConcertApp("/groups/band/concerts/concert", {
       concert: async () => {
         concertReads += 1;
-        if (concertReads > 1) throw new RegistrationError(404, "not_found");
+        if (concertReads > 1) {
+          if (failure === "not_found") throw new RegistrationError(404, "not_found");
+          throw new Error("network down");
+        }
         return concertDetail();
       },
       concerts: async () => [],
@@ -126,6 +130,17 @@ describe("W03 concert detail", () => {
     expect(await screen.findByText("公演が見つかりません。すでに削除されている可能性があります。公演一覧へ戻ります。")).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Spring Live" })).toBeNull();
     expect(concertReads).toBeGreaterThan(1);
+
+    failure = "network";
+    await act(async () => { await view.router.navigate("/groups/band/concerts"); });
+    await act(async () => { await view.router.navigate("/groups/band/concerts/concert"); });
+    const session = view.store.getSnapshot();
+    const detailKey = session === null ? null : appQueryKeys.concertDetail(session, "band", "concert");
+    await waitFor(() => expect(concertReads).toBeGreaterThan(2));
+    if (detailKey !== null) await waitFor(() => expect(session?.queryClient.getQueryState(detailKey)?.status).toBe("error"));
+
+    expect(screen.getByText("公演が見つかりません。すでに削除されている可能性があります。公演一覧へ戻ります。")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Spring Live" })).toBeNull();
   });
 
   it("uses the first artist artwork, hides empty fields, and shows a days-remaining badge without a countdown", async () => {

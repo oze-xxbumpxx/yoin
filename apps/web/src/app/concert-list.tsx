@@ -32,20 +32,25 @@ function ConcertListContent() {
     queryKey: appQueryKeys.concertList(session, groupId),
     retry: false,
     enabled: api !== null && session !== null,
-    queryFn: async () => {
+    queryFn: async (): Promise<ConcertData | null> => {
       if (api === null) throw new Error("API is unavailable");
-      const [upcoming, past, drafts] = await Promise.all([
-        api.concerts(groupId, "upcoming"),
-        api.concerts(groupId, "past"),
-        api.concertDrafts(groupId),
-      ]);
-      return { upcoming, past, drafts };
+      try {
+        const [upcoming, past, drafts] = await Promise.all([
+          api.concerts(groupId, "upcoming"),
+          api.concerts(groupId, "past"),
+          api.concertDrafts(groupId),
+        ]);
+        return { upcoming, past, drafts };
+      } catch (error) {
+        if (isGroupNotFound(error)) return null;
+        throw error;
+      }
     },
   });
 
-  const groupMissing = isGroupNotFound(concertsQuery.error) && concertsQuery.data !== undefined;
-  const data = groupMissing ? undefined : concertsQuery.data;
-  const loadError = concertsQuery.error === null ? null : concertErrorText(concertsQuery.error);
+  const groupMissing = concertsQuery.data === null;
+  const data = concertsQuery.data ?? undefined;
+  const loadError = groupMissing ? "グループが見つかりません。" : concertsQuery.error === null ? null : concertErrorText(concertsQuery.error);
   const concerts = data === undefined ? [] : tab === "upcoming" ? data.upcoming : data.past;
   return (
     <RegistrationScreen title="公演" group header={<ConcertListHeader />}>

@@ -680,6 +680,44 @@ describe("W05 home next concerts, next actions and empty states", () => {
     expect(screen.queryByRole("heading", { name: "いつもの5人" })).toBeNull();
   });
 
+  it("does not bring back the cached home when a failure follows not_found", async () => {
+    let failure: "not_found" | "network" | null = null;
+    const group = vi.fn(async () => {
+      if (failure === "not_found") throw new RegistrationError(404, "not_found");
+      if (failure === "network") throw new Error("network down");
+      return { id: "g", name: "いつもの5人", kind: "shared" as const, status: "active" as const, isOwner: false };
+    });
+    const api = apiFor("user-b", {
+      group,
+      members: vi.fn(async () => []),
+      concerts: vi.fn(async () => []),
+      concertDrafts: vi.fn(async () => []),
+      ticketApplications: vi.fn(async () => []),
+    });
+    const store = createSessionStore();
+    const router = createMemoryRouter(appRoutes, { initialEntries: ["/groups/g"] });
+    render(<AccountProvider store={store} api={api}><SessionProvider store={store}><RouterProvider router={router} /></SessionProvider></AccountProvider>);
+
+    expect(await screen.findByRole("heading", { name: "次の公演" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("link", { name: "公演" }));
+    expect(await screen.findByRole("heading", { name: "公演", level: 1 })).toBeTruthy();
+    failure = "not_found";
+    fireEvent.click(screen.getByRole("link", { name: "ホーム" }));
+
+    expect(await screen.findByText("グループが見つかりません。")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "いつもの5人" })).toBeNull();
+
+    failure = "network";
+    fireEvent.click(screen.getByRole("link", { name: "公演" }));
+    expect(await screen.findByRole("heading", { name: "公演", level: 1 })).toBeTruthy();
+    fireEvent.click(screen.getByRole("link", { name: "ホーム" }));
+    await waitFor(() => expect(store.getSnapshot()).not.toBeNull());
+    const session = store.getSnapshot()!;
+    const homeKey = appQueryKeys.home(session, "g");
+    await waitFor(() => expect(session.queryClient.getQueryState(homeKey)?.status).toBe("error"));
+    expect(screen.queryByRole("heading", { name: "いつもの5人" })).toBeNull();
+  });
+
   it("shows only a change badge on the next concert art and keeps the link to open it", async () => {
     const changedConcert = { ...concertListItem, changed: ["venue" as const] };
     const api = apiFor("user-b", {

@@ -83,22 +83,32 @@ function ConcertDetailContent() {
     queryKey: appQueryKeys.concertDetail(session, groupId, concertId),
     retry: false,
     enabled: api !== null && session !== null && groupId !== "" && concertId !== "",
-    queryFn: async () => {
+    queryFn: async (): Promise<{ concert: ConcertDetailResponse; applications: TicketApplication[] } | null> => {
       if (api === null) throw new RegistrationError(0, "unauthenticated");
-      const [concert, applications] = await Promise.all([
-        api.concert(groupId, concertId),
-        api.ticketApplications(groupId, { concertId }),
-      ]);
-      return { concert, applications };
+      try {
+        const [concert, applications] = await Promise.all([
+          api.concert(groupId, concertId),
+          api.ticketApplications(groupId, { concertId }),
+        ]);
+        return { concert, applications };
+      } catch (error) {
+        if (isNotFoundError(error)) return null;
+        throw error;
+      }
     },
   });
   const attendancesQuery = useQuery({
     queryKey: appQueryKeys.concertAttendances(session, groupId, concertId),
     retry: false,
     enabled: api !== null && session !== null && groupId !== "" && concertId !== "" && typeof api?.concertAttendances === "function",
-    queryFn: () => {
+    queryFn: async (): Promise<ConcertAttendanceList | null> => {
       if (api === null) throw new RegistrationError(0, "unauthenticated");
-      return api.concertAttendances(groupId, concertId);
+      try {
+        return await api.concertAttendances(groupId, concertId);
+      } catch (error) {
+        if (isNotFoundError(error)) return null;
+        throw error;
+      }
     },
   });
   const merchSummaryQuery = useQuery({
@@ -111,11 +121,11 @@ function ConcertDetailContent() {
     enabled: api !== null && session !== null && groupId !== "" && concertId !== "",
   });
 
-  const missing = isNotFoundError(detailQuery.error) || isNotFoundError(attendancesQuery.error);
-  const detail = missing ? undefined : detailQuery.data;
+  const missing = detailQuery.data === null || attendancesQuery.data === null;
+  const detail = detailQuery.data ?? undefined;
   const concert = detail?.concert ?? null;
   const applications = detail?.applications ?? [];
-  const attendanceList = missing ? null : attendancesQuery.data ?? null;
+  const attendanceList = attendancesQuery.data ?? null;
   const loadError = missing || detailQuery.error === null ? null : concertErrorText(detailQuery.error);
   const attendanceLoadError = missing || attendancesQuery.error === null ? null : registrationMessage(attendancesQuery.error);
 

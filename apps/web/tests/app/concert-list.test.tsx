@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { appQueryKeys } from "../../src/app/app-cache";
+import { RegistrationError } from "../../src/app/registration";
 import { concertDetail, concertDraft, concertListItem, renderConcertApp } from "./concert-test-utils";
 
 
@@ -121,6 +123,36 @@ describe("W03 concert list", () => {
     fireEvent.click(screen.getByRole("button", { name: "もう一度読み込む" }));
     expect(await screen.findByRole("link", { name: /Recovered Live/u })).toBeTruthy();
     expect(screen.queryByText("通信を確かめて、時間をおいてもう一度お試しください。")).toBeNull();
+  });
+
+  it("does not bring back a cached list when a failure follows not_found", async () => {
+    let failure: "not_found" | "network" | null = null;
+    const concerts = vi.fn(async (_group: string, when: "upcoming" | "past") => {
+      if (failure === "not_found") throw new RegistrationError(404, "not_found");
+      if (failure === "network") throw new Error("network down");
+      return when === "upcoming" ? [concertListItem({ title: "Cached Live" })] : [];
+    });
+    const view = renderConcertApp("/groups/band/concerts", {
+      concerts,
+      concertDrafts: async () => [],
+      concert: async () => concertDetail({ title: "Cached Live" }),
+    });
+
+    fireEvent.click(await screen.findByRole("link", { name: /Cached Live/u }));
+    await screen.findByLabelText("公演の概要");
+    failure = "not_found";
+    await act(async () => { await view.router.navigate("/groups/band/concerts"); });
+
+    expect(await screen.findByText("グループが見つかりません。")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /Cached Live/u })).toBeNull();
+
+    failure = "network";
+    await act(async () => { await view.router.navigate("/groups/band/concerts/concert"); });
+    await act(async () => { await view.router.navigate("/groups/band/concerts"); });
+    const session = view.store.getSnapshot();
+    const listKey = session === null ? null : appQueryKeys.concertList(session, "band");
+    if (listKey !== null) await waitFor(() => expect(session?.queryClient.getQueryState(listKey)?.status).toBe("error"));
+    expect(screen.queryByRole("link", { name: /Cached Live/u })).toBeNull();
   });
 
   it("does not show another group's cached concerts while that group's list is loading", async () => {

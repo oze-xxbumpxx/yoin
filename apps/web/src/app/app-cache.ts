@@ -42,6 +42,24 @@ function removeQueryKeys(queryClient: QueryClient, keys: readonly (readonly unkn
   for (const queryKey of keys) queryClient.removeQueries({ queryKey });
 }
 
+export function removeConcertDetailCache(queryClient: QueryClient, session: Session, groupId: string, concertId: string) {
+  removeQueryKeys(queryClient, [appQueryKeys.concertDetail(session, groupId, concertId)]);
+}
+
+export function removeGroupCache(queryClient: QueryClient, session: Session, groupId: string) {
+  queryClient.removeQueries({ queryKey: session.queryKey(groupId) });
+}
+
+export function removeGroupMembershipCache(queryClient: QueryClient, session: Session, groupId: string) {
+  removeGroupCache(queryClient, session, groupId);
+  removeQueryKeys(queryClient, [
+    appQueryKeys.guideGroups(session),
+    resourcePrefix(session, null, "attendance-list"),
+    resourcePrefix(session, null, "my-attendance"),
+    appQueryKeys.artistSummary(session),
+  ]);
+}
+
 export function removeConcertListCache(queryClient: QueryClient, session: Session, groupId: string) {
   removeQueryKeys(queryClient, [appQueryKeys.concertList(session, groupId)]);
 }

@@ -1,8 +1,10 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Link, useNavigate, useParams } from "react-router";
 import { AutoGrowTextarea } from "../components/ui/auto-grow-textarea";
 import { Button } from "../components/ui/button";
+import { removeConcertDetailCache } from "./app-cache";
 import { concertErrorText, useCatalogApi } from "./concert-screen-utils";
 import { NavigationBlocker } from "./navigation-blocker";
 import type { LeaveBlocker } from "./navigation-blocker";
@@ -10,6 +12,7 @@ import { RegistrationError } from "./registration";
 import type { ConcertDetail, Setlist, SetlistCurrent, SetlistItem, SetlistItemInput } from "./registration";
 import { ActionProgress, detailClass, fieldClass, labelClass, newRequestId, LoadError, Notice, RegistrationScreen, useAction } from "./registration-screen";
 import { parseSetlistPaste } from "./setlist-paste";
+import { useSession } from "./session-provider";
 import { formatJapanShortDateTime } from "./ticket-utils";
 
 const itemLimit = 100;
@@ -99,6 +102,8 @@ function SetlistForm({ groupId, concertId, data, api }: {
   const [addedKeys, setAddedKeys] = useState<ReadonlySet<string>>(new Set());
   const list = useRef<HTMLOListElement>(null);
   const [conflict, setConflict] = useState<SetlistCurrent | null>(null);
+  const queryClient = useQueryClient();
+  const session = useSession();
   const action = useAction<"save">();
   const [heading, setHeading] = useState<HTMLHeadingElement | null>(null);
   const dirty = !sameItems(normalizedItems(rows), savedItems) || pasteText.trim() !== "";
@@ -180,6 +185,7 @@ function SetlistForm({ groupId, concertId, data, api }: {
 
   async function save() {
     const saved = await api.saveSetlist(groupId, concertId, { version, items: normalizedItems(rows) });
+    if (session !== null) removeConcertDetailCache(queryClient, session, groupId, concertId);
     // 行のkeyを保つ。作り直すと開いていた詳細が閉じて、画面が上へずれる。
     setRows(editableItems(saved.items).map((item, index) => ({ ...item, key: rows[index]?.key ?? item.key })));
     setSavedItems(saved.items.map(inputItem));
