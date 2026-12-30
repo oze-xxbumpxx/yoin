@@ -446,15 +446,27 @@ describe("W02 registration screens", () => {
     const registerPasskey = vi.fn(async () => { throw new RegistrationError(500, "request_failed"); });
     const completeRecovery = vi.fn(async () => ({ recovered: true }));
     const groups = vi.fn(async () => [{ id: "band", name: "Band", kind: "shared" as const, status: "active", isOwner: false }]);
+    const initialAccountRead = Promise.withResolvers<void>();
+    let initialAccountReadPending = true;
     vi.stubGlobal("PublicKeyCredential", class {});
     const router = renderApp(`/recover/${token}`, {
-      readAccount: async () => ({ kind: "registered", user: { userId: "member", displayName: "Member", personalGroupId: "personal", canIssueRecoveryLinks: false } }),
+      readAccount: async () => {
+        if (initialAccountReadPending) {
+          initialAccountReadPending = false;
+          await initialAccountRead.promise;
+        }
+        return { kind: "registered", user: { userId: "member", displayName: "Member", personalGroupId: "personal", canIssueRecoveryLinks: false } };
+      },
       readRecovery: async () => ({ displayName: "Member" }),
       registerPasskey, completeRecovery, groups,
     });
     await screen.findByText("Member");
     expect(screen.getByText(/古いパスキーと他の端末のログインは使えなくなります/u)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /パスキーを登録して戻る/u }));
+    const button = screen.getByRole<HTMLButtonElement>("button", { name: /パスキーを登録して戻る/u });
+    expect(button.disabled).toBe(true);
+    initialAccountRead.resolve();
+    await waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(button);
     await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band"));
     expect(completeRecovery).toHaveBeenCalledExactlyOnceWith(token);
     expect(groups).toHaveBeenCalledTimes(1);
@@ -569,7 +581,8 @@ describe("W02 registration screens", () => {
       readRecovery: async () => ({ displayName: "Member" }), registerPasskey, completeRecovery,
     });
     await screen.findByText("Member");
-    const button = screen.getByRole("button", { name: /パスキーを登録して戻る/u }) as HTMLButtonElement;
+    const button = screen.getByRole<HTMLButtonElement>("button", { name: /パスキーを登録して戻る/u });
+    await waitFor(() => expect(button.disabled).toBe(false));
     fireEvent.click(button);
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("取り消しました"));
     expect(completeRecovery).toHaveBeenCalledExactlyOnceWith(token);

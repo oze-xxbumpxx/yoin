@@ -460,7 +460,9 @@ describe("GW-34 再ログイン後の遷移", () => {
       registerPasskey,
     });
 
-    fireEvent.click(await screen.findByRole("button", { name: /パスキーを登録して戻る/ }));
+    const button = await screen.findByRole<HTMLButtonElement>("button", { name: /パスキーを登録して戻る/ });
+    await waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(button);
 
     await waitFor(() => expect(router.state.location.pathname).toBe("/groups/shared-2"));
     expect(registerPasskey).toHaveBeenCalledTimes(1);
