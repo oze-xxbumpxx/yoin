@@ -99,11 +99,18 @@ export type MyAttendanceDetail = MyAttendanceListItem & {
   setlist: SnapshotSetlistItem[] | null;
   record: AttendanceRecordResponse | SnapshotAttendanceRecordResponse | null;
 };
+export type ArtistSummaryAttendance = {
+  date: string;
+  title: string;
+  concertId: string | null;
+  groupId: string | null;
+};
 export type ArtistSummaryItem = {
   nameKey: string;
   displayName: string;
   count: number;
   dates: string[];
+  attendances: ArtistSummaryAttendance[];
   artistColor: string | null;
 };
 

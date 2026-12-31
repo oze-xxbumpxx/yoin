@@ -197,6 +197,9 @@ describe("GW-41 写しを消す", () => {
           displayName: "First Act",
           count: 1,
           dates: [snapshot.date],
+          attendances: [
+            { date: snapshot.date, title: snapshot.title, concertId: null, groupId: null },
+          ],
           artistColor: null,
         }],
     );

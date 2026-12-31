@@ -17,6 +17,7 @@ export {
   attendanceConcertSnapshots,
 } from "./infrastructure/schema.ts";
 export type {
+  ArtistSummaryAttendance,
   ArtistSummaryItem,
   AttendanceRecordResponse,
   AttendanceResponse,

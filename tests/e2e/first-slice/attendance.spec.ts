@@ -220,4 +220,13 @@ test("AX-01: 2人で参戦と同行者の知らせを通し、参戦の画面を
   await expect(ownerPage.getByText(yesterdayArtist)).toBeVisible();
   await expect(ownerPage.getByText("1 回")).toBeVisible();
   await capturePrScreen(ownerPage, "attendance-e2e-artist-summary");
+
+  await ownerPage.getByRole("button", { name: `${yesterdayArtist}の参戦日付を開く` }).click();
+  const summaryDates = ownerPage.getByRole("list", { name: `${yesterdayArtist}の参戦日付` });
+  const concertLink = summaryDates.getByRole("link", { name: new RegExp(yesterdayTitle, "u") });
+  await expect(concertLink).toBeVisible();
+  await capturePrScreen(ownerPage, "attendance-e2e-artist-summary-expanded");
+  await concertLink.click();
+  await expect(ownerPage).toHaveURL(new RegExp(`/groups/${groupId}/concerts/[0-9a-f-]+$`, "u"));
+  await expect(ownerPage.getByRole("heading", { name: yesterdayTitle })).toBeVisible();
 });

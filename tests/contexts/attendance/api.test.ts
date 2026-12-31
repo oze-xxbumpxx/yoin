@@ -465,8 +465,28 @@ describe("attendance API wiring", () => {
     const summary = await api("artistSummary");
     expect(summary.status).toBe(200);
     expect(summary.body).toEqual([
-      { nameKey: "firstact", displayName: "First Act", count: 3, dates: ["2026-12-20", "2026-12-10", "2024-05-01"], artistColor: "#C2185B" },
-      { nameKey: "secondact", displayName: "Second Act", count: 1, dates: ["2026-11-01"], artistColor: "#1565C0" },
+      {
+        nameKey: "firstact",
+        displayName: "First Act",
+        count: 3,
+        dates: ["2026-12-20", "2026-12-10", "2024-05-01"],
+        attendances: [
+          { date: "2026-12-20", title: "First Recent", concertId: firstRecent, groupId: fixture.groupId },
+          { date: "2026-12-10", title: "First Old", concertId: firstOld, groupId: fixture.groupId },
+          { date: "2024-05-01", title: "Snapshot Live", concertId: null, groupId: null },
+        ],
+        artistColor: "#C2185B",
+      },
+      {
+        nameKey: "secondact",
+        displayName: "Second Act",
+        count: 1,
+        dates: ["2026-11-01"],
+        attendances: [
+          { date: "2026-11-01", title: "Second Live", concertId: second, groupId: fixture.groupId },
+        ],
+        artistColor: "#1565C0",
+      },
     ]);
     const names = await api("companionNames");
     expect(names.status).toBe(200);

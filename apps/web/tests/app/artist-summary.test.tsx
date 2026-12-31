@@ -34,6 +34,10 @@ function renderArtistSummary(
     [
       { path: "/me/artist-summary", element: <ArtistSummary /> },
       { path: "/me/attendances", element: <AttendanceList /> },
+      {
+        path: "/groups/:groupId/concerts/:concertId",
+        element: <div>公演の詳細</div>,
+      },
     ],
     { initialEntries: [path] },
   );
@@ -65,6 +69,14 @@ function summaryItem(
     displayName: "First Act",
     count: 1,
     dates: ["2026-12-20"],
+    attendances: [
+      {
+        date: "2026-12-20",
+        title: "Winter Live",
+        concertId: "concert-1",
+        groupId: "group-a",
+      },
+    ],
     artistColor: "#C2185B",
     ...overrides,
   };
@@ -95,21 +107,28 @@ describe("AW-19 アーティストごとの一覧", () => {
         nameKey: "lumentide",
         displayName: "Lumen Tide",
         count: 6,
-        dates: ["2026-12-20"],
+        attendances: [
+          { date: "2026-12-20", title: "Lumen Live", concertId: "concert-1", groupId: "group-a" },
+        ],
         artistColor: "#283593",
       }),
       summaryItem({
         nameKey: "yuumagisen",
         displayName: "夕凪線",
         count: 12,
-        dates: ["2026-12-18", "2024-05-01"],
+        attendances: [
+          { date: "2026-12-18", title: "夕凪ワンマン", concertId: "concert-2", groupId: "group-a" },
+          { date: "2024-05-01", title: "夕凪対バン", concertId: "concert-3", groupId: "group-b" },
+        ],
         artistColor: "#C2185B",
       }),
       summaryItem({
         nameKey: "snapshotact",
         displayName: "写しの Act",
         count: 1,
-        dates: ["2023-01-02"],
+        attendances: [
+          { date: "2023-01-02", title: "写しの公演", concertId: null, groupId: null },
+        ],
         artistColor: null,
       }),
     ];
@@ -157,6 +176,11 @@ describe("AW-19 アーティストごとの一覧", () => {
     const dates = screen.getByRole("list", { name: "夕凪線の参戦日付" });
     expect(within(dates).getByText("2026年12月18日（金）")).toBeTruthy();
     expect(within(dates).getByText("2024年5月1日（水）")).toBeTruthy();
+    const concertLink = within(dates).getByRole("link", { name: /夕凪ワンマン/u });
+    expect(concertLink.getAttribute("href")).toBe("/groups/group-a/concerts/concert-2");
+    expect(
+      within(dates).getByRole("link", { name: /夕凪対バン/u }).getAttribute("href"),
+    ).toBe("/groups/group-b/concerts/concert-3");
 
     fireEvent.click(
       screen.getByRole("button", { name: "夕凪線の参戦日付を閉じる" }),
@@ -173,6 +197,45 @@ describe("AW-19 アーティストごとの一覧", () => {
     });
 
     expect(await screen.findByText(longName)).toBeTruthy();
+  });
+
+  it("公演名を出し、グループのある公演は押すと詳細へ進む", async () => {
+    const view = renderArtistSummary("/me/artist-summary", {
+      artistSummary: async () => [summaryItem()],
+    });
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "First Actの参戦日付を開く" }),
+    );
+    const dates = screen.getByRole("list", { name: "First Actの参戦日付" });
+    const link = within(dates).getByRole("link", { name: /Winter Live/u });
+    expect(link.textContent).toContain("2026年12月20日（日）");
+    fireEvent.click(link);
+
+    await waitFor(() =>
+      expect(view.router.state.location.pathname).toBe(
+        "/groups/group-a/concerts/concert-1",
+      ),
+    );
+  });
+
+  it("写しの公演は名前を出すがリンクにしない", async () => {
+    renderArtistSummary("/me/artist-summary", {
+      artistSummary: async () => [
+        summaryItem({
+          attendances: [
+            { date: "2023-01-02", title: "写しの公演", concertId: null, groupId: null },
+          ],
+        }),
+      ],
+    });
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "First Actの参戦日付を開く" }),
+    );
+    const dates = screen.getByRole("list", { name: "First Actの参戦日付" });
+    expect(within(dates).getByText("写しの公演")).toBeTruthy();
+    expect(within(dates).queryByRole("link")).toBeNull();
   });
 });
 
