@@ -73,7 +73,9 @@ function renderWithdrawal(overrides: Partial<Api> = {}) {
 }
 
 async function openWithdrawal() {
-  fireEvent.click(await screen.findByRole("button", { name: "退会する" }));
+  const button = await screen.findByRole("button", { name: "退会する" });
+  await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(button);
   return await screen.findByRole("heading", { name: "退会する" });
 }
 

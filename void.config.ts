@@ -3,6 +3,9 @@ import { defineConfig } from "void/config";
 export const worker = {
   name: "yoin",
   compatibility_date: "2026-02-24",
+  workers_dev: true,
+  preview_urls: true,
+  routes: [],
   vars: {
     VAPID_PUBLIC_KEY: process.env.VAPID_PUBLIC_KEY,
     APP_ORIGIN: process.env.APP_ORIGIN ?? "https://yoin.yoin-live.workers.dev",
