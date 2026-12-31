@@ -67,6 +67,14 @@ function japanDateString(now: number) {
   return `${shifted.getUTCFullYear()}-${month}-${date}`;
 }
 
+export function isJapanDateTodayOrBefore(date: string, now = Date.now()) {
+  return date <= japanDateString(now);
+}
+
+export function isJapanDateBeforeToday(date: string, now = Date.now()) {
+  return date < japanDateString(now);
+}
+
 /** 公演日から日本時間で数えた日数で、1年かけて0.7まで薄める（F-18） */
 export function pastConcertFade(date: string, now = Date.now()) {
   const days = (utcDayNumber(japanDateString(now)) - utcDayNumber(date));

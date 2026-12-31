@@ -335,8 +335,18 @@ describe("AW-10 attendance record validation errors", () => {
     expect((await screen.findByText("公演日の前なので、記録はまだ書けません。公演日に開いてください。"))).toBeTruthy();
     expect(screen.queryByLabelText("座席")).toBeNull();
     expect(screen.queryByRole("button", { name: "保存" })).toBeNull();
+    expect(screen.getByText("1月10日（日）")).toBeTruthy();
+    expect(screen.queryByText("1/10 SUN")).toBeNull();
     expect(screen.getByRole("link", { name: "公演の画面へ戻る" }).getAttribute("href")).toBe("/groups/band/concerts/concert");
     expect(saveAttendanceRecord).not.toHaveBeenCalled();
+  });
+
+  it("fades the concert art after the concert date", async () => {
+    mockNow("2027-01-11T12:00:00+09:00");
+    renderRecordScreen();
+
+    expect(await screen.findByLabelText("座席")).toBeTruthy();
+    expect(document.querySelector("[data-slot=concert-art-fade]")).not.toBeNull();
   });
 });
 

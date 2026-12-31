@@ -14,8 +14,10 @@ function AttendanceCards({ attendances, groupId }: {
   return <ul className="-mr-4 flex snap-x snap-mandatory gap-3 overflow-x-auto pr-4 [scrollbar-width:none]">
     {attendances.flatMap((attendance) => {
       if (attendance.concertId === null) return [];
+      const concertPath = `/groups/${encodeURIComponent(groupId)}/concerts/${encodeURIComponent(attendance.concertId)}`;
+      const recordPath = `/groups/${encodeURIComponent(groupId)}/attendances/${encodeURIComponent(attendance.attendanceId)}/record`;
       return [<li key={attendance.attendanceId} data-past-concert-card="" className="w-[45%] shrink-0 snap-start">
-        <Link to={`/groups/${encodeURIComponent(groupId)}/concerts/${encodeURIComponent(attendance.concertId)}`}
+        <Link to={attendance.hasRecord ? concertPath : recordPath}
           className="block overflow-hidden rounded-[14px] bg-card focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
           <ConcertArt artistColor={attendance.artistColor ?? defaultConcertColor} shape="card" overlay fade={pastConcertFade(attendance.date)} className="aspect-auto h-16">
             <div className="flex size-full items-end px-3 pb-2">

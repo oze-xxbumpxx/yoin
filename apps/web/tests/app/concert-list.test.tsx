@@ -24,8 +24,9 @@ afterEach(() => {
 
 describe("W03 concert list", () => {
   it("shows upcoming concerts in the selected segment, past concerts after switching, drafts, and artwork thumbnails", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-01T12:00:00+09:00"));
     const view = renderConcertApp("/groups/band/concerts", {
-      concerts: async (_group, when) => when === "upcoming" ? [concertListItem({ title: "Next Live" })] : [concertListItem({ id: "past", title: "Past Live" })],
+      concerts: async (_group, when) => when === "upcoming" ? [concertListItem({ title: "Next Live" })] : [concertListItem({ id: "past", title: "Past Live", date: "2026-12-20" })],
       concertDrafts: async () => [concertDraft()],
       concert: async () => concertDetail({ title: "Next Live" }),
       venues: async () => [], artists: async () => [],
@@ -41,12 +42,27 @@ describe("W03 concert list", () => {
 
     fireEvent.click(screen.getByRole("radio", { name: "過去" }));
     expect(screen.queryByRole("link", { name: /Next Live/u })).toBeNull();
-    expect(screen.getByRole("link", { name: /Past Live/u })).toBeTruthy();
+    const pastLink = screen.getByRole("link", { name: /Past Live/u });
+    expect(pastLink).toBeTruthy();
+    expect(pastLink.querySelector("[data-slot=concert-art-fade]")).not.toBeNull();
+    expect(view.router.state.location.search).toBe("?tab=past");
 
     fireEvent.click(screen.getByRole("radio", { name: "これから" }));
+    expect(view.router.state.location.search).toBe("");
     fireEvent.click(screen.getByRole("link", { name: /Next Live/u }));
     await screen.findByLabelText("公演の概要");
     expect(view.router.state.location.pathname).toBe(`/groups/band/concerts/${concertListItem().id}`);
+  });
+
+  it("opens the past segment directly from the tab query", async () => {
+    renderConcertApp("/groups/band/concerts?tab=past", {
+      concerts: async (_group, when) => when === "upcoming" ? [concertListItem({ title: "Next Live" })] : [concertListItem({ id: "past", title: "Past Live", date: "2026-12-20" })],
+      concertDrafts: async () => [],
+    });
+
+    expect((await screen.findByRole("link", { name: /Past Live/u }))).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /Next Live/u })).toBeNull();
+    expect(screen.getByRole("radio", { name: "過去" }).getAttribute("aria-checked")).toBe("true");
   });
 
   it("shows the aligned empty text and untitled draft names", async () => {
