@@ -806,6 +806,10 @@ describe("W05 home next concerts, next actions and empty states", () => {
     expect(within(nextConcert).getByText("月")).toBeTruthy();
     expect(within(nextConcert).getByText("Zepp Haneda")).toBeTruthy();
     expect(within(nextConcert).getByText("開場 17:30・開演 18:30")).toBeTruthy();
+    const addApplication = screen.getByRole("link", { name: "＋この公演の申込を追加" });
+    expect(addApplication.getAttribute("href")).toBe(`/groups/g/ticket-applications/new?concertId=${encodeURIComponent(concert.id)}`);
+    expect((nextConcert.compareDocumentPosition(addApplication) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0).toBe(true);
+    expect(screen.queryByRole("link", { name: "＋ 申込を追加" })).toBeNull();
 
     const actionRegion = screen.getByRole("region", { name: "次にすること" });
     const actionLinks = within(actionRegion).getAllByRole("link");
@@ -848,14 +852,14 @@ describe("W05 home next concerts, next actions and empty states", () => {
     const router = createMemoryRouter(appRoutes, { initialEntries: ["/groups/g"] });
     render(<AccountProvider store={store} api={api}><SessionProvider store={store}><RouterProvider router={router} /></SessionProvider></AccountProvider>);
 
-    expect(await screen.findByRole("heading", { name: "次の公演" })).toBeTruthy();
+    expect(await screen.findByText("公演はまだありません。")).toBeTruthy();
     fireEvent.click(screen.getByRole("link", { name: "公演" }));
     expect(await screen.findByRole("heading", { name: "公演", level: 1 })).toBeTruthy();
     const readsBeforeReturn = groupReads;
     holdGroupReads = true;
     fireEvent.click(screen.getByRole("link", { name: "ホーム" }));
 
-    expect(screen.getByRole("heading", { name: "次の公演" })).toBeTruthy();
+    expect(screen.getByText("公演はまだありません。")).toBeTruthy();
     expect(screen.queryByText("読み込んでいます。")).toBeNull();
     await waitFor(() => expect(groupReads).toBeGreaterThan(readsBeforeReturn));
     finishSecondRead({ id: "g", name: "読み直した5人", kind: "shared", status: "active", isOwner: false });
@@ -881,7 +885,7 @@ describe("W05 home next concerts, next actions and empty states", () => {
     const router = createMemoryRouter(appRoutes, { initialEntries: ["/groups/g"] });
     render(<AccountProvider store={store} api={api}><SessionProvider store={store}><RouterProvider router={router} /></SessionProvider></AccountProvider>);
 
-    expect(await screen.findByRole("heading", { name: "次の公演" })).toBeTruthy();
+    expect(await screen.findByText("公演はまだありません。")).toBeTruthy();
     fireEvent.click(screen.getByRole("link", { name: "公演" }));
     expect(await screen.findByRole("heading", { name: "公演", level: 1 })).toBeTruthy();
     failure = "not_found";
@@ -938,7 +942,147 @@ describe("W05 home next concerts, next actions and empty states", () => {
     vi.useRealTimers();
   });
 
-  it("shows the designed empty concert and empty action messages", async () => {
+  it("shows one attendance prompt for the latest unattended past concert between next actions and the shelf", async () => {
+    const older = { ...concertListItem, id: "past-older", title: "古い公演", date: "2026-10-01" };
+    const latest = { ...concertListItem, id: "past-latest", title: "秋の公演", date: "2026-11-03" };
+    const api = apiFor("user-b", {
+      group: vi.fn(async () => ({ id: "g", name: "いつもの5人", kind: "shared" as const, status: "active" as const, isOwner: false })),
+      members: vi.fn(async () => []),
+      concerts: vi.fn(async (_group: string, when: "upcoming" | "past") => when === "past" ? [older, latest] : []),
+      ticketApplications: vi.fn(async () => []),
+      myAttendances: vi.fn(async () => [attendance({ concertId: older.id, title: "古い参戦" })]),
+    });
+    renderWithAccount("/groups/g", "/groups/:groupId", <GroupHome />, api);
+
+    const prompt = await screen.findByRole("region", { name: "秋の公演に行きましたか" });
+    expect(within(prompt).getByText("11月3日")).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "古い公演に行きましたか" })).toBeNull();
+    const actionRegion = screen.getByRole("region", { name: "次にすること" });
+    const shelf = screen.getByRole("region", { name: "行った公演" });
+    expect((actionRegion.compareDocumentPosition(prompt) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0).toBe(true);
+    expect((prompt.compareDocumentPosition(shelf) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0).toBe(true);
+  });
+
+  it("hides the attendance prompt when the latest past concert is attended or either reading fails", async () => {
+    const latest = { ...concertListItem, id: "past-latest", title: "秋の公演", date: "2026-11-03" };
+    const attended = apiFor("user-b", {
+      group: vi.fn(async () => ({ id: "g", name: "いつもの5人", kind: "shared" as const, status: "active" as const, isOwner: false })),
+      members: vi.fn(async () => []),
+      concerts: vi.fn(async (_group: string, when: "upcoming" | "past") => when === "past" ? [latest] : []),
+      ticketApplications: vi.fn(async () => []),
+      myAttendances: vi.fn(async () => [attendance({ concertId: latest.id, title: "参戦済み" })]),
+    });
+    const first = renderWithAccount("/groups/g", "/groups/:groupId", <GroupHome />, attended);
+    expect(await screen.findByRole("heading", { name: "いつもの5人" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "秋の公演に行きましたか" })).toBeNull();
+    first.unmount();
+
+    const attendancesFailed = apiFor("user-b", {
+      group: vi.fn(async () => ({ id: "g", name: "いつもの5人", kind: "shared" as const, status: "active" as const, isOwner: false })),
+      members: vi.fn(async () => []),
+      concerts: vi.fn(async (_group: string, when: "upcoming" | "past") => when === "past" ? [latest] : []),
+      ticketApplications: vi.fn(async () => []),
+      myAttendances: vi.fn(async () => { throw new RegistrationError(500, "internal"); }),
+    });
+    const second = renderWithAccount("/groups/g", "/groups/:groupId", <GroupHome />, attendancesFailed);
+    expect((await screen.findByRole("alert")).textContent).toContain("行った公演を読み込めませんでした");
+    expect(screen.queryByRole("region", { name: "秋の公演に行きましたか" })).toBeNull();
+    second.unmount();
+
+    const pastConcertsFailed = apiFor("user-b", {
+      group: vi.fn(async () => ({ id: "g", name: "いつもの5人", kind: "shared" as const, status: "active" as const, isOwner: false })),
+      members: vi.fn(async () => []),
+      concerts: vi.fn(async (_group: string, when: "upcoming" | "past") => {
+        if (when === "past") throw new RegistrationError(500, "internal");
+        return [];
+      }),
+      ticketApplications: vi.fn(async () => []),
+      myAttendances: vi.fn(async () => []),
+    });
+    renderWithAccount("/groups/g", "/groups/:groupId", <GroupHome />, pastConcertsFailed);
+    expect(await screen.findByRole("heading", { name: "いつもの5人" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "秋の公演に行きましたか" })).toBeNull();
+  });
+
+  it("creates an attendance once on repeated presses and opens its record screen", async () => {
+    const latest = { ...concertListItem, id: "past-latest", title: "秋の公演", date: "2026-11-03" };
+    const created = {
+      id: "created-attendance", userId: "user-b", groupId: "g", concertId: latest.id, createdAt: "2026-11-03T22:00:00.000+09:00",
+    };
+    const createRequest = Promise.withResolvers<typeof created>();
+    const createAttendance = vi.fn(async (_groupId: string, _concertId: string, _input: { id: string }) => createRequest.promise);
+    const api = apiFor("user-b", {
+      group: vi.fn(async () => ({ id: "g", name: "いつもの5人", kind: "shared" as const, status: "active" as const, isOwner: false })),
+      members: vi.fn(async () => []),
+      concerts: vi.fn(async (_group: string, when: "upcoming" | "past") => when === "past" ? [latest] : []),
+      concert: vi.fn(async () => ({ ...concertDetail, id: latest.id, title: latest.title, date: latest.date })),
+      ticketApplications: vi.fn(async () => []),
+      myAttendances: vi.fn(async () => []),
+      myAttendance: vi.fn(async () => ({
+        ...attendance({ attendanceId: created.id, concertId: latest.id, groupId: "g", title: latest.title, date: latest.date }),
+        artistNames: ["Nightfall"], setlist: null, record: null, snapshot: false as const,
+      })),
+      companionNames: vi.fn(async () => []),
+      createAttendance,
+    });
+    const store = createSessionStore();
+    const router = createMemoryRouter(appRoutes, { initialEntries: ["/groups/g"] });
+    render(<AccountProvider store={store} api={api}><SessionProvider store={store}><RouterProvider router={router} /></SessionProvider></AccountProvider>);
+
+    const button = await screen.findByRole("button", { name: "行った" });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(createAttendance).toHaveBeenCalledTimes(1);
+    expect(createAttendance).toHaveBeenCalledWith("g", latest.id, { id: expect.any(String) });
+    expect((screen.getByRole("button", { name: "参戦を作っています" }) as HTMLButtonElement).disabled).toBe(true);
+
+    await act(async () => { createRequest.resolve(created); });
+    await waitFor(() => expect(router.state.location.pathname).toBe("/groups/g/attendances/created-attendance/record"));
+  });
+
+  it("shows a creation failure without navigating and reuses the request id on retry", async () => {
+    const latest = { ...concertListItem, id: "past-latest", title: "秋の公演", date: "2026-11-03" };
+    const created = {
+      id: "created-attendance", userId: "user-b", groupId: "g", concertId: latest.id, createdAt: "2026-11-03T22:00:00.000+09:00",
+    };
+    let failing = true;
+    const createAttendance = vi.fn(async (_groupId: string, _concertId: string, _input: { id: string }) => {
+      if (failing) throw new RegistrationError(500, "internal");
+      return created;
+    });
+    const api = apiFor("user-b", {
+      group: vi.fn(async () => ({ id: "g", name: "いつもの5人", kind: "shared" as const, status: "active" as const, isOwner: false })),
+      members: vi.fn(async () => []),
+      concerts: vi.fn(async (_group: string, when: "upcoming" | "past") => when === "past" ? [latest] : []),
+      concert: vi.fn(async () => ({ ...concertDetail, id: latest.id, title: latest.title, date: latest.date })),
+      ticketApplications: vi.fn(async () => []),
+      myAttendances: vi.fn(async () => []),
+      myAttendance: vi.fn(async () => ({
+        ...attendance({ attendanceId: created.id, concertId: latest.id, groupId: "g", title: latest.title, date: latest.date }),
+        artistNames: ["Nightfall"], setlist: null, record: null, snapshot: false as const,
+      })),
+      companionNames: vi.fn(async () => []),
+      createAttendance,
+    });
+    const store = createSessionStore();
+    const router = createMemoryRouter(appRoutes, { initialEntries: ["/groups/g"] });
+    render(<AccountProvider store={store} api={api}><SessionProvider store={store}><RouterProvider router={router} /></SessionProvider></AccountProvider>);
+
+    fireEvent.click(await screen.findByRole("button", { name: "行った" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("処理できませんでした。時間をおいて、もう一度お試しください。");
+    expect(router.state.location.pathname).toBe("/groups/g");
+    expect(createAttendance).toHaveBeenCalledTimes(1);
+    const firstInput = createAttendance.mock.calls[0]?.[2];
+    if (firstInput === undefined) throw new Error("attendance creation input is missing");
+
+    failing = false;
+    fireEvent.click(screen.getByRole("button", { name: "行った" }));
+    await waitFor(() => expect(createAttendance).toHaveBeenCalledTimes(2));
+    expect(createAttendance.mock.calls[1]?.[2]).toEqual(firstInput);
+    await waitFor(() => expect(router.state.location.pathname).toBe("/groups/g/attendances/created-attendance/record"));
+  });
+
+  it("shows the designed empty home without empty sections", async () => {
     const api = apiFor("user-b", {
       group: vi.fn(async () => ({ id: "g", name: "空のグループ", kind: "shared" as const, status: "active" as const, isOwner: false })),
       members: vi.fn(async () => [{ userId: "user-b", displayName: "Ben", joinedAt: "2027-01-01T00:00:00.000+09:00", isOwner: false }]),
@@ -946,9 +1090,14 @@ describe("W05 home next concerts, next actions and empty states", () => {
       ticketApplications: vi.fn(async () => []),
     });
     renderWithAccount("/groups/g", "/groups/:groupId", <GroupHome />, api);
-    expect(await screen.findByText("これからの公演は、まだありません")).toBeTruthy();
+    expect(await screen.findByText("公演はまだありません。")).toBeTruthy();
+    expect(screen.getByText("最初の公演を追加します。")).toBeTruthy();
     expect(screen.getByRole("link", { name: "公演を追加" })).toBeTruthy();
-    expect(screen.getByText("次にすることは、まだありません。")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "仲間を招待する" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "次にすること" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "行った公演" })).toBeNull();
+    expect(screen.queryByRole("link", { name: /設定する/u })).toBeNull();
+    expect(screen.queryByText("これからの公演は、まだありません")).toBeNull();
     const navigation = screen.getByRole("navigation", { name: "グループのナビゲーション" });
     const tabContainer = navigation.parentElement;
     if (tabContainer === null) throw new Error("bottom tab container is missing");
@@ -1126,7 +1275,7 @@ describe("行った公演の半券", () => {
     const api = apiFor("user-b", {
       group: vi.fn(async () => ({ id: "g", name: "いつもの5人", kind: "shared" as const, status: "active" as const, isOwner: false })),
       members: vi.fn(async () => []),
-      concerts: vi.fn(async () => []),
+      concerts: vi.fn(async (_group: string, when: "upcoming" | "past") => when === "upcoming" ? [concertListItem] : []),
       ticketApplications: vi.fn(async () => []),
       myAttendances,
     });
@@ -1149,7 +1298,7 @@ describe("行った公演の半券", () => {
     const api = apiFor("user-b", {
       group: vi.fn(async () => ({ id: "g", name: "いつもの5人", kind: "shared" as const, status: "active" as const, isOwner: false })),
       members: vi.fn(async () => []),
-      concerts: vi.fn(async () => []),
+      concerts: vi.fn(async (_group: string, when: "upcoming" | "past") => when === "upcoming" ? [concertListItem] : []),
       ticketApplications: vi.fn(async () => []),
       myAttendances: vi.fn(async () => { throw new RegistrationError(500, "internal"); }),
     });
@@ -1167,7 +1316,7 @@ describe("W06 home notification row", () => {
     return apiFor("user-b", {
       group: vi.fn(async () => ({ id: "g", name: "いつもの5人", kind: "shared" as const, status: "active" as const, isOwner: false })),
       members: vi.fn(async () => []),
-      concerts: vi.fn(async () => []),
+      concerts: vi.fn(async (_group: string, when: "upcoming" | "past") => when === "upcoming" ? [concertListItem] : []),
       ticketApplications: vi.fn(async () => []),
       pushSubscriptions: vi.fn(async () => pushSubscriptions),
     });
@@ -1206,7 +1355,7 @@ describe("W06 home notification row", () => {
     const api = apiFor("user-b", {
       group: vi.fn(async () => ({ id: "g", name: "いつもの5人", kind: "shared" as const, status: "active" as const, isOwner: false })),
       members: vi.fn(async () => []),
-      concerts: vi.fn(async () => []),
+      concerts: vi.fn(async (_group: string, when: "upcoming" | "past") => when === "upcoming" ? [concertListItem] : []),
       ticketApplications: vi.fn(async () => []),
       pushSubscriptions: vi.fn(async () => { throw new RegistrationError(503, "maintenance"); }),
     });
