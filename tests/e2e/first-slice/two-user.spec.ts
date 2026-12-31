@@ -661,18 +661,31 @@ test("CX-02: 2人目が貼ったセトリをオーナーが同じ順序とメモ
   await setlistSaved;
   await expect(flow.member.page.getByText(new RegExp(`最後に保存: ${flow.memberName}`, "u"))).toBeVisible();
   await expect(flow.member.page.getByRole("status")).toHaveText("保存しました");
-  await expect(setlistSaveButton).toBeDisabled();
+  await expect(flow.member.page.getByRole("button", { name: "編集" })).toBeVisible();
+  await expect(flow.member.page.getByRole("button", { name: "保存" })).toHaveCount(0);
+  await expect(flow.member.page.getByLabel("1曲目の曲名")).toHaveCount(0);
+  await expect(flow.member.page.getByText("E2E開幕の曲")).toBeVisible();
+  await expect(flow.member.page.getByText("E2E中盤の曲")).toBeVisible();
+  await expect(flow.member.page.getByText("E2E最後の曲")).toBeVisible();
+  await expect(flow.member.page.getByText("アンコール")).toBeVisible();
+  const memberViewport = flow.member.page.viewportSize();
+  await flow.member.page.setViewportSize({ width: 375, height: 812 });
+  const setlistOverflow = await flow.member.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(setlistOverflow).toBeLessThanOrEqual(1);
   await capturePrScreen(flow.member.page, "cx02-member-setlist-saved");
+  if (memberViewport !== null) await flow.member.page.setViewportSize(memberViewport);
 
   await flow.owner.page.goto(flow.tourConcertUrl);
   const setlistLink = flow.owner.page.getByRole("link", { name: /^セトリ/u });
   await expect(setlistLink).toContainText("3曲");
   await setlistLink.click();
   await expect(flow.owner.page.getByRole("heading", { name: "セトリ" })).toBeVisible();
-  await expect(flow.owner.page.getByLabel("1曲目の曲名")).toHaveValue("E2E開幕の曲");
-  await expect(flow.owner.page.getByLabel("2曲目の曲名")).toHaveValue("E2E中盤の曲");
-  await expect(flow.owner.page.getByLabel("3曲目の曲名")).toHaveValue("E2E最後の曲");
-  await expect(flow.owner.page.getByLabel("3曲目のメモ")).toHaveValue("アンコール");
+  await expect(flow.owner.page.getByRole("button", { name: "編集" })).toBeVisible();
+  await expect(flow.owner.page.getByLabel("1曲目の曲名")).toHaveCount(0);
+  await expect(flow.owner.page.getByText("E2E開幕の曲")).toBeVisible();
+  await expect(flow.owner.page.getByText("E2E中盤の曲")).toBeVisible();
+  await expect(flow.owner.page.getByText("E2E最後の曲")).toBeVisible();
+  await expect(flow.owner.page.getByText("アンコール")).toBeVisible();
   await capturePrScreen(flow.owner.page, "cx02-owner-setlist");
 });
 
