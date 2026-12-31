@@ -304,6 +304,7 @@ function ConcertDetailContent() {
     </section>
   ) : null;
 
+  const showOwnRecord = concertIsPast && ownAttendanceId !== null && ownRecordTo !== null;
   const attendanceSection = attendanceList !== null && currentUser !== null && daysRemaining !== null ? (
     <section aria-label="参戦" className="space-y-3">
       {attendanceList.invitedBy.length > 0 && <section aria-label="同行者に入れられた知らせ" className="rounded-md bg-accent-soft p-4 text-accent-ink">
@@ -312,28 +313,24 @@ function ConcertDetailContent() {
           {attendanceAction.pending ? <ActionProgress>参戦を作っています</ActionProgress> : `${attendanceLabel}にする`}
         </Button>
       </section>}
-      {concertIsPast && ownAttendanceId !== null && ownRecordTo !== null ? (
-        <section aria-labelledby="concert-own-record" className="space-y-4 rounded-2xl bg-card p-4">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h2 id="concert-own-record" className="text-xl font-bold">参戦記録</h2>
-              <p className={`${detailClass} mt-1`}>ひとことを残せます。</p>
-            </div>
-            {!attendanceAction.pending && <Button asChild variant="outline" size="sm" className="shrink-0">
-              <Link to={ownRecordTo}>{ownRecordLabel}</Link>
-            </Button>}
+      <section
+        aria-labelledby={showOwnRecord ? "concert-own-record" : undefined}
+        className={showOwnRecord ? "space-y-4 rounded-2xl bg-card p-4" : "rounded-2xl bg-card p-4"}
+      >
+        {showOwnRecord && <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 id="concert-own-record" className="text-xl font-bold">参戦記録</h2>
+            <p className={`${detailClass} mt-1`}>ひとことを残せます。</p>
           </div>
-          <div className="flex items-center justify-between gap-4 border-t border-border pt-3">
-            {attendanceCount}
-            {attendanceToggleButton}
-          </div>
-        </section>
-      ) : (
-        <div className="flex items-center justify-between gap-4 rounded-2xl bg-card p-4">
+          {!attendanceAction.pending && <Button asChild variant="outline" size="sm" className="shrink-0">
+            <Link to={ownRecordTo}>{ownRecordLabel}</Link>
+          </Button>}
+        </div>}
+        <div className={showOwnRecord ? "flex items-center justify-between gap-4 border-t border-border pt-3" : "flex items-center justify-between gap-4"}>
           {attendanceCount}
           {attendanceToggleButton}
         </div>
-      )}
+      </section>
       {!concertIsPast && daysRemaining <= 0 && ownAttendanceId !== null && ownRecordTo !== null && !attendanceAction.pending && <Button asChild variant="outline" className="w-full">
         <Link to={ownRecordTo}>{ownRecordLabel}</Link>
       </Button>}

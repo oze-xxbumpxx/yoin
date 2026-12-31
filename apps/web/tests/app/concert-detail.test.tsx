@@ -615,6 +615,33 @@ describe("concert detail layout", () => {
     expectBefore(attendance, screen.getByRole("region", { name: "セトリ" }));
   });
 
+  it("keeps the same attendance button element when attendance is added to a past concert", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-12T12:00:00+09:00"));
+    const initial = attendanceList([]);
+    const attending = attendanceList([
+      attendanceMember({ userId: userB, displayName: "Ben", attendanceId: "attendance-ben" }),
+    ]);
+    const concertAttendances = vi.fn()
+      .mockResolvedValueOnce(initial)
+      .mockResolvedValue(attending);
+    const createAttendance = vi.fn(async () => attendanceCreated("attendance-ben"));
+    renderConcertApp("/groups/band/concerts/concert", {
+      concert: async () => concertDetail(),
+      readAccount: async () => registeredAccount(userB, "Ben"),
+      concertAttendances,
+      createAttendance,
+    });
+
+    const before = await screen.findByRole("button", { name: "行った" });
+    before.focus();
+    fireEvent.click(before);
+
+    expect(await screen.findByText("1人が行った")).toBeTruthy();
+    const after = screen.getByRole("button", { name: "行った" });
+    expect(after).toBe(before);
+    expect(document.activeElement).toBe(after);
+  });
+
   it("keeps the setlist entry without songs when the post-concert setlist is empty", async () => {
     vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-12T12:00:00+09:00"));
     renderConcertApp("/groups/band/concerts/concert", {
