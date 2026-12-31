@@ -585,18 +585,18 @@ test("MX-01: メンバーが数と担当を入れ、オーナーの印が頼ん�
 
   await ownerPage.goto(`${merchUrl}/buy`);
   await expect(ownerPage.getByRole("heading", { name: "買う物", exact: true })).toBeVisible();
-  const firstShirtStatus = ownerPage.getByLabel(`${shirtName}の印`).nth(0);
-  const towelStatus = ownerPage.getByLabel(`${towelName}の印`);
-  await expect(firstShirtStatus).toBeVisible();
-  await expect(towelStatus).toBeVisible();
+  const firstShirtBought = ownerPage.getByRole("button", { name: `${shirtName}の買えた` }).nth(0);
+  const towelSoldOut = ownerPage.getByRole("button", { name: `${towelName}の売り切れ` });
+  await expect(firstShirtBought).toBeVisible();
+  await expect(towelSoldOut).toBeVisible();
   await actAndExpectResponse(ownerPage, "PUT", purchaseStatusPath(flow, firstShirt.id), 200, async () => {
-    await firstShirtStatus.selectOption("bought");
+    await firstShirtBought.click();
   });
-  await expect(firstShirtStatus).toHaveValue("bought");
+  await expect(firstShirtBought).toHaveAttribute("aria-pressed", "true");
   await actAndExpectResponse(ownerPage, "PUT", purchaseStatusPath(flow, towel.id), 200, async () => {
-    await towelStatus.selectOption("sold_out");
+    await towelSoldOut.click();
   });
-  await expect(towelStatus).toHaveValue("sold_out");
+  await expect(towelSoldOut).toHaveAttribute("aria-pressed", "true");
   await blurAndScrollTop(ownerPage);
   await captureMobilePrScreen(ownerPage, "mx01-s16-buy-list");
 
