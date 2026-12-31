@@ -398,10 +398,10 @@ describe("自分の参戦の空状態と異常系", () => {
   it("参戦が1件も無いときの案内を出す", async () => {
     renderAttendanceList("/me/attendances", {});
     expect(
-      await screen.findByText("これからの参戦はありません。"),
+      await screen.findByText("これからの参戦は、まだありません。"),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "行った" }));
-    expect(await screen.findByText("行った公演はありません。")).toBeTruthy();
+    expect(await screen.findByText("行った公演は、まだありません。")).toBeTruthy();
   });
 
   it("読み込みに失敗したときは例外のmessageを出さず案内を出す", async () => {

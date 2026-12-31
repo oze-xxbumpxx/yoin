@@ -155,7 +155,7 @@ test.describe("外す結果と残った写し", () => {
     await expect(memberPage.getByText("以前のグループ")).toBeVisible();
     await memberPage.goto(`${origin}/me/attendances?tab=upcoming`);
     await expect(memberPage.getByRole("link", { name: new RegExp(scenario.futureConcert.title, "u") })).toHaveCount(0);
-    await expect(memberPage.getByText("これからの参戦はありません。")).toBeVisible();
+    await expect(memberPage.getByText("これからの参戦は、まだありません。")).toBeVisible();
   });
 
   test("GX-03: 残った写しを消すと、一覧とアーティストごとの回数から外れる", async () => {
@@ -178,7 +178,7 @@ test.describe("外す結果と残った写し", () => {
 
     await expect(page).toHaveURL(/\/me\/attendances\?tab=past$/u);
     await expect(page.getByRole("link", { name: new RegExp(scenario.pastConcert.title, "u") })).toHaveCount(0);
-    await expect(page.getByText("行った公演はありません。")).toBeVisible();
+    await expect(page.getByText("行った公演は、まだありません。")).toBeVisible();
     await page.goto(`${origin}/me/artist-summary`);
     await expect(page.getByText(scenario.pastConcert.artistName, { exact: true })).toHaveCount(0);
     await expect(page.getByText("行った公演はまだありません")).toBeVisible();
@@ -244,6 +244,18 @@ test("GX-05: 解散すると、全員の行った公演が写しで残り、切�
   const groupName = "GM25解散グループ";
   try {
     owner = await createOwnerResources(browser, "gm05-owner", "しろ", groupName);
+    const ownerPage = owner.session.page;
+    const groupId = owner.seeded.groupId;
+    const { origin } = voidServerInfo();
+
+    await ownerPage.goto(`${origin}/groups/${groupId}/settings`);
+    await ownerPage.getByRole("button", { name: "グループを抜ける" }).click();
+    await expect(ownerPage.getByRole("heading", { name: "あなたが最後のメンバーです" })).toBeVisible();
+    await expect(ownerPage.getByRole("button", { name: "解散の内容を確かめる" })).toBeVisible();
+    await captureMobilePrScreen(ownerPage, "gm05-last-member-leave-guidance");
+    await ownerPage.getByRole("button", { name: "やめる" }).click();
+    await expect(ownerPage.getByRole("heading", { name: "グループの設定" })).toBeVisible();
+
     member = await createMemberResources(browser, "gm05-member", "ゆう", owner.seeded.groupId);
     const concert = seedConcertAttendances({
       groupId: owner.seeded.groupId,
@@ -253,9 +265,6 @@ test("GX-05: 解散すると、全員の行った公演が写しで残り、切�
       artistName: "GM25解散アーティスト",
       venueName: "GM25解散ホール",
     });
-    const ownerPage = owner.session.page;
-    const groupId = owner.seeded.groupId;
-    const { origin } = voidServerInfo();
 
     await ownerPage.goto(`${origin}/groups/${groupId}/settings`);
     await ownerPage.getByRole("button", { name: "グループを解散する" }).click();

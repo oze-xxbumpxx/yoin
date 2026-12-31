@@ -114,7 +114,7 @@ test("TX-02: S-23で最後の端末を外し、空の状態とホームの通知
   await captureMobilePrScreen(page, "push-remove-confirm");
 
   await dialog.getByRole("button", { name: "外す" }).click();
-  await expect(page.getByText("通知先がありません")).toBeVisible();
+  await expect(page.getByText("通知先は、まだありません")).toBeVisible();
   await expect(page.getByText(memberPushLabel)).toBeHidden();
   await captureMobilePrScreen(page, "push-devices-after-remove");
 

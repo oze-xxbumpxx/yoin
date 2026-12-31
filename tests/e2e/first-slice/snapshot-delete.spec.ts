@@ -91,5 +91,5 @@ INSERT INTO attendance_companions (id, attendance_id, user_id, name)
   await dialog.getByRole("button", { name: "消す", exact: true }).click();
   await expect(page).toHaveURL(/\/me\/attendances\?tab=past$/u);
   await expect(page.getByRole("link", { name: new RegExp(title, "u") })).toHaveCount(0);
-  await expect(page.getByText("行った公演はありません。")).toBeVisible();
+  await expect(page.getByText("行った公演は、まだありません。")).toBeVisible();
 });

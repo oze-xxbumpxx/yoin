@@ -265,7 +265,7 @@ function UpcomingAttendances({
   navigationState: MyGroupNavigationState | null;
 }) {
   if (attendances.length === 0)
-    return <p className={detailClass}>これからの参戦はありません。</p>;
+    return <p className={detailClass}>これからの参戦は、まだありません。</p>;
   return (
     <ul className="overflow-hidden rounded-2xl bg-card">
       {attendances.map((attendance) => (
@@ -356,7 +356,7 @@ function PastAttendances({
       {attendances.length === 0 ? (
         <p className={detailClass}>
           {selectedYear === null
-            ? "行った公演はありません。"
+            ? "行った公演は、まだありません。"
             : `${selectedYear}年に行った公演はありません。`}
         </p>
       ) : (

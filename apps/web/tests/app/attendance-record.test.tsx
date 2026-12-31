@@ -106,6 +106,7 @@ describe("AW-08 attendance record screen", () => {
     const { router } = renderRecordScreen({ saveAttendanceRecord });
 
     fireEvent.change(await screen.findByLabelText("座席"), { target: { value: "  アリーナA1  " } });
+    expect(screen.getByText("メンバーから選ぶか、名前を書いて追加できます。20人までです。")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Aya" }));
     fireEvent.click(screen.getByRole("button", { name: "Ben" }));
     // 選んだメンバーは上の一覧に出るので、選ぶ札からは消える。
@@ -360,6 +361,7 @@ describe("AW-11 delete attendance record", () => {
     expect(screen.getByRole("listitem", { name: "母" })).toBeTruthy();
     expect(screen.getByText("記録だけが消えます。参戦は残ります。")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "記録を削除" }));
+    expect(screen.getByText("座席、同行者、ひとことが消えます。元には戻せません。")).toBeTruthy();
     expect(deleteAttendanceRecord).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "やめる" }));
     fireEvent.click(screen.getByRole("button", { name: "やめる" }));

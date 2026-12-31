@@ -368,7 +368,7 @@ function AttendanceRecordForm({ groupId, attendance, concert, members, companion
         <section aria-labelledby="companions-heading" className="space-y-4">
           <div>
             <h2 id="companions-heading" className="text-[15px] font-bold">同行者</h2>
-            <p className="sr-only">メンバーから選ぶか、名前を書いて足せます。{companionLimit}人までです。</p>
+            <p className="sr-only">メンバーから選ぶか、名前を書いて追加できます。{companionLimit}人までです。</p>
           </div>
           {companions.length > 0 && <ul className="grid gap-2">
             {companions.map((companion) => {
@@ -475,7 +475,7 @@ function AttendanceRecordForm({ groupId, attendance, concert, members, companion
         <p className={`${detailClass} mb-2 text-center`}>記録だけが消えます。参戦は残ります。</p>
         {confirmingDelete ? (
           <InlineConfirm
-            message="座席、同行者、ひとことが消えます。元に戻せません。"
+            message="座席、同行者、ひとことが消えます。元には戻せません。"
             confirmLabel="削除する"
             pending={action.pending && action.pendingAction === "delete"}
             pendingLabel={<ActionProgress>削除しています</ActionProgress>}

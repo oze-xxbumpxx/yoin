@@ -410,7 +410,7 @@ async function expectMemberSnapshotScreen(scenario: ErasureScenario): Promise<vo
   await expect(memberPage.getByRole("link", { name: new RegExp(scenario.pastConcertTitle, "u") })).toBeVisible();
   await expect(memberPage.getByText("以前のグループ")).toBeVisible();
   await memberPage.goto(`${origin}/me/attendances?tab=upcoming`);
-  await expect(memberPage.getByText("これからの参戦はありません。")).toBeVisible();
+  await expect(memberPage.getByText("これからの参戦は、まだありません。")).toBeVisible();
   await expect(memberPage.getByRole("link", { name: new RegExp(scenario.futureConcertTitle, "u") })).toHaveCount(0);
 }
 
@@ -514,7 +514,7 @@ test("G-06: 解散すると、写しだけが残り、品目と画像と申込�
       await expect(page.getByRole("link", { name: new RegExp(scenario.pastConcertTitle, "u") })).toBeVisible();
       await expect(page.getByText("以前のグループ")).toBeVisible();
       await page.goto(`${origin}/me/attendances?tab=upcoming`);
-      await expect(page.getByText("これからの参戦はありません。")).toBeVisible();
+      await expect(page.getByText("これからの参戦は、まだありません。")).toBeVisible();
       await expect(page.getByRole("link", { name: new RegExp(scenario.futureConcertTitle, "u") })).toHaveCount(0);
     }
   } finally {

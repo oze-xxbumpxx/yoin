@@ -246,7 +246,7 @@ describe("GW-24 last member", () => {
 
     expect(await screen.findByRole("heading", { name: "あなたが最後のメンバーです" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "グループを抜ける" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "解散の確かめへ" }));
+    fireEvent.click(screen.getByRole("button", { name: "解散の内容を確かめる" }));
 
     expect(await screen.findByRole("heading", { name: "グループを解散する" })).toBeTruthy();
     await waitFor(() => expect(disbandPreview).toHaveBeenCalledTimes(1));

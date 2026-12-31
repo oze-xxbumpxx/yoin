@@ -69,7 +69,7 @@ export function HeldReminders() {
             <path d="M12 8v5m0 2v1" />
           </svg>
           <p>
-            データの復元で通知を停止しました。1件ずつ送るかどうかを選んでください。
+            データの復元で、リマインドを止めました。1件ずつ送るかどうかを選んでください。
           </p>
         </div>}
       <LoadError message={loadError} />

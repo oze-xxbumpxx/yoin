@@ -471,7 +471,7 @@ function LastMemberGuidance({
       </div>
       <div className="mx-auto w-full max-w-68 space-y-3">
         <Button className="w-full" onClick={onOpenDisband}>
-          解散の確かめへ
+          解散の内容を確かめる
         </Button>
         <Button variant="outline" className="w-full" onClick={onBack}>
           やめる
@@ -1111,7 +1111,7 @@ function RenameGroupSheet({ initialName, rename, onClose, onForbidden, onSaved }
           <p aria-live="polite" className="mt-1 text-right font-latin text-[13px] text-muted-foreground">{[...name].length} / 50</p>
         </div>
         <Button type="submit" className="w-full" aria-busy={pending} disabled={pending}>
-          {pending ? <ActionProgress>保存しています</ActionProgress> : "保存する"}
+          {pending ? <ActionProgress>保存しています</ActionProgress> : "保存"}
         </Button>
       </form>
     </dialog>

@@ -183,7 +183,9 @@ describe("GW-41 写しを消す", () => {
       async (filter: { when?: "upcoming" | "past"; year?: number } = {}) =>
         filter.when === "past" && !deleted ? [row] : [],
     );
+    const deletion = Promise.withResolvers<null>();
     const deleteSnapshotAttendance = vi.fn(async () => {
+      await deletion.promise;
       deleted = true;
       return null;
     });
@@ -220,6 +222,8 @@ describe("GW-41 写しを消す", () => {
       "5/1 Old Hallの公演、セトリ、あなたの記録が「自分」から消えます。元には戻せません。",
     );
     fireEvent.click(within(dialog).getByRole("button", { name: "消す" }));
+    expect(await within(dialog).findByText("消しています")).toBeTruthy();
+    deletion.resolve(null);
 
     await waitFor(() => expect(deleteSnapshotAttendance).toHaveBeenCalledWith("snapshot-1"));
     await waitFor(() => expect(view.router.state.location.search).toBe("?tab=past"));
@@ -227,7 +231,7 @@ describe("GW-41 写しを消す", () => {
     const artistSummaryLink = await screen.findByRole("link", {
       name: "アーティストごとに見る",
     });
-    expect(await screen.findByText("行った公演はありません。")).toBeTruthy();
+    expect(await screen.findByText("行った公演は、まだありません。")).toBeTruthy();
     expect(screen.queryByRole("link", { name: /解散前のライブ/u })).toBeNull();
 
     fireEvent.click(artistSummaryLink);
@@ -278,7 +282,7 @@ describe("GW-42 写しの削除失敗", () => {
     await waitFor(() => expect(view.router.state.location.search).toBe("?tab=past"));
     await waitFor(() => expect(myAttendances).toHaveBeenCalledTimes(initialReads + 2));
     await screen.findByRole("link", { name: "アーティストごとに見る" });
-    expect(await screen.findByText("行った公演はありません。")).toBeTruthy();
+    expect(await screen.findByText("行った公演は、まだありません。")).toBeTruthy();
     expect(screen.queryByRole("link", { name: /解散前のライブ/u })).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
   });
