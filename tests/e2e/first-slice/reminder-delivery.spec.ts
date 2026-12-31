@@ -165,7 +165,6 @@ async function createTicketApplicationThroughScreen(page: Page, concertUrl: stri
   await page.getByLabel("入金期限").fill(input.paymentDeadline);
   await page.getByLabel("受取開始日時").fill(input.pickupStartsAt);
   await page.getByRole("button", { name: "次へ" }).click();
-  await page.getByLabel("座席・整理番号").fill("");
   await page.getByRole("button", { name: "保存" }).click();
   await expect(page).toHaveURL(/\/ticket-applications\/[0-9a-f-]+$/u, { timeout: 15_000 });
   await expect(page.getByText(input.saleName).first()).toBeVisible();

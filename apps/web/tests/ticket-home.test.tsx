@@ -551,6 +551,32 @@ describe("W04 ticket application screen privacy and seat selection", () => {
     expect(api.createTicketApplication).toHaveBeenCalledWith("g", expect.objectContaining({ seatOrEntryNumber: longSeat }));
   });
 
+  it("shows the expired state when the review renders after the payment deadline passes", async () => {
+    const api = apiFor("user-b", {
+      concert: vi.fn(async () => concertDetailOn(japanDateInDays(20))),
+    });
+    const path = `/groups/g/ticket-applications/new?concertId=${concert.id}`;
+    const view = renderWithAccount(path, "/groups/:groupId/ticket-applications/new", <NewTicketApplicationScreen />, api);
+
+    fireEvent.click(await screen.findByRole("radio", { name: "当選" }));
+    fireEvent.click(screen.getByRole("button", { name: "次へ" }));
+    fireEvent.change(await screen.findByLabelText("入金期限"), { target: { value: japanInputValue(isoInDays(1 / 24)) } });
+    fireEvent.click(screen.getByRole("button", { name: "次へ" }));
+    expect(within(screen.getByRole("region", { name: "確認" })).getByText("状態").parentElement?.textContent).toBe("状態当選");
+
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 2 * 60 * 60_000);
+    view.rerender(
+      <AccountProvider store={view.store} api={api}>
+        <SessionProvider store={view.store}>
+          <MemoryRouter initialEntries={[path]}>
+            <Routes><Route path="/groups/:groupId/ticket-applications/new" element={<NewTicketApplicationScreen />} /></Routes>
+          </MemoryRouter>
+        </SessionProvider>
+      </AccountProvider>,
+    );
+    expect(within(screen.getByRole("region", { name: "確認" })).getByText("状態").parentElement?.textContent).toBe("状態期限切れ");
+  });
+
   it("warns before leaving a dirty application form", async () => {
     const api = apiFor("user-b", {
       concert: vi.fn(async () => concertDetail),
