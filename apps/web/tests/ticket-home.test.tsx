@@ -164,7 +164,7 @@ describe("W04 ticket application screen privacy and seat selection", () => {
     expect(await screen.findByRole("link", { name: "編集" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "チケット申込" }).getAttribute("tabindex")).toBe("-1");
     expect(screen.getByRole("button", { name: "入金済みにする" })).toBeTruthy();
-    expect(screen.getByText("前日 20:00 と 3時間前に通知します。")).toBeTruthy();
+    expect(screen.getByText("前日20:00と3時間前に通知します。")).toBeTruthy();
     expect(screen.getByRole("link", { name: "通知先を登録すると届きます" }).getAttribute("href")).toBe("/groups/g/push");
     expect(screen.getByLabelText("申込の段階").textContent?.match(/✓/gu)).toHaveLength(1);
   });
@@ -238,6 +238,44 @@ describe("W04 ticket application screen privacy and seat selection", () => {
     expect(screen.getAllByRole("button", { name: "入金済みにする" })).toHaveLength(1);
   });
 
+  it("uses recording wording for expired and result guidance", async () => {
+    const expired = application({ status: "won", displayStatus: "expired", paymentDeadline: isoInDays(-1) });
+    const expiredApi = apiFor("user-b", {
+      ticketApplication: vi.fn(async () => expired),
+      concert: vi.fn(async () => concertDetail),
+    });
+    const expiredView = renderWithAccount(`/groups/g/ticket-applications/${expired.id}`, "/groups/:groupId/ticket-applications/:applicationId", <TicketApplicationScreen />, expiredApi);
+    const expiredAlert = await screen.findByRole("alert");
+    expect(expiredAlert.textContent).toContain("入金が済んでいたら「入金済みにする」を押してください。");
+    expiredView.unmount();
+
+    const foreignExpiredApi = apiFor("user-a", {
+      ticketApplication: vi.fn(async () => expired),
+      concert: vi.fn(async () => concertDetail),
+    });
+    const foreignExpiredView = renderWithAccount(`/groups/g/ticket-applications/${expired.id}`, "/groups/:groupId/ticket-applications/:applicationId", <TicketApplicationScreen />, foreignExpiredApi);
+    const foreignExpiredAlert = await screen.findByRole("alert");
+    expect(foreignExpiredAlert.textContent).toContain("Benさんが入金を記録します。");
+    foreignExpiredView.unmount();
+
+    const result = application({ status: "applied", displayStatus: "applied", resultAnnouncedAt: isoInDays(2) });
+    const resultApi = apiFor("user-b", {
+      ticketApplication: vi.fn(async () => result),
+      concert: vi.fn(async () => concertDetail),
+    });
+    const resultView = renderWithAccount(`/groups/g/ticket-applications/${result.id}`, "/groups/:groupId/ticket-applications/:applicationId", <TicketApplicationScreen />, resultApi);
+    const resultPanel = await screen.findByRole("region", { name: "次にすること" });
+    expect(within(resultPanel).getByText("結果を確かめたら、ここで記録してください。")).toBeTruthy();
+    resultView.unmount();
+
+    const foreignResultApi = apiFor("user-a", {
+      ticketApplication: vi.fn(async () => result),
+      concert: vi.fn(async () => concertDetail),
+    });
+    renderWithAccount(`/groups/g/ticket-applications/${result.id}`, "/groups/:groupId/ticket-applications/:applicationId", <TicketApplicationScreen />, foreignResultApi);
+    expect(await screen.findByText("Benさんが記録します。")).toBeTruthy();
+  });
+
   it("names the invalid input fields returned by the API", async () => {
     const api = apiFor("user-b", {
       concert: vi.fn(async () => concertDetail),
@@ -296,6 +334,21 @@ describe("W04 ticket application screen privacy and seat selection", () => {
     fireEvent.click(button);
     await waitFor(() => expect(changeTicketApplicationStatus).toHaveBeenCalledTimes(1));
     for (const key of keys) await waitFor(() => expect(queryClient.getQueryData(key)).toBeUndefined());
+  });
+
+  it("shows the reread message when the application state cannot change", async () => {
+    const own = application();
+    const changeTicketApplicationStatus = vi.fn(async () => {
+      throw new RegistrationError(409, "invalid_transition");
+    });
+    const api = apiFor("user-b", {
+      ticketApplication: vi.fn(async () => own),
+      concert: vi.fn(async () => concertDetail),
+      changeTicketApplicationStatus,
+    });
+    renderWithAccount(`/groups/g/ticket-applications/${own.id}`, "/groups/:groupId/ticket-applications/:applicationId", <TicketApplicationScreen />, api);
+    fireEvent.click(await screen.findByRole("button", { name: "入金済みにする" }));
+    expect(await screen.findByText("今の状態からは変えられません。画面を読み直しました。")).toBeTruthy();
   });
 
   it("shows API date rejection reasons with their field names", async () => {
@@ -400,7 +453,7 @@ describe("W04 ticket application screen privacy and seat selection", () => {
 
     fireEvent.change(await screen.findByLabelText("受付名"), { target: { value: longSaleName } });
     fireEvent.change(screen.getByLabelText("枚数"), { target: { value: "01" } });
-    fireEvent.click(screen.getByLabelText("スマートチケット"));
+    fireEvent.click(screen.getByLabelText("スマチケ"));
     fireEvent.click(screen.getByLabelText("当選"));
     fireEvent.click(screen.getByRole("button", { name: "次へ" }));
     fireEvent.change(await screen.findByLabelText("入金期限"), { target: { value: japanInputValue(isoInDays(1 / 24)) } });
@@ -412,7 +465,7 @@ describe("W04 ticket application screen privacy and seat selection", () => {
     const review = screen.getByRole("region", { name: "確認" });
     expect(review.textContent).toContain(longSaleName);
     expect(within(review).getByText("枚数").parentElement?.textContent).toBe("枚数1");
-    expect(review.textContent).toContain("スマートチケット");
+    expect(review.textContent).toContain("スマチケ");
     expect(review.textContent).toContain("期限切れ");
     const seatInput = within(review).getByLabelText("座席・整理番号");
     expect((seatInput as HTMLInputElement | HTMLTextAreaElement).value).toBe(longSeat);
@@ -474,9 +527,36 @@ describe("W04 ticket application screen privacy and seat selection", () => {
       ticketApplication: vi.fn(async () => ready),
       concert: vi.fn(async () => concertDetail),
     });
-    renderWithAccount(`/groups/g/ticket-applications/${ready.id}`, "/groups/:groupId/ticket-applications/:applicationId", <TicketApplicationScreen />, api);
+    const failedView = renderWithAccount(`/groups/g/ticket-applications/${ready.id}`, "/groups/:groupId/ticket-applications/:applicationId", <TicketApplicationScreen />, api);
     expect(await screen.findByText("受取できます。")).toBeTruthy();
     expect(screen.getByText("送信なし。")).toBeTruthy();
+    failedView.unmount();
+
+    const delivered = application({
+      status: "paid", displayStatus: "paid", pickupAvailable: true,
+      reminders: [{ kind: "pickup", sendAt: "2027-01-16T10:00:00.000+09:00", status: "sent", sentToAnyDevice: true }],
+    });
+    const deliveredApi = apiFor("user-b", {
+      ticketApplication: vi.fn(async () => delivered),
+      concert: vi.fn(async () => concertDetail),
+    });
+    renderWithAccount(`/groups/g/ticket-applications/${ready.id}`, "/groups/:groupId/ticket-applications/:applicationId", <TicketApplicationScreen />, deliveredApi);
+    expect(await screen.findByText("通知が届きました。")).toBeTruthy();
+  });
+
+  it("says a payment reminder was not sent when no device received it", async () => {
+    const own = application({
+      reminders: [
+        { kind: "payment:eve", sendAt: "2027-01-09T20:00:00.000+09:00", status: "sent", sentToAnyDevice: false },
+        { kind: "payment:3h", sendAt: "2027-01-10T18:00:00.000+09:00", status: "scheduled", sentToAnyDevice: false },
+      ],
+    });
+    const api = apiFor("user-b", {
+      ticketApplication: vi.fn(async () => own),
+      concert: vi.fn(async () => concertDetail),
+    });
+    renderWithAccount(`/groups/g/ticket-applications/${own.id}`, "/groups/:groupId/ticket-applications/:applicationId", <TicketApplicationScreen />, api);
+    expect(await screen.findByText("前日20:00は送信なし、3時間前は通知します。")).toBeTruthy();
   });
 
   it("says reminders arrive only when a normal device has no failure mark", async () => {

@@ -35,7 +35,7 @@ function ticketError(error: unknown) {
   if (error instanceof RegistrationError) {
     if (error.code === "reminder_conflict") return "リマインドの送信と重なったため保存できませんでした。画面を読み直しました。もう一度やり直してください。";
     if (error.code === "stale_version") return "ほかの画面で申込が変わっています。最新の内容を読み直します。もう一度やり直してください。";
-    if (error.code === "invalid_transition") return "その状態には進めません。画面を読み直しました。";
+    if (error.code === "invalid_transition") return "今の状態からは変えられません。画面を読み直しました。";
     if (error.code === "invalid_input" && error.errors.length > 0) {
       const dateErrors = error.errors.flatMap((entry): TicketDateError[] => {
         if ((entry.path === "paymentDeadline" || entry.path === "pickupStartsAt") &&
@@ -333,7 +333,7 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
             <fieldset>
               <legend className="text-[13px] font-bold">受取方法</legend>
               <div className="mt-2 grid grid-cols-2 gap-2">
-                {([["convenience", "コンビニ発券"], ["smart", "スマートチケット"]] as const).map(([value, label]) => <label key={value}
+                {([["convenience", "コンビニ発券"], ["smart", "スマチケ"]] as const).map(([value, label]) => <label key={value}
                   data-press-kind="filled"
                   className={`${ticketChoiceClass} ${pickupMethod === value ? "border-accent bg-accent text-accent-foreground" : "border-transparent bg-secondary"}`}>
                   <input type="radio" name="pickup-method" className="sr-only" checked={pickupMethod === value} onChange={() => setPickupMethod(value)} />
@@ -376,7 +376,7 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
               {([
                 ["受付名", saleName.trim() === "" ? "未入力" : saleName.trim()],
                 ["枚数", quantity.trim() !== "" && Number.isFinite(Number(quantity)) ? String(Number(quantity)) : "未入力"],
-                ["受取方法", pickupMethod === "convenience" ? "コンビニ発券" : "スマートチケット"],
+                ["受取方法", pickupMethod === "convenience" ? "コンビニ発券" : "スマチケ"],
                 ["状態", ticketStatusLabels[previewStatus]],
               ] as const).map(([label, value]) => <div key={label} className="flex justify-between gap-3">
                 <dt className="shrink-0 text-muted-foreground">{label}</dt><dd className="min-w-0 text-right font-bold wrap-anywhere">{value}</dd>
@@ -567,7 +567,7 @@ function TicketApplicationDetail({ data, reload }: { data: DetailData; reload: (
         onPaid={() => void action.run(() => changeStatus("paid"), "status", ticketError)}
       />}
       {application.displayStatus === "expired" && <section role="alert" className="rounded-2xl border border-destructive/40 bg-danger-soft p-4">
-        <p className="font-bold text-destructive">入金期限を過ぎています。{applicant ? "入金済みなら状態を進めてください。" : `${application.applicantDisplayName}さんが状態を進めます。`}</p>
+        <p className="font-bold text-destructive">入金期限を過ぎています。{applicant ? "入金が済んでいたら「入金済みにする」を押してください。" : `${application.applicantDisplayName}さんが入金を記録します。`}</p>
         {applicant && <Button className="mt-4 w-full" disabled={action.pending} onClick={() => void action.run(() => changeStatus("paid"), "status", ticketError)}>入金済みにする</Button>}
       </section>}
       {application.status === "paid" && application.pickupStartsAt !== null && <PickupNotice application={application} />}
@@ -1156,7 +1156,7 @@ function TicketDistributionSheet({ open, application, editable, currentUserId, n
           <p className="mt-1 text-[13px] text-muted-foreground">メンバーか、yoinを使っていない人の名前（50字まで）を入れられます。</p>
         </div>}
         {editable && <Button type="button" className="w-full" disabled={savePending || !inputsEnabled} onClick={() => void save()}>
-          {savePending ? <ActionProgress>保存しています</ActionProgress> : "保存する"}
+          {savePending ? <ActionProgress>保存しています</ActionProgress> : "保存"}
         </Button>}
       </div>
     </dialog>
@@ -1220,7 +1220,7 @@ function DistributionRemovalDialog({ count, pending, onCancel, onConfirm }: {
         <p id="distribution-removal-description" className="text-[13px]">この変更では、記録した分配{count ?? 0}件が消えます。保存しますか。</p>
         <div className="grid grid-cols-2 gap-3">
           <Button ref={stayButtonRef} variant="outline" disabled={pending} onClick={onCancel}>やめる</Button>
-          <Button disabled={pending} onClick={onConfirm}>{pending ? <ActionProgress>保存しています</ActionProgress> : "保存する"}</Button>
+          <Button disabled={pending} onClick={onConfirm}>{pending ? <ActionProgress>保存しています</ActionProgress> : "保存"}</Button>
         </div>
       </div>
     </dialog>
@@ -1260,7 +1260,7 @@ function statusBadgeTone(status: TicketApplication["displayStatus"]): StatusBadg
 }
 
 function ApplicationTicket({ application, compact = false }: { application: ApplicationTicketValues; compact?: boolean }) {
-  const pickup = application.pickupMethod === "convenience" ? "コンビニ発券" : "スマートチケット";
+  const pickup = application.pickupMethod === "convenience" ? "コンビニ発券" : "スマチケ";
   const details = [application.applicantDisplayName, pickup];
   if (application.seatOrEntryNumber !== null && application.seatOrEntryNumber !== "") details.push(`座席 ${application.seatOrEntryNumber}`);
   return (
@@ -1269,7 +1269,7 @@ function ApplicationTicket({ application, compact = false }: { application: Appl
         <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-xl bg-secondary text-muted-foreground"><TicketIcon className="size-5" /></span>
         <div className="min-w-0 flex-1">
           <p className="font-bold wrap-anywhere [line-break:strict] [word-break:auto-phrase]">
-            {application.saleName ?? (compact ? <span className="opacity-60">受付名は未入力</span> : "受付名なし")} <span className="font-latin">{application.quantity}枚</span>
+            {application.saleName ?? (compact ? <span className="opacity-60">受付名なし</span> : "受付名なし")} <span className="font-latin">{application.quantity}枚</span>
           </p>
           <p className="mt-1 text-[13px] text-muted-foreground wrap-anywhere">{details.join("・")}</p>
         </div>
@@ -1337,8 +1337,8 @@ function NextActionPanel({ next, now, applicant, applicantName, pending, onPaid 
       </p>
       {next.kind === "payment" && applicant && <Button className="mt-4 w-full" disabled={pending} onClick={onPaid}><span aria-hidden="true">✓</span>入金済みにする</Button>}
       <p className="mt-3 text-[13px] text-muted-foreground">
-        {!applicant ? `${applicantName}さんが状態を進めます。`
-          : next.kind === "payment" ? "支払いを済ませたら、ここで記録してください。" : "結果を確かめたら、ここで状態を進めてください。"}
+        {!applicant ? `${applicantName}さんが記録します。`
+          : next.kind === "payment" ? "支払いを済ませたら、ここで記録してください。" : "結果を確かめたら、ここで記録してください。"}
       </p>
     </section>
   );
@@ -1411,14 +1411,14 @@ function DeadlineAndReminders({ application, pushSubscriptions }: {
           else if (row.label === "入金期限" && reminders.length > 0) {
             reminderText = reminders.every((reminder) => reminder.status === "scheduled") && reminders.length === 2
               ? <>
-                <span className="block">前日 20:00 と 3時間前に通知します。</span>
+                <span className="block">前日20:00と3時間前に通知します。</span>
                 <Link to={`/groups/${groupId}/push`} className="mt-0.5 inline-block font-bold underline">
                   {healthyPushDevice ? "通知が届きます" : "通知先を登録すると届きます"}
                 </Link>
               </>
               : row.kinds.map((kind) => {
                 const reminder = reminders.find((entry) => entry.kind === kind);
-                const label = kind === "payment:eve" ? "前日 20:00" : "3時間前";
+                const label = kind === "payment:eve" ? "前日20:00" : "3時間前";
                 return `${label}は${reminder === undefined ? "通知がありません" : stateText(reminder)}`;
               }).join("、") + "。";
             if (scheduled && !(reminders.length === 2 && reminders.every((reminder) => reminder.status === "scheduled"))) {
@@ -1426,7 +1426,7 @@ function DeadlineAndReminders({ application, pushSubscriptions }: {
             }
           } else if (reminders.length > 0) {
             const reminder = reminders[0];
-            reminderText = reminder.status === "sent" && reminder.sentToAnyDevice ? "リマインドが届きました。"
+            reminderText = reminder.status === "sent" && reminder.sentToAnyDevice ? "通知が届きました。"
               : reminder.status === "sent" ? "送信なし。"
               : reminder.status === "canceled" ? "取り消しました。" : "通知します。";
             if (reminder.status === "scheduled") reminderText = withTargetLink(reminderText);
