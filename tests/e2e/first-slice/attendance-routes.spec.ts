@@ -122,7 +122,9 @@ test("AT16: S-11、S-18、S-19をルートと画面のつながりで開く", as
   await expect(page.getByText("E2Eの参戦記録")).toBeVisible();
 
   await page.goto(`${origin}/groups/${groupId}/attendances/${attendanceId}/record`);
-  await expect(page.getByRole("button", { name: "記録を削除" })).toBeVisible({ timeout: passkeyTimeout });
+  // 記録の読み込みが終わるまで削除ボタンは出ない。保存したひとことで、記録が載ったことを見る。
+  await expect(page.getByLabel("ひとこと")).toHaveValue("E2Eの参戦記録", { timeout: passkeyTimeout });
+  await expect(page.getByRole("button", { name: "記録を削除" })).toBeVisible();
   await page.getByRole("button", { name: "記録を削除" }).evaluate((element) => element.scrollIntoView({ block: "center" }));
   await capturePrScreen(page, "attendance-record-delete");
   await page.getByRole("button", { name: "記録を削除" }).click();

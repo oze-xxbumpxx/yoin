@@ -214,7 +214,7 @@ describe("CC13 setlist screen", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "分けて曲目に追加" }));
     expect(screen.getByText("曲目は100曲までです。これ以上は追加できません。")).toBeTruthy();
-    // 100行の描画は手元でも約2秒かかり、CPUが混むとVitest既定の5秒を超える。
+    // 100行の描画は、手元で約2秒、CPUが混むとVitest既定の5秒を超える。上限の確認は変えていない。
   }, 20_000);
 
   it("does not add empty lines or number-only lines", async () => {

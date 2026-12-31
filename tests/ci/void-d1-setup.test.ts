@@ -3,7 +3,7 @@ import { join, resolve } from "node:path";
 import { expect, it, vi } from "vitest";
 import { cron } from "../../crons/first-slice.ts";
 import { secretSchema } from "../../env.ts";
-import { migrateLocalDatabases, queryLocalDatabase } from "../../scripts/local-void.ts";
+import { migrateLocalDatabases, queryLocalDatabaseAsync } from "../../scripts/local-void.ts";
 import config, { worker } from "../../void.config.ts";
 
 const fixtures = [
@@ -187,7 +187,7 @@ it("C04 fails instead of skipping when CI is set and Void's Node engines are not
   expect(migrateDecision.action === "skip" && process.env.CI !== undefined).toBe(false);
 });
 
-it.skipIf(migrateDecision.action === "skip")(migrateTitle, () => {
+it.skipIf(migrateDecision.action === "skip")(migrateTitle, async () => {
   if (migrateDecision.action === "fail") throw new Error(migrateDecision.reason);
   const project = mkdtempSync(resolve("node_modules", "c04-"));
   const output = join(project, "wrangler-output.json");
@@ -203,16 +203,21 @@ it.skipIf(migrateDecision.action === "skip")(migrateTitle, () => {
       mkdirSync(join(project, directory), { recursive: true });
       copyFileSync(join("tests", "fixtures", "c04", fixture.directory, fixture.file),
         join(project, directory, fixture.file));
-      expect(queryLocalDatabase(project, fixture.binding,
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'c04_fixture'"))
-        .toMatchObject([{ results: [] }]);
     }
+    // 2つのD1は別ファイルなので、確認の問い合わせは同時に出せる。
+    const before = await Promise.all(fixtures.map((fixture) => queryLocalDatabaseAsync(
+      project, fixture.binding,
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'c04_fixture'",
+    )));
+    for (const result of before) expect(result).toMatchObject([{ results: [] }]);
     for (let attempt = 0; attempt < 2; attempt++) {
       migrateLocalDatabases(project);
-      for (const fixture of fixtures) {
-        expect(queryLocalDatabase(project, fixture.binding,
-          `SELECT value FROM c04_fixture; SELECT name FROM ${fixture.ledger}`))
-          .toMatchObject([{ results: [{ value: fixture.value }] }, { results: [{ name: fixture.file }] }]);
+      const after = await Promise.all(fixtures.map((fixture) => queryLocalDatabaseAsync(
+        project, fixture.binding,
+        `SELECT value FROM c04_fixture; SELECT name FROM ${fixture.ledger}`,
+      )));
+      for (const [index, fixture] of fixtures.entries()) {
+        expect(after[index]).toMatchObject([{ results: [{ value: fixture.value }] }, { results: [{ name: fixture.file }] }]);
       }
     }
     expect(existsSync(output)).toBe(false);
@@ -220,5 +225,4 @@ it.skipIf(migrateDecision.action === "skip")(migrateTitle, () => {
     vi.unstubAllEnvs();
     rmSync(project, { recursive: true, force: true });
   }
-  // voidとwranglerを順に何度も起動する。手元は約10秒、混んだCIでは60秒を超えた。
-}, 120_000);
+}, 60_000);
