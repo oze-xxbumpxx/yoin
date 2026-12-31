@@ -14,7 +14,9 @@ const fallback = "通信を確かめて、時間をおいてもう一度お試�
 
 const copy = {
   forbidden: "この操作はできません。",
+  group_closing: "このグループには、いまは書き込めません。",
   id_conflict: "保存できたか分かりません。画面を開き直して確かめてください。",
+  invalid_transition: "今の状態からは変えられません。画面を開き直してください。",
   maintenance: "ただいまメンテナンス中です。",
   internal: "処理できませんでした。時間をおいて、もう一度お試しください。",
 } as const;
@@ -40,12 +42,12 @@ function renderApp(path: string, overrides: Partial<ReturnType<typeof createRegi
 }
 
 describe("registrationMessage", () => {
-  it("returns a distinct sentence for forbidden, id_conflict, maintenance, and internal", () => {
+  it("returns a distinct sentence for each fixed error copy", () => {
     for (const [code, message] of Object.entries(copy)) {
       expect(registrationMessage(new RegistrationError(0, code))).toBe(message);
       expect(message).not.toBe(fallback);
     }
-    expect(new Set(Object.values(copy)).size).toBe(4);
+    expect(new Set(Object.values(copy)).size).toBe(6);
   });
 
   it("keeps the shared sentence for a code that is not in the table", () => {
@@ -64,6 +66,7 @@ describe("screens that show registrationMessage", () => {
     await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(button);
     expect((await screen.findByRole("alert")).textContent).toBe(copy.maintenance);
+    expect(screen.getByText("届いた招待リンクから開いてください。はじめての方は参加時にパスキーを作成します。")).toBeTruthy();
   });
 
   it("shows the forbidden sentence when an invite cannot be read", async () => {

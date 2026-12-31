@@ -88,7 +88,7 @@ export function Login() {
         {!fromInvite && !provisional && (
           <section className="border-t border-border pt-5" aria-labelledby="login-invite-guide">
             <h2 id="login-invite-guide" className="text-[15px] font-bold">招待を受けた方へ</h2>
-            <p className="mt-2 text-[13px] leading-6 text-muted-foreground">届いた招待リンクから開いてください。初めての方は参加時にパスキーを作成します。</p>
+            <p className="mt-2 text-[13px] leading-6 text-muted-foreground">届いた招待リンクから開いてください。はじめての方は参加時にパスキーを作成します。</p>
           </section>
         )}
       </div>

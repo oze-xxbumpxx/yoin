@@ -318,7 +318,7 @@ describe("S-28 faq entry in withdrawal confirmation", () => {
     fireEvent.click(screen.getByRole("button", { name: "よくある質問を見る" }));
 
     expect(await screen.findByRole("heading", { name: "よくある質問" })).toBeTruthy();
-    expect(screen.getByText("アカウント、参戦と記録（以前のグループから残っていた分も含みます）、申し込んだチケット、頼まれ物、下書き、通知先、自分用グループが消えます。すべての端末でログアウトします。申し込んだチケットは、ほかの人に渡す分の記録も一緒に消えます。これからの公演の当選分があるときは、確かめの画面の上に目立つように出ます。", { exact: false })).toBeTruthy();
+    expect(screen.getByText("アカウント、参戦と記録（以前のグループから残っていた分も含みます）、申し込んだチケット、頼んだグッズ、下書き、通知先、自分用グループが消えます。すべての端末でログアウトします。申し込んだチケットは、ほかの人に渡す分の記録も一緒に消えます。これからの公演の当選分があるときは、確かめの画面の上に目立つように出ます。", { exact: false })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "戻る" }));
 

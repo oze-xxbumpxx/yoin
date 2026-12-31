@@ -44,7 +44,7 @@ export function ConcertTicket({ concert, seat = null, membersCount = null, chang
         <dl className="flex flex-wrap gap-x-5 gap-y-2 text-base leading-5 font-bold empty:hidden">
           {concert.doorsOpenAt !== null && <div><dt>OPEN</dt><dd>{concert.doorsOpenAt}</dd></div>}
           {concert.startsAt !== null && <div><dt>START</dt><dd>{concert.startsAt}</dd></div>}
-          {membersCount !== null && <div className="sr-only"><dt>MEMBERS</dt><dd>{membersCount}人</dd></div>}
+          {membersCount !== null && <div className="sr-only"><dt>メンバー</dt><dd>{membersCount}人</dd></div>}
           {seat && <div className="w-full"><dt>SEAT</dt><dd className="min-w-0 wrap-anywhere text-pretty [line-break:strict] [word-break:auto-phrase]">{seat}</dd></div>}
         </dl>
       </div>

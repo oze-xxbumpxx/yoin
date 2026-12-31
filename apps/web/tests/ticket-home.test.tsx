@@ -1162,6 +1162,13 @@ describe("H11 ticket color contrast", () => {
     expect(formatShelfDate("2026-12-24", afterNewYear)).toBe("2026.12.24");
   });
 
+  it("uses a Japanese members label for the screen-reader-only ticket count", () => {
+    render(<ConcertTicket concert={concert} membersCount={3} />);
+
+    expect(screen.getByText("メンバー")).toBeTruthy();
+    expect(screen.getByText("3人")).toBeTruthy();
+  });
+
   it("uses the dark-scheme stub color when the device is dark and the original color when light", async () => {
     const { container, unmount } = render(<ConcertTicket concert={concert} />);
     await waitFor(() => expect(container.querySelector("section")?.getAttribute("style")).toContain("--ticket-stub: #9f144b"));

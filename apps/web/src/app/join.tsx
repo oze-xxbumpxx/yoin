@@ -95,9 +95,9 @@ function InviteJoin({ token, search }: { token: string; search: string }) {
   if (legalOpen !== null) {
     return <LegalDocumentScreen kind={legalOpen} onBack={closeLegalDocument} onOpenPrivacy={() => openLegalDocument("privacy", true)} />;
   }
-  const title = invite ? `「${invite.groupName}」に招待されました。` : "招待から参加";
+  const title = invite ? `「${invite.groupName}」に招待されました` : "招待から参加";
   return (
-    <RegistrationScreen title={title} header={<ConcertArtEntryHeader title={title} eyebrow={invite ? "INVITATION" : undefined} description={invite ? "参加するグループを確認してください。" : undefined} />}>
+    <RegistrationScreen title={title} header={<ConcertArtEntryHeader title={title} eyebrow={invite ? "INVITATION" : undefined} description={invite ? "参加するグループを確かめてください。" : undefined} />}>
       <Notice message={action.message ?? read?.error ?? (account?.loadError != null ? registrationMessage(account.loadError) : null)} />
       {read?.error !== undefined && <Button asChild className="w-full"><Link to="/login">ログインへ</Link></Button>}
       {invite && (
