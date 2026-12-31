@@ -6,7 +6,7 @@
 
 番号は出典へのリンクで、論点の記録は`<機能名>/<論点のid>`、ADRは`ADR-0008/3`の形。ADRの選んだ案と推奨と同じかは、ADRの本文と論点の記録にある。
 
-## 大関さんの決定（283件）
+## 大関さんの決定（289件）
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
@@ -111,6 +111,12 @@
 | [design-fixes/unsaved-input](../discussions/design-fixes.md) | 画面の体験 | 書きかけの参戦記録と公演の編集を、離れても失わないようにする方法 | C）参戦記録は下書き、公演の編集は確認 | 同じ | 2026-12-30 |
 | [design-fixes/accidental-tap](../discussions/design-fixes.md) | 画面の体験 | 「落選にする」「送らない」の押し間違いを、どう防ぐか | A）その場でもう一度確かめる | 同じ | 2026-12-30 |
 | [design-fixes/recovery-link-name](../discussions/design-fixes.md) | 画面の体験 | 端末をなくした人に渡すリンクの呼び名を、どうそろえるか | A）画面の呼び名はそのまま、規約に「画面では再ログイン用のリンク」と添える | 同じ | 2026-12-30 |
+| [design-layout/screen-home](../discussions/design-layout.md) | 画面の体験 | ホームの組み方 | A）次の公演、次にすることを先にし、案内の帯は下で地味にする。終わった公演に「行きましたか」の行を出す | 同じ | 2026-12-31 |
+| [design-layout/screen-concert-detail](../discussions/design-layout.md) | 画面の体験 | 公演の詳細の順番 | A）公演の前は申込を上に、終わったら記録とセトリを上にする | 同じ | 2026-12-31 |
+| [design-layout/screen-attendance-record](../discussions/design-layout.md) | 画面の体験 | 参戦記録の画面 | A）セトリを上に出し、ひとこと、座席、同行者の順にする | 同じ | 2026-12-31 |
+| [design-layout/screen-setlist](../discussions/design-layout.md) | 画面の体験 | セトリの見せ方 | A）読む表示を先に出し、「編集」で今の画面にする | 同じ | 2026-12-31 |
+| [design-layout/screen-merch-item](../discussions/design-layout.md) | 画面の体験 | グッズの品目の画面 | A）数と担当だけを出し、品目の編集は「品目を編集」を押してから出す | 同じ | 2026-12-31 |
+| [design-layout/screen-merch-buy](../discussions/design-layout.md) | 画面の体験 | 買う物の印の付け方 | A）「買えた」と「売り切れ」の2つのボタンにし、もう一度押すと「まだ」に戻す | 同じ | 2026-12-31 |
 | [dev-tools/language](../discussions/dev-tools.md) | 設計判断 | LambdaとPWAを、どの言語で書くか | A）LambdaもPWAもTypeScript（Node.js） | 同じ | 2026-11-17 |
 | [dev-tools/db-library](../discussions/dev-tools.md) | 設計判断 | DBを読み書きする道具に、何を使うか | A）Drizzle ORM（スキーマをTypeScriptで書き、drizzle-kitでSQLのマイグレーションを作る） | 同じ | 2026-11-17 |
 | [dev-tools/migration-order](../discussions/dev-tools.md) | 設計判断 | 古い時刻のマイグレーションが飛ばされるのを、どう防ぐか | B）PRのマージの前に`main`の上でマイグレーションを作り直し、PRのCIとデプロイの手順2で時刻の並びを確かめる | 同じ | 2026-11-21 |
