@@ -63,7 +63,8 @@ describe("W03 concert draft", () => {
     fireEvent.change(screen.getByLabelText("アーティスト名"), { target: { value: "New Act" } });
     const review = screen.getByRole("region", { name: "確認" });
     expect(review.textContent).toContain("New Live");
-    expect(review.textContent).toContain("2027.01.10");
+    expect(review.textContent).toContain("2027年1月10日（日）");
+    expect(review.textContent).not.toContain("2027.01.10");
     expect(review.textContent).toContain("New Hall");
     expect(review.textContent).toContain("17:30開場・18:00開演");
     expect(review.textContent).toContain("アーティスト New Act");

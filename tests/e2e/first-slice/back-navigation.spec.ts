@@ -269,6 +269,8 @@ test("参戦記録を保存したあと、戻るは入力画面へ戻らない",
 
   await page.goto(list);
   await page.getByRole("radio", { name: "過去" }).click();
+  await expect(page).toHaveURL(`${list}?tab=past`);
+  await capturePrScreen(page, "concert-list-past-tab");
   await page.getByRole("link", { name: /E2E戻る過去公演/u }).click();
   await expect(page).toHaveURL(concert);
   await page.getByRole("link", { name: "記録を書く" }).click();
@@ -277,7 +279,7 @@ test("参戦記録を保存したあと、戻るは入力画面へ戻らない",
   await expect(page).toHaveURL(concert);
 
   await page.getByRole("button", { name: "戻る" }).click();
-  await expect(page).toHaveURL(list);
+  await expect(page).toHaveURL(`${list}?tab=past`);
 });
 
 test("申込を削除したあと、戻るは削除した申込へ戻らない", async () => {

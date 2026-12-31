@@ -97,7 +97,7 @@ describe("GW-17 personal group", () => {
     renderGroupSettings({ group: async () => group({ kind: "personal" }) });
 
     expect(await screen.findByRole("heading", { name: "グループの設定" })).toBeTruthy();
-    expect(screen.getByRole("alert").textContent).toBe("自分用グループでは設定を開けません。");
+    expect((await screen.findByRole("alert")).textContent).toBe("自分用グループでは設定を開けません。");
     expect(screen.queryByRole("button", { name: "グループ名を変える" })).toBeNull();
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.queryByText("グループを解散する")).toBeNull();

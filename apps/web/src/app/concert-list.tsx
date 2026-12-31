@@ -1,12 +1,11 @@
-import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 import { Button } from "../components/ui/button";
 import { ConcertArt } from "../components/ui/concert-art";
 import { SegmentedControl } from "../components/ui/segmented-control";
 import { appQueryKeys } from "./app-cache";
 import { ChangeBadge } from "./change-badge";
-import { concertColor } from "./concert-utils";
+import { concertColor, pastConcertFade } from "./concert-utils";
 import { concertErrorText, useCatalogApi } from "./concert-screen-utils";
 import { isGroupNotFound } from "./group-unavailable";
 import type { ConcertDraft, ConcertListItem } from "./registration";
@@ -27,7 +26,15 @@ function ConcertListContent() {
   const { groupId = "" } = useParams();
   const api = useCatalogApi();
   const session = useSession();
-  const [tab, setTab] = useState<ConcertTab>("upcoming");
+  const [params, setParams] = useSearchParams();
+  const tab: ConcertTab = params.get("tab") === "past" ? "past" : "upcoming";
+
+  function selectTab(next: ConcertTab) {
+    const target = new URLSearchParams(params);
+    if (next === "past") target.set("tab", "past");
+    else target.delete("tab");
+    setParams(target, { replace: true });
+  }
   const concertsQuery = useQuery({
     queryKey: appQueryKeys.concertList(session, groupId),
     retry: false,
@@ -58,7 +65,7 @@ function ConcertListContent() {
       <SegmentedControl
         label="公演の期間"
         value={tab}
-        onValueChange={(value) => setTab(value)}
+        onValueChange={selectTab}
         options={[
           { value: "upcoming", label: "これから" },
           { value: "past", label: "過去" },
@@ -149,7 +156,7 @@ function ConcertRow({ concert }: { concert: ConcertListItem }) {
   return (
     <li className="border-b border-border last:border-b-0">
       <Link to={`../concerts/${concert.id}`} className="flex min-h-[88px] items-center gap-4 px-4 py-3 focus-visible:outline-2 focus-visible:outline-ring">
-        <ConcertArt shape="thumbnail" artistColor={concertColor(concert)} className="size-14 shrink-0 rounded-xl" />
+        <ConcertArt shape="thumbnail" artistColor={concertColor(concert)} fade={pastConcertFade(concert.date)} className="size-14 shrink-0 rounded-xl" />
         <span className="w-12 shrink-0 font-latin text-lg font-extrabold tabular-nums"><time dateTime={concert.date}>{listDate(concert.date)}</time></span>
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-2">

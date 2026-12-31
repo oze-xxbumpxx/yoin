@@ -6,6 +6,7 @@ import { AutoGrowTextarea } from "../components/ui/auto-grow-textarea";
 import { Button } from "../components/ui/button";
 import { removeConcertDetailCache } from "./app-cache";
 import { concertErrorText, useCatalogApi } from "./concert-screen-utils";
+import { HistoryBackButton } from "./history-back-button";
 import { NavigationBlocker } from "./navigation-blocker";
 import type { LeaveBlocker } from "./navigation-blocker";
 import { RegistrationError } from "./registration";
@@ -106,7 +107,13 @@ function SetlistForm({ groupId, concertId, data, api }: {
   const session = useSession();
   const action = useAction<"save">();
   const [heading, setHeading] = useState<HTMLHeadingElement | null>(null);
-  const dirty = !sameItems(normalizedItems(rows), savedItems) || pasteText.trim() !== "";
+  const [savedMessage, setSavedMessage] = useState<string | null>(null);
+  const itemsDirty = !sameItems(normalizedItems(rows), savedItems);
+  const dirty = itemsDirty || pasteText.trim() !== "";
+
+  useEffect(() => {
+    if (itemsDirty) setSavedMessage(null);
+  }, [itemsDirty]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -192,6 +199,7 @@ function SetlistForm({ groupId, concertId, data, api }: {
     setVersion(saved.version);
     setMeta({ updatedBy: saved.updatedBy, updatedAt: saved.updatedAt });
     setConflict(null);
+    setSavedMessage("保存しました");
   }
 
   function useOwnItems() {
@@ -208,7 +216,7 @@ function SetlistForm({ groupId, concertId, data, api }: {
 
   return (
     <NavigationBlocker when={dirty}>{(blocker) => (
-    <RegistrationScreen title="セトリ" group header={<SetlistHeader headingRef={setHeading} pending={action.pending} disabled={action.pending || conflict !== null} />}>
+    <RegistrationScreen title="セトリ" group header={<SetlistHeader groupId={groupId} concertId={concertId} headingRef={setHeading} pending={action.pending} disabled={action.pending || conflict !== null || !itemsDirty} />}>
       <form id="setlist-form" method="post" className="space-y-5" onSubmit={(event) => {
         event.preventDefault();
         if (conflict !== null) return;
@@ -220,6 +228,7 @@ function SetlistForm({ groupId, concertId, data, api }: {
             && <p className={detailClass}>最後に保存: {meta.updatedBy}・<time dateTime={meta.updatedAt}>{formatJapanShortDateTime(meta.updatedAt)}</time></p>}
         </div>
         <Notice message={action.message} />
+        <p role="status" className="text-[13px] font-bold text-accent-ink">{savedMessage ?? ""}</p>
         {conflict !== null && <section aria-labelledby="setlist-conflict" className="space-y-4 rounded-2xl bg-accent-soft p-4">
           <div>
             <h2 id="setlist-conflict" className="font-bold text-accent-ink">ほかの変更と重なっています</h2>
@@ -304,17 +313,17 @@ function SetlistForm({ groupId, concertId, data, api }: {
   );
 }
 
-function SetlistHeader({ headingRef, pending, disabled }: {
+function SetlistHeader({ groupId, concertId, headingRef, pending, disabled }: {
+  groupId: string;
+  concertId: string;
   headingRef: (heading: HTMLHeadingElement | null) => void;
   pending: boolean;
   disabled: boolean;
 }) {
   return (
     <div className="grid grid-cols-[44px_1fr_auto] items-center gap-2">
-      <Link to=".." aria-label="戻る" className="grid size-11 place-items-center rounded-full bg-secondary text-secondary-foreground focus-visible:outline-2 focus-visible:outline-ring">
-        <svg aria-hidden="true" viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m15 6-6 6 6 6" /></svg>
-      </Link>
-      <h1 ref={headingRef} tabIndex={-1} className="text-[22px] font-bold focus-visible:outline-none">セトリ</h1>
+      <HistoryBackButton fallback={`/groups/${encodeURIComponent(groupId)}/concerts/${encodeURIComponent(concertId)}`} replaceFallback />
+      <h1 ref={headingRef} tabIndex={-1} className="text-lg font-bold focus-visible:outline-none">セトリ</h1>
       <Button form="setlist-form" type="submit" className="min-w-16 rounded-xl px-3 text-[13px]" aria-busy={pending} disabled={disabled}>
         {pending ? <ActionProgress><span className="sr-only">保存しています</span></ActionProgress> : "保存"}
       </Button>

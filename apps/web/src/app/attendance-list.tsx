@@ -6,7 +6,7 @@ import { Link, useSearchParams } from "react-router";
 import { ConcertArt } from "../components/ui/concert-art";
 import { appQueryKeys, removeSnapshotAttendanceCache } from "./app-cache";
 import { useCatalogApi } from "./concert-screen-utils";
-import { defaultConcertColor } from "./concert-utils";
+import { defaultConcertColor, isJapanDateBeforeToday, pastConcertFade } from "./concert-utils";
 import { HistoryBackButton, myGroupNavigationProps, useMyGroupDestination } from "./my-navigation";
 import type { MyGroupDestination, MyGroupNavigationState } from "./my-navigation";
 import { RegistrationError } from "./registration";
@@ -421,6 +421,7 @@ function AttendanceRow({
       <ConcertArt
         shape="thumbnail"
         artistColor={attendance.artistColor ?? defaultConcertColor}
+        fade={pastConcertFade(attendance.date)}
         className="size-14 shrink-0 rounded-xl"
       />
       <span className="w-12 shrink-0 font-latin text-lg font-extrabold tabular-nums">
@@ -460,10 +461,12 @@ function AttendanceRow({
     );
   }
   if (attendance.groupId !== null && attendance.concertId !== null) {
+    const concertPath = `/groups/${encodeURIComponent(attendance.groupId)}/concerts/${encodeURIComponent(attendance.concertId)}`;
+    const recordPath = `/groups/${encodeURIComponent(attendance.groupId)}/attendances/${encodeURIComponent(attendance.attendanceId)}/record`;
     return (
       <li className={itemClass}>
         <Link
-          to={`/groups/${encodeURIComponent(attendance.groupId)}/concerts/${encodeURIComponent(attendance.concertId)}`}
+          to={!attendance.hasRecord && isJapanDateBeforeToday(attendance.date) ? recordPath : concertPath}
           className={rowClass}
         >
           {body(true)}
