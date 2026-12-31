@@ -100,7 +100,7 @@ function reviewDateFor(row: ConcertRow) {
   const month = Number(row.date.slice(5, 7));
   const day = Number(row.date.slice(8, 10));
   const weekday = japaneseWeekdays[new Date(Date.UTC(year, month - 1, day)).getUTCDay()] ?? "";
-  return `${month}月${day}日（${weekday}）`;
+  return `${year}年${month}月${day}日（${weekday}）`;
 }
 
 function missingField(row: ConcertRow, field: ConcertRowField) {

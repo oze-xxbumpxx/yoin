@@ -6,7 +6,7 @@ import { createMemoryRouter, MemoryRouter, Route, RouterProvider, Routes } from 
 import { AccountProvider } from "../src/app/account-provider";
 import { appQueryKeys } from "../src/app/app-cache";
 import { ConcertTicket } from "../src/app/concert-ticket";
-import { contrastRatio, defaultConcertColor, formatShelfDate, isJapanDateTodayOrBefore, pastConcertFade, shade, ticketTextColor } from "../src/app/concert-utils";
+import { contrastRatio, defaultConcertColor, formatShelfDate, isJapanDateBeforeToday, isJapanDateTodayOrBefore, pastConcertFade, shade, ticketTextColor } from "../src/app/concert-utils";
 import { GroupHome } from "../src/app/home";
 import { memberColor, memberRingGradient } from "../src/app/member-color";
 import type { Concert, ConcertDetail, ConcertListItem, MyAttendanceListItem, PushSubscription, TicketApplication } from "../src/app/registration";
@@ -1159,6 +1159,9 @@ describe("H11 ticket color contrast", () => {
     expect(isJapanDateTodayOrBefore("2027-01-03", now)).toBe(false);
     expect(isJapanDateTodayOrBefore("2027-01-02", Date.parse("2027-01-01T14:59:59.000Z"))).toBe(false);
     expect(isJapanDateTodayOrBefore("2027-01-02", Date.parse("2027-01-01T15:00:00.000Z"))).toBe(true);
+    expect(isJapanDateBeforeToday("2027-01-01", now)).toBe(true);
+    expect(isJapanDateBeforeToday("2027-01-02", now)).toBe(false);
+    expect(isJapanDateBeforeToday("2027-01-02", Date.parse("2027-01-01T15:00:00.000Z"))).toBe(false);
   });
 
   it("shows the year on shelf dates only for other years in Japan time", () => {

@@ -220,6 +220,24 @@ describe("AW-16 自分の参戦の一覧", () => {
     expect(screen.getByText("記録の画面")).toBeTruthy();
   });
 
+  it("公演当日の記録なしの行は公演の画面へつなぐ", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-01T12:00:00+09:00"));
+    const today = attendanceItem({
+      attendanceId: "attendance-today",
+      title: "Today Live",
+      date: "2027-01-01",
+      concertId: "concert-today",
+      hasRecord: false,
+    });
+    renderAttendanceList("/me/attendances", {
+      myAttendances: async (filter: { when?: "upcoming" | "past"; year?: number } = {}) =>
+        filter.when === "upcoming" ? [today] : [],
+    });
+
+    const row = await screen.findByRole("link", { name: /Today Live/u });
+    expect(row.getAttribute("href")).toBe("/groups/group-a/concerts/concert-today");
+  });
+
   it("アーティストごとの画面へのリンクを置く", async () => {
     const view = renderAttendanceList("/me/attendances", {});
     expect(

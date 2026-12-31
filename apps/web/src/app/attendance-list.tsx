@@ -6,7 +6,7 @@ import { Link, useSearchParams } from "react-router";
 import { ConcertArt } from "../components/ui/concert-art";
 import { appQueryKeys, removeSnapshotAttendanceCache } from "./app-cache";
 import { useCatalogApi } from "./concert-screen-utils";
-import { defaultConcertColor, isJapanDateTodayOrBefore, pastConcertFade } from "./concert-utils";
+import { defaultConcertColor, isJapanDateBeforeToday, pastConcertFade } from "./concert-utils";
 import { HistoryBackButton, myGroupNavigationProps, useMyGroupDestination } from "./my-navigation";
 import type { MyGroupDestination, MyGroupNavigationState } from "./my-navigation";
 import { RegistrationError } from "./registration";
@@ -466,7 +466,7 @@ function AttendanceRow({
     return (
       <li className={itemClass}>
         <Link
-          to={!attendance.hasRecord && isJapanDateTodayOrBefore(attendance.date) ? recordPath : concertPath}
+          to={!attendance.hasRecord && isJapanDateBeforeToday(attendance.date) ? recordPath : concertPath}
           className={rowClass}
         >
           {body(true)}
