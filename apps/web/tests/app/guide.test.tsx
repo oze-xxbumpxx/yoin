@@ -134,6 +134,9 @@ describe("guide banner eligibility", () => {
     const banner = await screen.findByRole("region", { name: "はじめての方へ" });
     expect(within(banner).getByText("使い方をまとめました。")).toBeTruthy();
     expect(within(banner).getByRole("link", { name: /読む/u }).getAttribute("href")).toBe("/groups/g/guide");
+    expect(banner.className).toContain("bg-card");
+    expect(banner.className).toContain("border-border");
+    expect(banner.className).not.toContain("bg-accent-soft");
   });
 
   it("keeps the first home content hidden until the guide banner can appear with it", async () => {
@@ -152,7 +155,7 @@ describe("guide banner eligibility", () => {
     groupsRequest.resolve([joinedGroup(2 * 24 * 60 * 60_000)]);
     expect(await screen.findByRole("region", { name: "はじめての方へ" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "いつもの5人" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "次の公演" })).toBeTruthy();
+    expect(screen.getByText("公演はまだありません。")).toBeTruthy();
   });
 
   it("does not show the home banner when the groups cannot be read, and keeps the home", async () => {

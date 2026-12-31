@@ -300,7 +300,7 @@
 | [verification-pipeline/count-escapes](../discussions/verification-pipeline.md) | 設計判断 | 見逃しと誤検知を、どう数えるか | A）機械が数える。見逃しの候補は、マージから14日以内の`fix:`、`fix(`、`Revert`、`revert:`で、同じファイルを1つ以上変えたPRである。ラベル`not-escape`が無い限り数える。規則で見えない分は、任意のIssueも数える。誤検知は、同じコミットで`Quality`が失敗したあと再実行で成功したものと、ラベル`false-positive`である。`size-exception`は数えない。広げる月は、見逃し0件、誤検知率20%以下、`Quality`が失敗したPRが5件以上、見本の見逃し0件である。見逃し0件の判定は、測る月が終わってから14日後にする。月の終わりにマージされたPRも、14日を全部数える。広げるかは持ち主が決める。この段階では変数を作らない | 同じ | 2026-12-05 |
 | [verification-pipeline/guard-tests](../discussions/verification-pipeline.md) | 設計判断 | 安全を守る試験と、行を減らす変更を、自動マージするか | A）自動マージ、レビューの判定、hookを守る試験と`tests/ci/`は対象外にする。ファイルの削除と、試験で削除行が追加行より多い変更は、人がマージする | 同じ | 2026-12-07 |
 
-## AIの仮決定（68件）
+## AIの仮決定（70件）
 
 大関さんが異議なしで承認するか、PRのマージで決定に移るまで、決まったこととして扱わない。
 
@@ -324,7 +324,9 @@
 | [concert-catalog/cc-setlist-leave-dialog-visual](../discussions/concert-catalog.md) | 画面の体験 | セトリの離脱の確かめのポップアップの幅と暗幕をどうするか | A）幅を画面より左右16px狭くし上限24remにし、暗幕は黒60%にする | （推奨で仮に決めた） |  |
 | [concert-catalog/cc-back-direct-fallback](../discussions/concert-catalog.md) | 画面の体験 | 公演と申込を直接開いたとき、「戻る」の行き先をどうするか | A）アプリ内の履歴があるときはその1つ前へ戻し、直接開いたときは申込はその公演へ、公演は公演の一覧へ移す | （推奨で仮に決めた） | 2026-12-28 |
 | [design-fixes/accidental-tap-copy](../discussions/design-fixes.md) | 画面の体験 | 「落選にする」と「送らない」の確かめの文を、どう書くか | A）落選は「落選にするとあとから戻せず、まだ届いていない通知は止まります。」、通知が無ければ「落選にするとあとから戻せません。」、送らないは「「<公演>」の<人>さんの<種類>のリマインドは送られず、あとから戻せません。」にする | （推奨で仮に決めた） | 2026-12-31 |
+| [design-layout/screen-home-invite](../discussions/design-layout.md) | 画面の体験 | 通常時のホームの招待ボタンの位置 | A）通常時は行った公演の下に置く。公演0件のときは見本どおり「公演を追加」の下に置く | （推奨で仮に決めた） | 2026-12-31 |
 | [design-layout/screen-concert-detail-after-extras](../discussions/design-layout.md) | 画面の体験 | 公演のあとの残り部品の置き場所 | A）同行者の知らせは参戦記録の札の直前、人数と名前と参戦の丸いボタンは札の下の段に置く。グッズの入口はチケット申込の下に置き、みんなの参戦記録はグッズの入口の下に置く。みんなの一覧の見出しは、自分の札と区別するため「みんなの参戦記録」にする | （推奨で仮に決めた） | 2026-12-31 |
+| [design-layout/screen-merch-item-edit-back](../discussions/design-layout.md) | 画面の体験 | 品目の編集から数と担当の表示へ戻る操作 | A）「品目を削除」の下に「数と担当へ戻る」を出す | （推奨で仮に決めた） | 2026-12-31 |
 | [first-slice/onboarding-skip](../discussions/first-slice.md) | 画面の体験 | 初回の案内を、飛ばして先に進めるか | A）飛ばせる。通知先が無いあいだは、グループのホームに帯を出し続ける（N-02） | （推奨で仮に決めた） |  |
 | [first-slice/session-length](../discussions/first-slice.md) | アプリの決まり | ログインをどれだけ続けるか | A）365日 | （推奨で仮に決めた） |  |
 | [first-slice/ui-tone](../discussions/first-slice.md) | 画面の体験 | 画面の文言を、です・ます調にするか | A）案内や結果の文はです・ます調、ボタンは短い動詞（「保存」「参加する」） | （推奨で仮に決めた） |  |

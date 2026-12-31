@@ -147,15 +147,18 @@ describe("MW-23 S-16 purchase status", () => {
       putMerchPurchaseStatus,
     });
 
-    const select = await screen.findByLabelText("Tシャツの印") as unknown as HTMLSelectElement;
-    expect(select.value).toBe("");
-    expect(select.querySelector('option[value="clear"]')).toBeNull();
+    const boughtButton = await screen.findByRole("button", { name: "Tシャツの買えた" });
+    const soldOutButton = screen.getByRole("button", { name: "Tシャツの売り切れ" });
+    expect(boughtButton.getAttribute("aria-pressed")).toBe("false");
+    expect(soldOutButton.getAttribute("aria-pressed")).toBe("false");
+    expect(boughtButton.className).toContain("min-h-11");
+    expect(soldOutButton.className).toContain("min-h-11");
     await waitFor(() => expect(store.getSnapshot()).not.toBeNull());
     const queryClient = store.getSnapshot()?.queryClient;
     expect(queryClient).toBeDefined();
     const invalidateQueries = vi.spyOn(queryClient!, "invalidateQueries");
 
-    fireEvent.change(select, { target: { value: "bought" } });
+    fireEvent.click(boughtButton);
 
     await waitFor(() => expect(putMerchPurchaseStatus).toHaveBeenCalledTimes(1));
     expect(putMerchPurchaseStatus).toHaveBeenCalledWith("band", concertId, itemId, { purchaseStatus: "bought" });
@@ -163,7 +166,7 @@ describe("MW-23 S-16 purchase status", () => {
     for (const key of merchInvalidationKeys(store.getSnapshot()!, "band", concertId)) {
       expect(invalidatedKeys).toContainEqual(key);
     }
-    await waitFor(() => expect((screen.getByLabelText("Tシャツの印") as unknown as HTMLSelectElement).value).toBe("bought"));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Tシャツの買えた" }).getAttribute("aria-pressed")).toBe("true"));
   });
 
   it("shows the confirmed status and recalculated total before the reload finishes", async () => {
@@ -176,23 +179,22 @@ describe("MW-23 S-16 purchase status", () => {
     const putMerchPurchaseStatus = vi.fn(async () => ({ itemId, purchaseStatus: "sold_out" as const }));
     renderBuyList({ myMerchPurchases, putMerchPurchaseStatus });
 
-    const select = await screen.findByLabelText("Tシャツの印") as unknown as HTMLSelectElement;
-    fireEvent.change(select, { target: { value: "sold_out" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Tシャツの売り切れ" }));
 
     await waitFor(() => expect(putMerchPurchaseStatus).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(myMerchPurchases).toHaveBeenCalledTimes(2));
     const totals = within(screen.getByRole("region", { name: "合計" }));
     expect(totals.getByText("¥0")).toBeTruthy();
-    expect((screen.getByLabelText("Tシャツの印") as unknown as HTMLSelectElement).value).toBe("sold_out");
+    expect(screen.getByRole("button", { name: "Tシャツの売り切れ" }).getAttribute("aria-pressed")).toBe("true");
 
     reload.resolve(purchaseList({
       items: [purchaseItem({ purchaseStatus: "sold_out" })],
       totalExcludingSoldOut: 0,
     }));
-    await waitFor(() => expect((screen.getByLabelText("Tシャツの印") as unknown as HTMLSelectElement).value).toBe("sold_out"));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Tシャツの売り切れ" }).getAttribute("aria-pressed")).toBe("true"));
   });
 
-  it("puts 売り切れ and 印を外す", async () => {
+  it("puts 売り切れ and pressing the selected button again clears the status", async () => {
     let purchases = purchaseList({ items: [purchaseItem({ purchaseStatus: "bought" })] });
     const putMerchPurchaseStatus = vi.fn(async (_group: string, _concert: string, _item: string, input: MerchPurchaseStatusInput) => {
       purchases = purchaseList({ items: [purchaseItem({ purchaseStatus: input.purchaseStatus })] });
@@ -203,17 +205,35 @@ describe("MW-23 S-16 purchase status", () => {
       putMerchPurchaseStatus,
     });
 
-    const select = await screen.findByLabelText("Tシャツの印") as unknown as HTMLSelectElement;
-    expect(select.value).toBe("bought");
-    expect(select.querySelector('option[value="clear"]')).not.toBeNull();
+    const initialBoughtButton = await screen.findByRole("button", { name: "Tシャツの買えた" });
+    expect(initialBoughtButton.getAttribute("aria-pressed")).toBe("true");
+    expect(initialBoughtButton.className).toContain("bg-status-success");
+    expect(screen.getByRole("button", { name: "Tシャツの売り切れ" }).getAttribute("aria-pressed")).toBe("false");
 
-    fireEvent.change(select, { target: { value: "sold_out" } });
+    fireEvent.click(screen.getByRole("button", { name: "Tシャツの売り切れ" }));
     await waitFor(() => expect(putMerchPurchaseStatus).toHaveBeenCalledWith("band", concertId, itemId, { purchaseStatus: "sold_out" }));
-    await waitFor(() => expect((screen.getByLabelText("Tシャツの印") as unknown as HTMLSelectElement).value).toBe("sold_out"));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Tシャツの売り切れ" }).getAttribute("aria-pressed")).toBe("true"));
+    expect(screen.getByRole("button", { name: "Tシャツの売り切れ" }).className).toContain("bg-status-danger");
 
-    fireEvent.change(screen.getByLabelText("Tシャツの印"), { target: { value: "clear" } });
+    fireEvent.click(screen.getByRole("button", { name: "Tシャツの売り切れ" }));
     await waitFor(() => expect(putMerchPurchaseStatus).toHaveBeenCalledWith("band", concertId, itemId, { purchaseStatus: null }));
-    await waitFor(() => expect((screen.getByLabelText("Tシャツの印") as unknown as HTMLSelectElement).value).toBe(""));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Tシャツの売り切れ" }).getAttribute("aria-pressed")).toBe("false"));
+  });
+
+  it("sends only one update when another button is pressed while the save is pending", async () => {
+    const save = deferred<{ itemId: string; purchaseStatus: "bought" }>();
+    const putMerchPurchaseStatus = vi.fn(() => save.promise);
+    renderBuyList({ putMerchPurchaseStatus });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Tシャツの買えた" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tシャツの売り切れ" }));
+
+    expect(putMerchPurchaseStatus).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Tシャツの買えた" })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "Tシャツの売り切れ" })).toHaveProperty("disabled", true);
+
+    save.resolve({ itemId, purchaseStatus: "bought" });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Tシャツの買えた" })).toHaveProperty("disabled", false));
   });
 
   it("shows an error and does not invalidate the queries when the status update fails", async () => {
@@ -221,13 +241,13 @@ describe("MW-23 S-16 purchase status", () => {
       throw new RegistrationError(500, "internal");
     });
     const { store } = renderBuyList({ putMerchPurchaseStatus });
-    await screen.findByLabelText("Tシャツの印");
+    await screen.findByRole("button", { name: "Tシャツの買えた" });
     await waitFor(() => expect(store.getSnapshot()).not.toBeNull());
     const queryClient = store.getSnapshot()?.queryClient;
     expect(queryClient).toBeDefined();
     const invalidateQueries = vi.spyOn(queryClient!, "invalidateQueries");
 
-    fireEvent.change(screen.getByLabelText("Tシャツの印"), { target: { value: "bought" } });
+    fireEvent.click(screen.getByRole("button", { name: "Tシャツの買えた" }));
 
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(screen.getByText("処理できませんでした。時間をおいて、もう一度お試しください。")).toBeTruthy();
@@ -246,7 +266,7 @@ describe("MW-23 S-16 purchase status", () => {
     });
     renderBuyList({ myMerchPurchases, putMerchPurchaseStatus });
 
-    fireEvent.change(await screen.findByLabelText("Tシャツの印"), { target: { value: "bought" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Tシャツの買えた" }));
 
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("担当か品目が変わったため、印を付けられませんでした。最新の一覧を確かめてください。");

@@ -10,7 +10,7 @@ import { appRoutes } from "../../src/app/routes";
 import { createSessionStore } from "../../src/app/session";
 import { SessionProvider } from "../../src/app/session-provider";
 import { myGroupNavigationState } from "../../src/app/my-navigation";
-import { concertAccount, concertDetail } from "./concert-test-utils";
+import { concertAccount, concertDetail, concertListItem } from "./concert-test-utils";
 
 afterEach(cleanup);
 const origin = window.location.origin;
@@ -719,6 +719,7 @@ describe("AW-21 attendance routes", () => {
     const past = attendanceListItem();
     const { router } = renderApp("/groups/shared", true, catalogApiOverrides({
       groups: async () => [groupEntry("shared")],
+      concerts: async (_groupId: string, when: "upcoming" | "past") => when === "upcoming" ? [concertListItem()] : [],
       myAttendances: async (filter: { when?: "upcoming" | "past"; groupId?: string } = {}) =>
         filter.when === "past" ? [past] : [],
     }));
@@ -735,6 +736,7 @@ describe("AW-21 attendance routes", () => {
     vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-08T10:00:00+09:00"));
     renderApp("/groups/shared", true, catalogApiOverrides({
       groups: async () => [groupEntry("shared")],
+      concerts: async (_groupId: string, when: "upcoming" | "past") => when === "upcoming" ? [concertListItem()] : [],
       ticketApplications: async () => [{
         id: "application-1", concertId: "concert", applicantUserId: "user", saleName: "FC先行", quantity: 1,
         pickupMethod: "smart" as const, status: "applied" as const, displayStatus: "applied" as const,

@@ -142,7 +142,7 @@ describe("GW-10 and GW-11 group selection", () => {
   it("opens the personal group home with the shared home entries", async () => {
     const concert = concertListItem();
     const { router, initialAccountReady } = renderGroupSwitch({
-      concerts: async () => [concert],
+      concerts: async (_groupId: string, when: "upcoming" | "past") => when === "upcoming" ? [concert] : [],
       concert: async (_groupId, concertId) => concertDetail({ id: concertId }),
       concertAttendances: async () => ({ attendances: [], invitedBy: [] }),
       merchSummary: async () => ({ itemCount: 0, myPurchaseCount: 0 }),
@@ -153,7 +153,7 @@ describe("GW-10 and GW-11 group selection", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/groups/personal"));
     expect(readLastGroup("user")).toBe("personal");
     expect((await screen.findByRole("heading", { name: "自分だけ" }))).toBeTruthy();
-    expect(screen.getByRole("link", { name: "＋ 申込を追加" }).getAttribute("href")).toBe(`/groups/personal/ticket-applications/new?concertId=${encodeURIComponent(concert.id)}`);
+    expect(screen.getByRole("link", { name: "＋この公演の申込を追加" }).getAttribute("href")).toBe(`/groups/personal/ticket-applications/new?concertId=${encodeURIComponent(concert.id)}`);
     expect(screen.getByRole("heading", { name: "行った公演" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "公演" }).getAttribute("href")).toBe("/groups/personal/concerts");
 

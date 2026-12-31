@@ -262,7 +262,16 @@ test("S-15: グッズリストと品目の詳細を撮り、欲しい数と担�
   const dialog = page.getByRole("dialog", { name: shirtName });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByLabel("自分の欲しい数")).toHaveValue("1");
+  await expect(dialog.getByLabel("品名")).toBeHidden();
   await captureMobilePrScreen(page, "merch-list-item");
+  await dialog.getByRole("button", { name: "品目を編集" }).click();
+  const editDialog = page.getByRole("dialog", { name: "品目を編集" });
+  await expect(editDialog.getByLabel("品名")).toHaveValue(shirtName);
+  await expect(editDialog.getByRole("button", { name: "保存" })).toBeVisible();
+  await expect(editDialog.getByRole("button", { name: "品目を削除" })).toBeVisible();
+  await captureMobilePrScreen(page, "merch-list-item-edit");
+  await editDialog.getByRole("button", { name: "数と担当へ戻る" }).click();
+  await expect(dialog.getByLabel("自分の欲しい数")).toHaveValue("1");
 
   const requestPath = `/api/groups/${seedOwner.groupId}/concerts/${seeded.concertId}/merch-list/requests/${seeded.shirtId}`;
   const requestResponsePromise = page.waitForResponse((response) => (

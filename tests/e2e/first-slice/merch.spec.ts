@@ -336,6 +336,13 @@ async function closeItemSheet(page: Page, sheet: Locator): Promise<void> {
   await expect(sheet).toBeHidden();
 }
 
+async function openItemEditor(page: Page, sheet: Locator): Promise<Locator> {
+  await sheet.getByRole("button", { name: "品目を編集" }).click();
+  const editor = page.getByRole("dialog", { name: "品目を編集" });
+  await expect(editor.getByLabel("品名")).toBeVisible();
+  return editor;
+}
+
 function requestPath(flow: SharedFlow, itemId: string): string {
   return `/api/groups/${flow.groupId}/concerts/${flow.concertId}/merch-list/requests/${itemId}`;
 }
@@ -585,18 +592,18 @@ test("MX-01: メンバーが数と担当を入れ、オーナーの印が頼ん�
 
   await ownerPage.goto(`${merchUrl}/buy`);
   await expect(ownerPage.getByRole("heading", { name: "買う物", exact: true })).toBeVisible();
-  const firstShirtStatus = ownerPage.getByLabel(`${shirtName}の印`).nth(0);
-  const towelStatus = ownerPage.getByLabel(`${towelName}の印`);
-  await expect(firstShirtStatus).toBeVisible();
-  await expect(towelStatus).toBeVisible();
+  const firstShirtBought = ownerPage.getByRole("button", { name: `${shirtName}の買えた` }).nth(0);
+  const towelSoldOut = ownerPage.getByRole("button", { name: `${towelName}の売り切れ` });
+  await expect(firstShirtBought).toBeVisible();
+  await expect(towelSoldOut).toBeVisible();
   await actAndExpectResponse(ownerPage, "PUT", purchaseStatusPath(flow, firstShirt.id), 200, async () => {
-    await firstShirtStatus.selectOption("bought");
+    await firstShirtBought.click();
   });
-  await expect(firstShirtStatus).toHaveValue("bought");
+  await expect(firstShirtBought).toHaveAttribute("aria-pressed", "true");
   await actAndExpectResponse(ownerPage, "PUT", purchaseStatusPath(flow, towel.id), 200, async () => {
-    await towelStatus.selectOption("sold_out");
+    await towelSoldOut.click();
   });
-  await expect(towelStatus).toHaveValue("sold_out");
+  await expect(towelSoldOut).toHaveAttribute("aria-pressed", "true");
   await blurAndScrollTop(ownerPage);
   await captureMobilePrScreen(ownerPage, "mx01-s16-buy-list");
 
@@ -626,7 +633,8 @@ test("MX-01: 重複品目の削除影響を確かめ、公演編集に消せな�
   await captureMobilePrScreen(page, "mx01-s15-draft-delete-confirm");
   await page.getByRole("button", { name: "やめる" }).click();
   const sheet = await openItemSheet(page, shirtName, 1);
-  await sheet.getByRole("button", { name: "品目を削除" }).click();
+  const editor = await openItemEditor(page, sheet);
+  await editor.getByRole("button", { name: "品目を削除" }).click();
   const confirmation = page.getByRole("alertdialog", { name: "この品目を削除しますか。" });
   await expect(confirmation).toBeVisible();
   await expect(confirmation).toContainText(`${memberName}さん（1点）の欲しい数`);
