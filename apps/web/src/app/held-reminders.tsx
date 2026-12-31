@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router";
 import { Button } from "../components/ui/button";
+import { InlineConfirm } from "../components/ui/inline-confirm";
 import { useAccount } from "./account-provider";
 import type { HeldReminder } from "./registration";
 import {
@@ -107,6 +108,9 @@ function HeldReminderRow({
   const account = useAccount();
   const api = account?.api ?? null;
   const action = useAction<"send" | "cancel">();
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
+  const kindLabel = kindLabels[reminder.kind] ?? reminder.kind;
+  const cancelConfirmationMessage = `「${reminder.concertTitle}」の${reminder.applicantDisplayName}さんの${kindLabel}のリマインドは送られず、あとから戻せません。`;
 
   function decide(decision: "send" | "cancel") {
     if (api === null) return;
@@ -138,7 +142,7 @@ function HeldReminderRow({
         </span>
         <div className="min-w-0 flex-1">
           <p className="font-bold leading-5 wrap-anywhere">
-            {kindLabels[reminder.kind] ?? reminder.kind}
+            {kindLabel}
           </p>
           <p className="mt-1 text-[13px] wrap-anywhere text-muted-foreground">
             {reminder.applicantDisplayName}・{reminder.concertTitle}
@@ -151,32 +155,42 @@ function HeldReminderRow({
           {formatJapanShortDateTime(reminder.sendAt)}
         </time>
       </div>
-      <div className="mt-4 grid grid-cols-2 gap-3">
-        <Button
-          variant="outline"
-          className="w-full"
-          disabled={action.pending}
-          aria-busy={action.pendingAction === "cancel"}
-          onClick={() => decide("cancel")}
-        >
-          {action.pendingAction === "cancel" ? (
-            <ActionProgress>決めています</ActionProgress>
-          ) : (
-            "送らない"
-          )}
-        </Button>
-        <Button
-          className="w-full"
-          disabled={action.pending}
-          aria-busy={action.pendingAction === "send"}
-          onClick={() => decide("send")}
-        >
-          {action.pendingAction === "send" ? (
-            <ActionProgress>決めています</ActionProgress>
-          ) : (
-            "送る"
-          )}
-        </Button>
+      <div className="mt-4">
+        {confirmingCancel ? (
+          <InlineConfirm
+            message={cancelConfirmationMessage}
+            confirmLabel="確定"
+            pending={action.pending && action.pendingAction === "cancel"}
+            pendingLabel={<ActionProgress>確定しています</ActionProgress>}
+            disabled={action.pending}
+            onCancel={() => setConfirmingCancel(false)}
+            onConfirm={() => decide("cancel")}
+          />
+        ) : (
+          <div className="grid grid-cols-2 gap-3">
+            <Button
+              variant="outline"
+              className="w-full"
+              disabled={action.pending}
+              aria-busy={action.pendingAction === "cancel"}
+              onClick={() => setConfirmingCancel(true)}
+            >
+              送らない
+            </Button>
+            <Button
+              className="w-full"
+              disabled={action.pending}
+              aria-busy={action.pendingAction === "send"}
+              onClick={() => decide("send")}
+            >
+              {action.pendingAction === "send" ? (
+                <ActionProgress>決めています</ActionProgress>
+              ) : (
+                "送る"
+              )}
+            </Button>
+          </div>
+        )}
       </div>
       <div className="mt-2">
         <Notice message={action.message} />

@@ -317,6 +317,7 @@
 | [concert-catalog/cc-void-leave-blocker](../discussions/concert-catalog.md) | 設計判断 | Voidの画面遷移で、保存していないセトリをどう守るか | A）Voidアプリの普通の`Router`に合う小さなregistryを足し、アプリ内の遷移は`Navigator`で止める。ブラウザの戻る・進むは履歴の番号と`popstate`で止め、Voidへ届く前に止める | （推奨で仮に決めた） |  |
 | [concert-catalog/cc-setlist-leave-dialog-visual](../discussions/concert-catalog.md) | 画面の体験 | セトリの離脱の確かめのポップアップの幅と暗幕をどうするか | A）幅を画面より左右16px狭くし上限24remにし、暗幕は黒60%にする | （推奨で仮に決めた） |  |
 | [concert-catalog/cc-back-direct-fallback](../discussions/concert-catalog.md) | 画面の体験 | 公演と申込を直接開いたとき、「戻る」の行き先をどうするか | A）アプリ内の履歴があるときはその1つ前へ戻し、直接開いたときは申込はその公演へ、公演は公演の一覧へ移す | （推奨で仮に決めた） | 2026-12-28 |
+| [design-fixes/accidental-tap-copy](../discussions/design-fixes.md) | 画面の体験 | 「落選にする」と「送らない」の確かめの文を、どう書くか | A）落選は「落選にするとあとから戻せず、まだ届いていない通知は止まります。」、通知が無ければ「落選にするとあとから戻せません。」、送らないは「「<公演>」の<人>さんの<種類>のリマインドは送られず、あとから戻せません。」にする | （推奨で仮に決めた） | 2026-12-31 |
 | [first-slice/onboarding-skip](../discussions/first-slice.md) | 画面の体験 | 初回の案内を、飛ばして先に進めるか | A）飛ばせる。通知先が無いあいだは、グループのホームに帯を出し続ける（N-02） | （推奨で仮に決めた） |  |
 | [first-slice/session-length](../discussions/first-slice.md) | アプリの決まり | ログインをどれだけ続けるか | A）365日 | （推奨で仮に決めた） |  |
 | [first-slice/ui-tone](../discussions/first-slice.md) | 画面の体験 | 画面の文言を、です・ます調にするか | A）案内や結果の文はです・ます調、ボタンは短い動詞（「保存」「参加する」） | （推奨で仮に決めた） |  |

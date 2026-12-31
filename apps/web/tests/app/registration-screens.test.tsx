@@ -724,6 +724,46 @@ describe("W02 registration screens", () => {
     expect(requested).not.toContain("/api/groups/band/held-reminders");
   });
 
+  it("asks before deciding not to send a held reminder", async () => {
+    const spring = {
+      id: "reminder-1", applicantDisplayName: "Member", kind: "payment:3h",
+      sendAt: "2027-01-01T09:00:00+09:00", concertTitle: "Spring Live",
+    };
+    const winter = {
+      id: "reminder-2", applicantDisplayName: "Aya", kind: "pickup",
+      sendAt: "2027-01-02T10:00:00+09:00", concertTitle: "Winter Live",
+    };
+    const decideHeldReminder = vi.fn(async () => ({ id: spring.id, status: "canceled", recoverUntil: "2027-01-01T10:00:00+09:00" }));
+    renderApp("/groups/band/held-reminders", {
+      readAccount: async () => ({
+        kind: "registered" as const,
+        user: { userId: "owner", displayName: "Owner", personalGroupId: "personal", canIssueRecoveryLinks: true },
+      }),
+      heldReminders: vi.fn(async () => [spring, winter]),
+      decideHeldReminder,
+    });
+
+    const rowText = await screen.findByText("Member・Spring Live");
+    const row = rowText.closest("li");
+    if (row === null) throw new Error("held reminder row is missing");
+    const rowView = within(row);
+    fireEvent.click(rowView.getByRole("button", { name: "送らない" }));
+    expect(decideHeldReminder).not.toHaveBeenCalled();
+    const message = "「Spring Live」のMemberさんの入金期限（3時間前）のリマインドは送られず、あとから戻せません。";
+    expect(rowView.getByText(message)).toBeTruthy();
+
+    fireEvent.click(rowView.getByRole("button", { name: "やめる" }));
+    expect(decideHeldReminder).not.toHaveBeenCalled();
+    expect(rowView.queryByText(message)).toBeNull();
+    expect(rowView.getByText("Member・Spring Live")).toBeTruthy();
+
+    fireEvent.click(rowView.getByRole("button", { name: "送らない" }));
+    fireEvent.click(rowView.getByRole("button", { name: "確定" }));
+    await waitFor(() => expect(decideHeldReminder).toHaveBeenCalledExactlyOnceWith("band", spring.id, "cancel"));
+    await waitFor(() => expect(screen.queryByText("Member・Spring Live")).toBeNull());
+    expect(screen.getByText("Aya・Winter Live")).toBeTruthy();
+  });
+
   it("keeps the members screen usable when reading held reminders fails", async () => {
     const ownerAccount = async () => ({
       kind: "registered" as const,
