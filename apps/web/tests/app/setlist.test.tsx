@@ -111,6 +111,22 @@ describe("CC13 setlist screen", () => {
     expect(document.activeElement).toBe(editButton);
   });
 
+  it("stays in edit when pasted text is not added before saving", async () => {
+    const saveSetlist = vi.fn(async (_group: string, _concert: string, input: { version: number; items: SetlistItemInput[] }) => setlist(input.items, { version: input.version + 1 }));
+    renderSetlistScreen({ saveSetlist });
+
+    fireEvent.click(await screen.findByRole("button", { name: "曲を追加" }));
+    fireEvent.change(screen.getByLabelText("1曲目の曲名"), { target: { value: "Saved song" } });
+    fireEvent.change(screen.getByLabelText("貼り付け文"), { target: { value: "1. Not added yet" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+
+    await waitFor(() => expect(saveSetlist).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("保存しました"));
+    expect(screen.queryByRole("button", { name: "編集" })).toBeNull();
+    expect((screen.getByLabelText("貼り付け文") as HTMLTextAreaElement).value).toBe("1. Not added yet");
+    expect((screen.getByLabelText("1曲目の曲名") as HTMLTextAreaElement).value).toBe("Saved song");
+  });
+
   it("clears the concert detail cache after saving", async () => {
     const saveSetlist = vi.fn(async (_group: string, _concert: string, input: { version: number; items: SetlistItemInput[] }) => ({
       ...setlist(input.items, { version: input.version + 1 }),

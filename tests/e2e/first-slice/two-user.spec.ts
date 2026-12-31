@@ -682,10 +682,11 @@ test("CX-02: 2人目が貼ったセトリをオーナーが同じ順序とメモ
   await expect(flow.owner.page.getByRole("heading", { name: "セトリ" })).toBeVisible();
   await expect(flow.owner.page.getByRole("button", { name: "編集" })).toBeVisible();
   await expect(flow.owner.page.getByLabel("1曲目の曲名")).toHaveCount(0);
-  await expect(flow.owner.page.getByText("E2E開幕の曲")).toBeVisible();
-  await expect(flow.owner.page.getByText("E2E中盤の曲")).toBeVisible();
-  await expect(flow.owner.page.getByText("E2E最後の曲")).toBeVisible();
-  await expect(flow.owner.page.getByText("アンコール")).toBeVisible();
+  await expect(flow.owner.page.getByRole("region", { name: "曲目" }).getByRole("listitem")).toHaveText([
+    /E2E開幕の曲/u,
+    /E2E中盤の曲/u,
+    /E2E最後の曲.*アンコール/u,
+  ]);
   await capturePrScreen(flow.owner.page, "cx02-owner-setlist");
 });
 

@@ -326,7 +326,7 @@
 | [design-fixes/accidental-tap-copy](../discussions/design-fixes.md) | 画面の体験 | 「落選にする」と「送らない」の確かめの文を、どう書くか | A）落選は「落選にするとあとから戻せず、まだ届いていない通知は止まります。」、通知が無ければ「落選にするとあとから戻せません。」、送らないは「「<公演>」の<人>さんの<種類>のリマインドは送られず、あとから戻せません。」にする | （推奨で仮に決めた） | 2026-12-31 |
 | [design-layout/screen-home-invite](../discussions/design-layout.md) | 画面の体験 | 通常時のホームの招待ボタンの位置 | A）通常時は行った公演の下に置く。公演0件のときは見本どおり「公演を追加」の下に置く | （推奨で仮に決めた） | 2026-12-31 |
 | [design-layout/screen-setlist-empty](../discussions/design-layout.md) | 画面の体験 | セトリが0曲のときの表示 | A）0曲のときは最初から編集の画面を出す | （推奨で仮に決めた） | 2026-12-31 |
-| [design-layout/screen-setlist-save-return](../discussions/design-layout.md) | 画面の体験 | セトリを保存したあとの戻り先 | A）1曲以上保存できたら読む表示に戻し、0曲なら編集の画面に残る | （推奨で仮に決めた） | 2026-12-31 |
+| [design-layout/screen-setlist-save-return](../discussions/design-layout.md) | 画面の体験 | セトリを保存したあとの戻り先 | A）1曲以上保存できたら読む表示に戻し、0曲なら編集の画面に残る。貼り付け欄に追加していない文があるときも編集の画面に残る | （推奨で仮に決めた） | 2026-12-31 |
 | [design-layout/screen-merch-item-edit-back](../discussions/design-layout.md) | 画面の体験 | 品目の編集から数と担当の表示へ戻る操作 | A）「品目を削除」の下に「数と担当へ戻る」を出す | （推奨で仮に決めた） | 2026-12-31 |
 | [first-slice/onboarding-skip](../discussions/first-slice.md) | 画面の体験 | 初回の案内を、飛ばして先に進めるか | A）飛ばせる。通知先が無いあいだは、グループのホームに帯を出し続ける（N-02） | （推奨で仮に決めた） |  |
 | [first-slice/session-length](../discussions/first-slice.md) | アプリの決まり | ログインをどれだけ続けるか | A）365日 | （推奨で仮に決めた） |  |

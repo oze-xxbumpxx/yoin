@@ -220,7 +220,7 @@ function SetlistForm({ groupId, concertId, data, api }: {
     setMeta({ updatedBy: saved.updatedBy, updatedAt: saved.updatedAt });
     setConflict(null);
     setSavedMessage("保存しました");
-    if (saved.items.length > 0) {
+    if (saved.items.length > 0 && pasteText.trim() === "") {
       focusAfterSwitch.current = "read";
       setMode("read");
     }
