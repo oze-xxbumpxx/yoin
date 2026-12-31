@@ -212,9 +212,10 @@ test("形ごとの反応が出て、札の端を押してもクリックが届�
 
   await page.goto(`${origin}/groups/${seeded.groupId}/ticket-applications/new?concertId=${concert}`);
   await expect(page.getByRole("heading", { name: "申込を追加", level: 1 })).toBeVisible();
-  const pickupChoice = page.locator("label", { hasText: "コンビニ発券" });
+  const pickupChoice = page.getByRole("radio", { name: "コンビニ発券" });
+  await pickupChoice.evaluate((element) => element.scrollIntoView({ block: "center" }));
   await holdPress(page, pickupChoice);
-  await expect(pickupChoice).toHaveAttribute("data-tapped-kind", "filled");
+  await expect(pickupChoice).toHaveAttribute("data-tapped-kind", "row");
   await page.mouse.up();
 
   await page.goto(`${origin}/groups/${seeded.groupId}/concerts/${concert}/merch-drafts/new`);

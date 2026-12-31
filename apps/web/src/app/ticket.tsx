@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 import { Link, useNavigate, useNavigationType, useParams, useSearchParams } from "react-router";
 import { Button } from "../components/ui/button";
+import { SegmentedControl } from "../components/ui/segmented-control";
 import { InlineConfirm } from "../components/ui/inline-confirm";
 import { ConcertArt } from "../components/ui/concert-art";
 import { StatusBadge } from "../components/ui/status-badge";
@@ -124,7 +125,7 @@ export function NewTicketApplicationScreen() {
 const applicationFormSteps = ["内容", "日付", "確認"] as const;
 const ticketFieldClass = "mt-2 block min-h-12 w-full min-w-0 rounded-[12px] border border-input bg-secondary px-4 text-base font-normal shadow-inner focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-invalid:border-destructive";
 const ticketLabelClass = "block min-w-0 text-[13px] font-bold";
-const ticketChoiceClass = "flex min-h-11 cursor-pointer items-center justify-center rounded-[12px] border px-1 text-center text-[13px] font-bold max-[359px]:text-[11px] focus-within:outline-2 focus-within:outline-ring";
+const notificationTargetLinkClass = "mt-0.5 inline-flex min-h-11 items-center font-bold text-accent-ink underline";
 const hourMs = 60 * 60_000;
 const dayMs = 24 * hourMs;
 
@@ -330,27 +331,26 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
             <div><h2 ref={stepHeadingRef} tabIndex={-1} id="ticket-form-basic" className="text-[15px] font-bold focus-visible:outline-2 focus-visible:outline-ring">受付の内容</h2></div>
             <label className={ticketLabelClass}>受付名<input className={ticketFieldClass} value={saleName} maxLength={100} placeholder="例: FC先行" onChange={(event) => setSaleName(event.currentTarget.value)} /></label>
             <label className={ticketLabelClass}>枚数<input className={ticketFieldClass} type="number" min={1} max={99} inputMode="numeric" value={quantity} onChange={(event) => setQuantity(event.currentTarget.value)} required /></label>
+            <label className={ticketLabelClass}>座席・整理番号<input className={ticketFieldClass} value={seatOrEntryNumber} maxLength={200} placeholder="分かっていれば入力" onChange={(event) => setSeatOrEntryNumber(event.currentTarget.value)} /></label>
             <fieldset>
               <legend className="text-[13px] font-bold">受取方法</legend>
-              <div className="mt-2 grid grid-cols-2 gap-2">
-                {([["convenience", "コンビニ発券"], ["smart", "スマチケ"]] as const).map(([value, label]) => <label key={value}
-                  data-press-kind="filled"
-                  className={`${ticketChoiceClass} ${pickupMethod === value ? "border-accent bg-accent text-accent-foreground" : "border-transparent bg-secondary"}`}>
-                  <input type="radio" name="pickup-method" className="sr-only" checked={pickupMethod === value} onChange={() => setPickupMethod(value)} />
-                  {label}
-                </label>)}
-              </div>
+              <SegmentedControl
+                className="mt-2"
+                label="受取方法"
+                options={[{ value: "convenience", label: "コンビニ発券" }, { value: "smart", label: "スマチケ" }]}
+                value={pickupMethod}
+                onValueChange={setPickupMethod}
+              />
             </fieldset>
             {initial === null && <fieldset>
               <legend className="text-[13px] font-bold">今の状態</legend>
-              <div className="mt-2 grid grid-cols-2 gap-2">
-                {([["applied", "申込済み"], ["won", "当選"]] as const).map(([value, label]) => <label key={value}
-                  data-press-kind="filled"
-                  className={`${ticketChoiceClass} ${status === value ? "border-accent bg-accent text-accent-foreground" : "border-transparent bg-secondary"}`}>
-                  <input type="radio" name="ticket-status" className="sr-only" checked={status === value} onChange={() => setStatus(value)} />
-                  {label}
-                </label>)}
-              </div>
+              <SegmentedControl
+                className="mt-2"
+                label="今の状態"
+                options={[{ value: "applied", label: "申込済み" }, { value: "won", label: "当選" }]}
+                value={status}
+                onValueChange={setStatus}
+              />
             </fieldset>}
           </section>}
           {step === 1 && <section aria-labelledby="ticket-form-dates" className="space-y-3 rounded-2xl bg-card p-4">
@@ -371,13 +371,13 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
           </section>}
           {step === 2 && <section aria-labelledby="ticket-form-review" className="space-y-3 rounded-2xl bg-card p-4">
             <div><h2 ref={stepHeadingRef} tabIndex={-1} id="ticket-form-review" className="text-[15px] font-bold focus-visible:outline-2 focus-visible:outline-ring">確認</h2></div>
-            <label className={ticketLabelClass}>座席・整理番号<input className={ticketFieldClass} value={seatOrEntryNumber} maxLength={200} placeholder="分かっていれば入力" onChange={(event) => setSeatOrEntryNumber(event.currentTarget.value)} /></label>
             <dl className="grid gap-2 rounded-2xl bg-secondary p-3 text-[13px]">
               {([
                 ["受付名", saleName.trim() === "" ? "未入力" : saleName.trim()],
                 ["枚数", quantity.trim() !== "" && Number.isFinite(Number(quantity)) ? String(Number(quantity)) : "未入力"],
                 ["受取方法", pickupMethod === "convenience" ? "コンビニ発券" : "スマチケ"],
                 ["状態", ticketStatusLabels[previewStatus]],
+                ["座席・整理番号", seatOrEntryNumber.trim() === "" ? "未入力" : seatOrEntryNumber.trim()],
               ] as const).map(([label, value]) => <div key={label} className="flex justify-between gap-3">
                 <dt className="shrink-0 text-muted-foreground">{label}</dt><dd className="min-w-0 text-right font-bold wrap-anywhere">{value}</dd>
               </div>)}
@@ -861,7 +861,7 @@ function DistributionSheetHeader({ titleDetail, savePending, closeButtonRef, onC
         </div>
         <div className="grid shrink-0 justify-items-end gap-1">
           <p className="max-w-36 truncate text-[13px] font-bold text-muted-foreground">{titleDetail}</p>
-          <button ref={closeButtonRef} type="button" aria-label="閉じる" disabled={savePending} onClick={onClose} className="grid size-8 place-items-center rounded-full bg-secondary text-xl leading-none focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50">
+          <button ref={closeButtonRef} type="button" aria-label="閉じる" disabled={savePending} onClick={onClose} className="grid size-11 place-items-center rounded-full bg-secondary text-xl leading-none focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50">
             <span aria-hidden="true">×</span>
           </button>
         </div>
@@ -1420,7 +1420,7 @@ function DeadlineAndReminders({ application, pushSubscriptions }: {
         // 通知先が無いのに「通知します」とだけ出すと、届くと思って期限を逃す。
         const withTargetLink = (text: ReactNode) => pushSubscriptions === null || healthyPushDevice ? text : <>
           <span className="block">{text}</span>
-          <Link to={`/groups/${groupId}/push`} className="mt-0.5 inline-block font-bold underline">通知先を登録すると届きます</Link>
+          <Link to={`/groups/${groupId}/push`} className={notificationTargetLinkClass}>通知先を登録すると届きます</Link>
         </>;
         let reminderText: ReactNode = null;
         if (application.reminders !== undefined) {
@@ -1429,7 +1429,7 @@ function DeadlineAndReminders({ application, pushSubscriptions }: {
             reminderText = reminders.every((reminder) => reminder.status === "scheduled") && reminders.length === 2
               ? <>
                 <span className="block">前日20:00と3時間前に通知します。</span>
-                <Link to={`/groups/${groupId}/push`} className="mt-0.5 inline-block font-bold underline">
+                <Link to={`/groups/${groupId}/push`} className={notificationTargetLinkClass}>
                   {healthyPushDevice ? "通知が届きます" : "通知先を登録すると届きます"}
                 </Link>
               </>
@@ -1456,7 +1456,9 @@ function DeadlineAndReminders({ application, pushSubscriptions }: {
           <div className="flex min-w-0 flex-1 items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="font-bold">{row.label}</p>
-              {reminderText !== null && <p className={`mt-1 text-[13px] ${scheduled ? "text-accent-ink" : "text-muted-foreground"}`}>{reminderText}</p>}
+              {reminderText !== null && <p className="mt-1 text-[13px] text-muted-foreground">
+                {scheduled ? <span className="flex items-start gap-1.5"><BellIcon className="mt-0.5 size-4 shrink-0" /><span className="min-w-0">{reminderText}</span></span> : reminderText}
+              </p>}
             </div>
             <p className="shrink-0 font-latin text-[15px] font-bold tabular-nums">{row.at === null ? "—" : <time dateTime={row.at}>{formatJapanShortDateTime(row.at)}</time>}</p>
           </div>
