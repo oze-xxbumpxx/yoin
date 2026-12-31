@@ -184,7 +184,7 @@ test("S-16: 担当の品目が無いときは空の案内を表示する", async
   const { origin } = voidServerInfo();
 
   await page.goto(`${origin}/groups/${groupId}/concerts/${concert}/merch/buy`);
-  await expect(page.getByRole("heading", { name: "買う物はありません" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "買う物は、まだありません" })).toBeVisible();
   await expect(page.getByText("購入を担当する品目がここに並びます。")).toBeVisible();
   await captureMobilePrScreen(page, "merch-buy-list-empty");
 });

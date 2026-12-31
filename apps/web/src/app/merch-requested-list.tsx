@@ -159,7 +159,7 @@ function RequestedListContent({ items, total, unpricedCount, imagesPaused }: Req
       <section aria-labelledby="requested-merch-heading" className="grid gap-4">
         <h2 id="requested-merch-heading" className="text-[15px] font-bold">自分が頼んだ物</h2>
         {items.length === 0
-          ? <EmptyState icon={<RequestedListEmptyIcon />} title="頼んだ物はありません" description="自分が頼んだ品目がここに並びます。" />
+          ? <EmptyState icon={<RequestedListEmptyIcon />} title="頼んだ物は、まだありません" description="自分が頼んだ品目がここに並びます。" />
           : (
             <ul className="overflow-hidden rounded-2xl bg-card">
               {items.map((item, index) => (
@@ -205,7 +205,7 @@ function MerchRequestedListContent() {
 
   return (
     <RegistrationScreen title="頼んだ物" group header={<MerchRequestedHeader groupId={groupId} concertId={concertId} />}>
-      {pending && <p className="text-[13px] text-muted-foreground">読み込んでいます</p>}
+      {pending && <p className="text-[13px] text-muted-foreground">読み込んでいます。</p>}
       {!pending && error !== null && <Notice message={requestedListErrorMessage(error)} />}
       {!pending && error === null && listQuery.data !== undefined && requestedQuery.data !== undefined && (
         <RequestedListContent

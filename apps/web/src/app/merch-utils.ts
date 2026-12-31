@@ -27,7 +27,7 @@ export function merchItemInitial(name: string) {
 }
 
 export function merchImagesPausedMessage() {
-  return "今月は画像を表示できません";
+  return "今月は写真を表示できません";
 }
 
 export function parseMerchPrice(value: string): { price: number | null; error: string | null } {

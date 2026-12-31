@@ -164,6 +164,6 @@ describe("merch display utils", () => {
     expect(formatMerchTotalQuantity(3)).toBe("欲しい数 3");
     expect(merchItemInitial(" タオル")).toBe("タ");
     expect(merchItemInitial("😀グッズ")).toBe("😀");
-    expect(merchImagesPausedMessage()).toBe("今月は画像を表示できません");
+    expect(merchImagesPausedMessage()).toBe("今月は写真を表示できません");
   });
 });
