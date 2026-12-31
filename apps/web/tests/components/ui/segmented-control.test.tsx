@@ -15,12 +15,14 @@ describe("SegmentedControl", () => {
     render(<SegmentedControl label="公演の期間" options={options} value="upcoming" onValueChange={() => undefined} />);
     const group = screen.getByRole("radiogroup", { name: "公演の期間" });
     expect(group.className).toContain("grid-cols-2");
-    expect(group.className).toContain("bg-secondary");
+    expect(group.className).toContain("bg-card");
     const upcoming = screen.getByRole("radio", { name: "これから" });
     const past = screen.getByRole("radio", { name: "過去" });
     expect(upcoming.getAttribute("aria-checked")).toBe("true");
     expect(past.getAttribute("aria-checked")).toBe("false");
     expect(upcoming.className).toContain("bg-border");
+    expect(upcoming.className).toContain("shadow-[inset_0_0_0_1px_var(--field-line)]");
+    expect(past.className).not.toContain("shadow-[inset_0_0_0_1px_var(--field-line)]");
     expect(upcoming.tabIndex).toBe(0);
     expect(past.tabIndex).toBe(-1);
   });

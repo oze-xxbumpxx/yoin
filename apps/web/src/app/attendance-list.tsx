@@ -1,4 +1,6 @@
 import { Button } from "../components/ui/button";
+import { SegmentedControl } from "../components/ui/segmented-control";
+import { cn } from "../components/ui/utils";
 import { StatusBadge } from "../components/ui/status-badge";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
@@ -38,8 +40,17 @@ const validYear = /^\d{4}$/u;
 const japaneseWeekdays = ["日", "月", "火", "水", "木", "金", "土"] as const;
 const rowClass =
   "flex min-h-[88px] min-w-0 items-center gap-3 px-4 py-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring";
-const yearButtonClass =
-  "min-h-11 shrink-0 rounded-full px-2 font-latin text-[15px] font-bold text-muted-foreground aria-pressed:bg-secondary aria-pressed:px-4 aria-pressed:text-foreground focus-visible:outline-2 focus-visible:outline-ring";
+const yearButtonBaseClass =
+  "grid min-h-11 shrink-0 place-items-center rounded-full px-4 font-latin text-[15px] font-bold tabular-nums focus-visible:outline-2 focus-visible:outline-ring";
+
+function yearButtonClass(selected: boolean) {
+  return cn(
+    yearButtonBaseClass,
+    selected
+      ? "bg-border text-foreground shadow-[inset_0_0_0_1px_var(--field-line)]"
+      : "bg-card text-muted-foreground hover:text-foreground",
+  );
+}
 
 function AttendanceListHeader({ destination }: { destination: MyGroupDestination }) {
   const fallback = destination.groupId === null || destination.groupId === undefined
@@ -201,28 +212,15 @@ function AttendanceListContent() {
       ))}
       <LoadError message={loadError} onRetry={() => void attendancesQuery.refetch()} />
       <div className="grid gap-3">
-        <div
-          role="group"
-          aria-label="参戦の時期"
-          className="grid grid-cols-2 gap-1 rounded-xl bg-card p-1"
-        >
-          <button
-            type="button"
-            aria-pressed={tab === "upcoming"}
-            onClick={() => selectTab("upcoming")}
-            className="min-h-12 rounded-[10px] px-4 text-[15px] font-bold text-muted-foreground aria-pressed:bg-secondary aria-pressed:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-          >
-            これから
-          </button>
-          <button
-            type="button"
-            aria-pressed={tab === "past"}
-            onClick={() => selectTab("past")}
-            className="min-h-12 rounded-[10px] px-4 text-[15px] font-bold text-muted-foreground aria-pressed:bg-secondary aria-pressed:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-          >
-            行った
-          </button>
-        </div>
+        <SegmentedControl
+          label="参戦の時期"
+          value={tab}
+          onValueChange={selectTab}
+          options={[
+            { value: "upcoming", label: "これから" },
+            { value: "past", label: "行った" },
+          ]}
+        />
         <Link
           to="/me/artist-summary"
           state={groupDestination.navigationState}
@@ -330,12 +328,12 @@ function PastAttendances({
               </button>
             ))}
           </div>}
-          <div id="attendance-year-filter" className="flex gap-12 overflow-x-auto px-1 pb-1">
+          <div id="attendance-year-filter" className="flex gap-2 overflow-x-auto px-1 pb-1">
             <button
               type="button"
               aria-pressed={selectedYear === null}
               onClick={() => chooseYear(null)}
-              className={yearButtonClass}
+              className={yearButtonClass(selectedYear === null)}
             >
               すべて
             </button>
@@ -345,7 +343,7 @@ function PastAttendances({
                 type="button"
                 aria-pressed={selectedYear === year}
                 onClick={() => chooseYear(year)}
-                className={yearButtonClass}
+                className={yearButtonClass(selectedYear === year)}
               >
                 {year}
               </button>

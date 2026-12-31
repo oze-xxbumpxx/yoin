@@ -631,7 +631,7 @@ describe("AW-21 attendance routes", () => {
     let navigation = await screen.findByRole("navigation", { name: "グループのナビゲーション" });
     expect(within(navigation).getByRole("link", { name: "ホーム" }).getAttribute("href")).toBe("/groups/origin");
 
-    fireEvent.click(screen.getByRole("button", { name: "これから" }));
+    fireEvent.click(screen.getByRole("radio", { name: "これから" }));
     await waitFor(() => expect(router.state.location.search).toBe("?tab=upcoming"));
     expect(router.state.location.state).toEqual(myGroupNavigationState("origin"));
 
