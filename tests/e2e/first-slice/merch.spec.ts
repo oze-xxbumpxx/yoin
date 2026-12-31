@@ -553,7 +553,7 @@ test("MX-01: オーナーが同じ画像から品目を切り抜き、写真な�
   expectLocalR2Persistence(imageBody);
 
   await page.goto(flow.concertUrl);
-  await expect(page.getByRole("link", { name: "グッズ、品目4件、買う物0件" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "グッズ、品目4件" })).toBeVisible();
   await blurAndScrollTop(page);
   await captureMobilePrScreen(page, "mx01-s07-merch-entry");
 });

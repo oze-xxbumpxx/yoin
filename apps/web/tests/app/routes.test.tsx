@@ -268,7 +268,7 @@ describe("W01 routes and return paths", () => {
     expect((await screen.findByRole("heading", { name: "セトリ" }))).toBeTruthy();
     expect(router.state.location.pathname).toBe(`${detailPath}/setlist`);
 
-    fireEvent.click(screen.getByRole("link", { name: "戻る" }));
+    fireEvent.click(screen.getByRole("button", { name: "戻る" }));
     await waitFor(() => expect(router.state.location.pathname).toBe(detailPath));
     expect((await screen.findByRole("heading", { name: "Spring Live" }))).toBeTruthy();
   });

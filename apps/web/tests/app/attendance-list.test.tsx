@@ -45,6 +45,10 @@ function renderAttendanceList(
         path: "/groups/:groupId/concerts/:concertId",
         element: <div>公演の画面</div>,
       },
+      {
+        path: "/groups/:groupId/attendances/:attendanceId/record",
+        element: <div>記録の画面</div>,
+      },
     ],
     { initialEntries: [path] },
   );
@@ -125,6 +129,7 @@ function snapshotAttendance(
 
 describe("AW-16 自分の参戦の一覧", () => {
   it("2つのグループの参戦をこれからと行ったに分け、グループのある行を公演の画面へつなぐ", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-01T12:00:00+09:00"));
     const upcomingA = attendanceItem({
       title: "Next A",
       venueName: "Venue A",
@@ -144,6 +149,7 @@ describe("AW-16 自分の参戦の一覧", () => {
       title: "Past A",
       date: "2026-12-20",
       concertId: "concert-past",
+      hasRecord: true,
     });
     const myAttendances = vi.fn(
       async (filter: { when?: "upcoming" | "past"; year?: number } = {}) =>
@@ -161,6 +167,7 @@ describe("AW-16 自分の参戦の一覧", () => {
     ).toBe("true");
     const nextA = screen.getByRole("link", { name: /Next A/u });
     expect(nextA).toBeTruthy();
+    expect(nextA.getAttribute("href")).toBe("/groups/group-a/concerts/concert-1");
     expect(within(nextA).getByText("2027")).toBeTruthy();
     expect(screen.getByRole("link", { name: /Next B/u })).toBeTruthy();
     expect(screen.getByText("Group A")).toBeTruthy();
@@ -184,6 +191,33 @@ describe("AW-16 自分の参戦の一覧", () => {
       ),
     );
     expect(screen.getByText("公演の画面")).toBeTruthy();
+  });
+
+  it("記録なしの行を記録の画面へつなぎ、過去の公演の絵を薄める", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-01T12:00:00+09:00"));
+    const past = attendanceItem({
+      attendanceId: "attendance-no-record",
+      title: "No Record Live",
+      date: "2026-12-20",
+      concertId: "concert-no-record",
+      hasRecord: false,
+    });
+    const view = renderAttendanceList("/me/attendances?tab=past", {
+      myAttendances: async (filter: { when?: "upcoming" | "past"; year?: number } = {}) =>
+        filter.when === "past" ? [past] : [],
+    });
+
+    const row = await screen.findByRole("link", { name: /No Record Live/u });
+    expect(row.getAttribute("href")).toBe("/groups/group-a/attendances/attendance-no-record/record");
+    expect(row.querySelector("[data-slot=concert-art-fade]")).not.toBeNull();
+
+    fireEvent.click(row);
+    await waitFor(() =>
+      expect(view.router.state.location.pathname).toBe(
+        "/groups/group-a/attendances/attendance-no-record/record",
+      ),
+    );
+    expect(screen.getByText("記録の画面")).toBeTruthy();
   });
 
   it("アーティストごとの画面へのリンクを置く", async () => {

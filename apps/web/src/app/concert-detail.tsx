@@ -8,7 +8,7 @@ import { StatusBadge } from "../components/ui/status-badge";
 import type { StatusBadgeTone } from "../components/ui/status-badge";
 import { useAccount } from "./account-provider";
 import { appQueryKeys, removeAttendanceCache } from "./app-cache";
-import { concertColor, ticketTextColor } from "./concert-utils";
+import { concertColor, pastConcertFade, ticketTextColor } from "./concert-utils";
 import { concertErrorText, useCatalogApi } from "./concert-screen-utils";
 import { HistoryBackButton } from "./history-back-button";
 import { memberColor } from "./member-color";
@@ -323,14 +323,20 @@ function ConcertEntryLink({ to, label, detail, icon }: { to: string; label: stri
 }
 
 function MerchEntryLink({ summary }: { summary: MerchSummary | null }) {
-  const label = summary === null ? "グッズ" : `グッズ、品目${summary.itemCount}件、買う物${summary.myPurchaseCount}件`;
+  const details = summary === null
+    ? []
+    : [
+      summary.itemCount > 0 ? `品目${summary.itemCount}件` : null,
+      summary.myPurchaseCount > 0 ? `買う物${summary.myPurchaseCount}件` : null,
+    ].filter((detail): detail is string => detail !== null);
+  const label = details.length === 0 ? "グッズ" : `グッズ、${details.join("、")}`;
   return (
     <Link to="merch" aria-label={label} className={concertEntryLinkClass}>
       <MerchEntryIcon />
       <span className="min-w-0 flex-1">
         <span className="block font-bold whitespace-nowrap">グッズ</span>
-        {summary !== null && <span className="mt-0.5 block text-[12px] leading-4 text-muted-foreground">{summary.itemCount}件</span>}
-        {summary !== null && <span className="mt-0.5 block text-[12px] leading-4 text-muted-foreground">買う物{summary.myPurchaseCount}件</span>}
+        {summary !== null && summary.itemCount > 0 && <span className="mt-0.5 block text-[12px] leading-4 text-muted-foreground">{summary.itemCount}件</span>}
+        {summary !== null && summary.myPurchaseCount > 0 && <span className="mt-0.5 block text-[12px] leading-4 text-muted-foreground">買う物{summary.myPurchaseCount}件</span>}
       </span>
       <ChevronRightIcon />
     </Link>
@@ -382,7 +388,7 @@ function ConcertOverview({ concert, daysRemaining, seat }: { concert: ConcertDet
   const hasTime = concert.doorsOpenAt !== null || concert.startsAt !== null;
   return (
     <section aria-label="公演の概要" className="overflow-hidden rounded-2xl bg-card">
-      <ConcertArt shape="banner" artistColor={concertColor(concert)} overlay className="h-auto rounded-b-none">
+      <ConcertArt shape="banner" artistColor={concertColor(concert)} overlay fade={pastConcertFade(concert.date)} className="h-auto rounded-b-none">
         <div className="flex min-h-[140px] flex-col justify-between gap-5 p-4">
           <div className="flex min-h-6 items-center justify-between gap-3">
             <p className="flex items-center gap-2 font-latin text-[13px] font-extrabold tracking-[0.14em] text-white/90">
@@ -422,9 +428,9 @@ function ConcertOverview({ concert, daysRemaining, seat }: { concert: ConcertDet
           <p className={detailClass}>ツアー</p>
           <p className="mt-1 font-bold wrap-anywhere">{tour.name}</p>
           {merchSalesInfo !== null && <p className="mt-2 text-[13px]">グッズ販売: {merchSalesInfo}</p>}
-          {tourOfficialUrl !== null && <a href={tourOfficialUrl} className="mt-1 flex min-h-11 items-center font-bold text-accent-ink focus-visible:outline-2 focus-visible:outline-ring">ツアーの公式サイト</a>}
+          {tourOfficialUrl !== null && <a href={tourOfficialUrl} className="mt-1 inline-flex min-h-11 items-center gap-1 font-bold text-accent-ink focus-visible:outline-2 focus-visible:outline-ring">ツアーの公式サイト<ExternalLinkIcon /></a>}
         </div>}
-        {concert.officialUrl !== null && <a href={concert.officialUrl} className="block rounded-xl bg-secondary px-4 py-3 font-bold text-accent-ink focus-visible:outline-2 focus-visible:outline-ring">公式サイト</a>}
+        {concert.officialUrl !== null && <a href={concert.officialUrl} className="inline-flex min-h-11 items-center gap-1 font-bold text-accent-ink focus-visible:outline-2 focus-visible:outline-ring">公式サイト<ExternalLinkIcon /></a>}
       </div>
     </section>
   );
@@ -466,6 +472,10 @@ function TicketApplicationRow({ application }: { application: TicketApplication 
 
 function ChevronRightIcon() {
   return <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5 shrink-0 text-muted-foreground" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 6 6 6-6 6" /></svg>;
+}
+
+function ExternalLinkIcon() {
+  return <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 5h5v5" /><path d="M19 5 10 14" /><path d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5" /></svg>;
 }
 
 function PencilIcon({ className = "size-5" }: { className?: string }) {

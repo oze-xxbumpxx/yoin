@@ -6,7 +6,7 @@ import { createMemoryRouter, MemoryRouter, Route, RouterProvider, Routes } from 
 import { AccountProvider } from "../src/app/account-provider";
 import { appQueryKeys } from "../src/app/app-cache";
 import { ConcertTicket } from "../src/app/concert-ticket";
-import { contrastRatio, defaultConcertColor, formatShelfDate, pastConcertFade, shade, ticketTextColor } from "../src/app/concert-utils";
+import { contrastRatio, defaultConcertColor, formatShelfDate, isJapanDateTodayOrBefore, pastConcertFade, shade, ticketTextColor } from "../src/app/concert-utils";
 import { GroupHome } from "../src/app/home";
 import { memberColor, memberRingGradient } from "../src/app/member-color";
 import type { Concert, ConcertDetail, ConcertListItem, MyAttendanceListItem, PushSubscription, TicketApplication } from "../src/app/registration";
@@ -975,7 +975,7 @@ describe("行った公演の半券", () => {
     vi.useRealTimers();
   });
 
-  it("AW-14 marks attendances without a record and links tickets to their concerts", async () => {
+  it("AW-14 marks attendances without a record and links them to the record form", async () => {
     renderHomeWithAttendances([
       attendance({ attendanceId: "attendance-no-record", title: "記録なしの公演", concertId: pastConcert.id, hasRecord: false }),
       attendance({ attendanceId: "attendance-recorded", title: "記録ありの公演", date: "2026-10-02", concertId: pastConcert.id, hasRecord: true }),
@@ -984,7 +984,9 @@ describe("行った公演の半券", () => {
     const shelf = screen.getByRole("region", { name: "行った公演" });
     const noRecord = within(shelf).getByText("記録なしの公演");
     expect(within(shelf).getByText("記録を書く")).toBeTruthy();
-    expect(noRecord.closest("a")?.getAttribute("href")).toBe(`/groups/g/concerts/${pastConcert.id}`);
+    expect(noRecord.closest("a")?.getAttribute("href")).toBe("/groups/g/attendances/attendance-no-record/record");
+    const recorded = within(shelf).getByText("記録ありの公演");
+    expect(recorded.closest("a")?.getAttribute("href")).toBe(`/groups/g/concerts/${pastConcert.id}`);
     expect(within(shelf).getByRole("link", { name: /すべて見る/u }).getAttribute("href")).toBe("/me/attendances?tab=past");
   });
 
@@ -1153,6 +1155,10 @@ describe("H11 ticket color contrast", () => {
     expect(pastConcertFade("2025-01-02", now)).toBe(0.7);
     expect(pastConcertFade("2027-01-01", Date.parse("2027-01-01T14:59:59.000Z"))).toBe(0);
     expect(pastConcertFade("2027-01-01", Date.parse("2027-01-01T15:00:00.000Z"))).toBeCloseTo(1 / 365);
+    expect(isJapanDateTodayOrBefore("2027-01-02", now)).toBe(true);
+    expect(isJapanDateTodayOrBefore("2027-01-03", now)).toBe(false);
+    expect(isJapanDateTodayOrBefore("2027-01-02", Date.parse("2027-01-01T14:59:59.000Z"))).toBe(false);
+    expect(isJapanDateTodayOrBefore("2027-01-02", Date.parse("2027-01-01T15:00:00.000Z"))).toBe(true);
   });
 
   it("shows the year on shelf dates only for other years in Japan time", () => {

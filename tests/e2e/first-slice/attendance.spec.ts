@@ -208,10 +208,21 @@ test("AX-01: 2人で参戦と同行者の知らせを通し、参戦の画面を
   await expect(ownerPage.locator(".status-bar-cover")).toHaveCSS("height", "12px");
   await capturePrScreen(ownerPage, "attendance-e2e-shelf-ticket");
 
+  const shelfCard = shelf.getByRole("link", { name: new RegExp(yesterdayTitle, "u") });
+  await expect(shelfCard).toHaveAttribute("href", new RegExp(`/groups/${groupId}/attendances/[^/]+/record$`, "u"));
+  await shelfCard.click();
+  await expect(ownerPage).toHaveURL(new RegExp(`/groups/${groupId}/attendances/[^/]+/record$`, "u"));
+  await expect(ownerPage.getByRole("heading", { name: yesterdayTitle })).toBeVisible();
+  await capturePrScreen(ownerPage, "attendance-e2e-record-shortcut");
+  await ownerPage.goBack();
+  await expect(ownerPage.getByRole("heading", { name: groupName })).toBeVisible();
+  await expect(shelf.getByText(yesterdayTitle)).toBeVisible();
+
   await shelf.getByRole("link", { name: "すべて見る（1）" }).click();
   await expect(ownerPage).toHaveURL(/\/me\/attendances\?tab=past$/u);
   await expect(ownerPage.getByRole("heading", { name: "自分の参戦" })).toBeVisible();
-  await expect(ownerPage.getByRole("link", { name: new RegExp(yesterdayTitle, "u") })).toBeVisible();
+  await expect(ownerPage.getByRole("link", { name: new RegExp(yesterdayTitle, "u") }))
+    .toHaveAttribute("href", new RegExp(`/groups/${groupId}/attendances/[^/]+/record$`, "u"));
   await capturePrScreen(ownerPage, "attendance-e2e-my-attendances");
 
   await ownerPage.getByRole("link", { name: "アーティストごとに見る" }).click();

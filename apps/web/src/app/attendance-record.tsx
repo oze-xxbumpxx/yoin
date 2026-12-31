@@ -8,7 +8,7 @@ import { ConcertArt } from "../components/ui/concert-art";
 import { InitialAvatar } from "../components/ui/initial-avatar";
 import { useAccount } from "./account-provider";
 import { removeAttendanceCache } from "./app-cache";
-import { concertColor, formatConcertDate } from "./concert-utils";
+import { concertColor, isJapanDateTodayOrBefore, pastConcertFade } from "./concert-utils";
 import { memberColor } from "./member-color";
 import { canReturnWithHistory, HistoryBackButton } from "./my-navigation";
 import { RegistrationError } from "./registration";
@@ -25,7 +25,6 @@ const companionNameMaxLength = 50;
 const inputClass = "mt-3 block min-h-12 w-full min-w-0 rounded-[12px] border border-input bg-card px-4 text-base font-normal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-invalid:border-destructive";
 const recordLabelClass = "block min-w-0 text-[15px] font-bold";
 const japaneseWeekdays = ["日", "月", "火", "水", "木", "金", "土"] as const;
-
 type NormalAttendance = MyAttendance & { snapshot: false; concertId: string; groupId: string };
 type ScreenData = {
   attendance: NormalAttendance;
@@ -42,10 +41,6 @@ type FieldErrors = Partial<Record<ErrorField, string>>;
 function useApi() {
   const account = useAccount();
   return account?.api ?? null;
-}
-
-function japanToday(now: number) {
-  return new Date(now + 9 * 60 * 60_000).toISOString().slice(0, 10);
 }
 
 function nullIfBlank(value: string) {
@@ -223,12 +218,12 @@ export function AttendanceRecordScreen() {
   }
   const currentUserId = account?.account?.kind === "registered" ? account.account.user.userId : null;
   if (api === null || account?.loading !== false || currentUserId === null || data === null) return loading;
-  if (data.concert.date > japanToday(Date.now())) {
+  if (!isJapanDateTodayOrBefore(data.concert.date)) {
     return (
       <RegistrationScreen title={`${data.attendance.title}の記録`} group groupNavActive="concerts" header={<AttendanceRecordHeader title={`${data.attendance.title}の記録`} fallback={`/groups/${groupId}/concerts/${data.concert.id}`} />}>
         <section className="rounded-md bg-card p-4">
           <p>公演日の前なので、記録はまだ書けません。公演日に開いてください。</p>
-          <p className={`${detailClass} mt-2`}><time dateTime={data.concert.date}>{formatConcertDate(data.concert.date)}</time>・{data.concert.venue.name}</p>
+          <p className={`${detailClass} mt-2`}><time dateTime={data.concert.date}>{formatRecordDate(data.concert.date)}</time>・{data.concert.venue.name}</p>
           <Button asChild variant="outline" className="mt-4"><Link to={`/groups/${groupId}/concerts/${data.concert.id}`}>公演の画面へ戻る</Link></Button>
         </section>
       </RegistrationScreen>
@@ -339,7 +334,7 @@ function AttendanceRecordForm({ groupId, attendance, concert, members, companion
   return (
     <RegistrationScreen title="参戦記録" group groupNavActive="concerts" header={<AttendanceRecordHeader title="参戦記録" fallback={`/groups/${groupId}/concerts/${concert.id}`} />}>
       <section aria-label="公演" className="flex items-center gap-4">
-        <ConcertArt shape="thumbnail" artistColor={concertColor(concert)} className="size-20 shrink-0 rounded-2xl" />
+        <ConcertArt shape="thumbnail" artistColor={concertColor(concert)} fade={pastConcertFade(concert.date)} className="size-20 shrink-0 rounded-2xl" />
         <div className="min-w-0">
           <h2 className="font-latin text-2xl font-extrabold leading-tight text-balance wrap-anywhere">{concert.title}</h2>
           <p className="mt-1 text-[15px] text-muted-foreground"><time dateTime={concert.date}>{formatRecordDate(concert.date)}</time>・<span className="wrap-anywhere">{concert.venue.name}</span></p>
