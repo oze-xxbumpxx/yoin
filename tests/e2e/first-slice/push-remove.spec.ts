@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { newUuid7 } from "../../../src/contexts/group/index.ts";
+import { japanDateInput } from "../../support/first-slice/dates.ts";
 import {
   captureMobilePrScreen,
   createUserSession,
@@ -54,6 +55,15 @@ test.beforeAll(async ({ browser }) => {
     groupId: seededOwner.groupId,
   });
   const now = Date.now();
+  const venueId = newUuid7(now + 10);
+  const concertId = newUuid7(now + 11);
+  executeD1(
+    "DB",
+    `INSERT INTO catalog_venues (id, group_id, name, nearest_station)
+    VALUES (${sqlText(venueId)}, ${sqlText(seededOwner.groupId)}, ${sqlText("E2E通知削除ホール")}, ${sqlText("E2E通知削除駅")});
+INSERT INTO catalog_concerts (id, group_id, tour_id, venue_id, title, date, doors_open_at, starts_at, official_url)
+    VALUES (${sqlText(concertId)}, ${sqlText(seededOwner.groupId)}, NULL, ${sqlText(venueId)}, ${sqlText("E2E通知削除公演")}, ${sqlText(japanDateInput(30))}, '17:30', '18:00', NULL);`,
+  );
   executeD1(
     "DB",
     `INSERT INTO notification_push_subscriptions (id, user_id, endpoint, p256dh, auth, label, created_at, last_failed_at, expires_at)

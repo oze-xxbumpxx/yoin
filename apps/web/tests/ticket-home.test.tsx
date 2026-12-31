@@ -963,6 +963,55 @@ describe("W05 home next concerts, next actions and empty states", () => {
     expect((prompt.compareDocumentPosition(shelf) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0).toBe(true);
   });
 
+  it("orders the notification row, attendance prompt, guide banner, and shelf as designed", async () => {
+    const latest = { ...concertListItem, id: "past-latest", title: "秋の公演", date: "2026-11-03" };
+    const guideGroup = {
+      id: "g", name: "いつもの5人", kind: "shared" as const, status: "active", isOwner: false,
+      joinedAt: new Date().toISOString(),
+    };
+    const api = apiFor("user-b", {
+      group: vi.fn(async () => ({ id: "g", name: "いつもの5人", kind: "shared" as const, status: "active" as const, isOwner: false })),
+      members: vi.fn(async () => []),
+      groups: vi.fn(async () => [guideGroup]),
+      concerts: vi.fn(async (_group: string, when: "upcoming" | "past") => when === "upcoming" ? [concertListItem] : [latest]),
+      ticketApplications: vi.fn(async () => []),
+      myAttendances: vi.fn(async () => []),
+    });
+    renderWithAccount("/groups/g", "/groups/:groupId", <GroupHome />, api);
+
+    const prompt = await screen.findByRole("region", { name: "秋の公演に行きましたか" });
+    const nextConcertRegion = screen.getByRole("region", { name: "次の公演" });
+    const actionRegion = screen.getByRole("region", { name: "次にすること" });
+    const notification = screen.getByRole("link", { name: /通知先が未登録です/u });
+    const guide = screen.getByRole("region", { name: "はじめての方へ" });
+    const shelf = screen.getByRole("region", { name: "行った公演" });
+    const pairs = [
+      [nextConcertRegion, actionRegion],
+      [actionRegion, notification],
+      [notification, prompt],
+      [prompt, guide],
+      [guide, shelf],
+    ] as const;
+    for (const [before, after] of pairs) {
+      expect((before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0).toBe(true);
+    }
+  });
+
+  it("shows the upcoming empty state when only past concerts exist", async () => {
+    const latest = { ...concertListItem, id: "past-latest", title: "秋の公演", date: "2026-11-03" };
+    const api = apiFor("user-b", {
+      group: vi.fn(async () => ({ id: "g", name: "いつもの5人", kind: "shared" as const, status: "active" as const, isOwner: false })),
+      members: vi.fn(async () => []),
+      concerts: vi.fn(async (_group: string, when: "upcoming" | "past") => when === "past" ? [latest] : []),
+      ticketApplications: vi.fn(async () => []),
+      myAttendances: vi.fn(async () => []),
+    });
+    renderWithAccount("/groups/g", "/groups/:groupId", <GroupHome />, api);
+
+    expect(await screen.findByText("これからの公演は、まだありません")).toBeTruthy();
+    expect(screen.queryByText("公演はまだありません。")).toBeNull();
+  });
+
   it("hides the attendance prompt when the latest past concert is attended or either reading fails", async () => {
     const latest = { ...concertListItem, id: "past-latest", title: "秋の公演", date: "2026-11-03" };
     const attended = apiFor("user-b", {
