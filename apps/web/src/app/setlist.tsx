@@ -97,11 +97,14 @@ function SetlistForm({ groupId, concertId, data, api }: {
   const [savedItems, setSavedItems] = useState<SetlistItemInput[]>(() => data.setlist.items.map(inputItem));
   const [version, setVersion] = useState(data.setlist.version);
   const [meta, setMeta] = useState<SetlistMeta>({ updatedBy: data.setlist.updatedBy, updatedAt: data.setlist.updatedAt });
+  const [mode, setMode] = useState<"read" | "edit">(() => data.setlist.items.length > 0 ? "read" : "edit");
   const [pasteText, setPasteText] = useState("");
   const [openRows, setOpenRows] = useState<ReadonlySet<string>>(new Set());
   const [pasteMessage, setPasteMessage] = useState<string | null>(null);
   const [addedKeys, setAddedKeys] = useState<ReadonlySet<string>>(new Set());
   const list = useRef<HTMLOListElement>(null);
+  const editButton = useRef<HTMLButtonElement | null>(null);
+  const focusAfterSwitch = useRef<"read" | "edit" | null>(null);
   const [conflict, setConflict] = useState<SetlistCurrent | null>(null);
   const queryClient = useQueryClient();
   const session = useSession();
@@ -124,6 +127,23 @@ function SetlistForm({ groupId, concertId, data, api }: {
     window.addEventListener("beforeunload", confirmUnload);
     return () => window.removeEventListener("beforeunload", confirmUnload);
   }, [dirty]);
+
+  useEffect(() => {
+    const target = focusAfterSwitch.current;
+    if (target === null || target !== mode) return;
+    focusAfterSwitch.current = null;
+    if (target === "read") {
+      editButton.current?.focus();
+      return;
+    }
+    const firstField = list.current?.querySelector<HTMLElement>("textarea") ?? null;
+    (firstField ?? heading)?.focus();
+  }, [mode, heading]);
+
+  function startEditing() {
+    focusAfterSwitch.current = "edit";
+    setMode("edit");
+  }
 
   function updateRow(key: string, patch: Partial<Omit<EditableItem, "key">>) {
     setRows((items) => items.map((item) => item.key === key ? { ...item, ...patch } : item));
@@ -200,6 +220,10 @@ function SetlistForm({ groupId, concertId, data, api }: {
     setMeta({ updatedBy: saved.updatedBy, updatedAt: saved.updatedAt });
     setConflict(null);
     setSavedMessage("保存しました");
+    if (saved.items.length > 0 && pasteText.trim() === "") {
+      focusAfterSwitch.current = "read";
+      setMode("read");
+    }
   }
 
   function useOwnItems() {
@@ -216,10 +240,10 @@ function SetlistForm({ groupId, concertId, data, api }: {
 
   return (
     <NavigationBlocker when={dirty}>{(blocker) => (
-    <RegistrationScreen title="セトリ" group header={<SetlistHeader groupId={groupId} concertId={concertId} headingRef={setHeading} pending={action.pending} disabled={action.pending || conflict !== null || !itemsDirty} />}>
+    <RegistrationScreen title="セトリ" group header={<SetlistHeader groupId={groupId} concertId={concertId} headingRef={setHeading} mode={mode} onEdit={startEditing} editButtonRef={editButton} pending={action.pending} disabled={action.pending || conflict !== null || !itemsDirty} />}>
       <form id="setlist-form" method="post" className="space-y-5" onSubmit={(event) => {
         event.preventDefault();
-        if (conflict !== null) return;
+        if (mode !== "edit" || conflict !== null) return;
         void action.run(save, "save", saveError);
       }}>
         <div className="space-y-2">
@@ -243,6 +267,7 @@ function SetlistForm({ groupId, concertId, data, api }: {
             <Button variant="outline" onClick={useCurrentItems}>保存されている曲目を使う</Button>
           </div>
         </section>}
+        {mode === "read" ? <SetlistReadItems items={savedItems} artists={data.concert.artists} /> : <>
         <section aria-labelledby="setlist-items" className="space-y-4">
           <h2 id="setlist-items" className="sr-only">曲目</h2>
           {rows.length >= itemLimit && <p className="rounded-xl bg-secondary px-3 py-2 text-[13px]">曲目は100曲までです。</p>}
@@ -306,6 +331,7 @@ function SetlistForm({ groupId, concertId, data, api }: {
             {pasteMessage !== null && <p className="rounded-xl bg-secondary px-3 py-2 text-[13px]">{pasteMessage}</p>}
           </div>
         </details>
+        </>}
         <SetlistLeaveDialog blocker={blocker} fallbackFocus={heading} />
       </form>
     </RegistrationScreen>
@@ -313,10 +339,37 @@ function SetlistForm({ groupId, concertId, data, api }: {
   );
 }
 
-function SetlistHeader({ groupId, concertId, headingRef, pending, disabled }: {
+function SetlistReadItems({ items, artists }: { items: SetlistItemInput[]; artists: ConcertDetail["artists"] }) {
+  const artistNames = new Map(artists.map((artist) => [artist.id, artist.name]));
+  return (
+    <section aria-labelledby="setlist-read-items">
+      <h2 id="setlist-read-items" className="sr-only">曲目</h2>
+      <ol>
+        {items.map((item, index) => {
+          const detailParts = [
+            item.note,
+            item.artistId === null ? null : artistNames.get(item.artistId) ?? "外れたアーティスト",
+          ].filter((part): part is string => part !== null && part !== "");
+          return <li key={`${index}-${item.title}`} className="flex gap-4 border-b border-border py-3 last:border-b-0">
+            <span aria-hidden="true" className="w-7 shrink-0 font-latin text-lg font-bold text-muted-foreground">{String(index + 1).padStart(2, "0")}</span>
+            <div className="min-w-0 flex-1">
+              <p className="wrap-anywhere py-1 text-lg font-medium">{item.title}</p>
+              {detailParts.length > 0 && <p className={`${detailClass} wrap-anywhere pb-1`}>{detailParts.join("・")}</p>}
+            </div>
+          </li>;
+        })}
+      </ol>
+    </section>
+  );
+}
+
+function SetlistHeader({ groupId, concertId, headingRef, mode, onEdit, editButtonRef, pending, disabled }: {
   groupId: string;
   concertId: string;
   headingRef: (heading: HTMLHeadingElement | null) => void;
+  mode: "read" | "edit";
+  onEdit: () => void;
+  editButtonRef: { current: HTMLButtonElement | null };
   pending: boolean;
   disabled: boolean;
 }) {
@@ -324,9 +377,13 @@ function SetlistHeader({ groupId, concertId, headingRef, pending, disabled }: {
     <div className="grid grid-cols-[44px_1fr_auto] items-center gap-2">
       <HistoryBackButton fallback={`/groups/${encodeURIComponent(groupId)}/concerts/${encodeURIComponent(concertId)}`} replaceFallback />
       <h1 ref={headingRef} tabIndex={-1} className="text-lg font-bold focus-visible:outline-none">セトリ</h1>
-      <Button form="setlist-form" type="submit" className="min-w-16 rounded-xl px-3 text-[13px]" aria-busy={pending} disabled={disabled}>
-        {pending ? <ActionProgress><span className="sr-only">保存しています</span></ActionProgress> : "保存"}
-      </Button>
+      {mode === "read" ? (
+        <Button ref={editButtonRef} className="min-w-16 rounded-xl px-3 text-[13px]" onClick={onEdit}>編集</Button>
+      ) : (
+        <Button form="setlist-form" type="submit" className="min-w-16 rounded-xl px-3 text-[13px]" aria-busy={pending} disabled={disabled}>
+          {pending ? <ActionProgress><span className="sr-only">保存しています</span></ActionProgress> : "保存"}
+        </Button>
+      )}
     </div>
   );
 }
