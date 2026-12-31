@@ -5,11 +5,15 @@ type ArtistEventRow = {
   nameKey: string;
   displayName: string | null;
   date: string;
+  title: string;
+  concertId: string | null;
+  groupId: string | null;
   artistColor: string | null;
 };
 
 /**
- * 行った参戦だけを集計する。`dates`は新しい順で、表示名は最後に行った参戦のもの。
+ * 行った参戦だけを集計する。`attendances`は新しい順で、表示名は最後に行った参戦のもの。
+ * `concertId`と`groupId`はグループのある参戦だけに入り、写しの参戦はnull。
  * @throws {GroupError} `unauthenticated`、`not_registered`、`account_closing`。
  */
 export async function getArtistSummary(
@@ -20,8 +24,9 @@ export async function getArtistSummary(
   const actor = await access.requireUser(authUserId);
   const today = japanToday(now());
   const { results } = await query(
-    `SELECT nameKey, displayName, date, artistColor FROM (
-      SELECT ar.name_key AS nameKey, ar.name AS displayName, c.date AS date, ar.color AS artistColor
+    `SELECT nameKey, displayName, date, title, concertId, groupId, artistColor FROM (
+      SELECT ar.name_key AS nameKey, ar.name AS displayName, c.date AS date,
+        c.title AS title, c.id AS concertId, a.group_id AS groupId, ar.color AS artistColor
       FROM attendance_attendances a
       JOIN catalog_concerts c ON c.id = a.concert_id AND c.group_id = a.group_id
       JOIN catalog_concert_artists ca ON ca.concert_id = c.id
@@ -31,6 +36,9 @@ export async function getArtistSummary(
       SELECT keyRows.value AS nameKey,
         json_extract(s.artist_names, '$[' || keyRows.key || ']') AS displayName,
         s.date AS date,
+        s.title AS title,
+        NULL AS concertId,
+        NULL AS groupId,
         NULL AS artistColor
       FROM attendance_attendances a
       JOIN attendance_concert_snapshots s ON s.attendance_id = a.id
@@ -47,19 +55,25 @@ export async function getArtistSummary(
   for (const row of results) {
     if (row.displayName === null)
       throw new Error("Snapshot artist display name missing");
+    const attendance = {
+      date: row.date,
+      title: row.title,
+      concertId: row.concertId,
+      groupId: row.groupId,
+    };
     const existing = byNameKey.get(row.nameKey);
     if (existing === undefined) {
       byNameKey.set(row.nameKey, {
         nameKey: row.nameKey,
         displayName: row.displayName,
         count: 1,
-        dates: [row.date],
+        attendances: [attendance],
         artistColor: row.artistColor,
         lastDate: row.date,
       });
     } else {
       existing.count += 1;
-      existing.dates.push(row.date);
+      existing.attendances.push(attendance);
     }
   }
 

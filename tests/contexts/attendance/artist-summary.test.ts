@@ -89,40 +89,67 @@ describe("getArtistSummary", () => {
       color: "#00838F",
     });
 
-    attend(insertConcertWithArtists("2026-12-20", [fixture.artistId]));
-    attend(
-      insertConcertWithArtists(
-        "2026-12-25",
-        [renamedFirstArtistId],
-        fixture.otherGroupId,
-        fixture.otherVenueId,
-      ),
-      "a",
+    const firstConcertId = insertConcertWithArtists("2026-12-20", [fixture.artistId]);
+    attend(firstConcertId);
+    const revisitedConcertId = insertConcertWithArtists(
+      "2026-12-25",
+      [renamedFirstArtistId],
       fixture.otherGroupId,
+      fixture.otherVenueId,
     );
-    attend(insertConcertWithArtists("2026-12-24", [fixture.secondArtistId]));
-    attend(insertConcertWithArtists("2026-12-26", [thirdArtistId]));
+    attend(revisitedConcertId, "a", fixture.otherGroupId);
+    const secondConcertId = insertConcertWithArtists("2026-12-24", [fixture.secondArtistId]);
+    attend(secondConcertId);
+    const thirdConcertId = insertConcertWithArtists("2026-12-26", [thirdArtistId]);
+    attend(thirdConcertId);
 
     await expect(summary()).resolves.toEqual([
       {
         nameKey: "firstact",
         displayName: "First Act Revisited",
         count: 2,
-        dates: ["2026-12-25", "2026-12-20"],
+        attendances: [
+          {
+            date: "2026-12-25",
+            title: "Live 2026-12-25",
+            concertId: revisitedConcertId,
+            groupId: fixture.otherGroupId,
+          },
+          {
+            date: "2026-12-20",
+            title: "Live 2026-12-20",
+            concertId: firstConcertId,
+            groupId: fixture.groupId,
+          },
+        ],
         artistColor: "#6A1B9A",
       },
       {
         nameKey: "thirdact",
         displayName: "Third Act",
         count: 1,
-        dates: ["2026-12-26"],
+        attendances: [
+          {
+            date: "2026-12-26",
+            title: "Live 2026-12-26",
+            concertId: thirdConcertId,
+            groupId: fixture.groupId,
+          },
+        ],
         artistColor: "#00838F",
       },
       {
         nameKey: "secondact",
         displayName: "Second Act",
         count: 1,
-        dates: ["2026-12-24"],
+        attendances: [
+          {
+            date: "2026-12-24",
+            title: "Live 2026-12-24",
+            concertId: secondConcertId,
+            groupId: fixture.groupId,
+          },
+        ],
         artistColor: "#1565C0",
       },
     ]);
@@ -130,7 +157,8 @@ describe("getArtistSummary", () => {
 
   it("AP-13 counts snapshot-only artists and mixes snapshot rows with normal concerts", async () => {
     fixture.setNow(Date.UTC(2027, 0, 11, 15, 0, 0));
-    attend(insertConcertWithArtists("2026-12-20", [fixture.artistId]));
+    const concertId = insertConcertWithArtists("2026-12-20", [fixture.artistId]);
+    attend(concertId);
     const snapshotAttendanceId = fixture.id();
     insertAttendance(fixture.sqlite, {
       id: snapshotAttendanceId,
@@ -153,14 +181,24 @@ describe("getArtistSummary", () => {
         nameKey: "firstact",
         displayName: "First Act Snapshot",
         count: 2,
-        dates: ["2026-12-21", "2026-12-20"],
+        attendances: [
+          { date: "2026-12-21", title: "Old Live", concertId: null, groupId: null },
+          {
+            date: "2026-12-20",
+            title: "Live 2026-12-20",
+            concertId,
+            groupId: fixture.groupId,
+          },
+        ],
         artistColor: null,
       },
       {
         nameKey: "snapshotact",
         displayName: "Snapshot Act",
         count: 1,
-        dates: ["2026-12-21"],
+        attendances: [
+          { date: "2026-12-21", title: "Old Live", concertId: null, groupId: null },
+        ],
         artistColor: null,
       },
     ]);
@@ -168,7 +206,8 @@ describe("getArtistSummary", () => {
 
   it("uses the latest attendance color when the latest row is a normal concert", async () => {
     fixture.setNow(Date.UTC(2027, 0, 11, 15, 0, 0));
-    attend(insertConcertWithArtists("2026-12-25", [fixture.artistId]));
+    const concertId = insertConcertWithArtists("2026-12-25", [fixture.artistId]);
+    attend(concertId);
     const snapshotAttendanceId = fixture.id();
     insertAttendance(fixture.sqlite, {
       id: snapshotAttendanceId,
@@ -191,7 +230,15 @@ describe("getArtistSummary", () => {
         nameKey: "firstact",
         displayName: "First Act",
         count: 2,
-        dates: ["2026-12-25", "2026-12-20"],
+        attendances: [
+          {
+            date: "2026-12-25",
+            title: "Live 2026-12-25",
+            concertId,
+            groupId: fixture.groupId,
+          },
+          { date: "2026-12-20", title: "Old Live", concertId: null, groupId: null },
+        ],
         artistColor: "#C2185B",
       },
     ]);
@@ -202,6 +249,24 @@ describe("getArtistSummary", () => {
     attend(insertConcertWithArtists("2026-12-20", [fixture.artistId]), "b");
 
     await expect(summary()).resolves.toEqual([]);
+  });
+
+  it("AP-13 does not link snapshot attendances and does not leak other groups beyond the user's own attendances", async () => {
+    fixture.setNow(Date.UTC(2027, 0, 11, 15, 0, 0));
+    fixture.insertSnapshotAttendance(fixture.id(), "a");
+    insertAttendance(fixture.sqlite, {
+      id: fixture.id(),
+      userId: fixture.users.b.user,
+      groupId: fixture.groupId,
+      concertId: fixture.concertId,
+    });
+
+    const result = await summary();
+    const snapshotEntry = result.find((item) => item.nameKey === "firstact");
+    expect(snapshotEntry?.attendances).toEqual([
+      { date: "2024-05-01", title: "Snapshot Live", concertId: null, groupId: null },
+    ]);
+    expect(result.flatMap((item) => item.attendances)).toHaveLength(1);
   });
 
   it("AB-04 counts concerts only after the concert date becomes yesterday in Japan time", async () => {
@@ -215,7 +280,14 @@ describe("getArtistSummary", () => {
         nameKey: "firstact",
         displayName: "First Act",
         count: 1,
-        dates: ["2027-01-10"],
+        attendances: [
+          {
+            date: "2027-01-10",
+            title: "Spring Live",
+            concertId: fixture.concertId,
+            groupId: fixture.groupId,
+          },
+        ],
         artistColor: "#C2185B",
       },
     ]);
