@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { japanDateInput } from "../../support/first-slice/dates.ts";
-import { createUserSession } from "../../support/first-slice/flows.ts";
+import { captureMobilePrScreen, createUserSession } from "../../support/first-slice/flows.ts";
 import type { UserSession } from "../../support/first-slice/flows.ts";
 import { createTestPushDevice } from "../../support/first-slice/push.ts";
 import { capturePrScreen, savePrVideo } from "../../support/pr-media.ts";
@@ -136,7 +136,7 @@ test("AX-01: 2人で参戦と同行者の知らせを通し、参戦の画面を
   await expect(ownerPage.getByRole("heading", { name: groupName })).toBeVisible();
   await expect(ownerPage.getByText("公演はまだありません。")).toBeVisible();
   await expect(ownerPage.getByRole("region", { name: "行った公演" })).toHaveCount(0);
-  await capturePrScreen(ownerPage, "attendance-e2e-home-zero");
+  await captureMobilePrScreen(ownerPage, "attendance-e2e-home-zero");
 
   const futureUrl = await createConcertAtDate(ownerPage, groupId, {
     title: futureTitle,
@@ -176,7 +176,7 @@ test("AX-01: 2人で参戦と同行者の知らせを通し、参戦の画面を
   await ownerPage.goto(`${origin}/groups/${groupId}`);
   const attendancePrompt = ownerPage.getByRole("region", { name: `${yesterdayTitle}に行きましたか` });
   await expect(attendancePrompt.getByRole("button", { name: "行った" })).toBeVisible();
-  await capturePrScreen(ownerPage, "home-attendance-prompt");
+  await captureMobilePrScreen(ownerPage, "home-attendance-prompt");
 
   await pressAttendance(ownerPage, todayUrl, todayTitle, "行った");
   await ownerPage.getByRole("link", { name: "記録を書く" }).click();
