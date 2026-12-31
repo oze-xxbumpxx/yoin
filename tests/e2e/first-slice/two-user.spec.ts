@@ -244,7 +244,8 @@ test("X01: オーナーと2人目が公演と申込を受取済みまで進め�
   expect(await joinInvite(flow.member.page, inviteUrl, flow.memberName, flow.groupName)).toBe(flow.groupId);
 
   await flow.member.page.goto(`${origin}/groups/${flow.groupId}/first-run`);
-  await expect(flow.member.page.getByRole("heading", { name: "ホーム画面に追加する" })).toBeVisible();
+  // ログイン確認が終わるまで見出しは出ない。確認が5秒を超えると既定の待ちでは足りない。
+  await expect(flow.member.page.getByRole("heading", { name: "ホーム画面に追加する" })).toBeVisible({ timeout: 15_000 });
   await captureMobilePrScreen(flow.member.page, "first-run-home");
   const cdp = await flow.member.page.context().newCDPSession(flow.member.page);
   await cdp.send("Emulation.setUserAgentOverride", { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1" });

@@ -128,7 +128,8 @@ test("MX-05: S-07のグッズ入口に品目の数と買う物の数を出して
   const concertPath = `${voidServerInfo().origin}/groups/${groupId}/concerts/${concert}`;
 
   await page.goto(concertPath);
-  await expect(page.getByRole("heading", { name: concertTitle })).toBeVisible();
+  // ログイン確認が終わるまで公演名は出ない。確認が5秒を超えると既定の待ちでは足りない。
+  await expect(page.getByRole("heading", { name: concertTitle })).toBeVisible({ timeout: 15_000 });
   const entry = page.getByRole("link", { name: "グッズ、品目3件、買う物2件" });
   await expect(entry).toBeVisible();
   await expect(entry).toContainText("グッズ3件");

@@ -10,7 +10,8 @@ function expectIcon(path: string, size: number) {
   expect(icon.subarray(0, 8)).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
   expect(icon.readUInt32BE(16)).toBe(size);
   expect(icon.readUInt32BE(20)).toBe(size);
-  expect(icon).toEqual(read(`../../docs/design-assets/icon/${path.split("/").at(-1)}`));
+  // BufferのtoEqualは中身の比較が遅く、CIが混むと既定の5秒を超える。バイト列の一致はequalsで見る。
+  expect(icon.equals(read(`../../docs/design-assets/icon/${path.split("/").at(-1)}`))).toBe(true);
 }
 
 describe("W01 PWA", () => {

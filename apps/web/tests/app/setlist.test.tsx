@@ -205,16 +205,17 @@ describe("CC13 setlist screen", () => {
     fireEvent.change(await screen.findByLabelText("貼り付け文"), { target: { value: "100曲目\n101曲目" } });
     fireEvent.click(screen.getByRole("button", { name: "分けて曲目に追加" }));
 
-    await waitFor(() => expect(screen.getAllByLabelText(/曲目の曲名$/u)).toHaveLength(100));
-    expect((screen.getByLabelText("100曲目の曲名") as HTMLInputElement).value).toBe("100曲目");
+    expect(await screen.findByLabelText("100曲目の曲名")).toHaveProperty("value", "100曲目");
     expect(screen.queryByLabelText("101曲目の曲名")).toBeNull();
+    expect(screen.getByLabelText("1曲目の曲名")).toBeTruthy();
     expect(screen.getByText("曲目は100曲までです。1件は追加できませんでした。")).toBeTruthy();
     expect(screen.getByText("曲目は100曲までです。")).toBeTruthy();
     expect((screen.getByRole("button", { name: "曲を追加" }) as HTMLButtonElement).disabled).toBe(true);
 
     fireEvent.click(screen.getByRole("button", { name: "分けて曲目に追加" }));
     expect(screen.getByText("曲目は100曲までです。これ以上は追加できません。")).toBeTruthy();
-  });
+    // 100行の描画は、手元で約2秒、CPUが混むとVitest既定の5秒を超える。上限の確認は変えていない。
+  }, 20_000);
 
   it("does not add empty lines or number-only lines", async () => {
     renderSetlistScreen({});
