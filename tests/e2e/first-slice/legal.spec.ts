@@ -44,7 +44,7 @@ test("LG-01: 法務文書をログインなしで読み、招待の入力を保�
     await member.page.goto(inviteUrl);
     await expect(member.page.getByRole("heading", { name: "招待に参加する" })).toBeVisible();
     await member.page.getByRole("button", { name: "パスキーを登録" }).click();
-    await expect(member.page.getByRole("heading", { name: `「${groupName}」に招待されました。` })).toBeVisible({ timeout: 15_000 });
+    await expect(member.page.getByRole("heading", { name: `「${groupName}」に招待されました` })).toBeVisible({ timeout: 15_000 });
     await member.page.getByLabel("表示名").fill(memberName);
     await expect(member.page.getByText("参加すると、利用規約とプライバシーポリシーに同意したことになります。")).toBeVisible();
 
@@ -54,7 +54,7 @@ test("LG-01: 法務文書をログインなしで読み、招待の入力を保�
     expect(member.page.url()).toBe(inviteUrl);
 
     await member.page.goBack();
-    await expect(member.page.getByRole("heading", { name: `「${groupName}」に招待されました。` })).toBeVisible();
+    await expect(member.page.getByRole("heading", { name: `「${groupName}」に招待されました` })).toBeVisible();
     await expect(member.page.getByLabel("表示名")).toHaveValue(memberName);
     expect(member.page.url()).toBe(inviteUrl);
 
@@ -66,7 +66,7 @@ test("LG-01: 法務文書をログインなしで読み、招待の入力を保�
     expect(member.page.url()).toBe(inviteUrl);
 
     await member.page.getByRole("button", { name: "戻る" }).click();
-    await expect(member.page.getByRole("heading", { name: `「${groupName}」に招待されました。` })).toBeVisible();
+    await expect(member.page.getByRole("heading", { name: `「${groupName}」に招待されました` })).toBeVisible();
     await expect(member.page.getByLabel("表示名")).toHaveValue(memberName);
     expect(member.page.url()).toBe(inviteUrl);
   } finally {

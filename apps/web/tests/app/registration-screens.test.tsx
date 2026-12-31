@@ -263,6 +263,7 @@ describe("W02 registration screens", () => {
       legalOperator: async () => ({ name: "テスト運営者" }),
     });
     const displayName = await screen.findByLabelText("表示名");
+    expect(screen.getByText("参加するグループを確かめてください。")).toBeTruthy();
     fireEvent.change(displayName, { target: { value: "ゆう" } });
     expect(screen.getByRole("button", { name: "利用規約" }).parentElement?.textContent).toBe("参加すると、利用規約とプライバシーポリシーに同意したことになります。");
 
@@ -279,7 +280,7 @@ describe("W02 registration screens", () => {
     expect((router.state.location.state as { legalDocument?: unknown } | null)?.legalDocument).toBe("privacy");
 
     fireEvent.click(screen.getByRole("button", { name: "戻る" }));
-    expect((await screen.findByRole("heading", { name: "「Band」に招待されました。" }))).toBeTruthy();
+    expect((await screen.findByRole("heading", { name: "「Band」に招待されました" }))).toBeTruthy();
     expect((screen.getByLabelText("表示名") as HTMLInputElement).value).toBe("ゆう");
     expect(router.state.location.pathname).toBe("/join");
     expect(router.state.location.search).toBe(`?token=${token}`);
@@ -288,7 +289,7 @@ describe("W02 registration screens", () => {
     fireEvent.click(screen.getByRole("button", { name: "利用規約" }));
     expect((await screen.findByRole("heading", { name: "利用規約" }))).toBeTruthy();
     await act(async () => { await router.navigate(-1); });
-    expect((await screen.findByRole("heading", { name: "「Band」に招待されました。" }))).toBeTruthy();
+    expect((await screen.findByRole("heading", { name: "「Band」に招待されました" }))).toBeTruthy();
     expect((screen.getByLabelText("表示名") as HTMLInputElement).value).toBe("ゆう");
     expect(router.state.location.pathname).toBe("/join");
     expect(router.state.location.search).toBe(`?token=${token}`);
@@ -338,7 +339,7 @@ describe("W02 registration screens", () => {
     fireEvent.click(screen.getByRole("button", { name: "参加する" }));
     expect(acceptInvite).toHaveBeenCalledExactlyOnceWith(a, "Member");
     await act(async () => { await router.navigate(`/join?token=${b}`); });
-    await screen.findByText("「Band B」に招待されました。");
+    await screen.findByText("「Band B」に招待されました");
     await act(async () => { late.reject(new RegistrationError(403, "forbidden")); });
     expect(screen.queryByRole("button", { name: "登録をやり直す" })).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
