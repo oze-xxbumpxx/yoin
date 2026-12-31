@@ -351,6 +351,51 @@ describe("W04 ticket application screen privacy and seat selection", () => {
     expect(await screen.findByText("今の状態からは変えられません。画面を読み直しました。")).toBeTruthy();
   });
 
+  it("asks before marking an application as lost", async () => {
+    const own = application({
+      status: "applied",
+      displayStatus: "applied",
+      reminders: [{ kind: "result", sendAt: "2027-01-09T20:00:00.000+09:00", status: "scheduled", sentToAnyDevice: false }],
+    });
+    const changeTicketApplicationStatus = vi.fn(async () => application({ status: "lost", displayStatus: "lost" }));
+    const api = apiFor("user-b", {
+      ticketApplication: vi.fn(async () => own),
+      concert: vi.fn(async () => concertDetail),
+      changeTicketApplicationStatus,
+    });
+    renderWithAccount(`/groups/g/ticket-applications/${own.id}`, "/groups/:groupId/ticket-applications/:applicationId", <TicketApplicationScreen />, api);
+
+    fireEvent.click(await screen.findByRole("button", { name: "落選にする" }));
+    expect(changeTicketApplicationStatus).not.toHaveBeenCalled();
+    expect(screen.getByText("落選にするとあとから戻せず、まだ届いていない通知は止まります。")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "やめる" }));
+    expect(changeTicketApplicationStatus).not.toHaveBeenCalled();
+    expect(screen.queryByText("落選にするとあとから戻せず、まだ届いていない通知は止まります。")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "落選にする" }));
+    fireEvent.click(screen.getByRole("button", { name: "確定" }));
+    await waitFor(() => expect(changeTicketApplicationStatus).toHaveBeenCalledTimes(1));
+    expect(changeTicketApplicationStatus).toHaveBeenCalledWith("g", own.id, "lost");
+  });
+
+  it("does not mention stopped notifications when no unsent reminder is scheduled", async () => {
+    const own = application({
+      status: "applied",
+      displayStatus: "applied",
+      reminders: [{ kind: "result", sendAt: "2027-01-09T20:00:00.000+09:00", status: "sent", sentToAnyDevice: true }],
+    });
+    const api = apiFor("user-b", {
+      ticketApplication: vi.fn(async () => own),
+      concert: vi.fn(async () => concertDetail),
+    });
+    renderWithAccount(`/groups/g/ticket-applications/${own.id}`, "/groups/:groupId/ticket-applications/:applicationId", <TicketApplicationScreen />, api);
+
+    fireEvent.click(await screen.findByRole("button", { name: "落選にする" }));
+    expect(screen.getByText("落選にするとあとから戻せません。")).toBeTruthy();
+    expect(screen.queryByText(/通知は止まります。/u)).toBeNull();
+  });
+
   it("shows API date rejection reasons with their field names", async () => {
     const api = apiFor("user-b", {
       concert: vi.fn(async () => concertDetail),

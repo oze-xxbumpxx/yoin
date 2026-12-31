@@ -499,9 +499,14 @@ function TicketApplicationDetail({ data, reload }: { data: DetailData; reload: (
   const navigationType = useNavigationType();
   const action = useAction<"status" | "delete">();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [confirmingLost, setConfirmingLost] = useState(false);
   const { application, concert } = data;
   const applicant = account?.account?.kind === "registered" && account.account.user.userId === application.applicantUserId;
   const currentUserId = account?.account?.kind === "registered" ? account.account.user.userId : null;
+  const stopsUnsentReminders = (application.reminders ?? []).some((reminder) => reminder.status === "scheduled");
+  const lostConfirmationMessage = stopsUnsentReminders
+    ? "落選にするとあとから戻せず、まだ届いていない通知は止まります。"
+    : "落選にするとあとから戻せません。";
   const next = nextTicketActions([application], Date.now())[0] ?? null;
   const [distributionSheetOpen, setDistributionSheetOpen] = useState(false);
   const [distributionSheetResetKey, setDistributionSheetResetKey] = useState(0);
@@ -597,10 +602,22 @@ function TicketApplicationDetail({ data, reload }: { data: DetailData; reload: (
       />
       <Notice message={action.message} />
       {applicant && <div className="mt-auto grid gap-3 pb-2">
-        {application.status === "applied" && <div className="grid grid-cols-2 gap-3">
-          <Button variant="secondary" disabled={action.pending} onClick={() => void action.run(() => changeStatus("won"), "status", ticketError)}>当選にする</Button>
-          <Button variant="secondary" disabled={action.pending} onClick={() => void action.run(() => changeStatus("lost"), "status", ticketError)}>落選にする</Button>
-        </div>}
+        {application.status === "applied" && (confirmingLost ? (
+          <InlineConfirm
+            message={lostConfirmationMessage}
+            confirmLabel="確定"
+            pending={action.pending && action.pendingAction === "status"}
+            pendingLabel={<ActionProgress>確定しています</ActionProgress>}
+            disabled={action.pending}
+            onCancel={() => setConfirmingLost(false)}
+            onConfirm={() => void action.run(() => changeStatus("lost"), "status", ticketError)}
+          />
+        ) : (
+          <div className="grid grid-cols-2 gap-3">
+            <Button variant="secondary" disabled={action.pending} onClick={() => void action.run(() => changeStatus("won"), "status", ticketError)}>当選にする</Button>
+            <Button variant="secondary" disabled={action.pending} onClick={() => setConfirmingLost(true)}>落選にする</Button>
+          </div>
+        ))}
         <div className="border-t border-border pt-3 text-center">
           {confirmingDelete ? (
             <InlineConfirm
