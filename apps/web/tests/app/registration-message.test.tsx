@@ -14,7 +14,7 @@ const fallback = "通信を確かめて、時間をおいてもう一度お試�
 
 const copy = {
   forbidden: "この操作はできません。",
-  group_closing: "このグループには、いまは書き込めません。",
+  group_closing: "このグループは解散の手続き中なので、書き込めません。",
   id_conflict: "保存できたか分かりません。画面を開き直して確かめてください。",
   invalid_transition: "今の状態からは変えられません。画面を開き直してください。",
   maintenance: "ただいまメンテナンス中です。",
