@@ -40,6 +40,19 @@ describe("S-28 faq screen", () => {
     expect(within(navigation).getByRole("link", { name: /自分/u }).getAttribute("aria-current")).toBe("page");
   });
 
+  it("uses the aligned wording in the revised answers", () => {
+    renderFaq();
+
+    for (const question of ["抜けた（外された）あと、何が見られますか。", "グッズはどうなりますか。", "もう一度入れますか。", "何が消えますか。"]) {
+      fireEvent.click(screen.getByText(question));
+    }
+
+    expect(screen.getByText(/公演名、日付、会場、アーティスト、セトリ、座席、ひとことを/u)).toBeTruthy();
+    expect(screen.getByText(/その人が頼んだグッズと書きかけの下書きは消えます。/u)).toBeTruthy();
+    expect(screen.getByText(/そのときは、少し時間をおいてもう一度お試しください。/u)).toBeTruthy();
+    expect(screen.getByText(/申し込んだチケット、頼んだグッズ、下書き、通知先、自分用グループが消えます。/u)).toBeTruthy();
+  });
+
   it("opens more than one answer at the same time and keeps the approved line break", () => {
     const { container } = renderFaq();
 

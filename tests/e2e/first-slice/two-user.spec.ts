@@ -170,22 +170,6 @@ async function createTicketApplicationThroughApi(page: Page, groupId: string, co
   return id;
 }
 
-async function changeTicketApplicationStatusThroughApi(page: Page, groupId: string, applicationId: string, status: "lost"): Promise<void> {
-  const result = await page.evaluate(async ({ path, target }) => {
-    const response = await fetch(path, {
-      method: "PUT",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status: target }),
-    });
-    return { status: response.status, body: await response.text() };
-  }, {
-    path: `/api/groups/${encodeURIComponent(groupId)}/ticket-applications/${encodeURIComponent(applicationId)}/status`,
-    target: status,
-  });
-  expect(result.status, result.body).toBe(200);
-}
-
 async function expectTicketApplicationMobileLayout(page: Page, width: 375 | 390): Promise<void> {
   await page.setViewportSize({ width, height: 812 });
   await expect(page.getByRole("heading", { name: "チケット申込" })).toBeVisible();
@@ -439,9 +423,12 @@ test("X01: オーナーと2人目が公演と申込を受取済みまで進め�
     status: "applied",
     paymentDeadline: null,
   });
-  await changeTicketApplicationStatusThroughApi(flow.member.page, flow.groupId, lostId, "lost");
   await flow.member.page.goto(`${origin}/groups/${flow.groupId}/ticket-applications/${lostId}`);
   await expect(flow.member.page.getByRole("heading", { name: "チケット申込" })).toBeVisible();
+  await flow.member.page.getByRole("button", { name: "落選にする" }).click();
+  await expect(flow.member.page.getByText("落選にするとあとから戻せません。")).toBeVisible();
+  await capturePrScreen(flow.member.page, "ticket-lost-confirm");
+  await flow.member.page.getByRole("button", { name: "確定" }).click();
   await expect(flow.member.page.getByRole("region", { name: "申込の内容" }).getByText("落選", { exact: true })).toBeVisible();
   await expect(flow.member.page.getByRole("list", { name: "申込の段階" })).toHaveCount(0);
   await capturePrScreen(flow.member.page, "ticket-state-lost");
@@ -490,6 +477,9 @@ test("S26: 止めたリマインドを開いて撮り、送らないに決める
   await expect(flow.owner.page.getByText(flow.memberName, { exact: false })).toBeVisible();
   await captureMobilePrScreen(flow.owner.page, "held-reminders");
   await flow.owner.page.getByRole("button", { name: "送らない" }).click();
+  await expect(flow.owner.page.getByText(/リマインドは送られず、あとから戻せません。/u)).toBeVisible();
+  await captureMobilePrScreen(flow.owner.page, "held-reminder-cancel-confirm");
+  await flow.owner.page.getByRole("button", { name: "確定" }).click();
   await expect(flow.owner.page.getByText(flow.memberName, { exact: false })).toHaveCount(0);
 });
 
