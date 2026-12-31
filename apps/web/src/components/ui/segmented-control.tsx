@@ -30,7 +30,7 @@ export function SegmentedControl<T extends string>({ label, options, value, onVa
     choose(index);
   }
   return (
-    <div role="radiogroup" aria-label={label} data-slot="segmented-control" className={cn("grid grid-cols-2 gap-1 rounded-[12px] bg-card p-1", className)}>
+    <div role="radiogroup" aria-label={label} data-slot="segmented-control" className={cn("grid grid-cols-2 gap-1 rounded-[12px] bg-card p-1 shadow-[inset_0_0_0_1px_var(--line)]", className)}>
       {options.map((option, index) => {
         const selected = option.value === value;
         return (

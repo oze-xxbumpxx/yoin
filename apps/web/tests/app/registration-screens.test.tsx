@@ -266,7 +266,9 @@ describe("W02 registration screens", () => {
     expect(screen.getByRole("heading", { name: "招待が届いています" })).toBeTruthy();
     expect(screen.getByText("参加するグループを確かめてください。")).toBeTruthy();
     expect(screen.getByText("参加するグループ")).toBeTruthy();
-    expect(screen.getByText("Band")).toBeTruthy();
+    const groupName = screen.getByText("Band");
+    expect(groupName).toBeTruthy();
+    expect(groupName.className).not.toContain("truncate");
     fireEvent.change(displayName, { target: { value: "ゆう" } });
     expect(screen.getByRole("button", { name: "利用規約" }).parentElement?.textContent).toBe("参加すると、利用規約とプライバシーポリシーに同意したことになります。");
 

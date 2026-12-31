@@ -324,7 +324,7 @@
 | [concert-catalog/cc-setlist-leave-dialog-visual](../discussions/concert-catalog.md) | 画面の体験 | セトリの離脱の確かめのポップアップの幅と暗幕をどうするか | A）幅を画面より左右16px狭くし上限24remにし、暗幕は黒60%にする | （推奨で仮に決めた） |  |
 | [concert-catalog/cc-back-direct-fallback](../discussions/concert-catalog.md) | 画面の体験 | 公演と申込を直接開いたとき、「戻る」の行き先をどうするか | A）アプリ内の履歴があるときはその1つ前へ戻し、直接開いたときは申込はその公演へ、公演は公演の一覧へ移す | （推奨で仮に決めた） | 2026-12-28 |
 | [design-fixes/accidental-tap-copy](../discussions/design-fixes.md) | 画面の体験 | 「落選にする」と「送らない」の確かめの文を、どう書くか | A）落選は「落選にするとあとから戻せず、まだ届いていない通知は止まります。」、通知が無ければ「落選にするとあとから戻せません。」、送らないは「「<公演>」の<人>さんの<種類>のリマインドは送られず、あとから戻せません。」にする | （推奨で仮に決めた） | 2026-12-31 |
-| [design-fixes/segmented-selected-appearance](../discussions/design-fixes.md) | 画面の体験 | 選択中の切り替えと年の印をどう見せるか | A）選択中の切り替えを上げた面の色にし、細い輪郭を付ける。年は未選択にも同じ大きさの札の形を付ける | （推奨で仮に決めた） | 2026-12-31 |
+| [design-fixes/segmented-selected-appearance](../discussions/design-fixes.md) | 画面の体験 | 選択中の切り替えと年の印をどう見せるか | A）選択中の切り替えを上げた面の色にし、細い輪郭を付ける。地にも細い輪郭を付け、カードの中でも分かるようにする。年は未選択にも同じ大きさの札の形を付ける | （推奨で仮に決めた） | 2026-12-31 |
 | [design-fixes/join-group-name-placement](../discussions/design-fixes.md) | 画面の体験 | 招待の画面のグループ名をどこへ残すか | B）カードの行にだけ残す | （推奨で仮に決めた） | 2026-12-31 |
 | [design-layout/screen-home-invite](../discussions/design-layout.md) | 画面の体験 | 通常時のホームの招待ボタンの位置 | A）通常時は行った公演の下に置く。公演0件のときは見本どおり「公演を追加」の下に置く | （推奨で仮に決めた） | 2026-12-31 |
 | [design-layout/screen-merch-item-edit-back](../discussions/design-layout.md) | 画面の体験 | 品目の編集から数と担当の表示へ戻る操作 | A）「品目を削除」の下に「数と担当へ戻る」を出す | （推奨で仮に決めた） | 2026-12-31 |
