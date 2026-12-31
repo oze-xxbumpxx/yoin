@@ -12,8 +12,9 @@ type ArtistEventRow = {
 };
 
 /**
- * 行った参戦だけを集計する。`attendances`は新しい順で、表示名は最後に行った参戦のもの。
- * `concertId`と`groupId`はグループのある参戦だけに入り、写しの参戦はnull。
+ * 行った参戦だけを集計する。`dates`と`attendances`は同じ並びの新しい順で、表示名は最後に行った参戦のもの。
+ * `dates`は前の版の画面のために残す。`attendances`の`concertId`と`groupId`はグループのある参戦だけに入り、写しの参戦はnull。
+ * 公演名は、題の無いツアーの公演ではツアーの名にする。
  * @throws {GroupError} `unauthenticated`、`not_registered`、`account_closing`。
  */
 export async function getArtistSummary(
@@ -26,11 +27,12 @@ export async function getArtistSummary(
   const { results } = await query(
     `SELECT nameKey, displayName, date, title, concertId, groupId, artistColor FROM (
       SELECT ar.name_key AS nameKey, ar.name AS displayName, c.date AS date,
-        c.title AS title, c.id AS concertId, a.group_id AS groupId, ar.color AS artistColor
+        COALESCE(c.title, t.name) AS title, c.id AS concertId, a.group_id AS groupId, ar.color AS artistColor
       FROM attendance_attendances a
       JOIN catalog_concerts c ON c.id = a.concert_id AND c.group_id = a.group_id
       JOIN catalog_concert_artists ca ON ca.concert_id = c.id
       JOIN catalog_artists ar ON ar.id = ca.artist_id
+      LEFT JOIN catalog_tours t ON t.group_id = c.group_id AND t.id = c.tour_id
       WHERE a.user_id = ? AND c.date < ?
       UNION ALL
       SELECT keyRows.value AS nameKey,
@@ -67,12 +69,14 @@ export async function getArtistSummary(
         nameKey: row.nameKey,
         displayName: row.displayName,
         count: 1,
+        dates: [row.date],
         attendances: [attendance],
         artistColor: row.artistColor,
         lastDate: row.date,
       });
     } else {
       existing.count += 1;
+      existing.dates.push(row.date);
       existing.attendances.push(attendance);
     }
   }

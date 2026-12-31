@@ -109,6 +109,7 @@ export type ArtistSummaryItem = {
   nameKey: string;
   displayName: string;
   count: number;
+  dates: string[];
   attendances: ArtistSummaryAttendance[];
   artistColor: string | null;
 };

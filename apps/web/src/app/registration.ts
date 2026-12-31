@@ -137,7 +137,7 @@ export type MyAttendance = MyAttendanceListItem & { artistNames: string[] } & (
   | { snapshot: true; setlist: AttendanceSnapshotSetlistItem[]; record: SnapshotAttendanceRecord | null }
 );
 export type ArtistSummaryAttendance = { date: string; title: string; concertId: string | null; groupId: string | null };
-export type ArtistSummary = { nameKey: string; displayName: string; count: number; attendances: ArtistSummaryAttendance[]; artistColor: string | null };
+export type ArtistSummary = { nameKey: string; displayName: string; count: number; dates: string[]; attendances: ArtistSummaryAttendance[]; artistColor: string | null };
 export type ArtistPatch = { name?: string; color?: string };
 export type VenuePatch = { name?: string; nearestStation?: string | null; memo?: string | null };
 export type TourPatch = { name?: string; merchSalesInfo?: string | null; officialUrl?: string | null };

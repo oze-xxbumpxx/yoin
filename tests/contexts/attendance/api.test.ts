@@ -469,6 +469,7 @@ describe("attendance API wiring", () => {
         nameKey: "firstact",
         displayName: "First Act",
         count: 3,
+        dates: ["2026-12-20", "2026-12-10", "2024-05-01"],
         attendances: [
           { date: "2026-12-20", title: "First Recent", concertId: firstRecent, groupId: fixture.groupId },
           { date: "2026-12-10", title: "First Old", concertId: firstOld, groupId: fixture.groupId },
@@ -480,6 +481,7 @@ describe("attendance API wiring", () => {
         nameKey: "secondact",
         displayName: "Second Act",
         count: 1,
+        dates: ["2026-11-01"],
         attendances: [
           { date: "2026-11-01", title: "Second Live", concertId: second, groupId: fixture.groupId },
         ],

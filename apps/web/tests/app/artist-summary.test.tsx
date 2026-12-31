@@ -68,6 +68,7 @@ function summaryItem(
     nameKey: "firstact",
     displayName: "First Act",
     count: 1,
+    dates: ["2026-12-20"],
     attendances: [
       {
         date: "2026-12-20",

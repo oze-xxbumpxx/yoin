@@ -108,6 +108,7 @@ describe("getArtistSummary", () => {
         nameKey: "firstact",
         displayName: "First Act Revisited",
         count: 2,
+        dates: ["2026-12-25", "2026-12-20"],
         attendances: [
           {
             date: "2026-12-25",
@@ -128,6 +129,7 @@ describe("getArtistSummary", () => {
         nameKey: "thirdact",
         displayName: "Third Act",
         count: 1,
+        dates: ["2026-12-26"],
         attendances: [
           {
             date: "2026-12-26",
@@ -142,6 +144,7 @@ describe("getArtistSummary", () => {
         nameKey: "secondact",
         displayName: "Second Act",
         count: 1,
+        dates: ["2026-12-24"],
         attendances: [
           {
             date: "2026-12-24",
@@ -181,6 +184,7 @@ describe("getArtistSummary", () => {
         nameKey: "firstact",
         displayName: "First Act Snapshot",
         count: 2,
+        dates: ["2026-12-21", "2026-12-20"],
         attendances: [
           { date: "2026-12-21", title: "Old Live", concertId: null, groupId: null },
           {
@@ -196,6 +200,7 @@ describe("getArtistSummary", () => {
         nameKey: "snapshotact",
         displayName: "Snapshot Act",
         count: 1,
+        dates: ["2026-12-21"],
         attendances: [
           { date: "2026-12-21", title: "Old Live", concertId: null, groupId: null },
         ],
@@ -230,6 +235,7 @@ describe("getArtistSummary", () => {
         nameKey: "firstact",
         displayName: "First Act",
         count: 2,
+        dates: ["2026-12-25", "2026-12-20"],
         attendances: [
           {
             date: "2026-12-25",
@@ -269,6 +275,36 @@ describe("getArtistSummary", () => {
     expect(result.flatMap((item) => item.attendances)).toHaveLength(1);
   });
 
+  it("uses the tour name when the concert belongs to a tour and has no title", async () => {
+    fixture.setNow(Date.UTC(2027, 0, 11, 15, 0, 0));
+    const tourId = fixture.id();
+    fixture.sqlite
+      .prepare(
+        `INSERT INTO catalog_tours (id, group_id, name, merch_sales_info, official_url)
+        VALUES (?, ?, ?, NULL, NULL)`,
+      )
+      .run(tourId, fixture.groupId, "Winter Tour");
+    const concertId = fixture.id();
+    insertConcert(fixture.sqlite, {
+      id: concertId,
+      groupId: fixture.groupId,
+      venueId: fixture.venueId,
+      title: null,
+      date: "2026-12-20",
+      tourId,
+    });
+    fixture.sqlite
+      .prepare("INSERT INTO catalog_concert_artists (concert_id, artist_id, position) VALUES (?, ?, 1)")
+      .run(concertId, fixture.artistId);
+    attend(concertId);
+
+    const result = await summary();
+    expect(result).toHaveLength(1);
+    expect(result[0]?.attendances).toEqual([
+      { date: "2026-12-20", title: "Winter Tour", concertId, groupId: fixture.groupId },
+    ]);
+  });
+
   it("AB-04 counts concerts only after the concert date becomes yesterday in Japan time", async () => {
     fixture.insertNormalAttendance();
     fixture.setNow(Date.UTC(2027, 0, 10, 14, 59, 59));
@@ -280,6 +316,7 @@ describe("getArtistSummary", () => {
         nameKey: "firstact",
         displayName: "First Act",
         count: 1,
+        dates: ["2027-01-10"],
         attendances: [
           {
             date: "2027-01-10",
