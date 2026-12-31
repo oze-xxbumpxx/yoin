@@ -380,6 +380,8 @@ test("X01: オーナーと2人目が公演と申込を受取済みまで進め�
   await expect(flow.owner.page.getByRole("heading", { name: flow.concertTitle })).toBeVisible();
 
   await flow.owner.page.getByRole("link", { name: "セトリ" }).click();
+  await expect(flow.owner.page).toHaveURL(`${flow.concertUrl}/setlist`);
+  await expect(flow.owner.page.getByRole("heading", { name: "セトリ" })).toBeVisible();
   await flow.owner.page.getByRole("button", { name: "戻る" }).click();
   await expect(flow.owner.page).toHaveURL(flow.concertUrl);
 
