@@ -91,7 +91,8 @@ describe("GW-43 group unavailable", () => {
       },
     }));
 
-    expect(await screen.findByRole("heading", { name: "このグループは表示できません" })).toBeTruthy();
+    // グループ確認のあと一覧を読み直すので、Testing Library既定の1秒では足りないことがある。
+    expect(await screen.findByRole("heading", { name: "このグループは表示できません" }, { timeout: 5_000 })).toBeTruthy();
     expect(screen.getByText("解散したか、メンバーから外れています。行った公演の記録は「自分」に残っています。")).toBeTruthy();
     expect(screen.queryByText(/missing/u)).toBeNull();
     expect(screen.queryByText(/^解散しました/u)).toBeNull();

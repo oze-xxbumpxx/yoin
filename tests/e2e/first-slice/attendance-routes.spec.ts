@@ -101,14 +101,15 @@ test("AT16: S-11、S-18、S-19をルートと画面のつながりで開く", as
   const groupId = requireSeeded().groupId;
   const concertTitle = `E2E参戦公演 ${japanDateInput(-1)}`;
   await page.goto(`${origin}/groups/${groupId}`);
-  await expect(page.getByRole("heading", { name: seededGroupName })).toBeVisible();
+  // ログイン確認が終わるまで見出しは出ない。確認が5秒を超えると既定の待ちでは足りない。
+  await expect(page.getByRole("heading", { name: seededGroupName })).toBeVisible({ timeout: passkeyTimeout });
   const concertUrl = await createPastConcert(page, groupId, concertTitle);
   const concertId = concertUrl.split("/").at(-1);
   if (concertId === undefined) throw new Error("concert id is missing");
   const attendanceId = await createAttendance(page, groupId, concertId);
 
   await page.goto(`${origin}/groups/${groupId}/attendances/${attendanceId}/record`);
-  await expect(page.getByRole("heading", { name: "参戦記録", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "参戦記録", exact: true })).toBeVisible({ timeout: passkeyTimeout });
   await expect(page.getByRole("heading", { name: concertTitle })).toBeVisible();
   await expect(page.getByLabel("座席")).toBeVisible();
   await page.getByLabel("座席").fill("アリーナA1");
@@ -121,7 +122,7 @@ test("AT16: S-11、S-18、S-19をルートと画面のつながりで開く", as
   await expect(page.getByText("E2Eの参戦記録")).toBeVisible();
 
   await page.goto(`${origin}/groups/${groupId}/attendances/${attendanceId}/record`);
-  await expect(page.getByRole("button", { name: "記録を削除" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "記録を削除" })).toBeVisible({ timeout: passkeyTimeout });
   await page.getByRole("button", { name: "記録を削除" }).evaluate((element) => element.scrollIntoView({ block: "center" }));
   await capturePrScreen(page, "attendance-record-delete");
   await page.getByRole("button", { name: "記録を削除" }).click();
@@ -130,7 +131,7 @@ test("AT16: S-11、S-18、S-19をルートと画面のつながりで開く", as
   await page.getByRole("button", { name: "やめる" }).click();
 
   await page.goto(`${origin}/groups/${groupId}`);
-  await expect(page.getByRole("heading", { name: seededGroupName })).toBeVisible();
+  await expect(page.getByRole("heading", { name: seededGroupName })).toBeVisible({ timeout: passkeyTimeout });
   const shelf = page.getByRole("region", { name: "行った公演" });
   await expect(shelf.getByText(concertTitle)).toBeVisible();
   await shelf.getByRole("link", { name: "すべて見る（1）" }).click();

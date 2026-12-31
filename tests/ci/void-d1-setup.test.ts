@@ -220,4 +220,5 @@ it.skipIf(migrateDecision.action === "skip")(migrateTitle, () => {
     vi.unstubAllEnvs();
     rmSync(project, { recursive: true, force: true });
   }
-}, 60_000);
+  // voidとwranglerを順に何度も起動する。手元は約10秒、混んだCIでは60秒を超えた。
+}, 120_000);
