@@ -8,13 +8,13 @@ import { StatusBadge } from "../components/ui/status-badge";
 import type { StatusBadgeTone } from "../components/ui/status-badge";
 import { useAccount } from "./account-provider";
 import { appQueryKeys, removeAttendanceCache } from "./app-cache";
-import { concertColor, pastConcertFade, ticketTextColor } from "./concert-utils";
+import { concertColor, isJapanDateBeforeToday, pastConcertFade, ticketTextColor } from "./concert-utils";
 import { concertErrorText, useCatalogApi } from "./concert-screen-utils";
 import { HistoryBackButton } from "./history-back-button";
 import { memberColor } from "./member-color";
 import type { MerchSummary } from "./merch-api";
 import { RegistrationError } from "./registration";
-import type { ConcertAttendanceList, ConcertChange, ConcertDetail as ConcertDetailResponse, TicketApplication } from "./registration";
+import type { ConcertAttendanceList, ConcertChange, ConcertDetail as ConcertDetailResponse, Setlist, TicketApplication } from "./registration";
 import { ActionProgress, detailClass, newRequestId, LoadError, Notice, RegistrationScreen, registrationMessage, useAction } from "./registration-screen";
 import { useSession } from "./session-provider";
 import { concertDaysRemaining, selectSeatApplication, ticketStatusLabels } from "./ticket-utils";
@@ -120,10 +120,20 @@ function ConcertDetailContent() {
     },
     enabled: api !== null && session !== null && groupId !== "" && concertId !== "",
   });
-
-  const missing = detailQuery.data === null || attendancesQuery.data === null;
   const detail = detailQuery.data ?? undefined;
   const concert = detail?.concert ?? null;
+  const concertIsPast = concert !== null && isJapanDateBeforeToday(concert.date, now);
+  const setlistQuery = useQuery({
+    queryKey: appQueryKeys.concertSetlist(session, groupId, concertId),
+    retry: false,
+    enabled: api !== null && session !== null && groupId !== "" && concertId !== "" && concertIsPast,
+    queryFn: async (): Promise<Setlist> => {
+      if (api === null) throw new RegistrationError(0, "unauthenticated");
+      return api.setlist(groupId, concertId);
+    },
+  });
+
+  const missing = detailQuery.data === null || attendancesQuery.data === null;
   const applications = detail?.applications ?? [];
   const attendanceList = attendancesQuery.data ?? null;
   const loadError = missing || detailQuery.error === null ? null : concertErrorText(detailQuery.error);
@@ -212,6 +222,138 @@ function ConcertDetailContent() {
     startCreateAttendance();
   }
 
+  const ownRecordLabel = ownAttendance?.record === null ? "記録を書く" : "記録を見る・編集";
+  const ownRecordTo = ownAttendanceId === null
+    ? null
+    : `/groups/${encodeURIComponent(groupId)}/attendances/${encodeURIComponent(ownAttendanceId)}/record`;
+  const sortedSetlistItems = [...(setlistQuery.data?.items ?? [])].sort((left, right) => left.position - right.position);
+  const setlistError = concertIsPast && setlistQuery.error !== null ? registrationMessage(setlistQuery.error) : null;
+
+  const ticketApplicationsSection = concert === null ? null : (
+    <section className="space-y-3" aria-labelledby="concert-applications">
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="concert-applications" className="text-xl font-bold">チケット申込</h2>
+        <Link aria-label="申込を追加" to={`../ticket-applications/new?concertId=${encodeURIComponent(concert.id)}`} className="flex min-h-11 shrink-0 items-center gap-1 px-1 text-[15px] font-bold text-accent-ink focus-visible:outline-2 focus-visible:outline-ring">
+          <span aria-hidden="true" className="text-xl leading-none">+</span>申込を追加
+        </Link>
+      </div>
+      {applications.length === 0 ? <p className="rounded-2xl bg-card p-4 text-[13px] text-muted-foreground">申込はまだありません。</p> : (
+        <ul className="overflow-hidden rounded-2xl bg-card">
+          {applications.map((application) => <TicketApplicationRow key={application.id} application={application} />)}
+        </ul>
+      )}
+    </section>
+  );
+
+  const concertEntryLinks = concert === null ? null : (
+    <section aria-label="公演の操作" className="grid grid-cols-2 gap-3">
+      <MerchEntryLink summary={merchSummaryQuery.data ?? null} />
+      <ConcertEntryLink to="setlist" label="セトリ" detail={concert.setlistCount > 0 ? `${concert.setlistCount}曲` : null} icon={<SetlistEntryIcon />} />
+    </section>
+  );
+
+  const attendanceCount = (
+    <div className="flex min-w-0 items-center gap-3">
+      {attendingMembers.length > 0 && <div className="flex shrink-0 -space-x-2">
+        {attendingMembers.slice(0, 5).map((member) => {
+          const color = memberColor(member.userId);
+          return <span key={member.userId} aria-hidden="true" className="grid size-8 place-items-center rounded-full border-2 border-background text-[13px] font-bold" style={{ backgroundColor: color, color: ticketTextColor(color, false) }}>{firstCharacter(member.displayName)}</span>;
+        })}
+      </div>}
+      <div className="min-w-0">
+        {attendingMembers.length === 0
+          ? <p className="font-bold">{upcoming ? "行く予定の人はまだいません" : "行った人はまだいません"}</p>
+          : <>
+            <p className="font-bold">{attendingMembers.length}人が{attendanceLabel}</p>
+            <p className="text-[12px] text-muted-foreground wrap-anywhere">{attendingMembers.map((member) => member.displayName).join("、")}</p>
+          </>}
+      </div>
+    </div>
+  );
+
+  const attendanceToggleButton = (
+    <Button aria-pressed={ownAttendanceId !== null} aria-busy={attendanceAction.pending} disabled={attendanceAction.pending} className="size-14 shrink-0 flex-col gap-0.5 rounded-full px-0 text-[13px]" onClick={pressAttendanceButton}>
+      {attendanceAction.pending
+        ? <ActionProgress><span className="sr-only">送信中</span></ActionProgress>
+        : ownAttendanceId !== null
+          ? <><svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg><span className="text-[11px] leading-none">{attendanceLabel}</span></>
+          : attendanceLabel}
+    </Button>
+  );
+
+  const memberRecords = currentUser !== null && daysRemaining !== null && daysRemaining < 0 && attendingMembers.length > 0 ? (
+    <section aria-labelledby="concert-attendance-records" className="space-y-3 pt-3">
+      <h2 id="concert-attendance-records" className="text-xl font-bold">みんなの参戦記録</h2>
+      <ul className="grid gap-px overflow-hidden rounded-md">
+        {attendingMembers.map((member) => {
+          const color = memberColor(member.userId);
+          return <li key={member.userId} className="bg-card px-4 py-3">
+            <div className="flex items-center gap-2">
+              <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-full text-xs font-bold" style={{ backgroundColor: color, color: ticketTextColor(color, false) }}>{firstCharacter(member.displayName)}</span>
+              <p className="min-w-0 font-bold wrap-anywhere">{member.displayName}</p>
+            </div>
+            {member.record === null && <p className={`${detailClass} mt-2`}>記録はまだありません。</p>}
+            {member.record !== null && <div className="mt-2 space-y-2 text-[13px]">
+              {member.record.seat !== null && member.record.seat !== "" && <p><span className={detailClass}>座席</span><span className="ml-2 wrap-anywhere">{member.record.seat}</span></p>}
+              {companionSummary(member.record) !== "" && <p><span className={detailClass}>同行者</span><span className="ml-2 wrap-anywhere">{companionSummary(member.record)}</span></p>}
+              {member.record.comment !== null && member.record.comment !== "" && <p className="wrap-anywhere whitespace-pre-wrap">{member.record.comment}</p>}
+            </div>}
+          </li>;
+        })}
+      </ul>
+    </section>
+  ) : null;
+
+  const attendanceSection = attendanceList !== null && currentUser !== null && daysRemaining !== null ? (
+    <section aria-label="参戦" className="space-y-3">
+      {attendanceList.invitedBy.length > 0 && <section aria-label="同行者に入れられた知らせ" className="rounded-md bg-accent-soft p-4 text-accent-ink">
+        <p className="text-[13px] font-bold wrap-anywhere">{attendanceList.invitedBy.map((member) => member.displayName).join("、")}さんが同行者に入れました</p>
+        <Button variant="outline" className="mt-3 w-full" aria-busy={attendanceAction.pending} disabled={attendanceAction.pending} onClick={startCreateAttendance}>
+          {attendanceAction.pending ? <ActionProgress>参戦を作っています</ActionProgress> : `${attendanceLabel}にする`}
+        </Button>
+      </section>}
+      {concertIsPast && ownAttendanceId !== null && ownRecordTo !== null ? (
+        <section aria-labelledby="concert-own-record" className="space-y-4 rounded-2xl bg-card p-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 id="concert-own-record" className="text-xl font-bold">参戦記録</h2>
+              <p className={`${detailClass} mt-1`}>ひとことを残せます。</p>
+            </div>
+            {!attendanceAction.pending && <Button asChild variant="outline" size="sm" className="shrink-0">
+              <Link to={ownRecordTo}>{ownRecordLabel}</Link>
+            </Button>}
+          </div>
+          <div className="flex items-center justify-between gap-4 border-t border-border pt-3">
+            {attendanceCount}
+            {attendanceToggleButton}
+          </div>
+        </section>
+      ) : (
+        <div className="flex items-center justify-between gap-4 rounded-2xl bg-card p-4">
+          {attendanceCount}
+          {attendanceToggleButton}
+        </div>
+      )}
+      {!concertIsPast && daysRemaining <= 0 && ownAttendanceId !== null && ownRecordTo !== null && !attendanceAction.pending && <Button asChild variant="outline" className="w-full">
+        <Link to={ownRecordTo}>{ownRecordLabel}</Link>
+      </Button>}
+      <Notice message={attendanceAction.message} />
+    </section>
+  ) : null;
+
+  const attendanceBlock = <>
+    <LoadError message={attendanceLoadError} onRetry={() => void attendancesQuery.refetch()} />
+    {attendanceSection}
+  </>;
+
+  const setlistSection = concertIsPast ? (
+    <SetlistSummaryCard
+      items={setlistError === null ? sortedSetlistItems : []}
+      loading={setlistQuery.data === undefined && setlistQuery.error === null}
+      errorMessage={setlistError}
+    />
+  ) : null;
+
   if (missing) return <MissingConcert groupId={groupId} />;
   return (
     <RegistrationScreen title="公演" group header={<ConcertDetailHeader showEdit={concert !== null} />}>
@@ -223,85 +365,22 @@ function ConcertDetailContent() {
           <p className="mt-1 text-[13px]">{changedLabels.join("・")}が変わりました</p>
         </section>}
         <ConcertOverview concert={concert} daysRemaining={daysRemaining} seat={seat} />
-        <section aria-label="公演の操作" className="grid grid-cols-2 gap-3">
-          <ConcertEntryLink to="setlist" label="セトリ" detail={concert.setlistCount > 0 ? `${concert.setlistCount}曲` : null} icon={<SetlistEntryIcon />} />
+        {!concertIsPast && <>
+          {ticketApplicationsSection}
+          {concertEntryLinks}
+          {attendanceBlock}
+        </>}
+        {concertIsPast && <>
+          {attendanceBlock}
+          {setlistSection}
+          {ticketApplicationsSection}
           <MerchEntryLink summary={merchSummaryQuery.data ?? null} />
-        </section>
-        <LoadError message={attendanceLoadError} onRetry={() => void attendancesQuery.refetch()} />
-        {attendanceList !== null && currentUser !== null && daysRemaining !== null && <section aria-label="参戦" className="space-y-3">
-          {attendanceList.invitedBy.length > 0 && <section aria-label="同行者に入れられた知らせ" className="rounded-md bg-accent-soft p-4 text-accent-ink">
-            <p className="text-[13px] font-bold wrap-anywhere">{attendanceList.invitedBy.map((member) => member.displayName).join("、")}さんが同行者に入れました</p>
-            <Button variant="outline" className="mt-3 w-full" aria-busy={attendanceAction.pending} disabled={attendanceAction.pending} onClick={startCreateAttendance}>
-              {attendanceAction.pending ? <ActionProgress>参戦を作っています</ActionProgress> : `${attendanceLabel}にする`}
-            </Button>
-          </section>}
-          <div className="flex items-center justify-between gap-4 rounded-2xl bg-card p-4">
-            <div className="flex min-w-0 items-center gap-3">
-              {attendingMembers.length > 0 && <div className="flex shrink-0 -space-x-2">
-                {attendingMembers.slice(0, 5).map((member) => {
-                  const color = memberColor(member.userId);
-                  return <span key={member.userId} aria-hidden="true" className="grid size-8 place-items-center rounded-full border-2 border-background text-[13px] font-bold" style={{ backgroundColor: color, color: ticketTextColor(color, false) }}>{firstCharacter(member.displayName)}</span>;
-                })}
-              </div>}
-              <div className="min-w-0">
-                {attendingMembers.length === 0
-                  ? <p className="font-bold">{upcoming ? "行く予定の人はまだいません" : "行った人はまだいません"}</p>
-                  : <>
-                    <p className="font-bold">{attendingMembers.length}人が{attendanceLabel}</p>
-                    <p className="text-[12px] text-muted-foreground wrap-anywhere">{attendingMembers.map((member) => member.displayName).join("、")}</p>
-                  </>}
-              </div>
-            </div>
-            <Button aria-pressed={ownAttendanceId !== null} aria-busy={attendanceAction.pending} disabled={attendanceAction.pending} className="size-14 shrink-0 flex-col gap-0.5 rounded-full px-0 text-[13px]" onClick={pressAttendanceButton}>
-              {attendanceAction.pending
-                ? <ActionProgress><span className="sr-only">送信中</span></ActionProgress>
-                : ownAttendanceId !== null
-                  ? <><svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg><span className="text-[11px] leading-none">{attendanceLabel}</span></>
-                  : attendanceLabel}
-            </Button>
-          </div>
-          {daysRemaining <= 0 && ownAttendanceId !== null && !attendanceAction.pending && <Button asChild variant="outline" className="w-full">
-            <Link to={`/groups/${encodeURIComponent(groupId)}/attendances/${encodeURIComponent(ownAttendanceId)}/record`}>{ownAttendance?.record === null ? "記録を書く" : "記録を見る・編集"}</Link>
-          </Button>}
-          {daysRemaining < 0 && attendingMembers.length > 0 && <section aria-labelledby="concert-attendance-records" className="space-y-3 pt-3">
-            <h2 id="concert-attendance-records" className="text-xl font-bold">参戦記録</h2>
-            <ul className="grid gap-px overflow-hidden rounded-md">
-              {attendingMembers.map((member) => {
-                const color = memberColor(member.userId);
-                return <li key={member.userId} className="bg-card px-4 py-3">
-                  <div className="flex items-center gap-2">
-                    <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-full text-xs font-bold" style={{ backgroundColor: color, color: ticketTextColor(color, false) }}>{firstCharacter(member.displayName)}</span>
-                    <p className="min-w-0 font-bold wrap-anywhere">{member.displayName}</p>
-                  </div>
-                  {member.record === null && <p className={`${detailClass} mt-2`}>記録はまだありません。</p>}
-                  {member.record !== null && <div className="mt-2 space-y-2 text-[13px]">
-                    {member.record.seat !== null && member.record.seat !== "" && <p><span className={detailClass}>座席</span><span className="ml-2 wrap-anywhere">{member.record.seat}</span></p>}
-                    {companionSummary(member.record) !== "" && <p><span className={detailClass}>同行者</span><span className="ml-2 wrap-anywhere">{companionSummary(member.record)}</span></p>}
-                    {member.record.comment !== null && member.record.comment !== "" && <p className="wrap-anywhere whitespace-pre-wrap">{member.record.comment}</p>}
-                  </div>}
-                </li>;
-              })}
-            </ul>
-          </section>}
-          <Notice message={attendanceAction.message} />
-        </section>}
+          {memberRecords}
+        </>}
         <CancelAttendanceDialog open={cancelConfirmOpen} pending={attendanceAction.pending} onClose={() => setCancelConfirmOpen(false)} onConfirm={() => {
           setCancelConfirmOpen(false);
           if (ownAttendanceId !== null) void attendanceAction.run(() => cancelAttendance(ownAttendanceId));
         }} />
-        <section className="space-y-3" aria-labelledby="concert-applications">
-          <div className="flex items-center justify-between gap-3">
-            <h2 id="concert-applications" className="text-xl font-bold">チケット申込</h2>
-            <Link aria-label="申込を追加" to={`../ticket-applications/new?concertId=${encodeURIComponent(concert.id)}`} className="flex min-h-11 shrink-0 items-center gap-1 px-1 text-[15px] font-bold text-accent-ink focus-visible:outline-2 focus-visible:outline-ring">
-              <span aria-hidden="true" className="text-xl leading-none">+</span>申込を追加
-            </Link>
-          </div>
-          {applications.length === 0 ? <p className="rounded-2xl bg-card p-4 text-[13px] text-muted-foreground">申込はまだありません。</p> : (
-            <ul className="overflow-hidden rounded-2xl bg-card">
-              {applications.map((application) => <TicketApplicationRow key={application.id} application={application} />)}
-            </ul>
-          )}
-        </section>
       </>}
     </RegistrationScreen>
   );
@@ -340,6 +419,24 @@ function MerchEntryLink({ summary }: { summary: MerchSummary | null }) {
       </span>
       <ChevronRightIcon />
     </Link>
+  );
+}
+
+function SetlistSummaryCard({ items, loading, errorMessage }: { items: Setlist["items"]; loading: boolean; errorMessage: string | null }) {
+  return (
+    <section aria-labelledby="concert-setlist-summary" className="rounded-2xl bg-card p-4">
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="concert-setlist-summary" className="text-xl font-bold">セトリ</h2>
+        <Link to="setlist" aria-label="セトリを直す" className="flex min-h-11 shrink-0 items-center px-1 text-[15px] font-bold text-foreground focus-visible:outline-2 focus-visible:outline-ring">直す</Link>
+      </div>
+      {items.length > 0 && <ol className="mt-3 space-y-2">
+        {items.map((item) => <li key={item.id} className="flex items-baseline gap-3">
+          <span className="w-8 shrink-0 font-latin text-[15px] text-muted-foreground tabular-nums">{String(item.position).padStart(2, "0")}</span>
+          <span className="min-w-0 text-[15px] wrap-anywhere">{item.title}</span>
+        </li>)}
+      </ol>}
+      {items.length === 0 && <p className={`${detailClass} mt-3`}>{errorMessage ?? (loading ? "読み込んでいます。" : "曲はまだありません。")}</p>}
+    </section>
   );
 }
 

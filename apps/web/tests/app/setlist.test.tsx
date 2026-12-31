@@ -74,7 +74,9 @@ describe("CC13 setlist screen", () => {
     await waitFor(() => expect(store.getSnapshot()).not.toBeNull());
     const session = store.getSnapshot()!;
     const detailKey = appQueryKeys.concertDetail(session, "band", "concert");
+    const setlistKey = appQueryKeys.concertSetlist(session, "band", "concert");
     session.queryClient.setQueryData(detailKey, "stale-detail");
+    session.queryClient.setQueryData(setlistKey, "stale-setlist");
     fireEvent.click(await screen.findByRole("button", { name: "1曲目の詳細と並べ替え" }));
     expect((screen.getByRole("button", { name: "保存" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByLabelText("1曲目の曲名"), { target: { value: "First song changed" } });
@@ -83,6 +85,7 @@ describe("CC13 setlist screen", () => {
     await waitFor(() => expect((screen.getByRole("button", { name: "保存" }) as HTMLButtonElement).disabled).toBe(true));
     expect(screen.getByRole("button", { name: "1曲目の詳細と並べ替え" }).getAttribute("aria-expanded")).toBe("true");
     expect(session.queryClient.getQueryData(detailKey)).toBeUndefined();
+    expect(session.queryClient.getQueryData(setlistKey)).toBeUndefined();
   });
 
   it("shows the paste textarea and save button, edits and reorders rows, and saves them with the version", async () => {

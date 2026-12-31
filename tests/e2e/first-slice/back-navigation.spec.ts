@@ -274,7 +274,7 @@ test("参戦記録を保存したあと、戻るは入力画面へ戻らない",
   await page.getByRole("link", { name: /E2E戻る過去公演/u }).click();
   await expect(page).toHaveURL(concert);
   await page.getByRole("link", { name: "記録を書く" }).click();
-  await expect(page.getByRole("heading", { name: "参戦記録" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "参戦記録", level: 1 })).toBeVisible();
   await page.getByRole("button", { name: "保存" }).click();
   await expect(page).toHaveURL(concert);
 

@@ -17,6 +17,7 @@ export const appQueryKeys = {
   concertList: (session: Session | null, groupId: string) => scopedQueryKey(session, groupId, ["concert-list"]),
   concertDetail: (session: Session | null, groupId: string, concertId: string) => scopedQueryKey(session, groupId, ["concert-detail", concertId]),
   concertAttendances: (session: Session | null, groupId: string, concertId: string) => scopedQueryKey(session, groupId, ["concert-attendances", concertId]),
+  concertSetlist: (session: Session | null, groupId: string, concertId: string) => scopedQueryKey(session, groupId, ["concert-setlist", concertId]),
   attendanceList: (session: Session | null, year: number | null) => scopedQueryKey(session, null, ["attendance-list", year]),
   myAttendance: (session: Session | null, attendanceId: string) => scopedQueryKey(session, null, ["my-attendance", attendanceId]),
   artistSummary: (session: Session | null) => scopedQueryKey(session, null, ["artist-summary"]),
@@ -43,7 +44,10 @@ function removeQueryKeys(queryClient: QueryClient, keys: readonly (readonly unkn
 }
 
 export function removeConcertDetailCache(queryClient: QueryClient, session: Session, groupId: string, concertId: string) {
-  removeQueryKeys(queryClient, [appQueryKeys.concertDetail(session, groupId, concertId)]);
+  removeQueryKeys(queryClient, [
+    appQueryKeys.concertDetail(session, groupId, concertId),
+    appQueryKeys.concertSetlist(session, groupId, concertId),
+  ]);
 }
 
 export function removeGroupCache(queryClient: QueryClient, session: Session, groupId: string) {
@@ -84,6 +88,9 @@ export function removeConcertCatalogCache(
     concertId === undefined
       ? resourcePrefix(session, groupId, "concert-attendances")
       : appQueryKeys.concertAttendances(session, groupId, concertId),
+    concertId === undefined
+      ? resourcePrefix(session, groupId, "concert-setlist")
+      : appQueryKeys.concertSetlist(session, groupId, concertId),
     resourcePrefix(session, null, "attendance-list"),
     resourcePrefix(session, null, "my-attendance"),
     appQueryKeys.artistSummary(session),

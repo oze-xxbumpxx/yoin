@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { japanDateInput } from "../../support/first-slice/dates.ts";
-import { createUserSession } from "../../support/first-slice/flows.ts";
+import { captureMobilePrScreen, createUserSession } from "../../support/first-slice/flows.ts";
 import type { UserSession } from "../../support/first-slice/flows.ts";
 import { createTestPushDevice } from "../../support/first-slice/push.ts";
 import { capturePrScreen, savePrVideo } from "../../support/pr-media.ts";
@@ -107,6 +107,25 @@ async function createConcertAtDate(page: Page, groupId: string, input: ConcertIn
   return page.url();
 }
 
+async function saveSetlist(page: Page, groupId: string, concertId: string, titles: string[]): Promise<void> {
+  const result = await page.evaluate(async ({ path, items }) => {
+    const response = await fetch(path, {
+      method: "PUT",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        version: 0,
+        items: items.map((title) => ({ title, artistId: null, note: null })),
+      }),
+    });
+    return { status: response.status, body: await response.text() };
+  }, {
+    path: `/api/groups/${encodeURIComponent(groupId)}/concerts/${encodeURIComponent(concertId)}/setlist`,
+    items: titles,
+  });
+  expect(result.status, result.body).toBe(200);
+}
+
 async function pressAttendance(page: Page, concertUrl: string, title: string, label: "行く" | "行った"): Promise<void> {
   await page.goto(concertUrl);
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
@@ -158,12 +177,15 @@ test("AX-01: 2人で参戦と同行者の知らせを通し、参戦の画面を
     venueName: "E2E昨日ホール",
     artistName: yesterdayArtist,
   });
+  const yesterdayConcertId = yesterdayUrl.split("/").at(-1) ?? "";
+  if (yesterdayConcertId === "") throw new Error("yesterday concert id is missing");
+  await saveSetlist(ownerPage, groupId, yesterdayConcertId, ["E2E昨日の開幕の曲", "E2E昨日の終わりの曲"]);
 
   await pressAttendance(ownerPage, futureUrl, futureTitle, "行く");
   await memberPage.goto(futureUrl);
   await expect(memberPage.getByRole("heading", { name: futureTitle })).toBeVisible();
   await expect(memberPage.getByText("1人が行く")).toBeVisible();
-  await capturePrScreen(memberPage, "attendance-e2e-future-concert");
+  await captureMobilePrScreen(memberPage, "attendance-e2e-future-concert");
 
   await ownerPage.goto(`${futureUrl}/edit`);
   await expect(ownerPage.getByRole("heading", { name: "公演の編集" })).toBeVisible();
@@ -240,4 +262,6 @@ test("AX-01: 2人で参戦と同行者の知らせを通し、参戦の画面を
   await concertLink.click();
   await expect(ownerPage).toHaveURL(new RegExp(`/groups/${groupId}/concerts/[0-9a-f-]+$`, "u"));
   await expect(ownerPage.getByRole("heading", { name: yesterdayTitle })).toBeVisible();
+  await expect(ownerPage.getByText("E2E昨日の開幕の曲")).toBeVisible();
+  await captureMobilePrScreen(ownerPage, "attendance-e2e-past-concert");
 });

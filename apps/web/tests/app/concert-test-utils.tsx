@@ -21,6 +21,7 @@ export function renderConcertApp(path: string, overrides: Partial<ReturnType<typ
     ticketApplications: async () => [],
     tours: async () => [],
     merchSummary: async () => ({ itemCount: 0, myPurchaseCount: 0 }),
+    setlist: async () => ({ version: 0, items: [], updatedBy: null, updatedAt: null }),
     ...overrides,
   };
   render(<AccountProvider store={store} api={api}><SessionProvider store={store}><RouterProvider router={router} /></SessionProvider></AccountProvider>);
