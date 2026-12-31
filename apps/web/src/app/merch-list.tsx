@@ -278,9 +278,9 @@ function QuantityStepper({ quantityInput, error, pending, onChange, onSave, onDe
         <button type="button" aria-label="欲しい数を増やす" disabled={pending || (quantity ?? quantityMax) >= quantityMax} onClick={() => step(1)} className="grid size-11 place-items-center rounded-full bg-secondary text-xl font-bold focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-40">＋</button>
       </div>
       {error !== null && <p id="merch-quantity-error" role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-[13px] text-destructive">{error}</p>}
-      <div className="grid grid-cols-2 gap-2">
-        <Button type="button" variant="outline" disabled={pending} onClick={onSave}>数を保存</Button>
-        <Button type="button" variant="outline" disabled={pending || !canDelete} onClick={onDelete}>欲しい数を削除</Button>
+      <Button type="button" className="w-full" disabled={pending} onClick={onSave}>数を保存</Button>
+      <div className="text-center">
+        <button type="button" disabled={pending || !canDelete} onClick={onDelete} className="min-h-11 rounded-full px-2 text-[14px] font-bold text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50">欲しい数を削除</button>
       </div>
     </section>
   );
@@ -475,8 +475,7 @@ function MerchItemEditForm({
   }
 
   return (
-    <form onSubmit={submitItem} className="space-y-4 border-t border-border pt-5">
-      <h3 className="text-[15px] font-bold">品目を編集</h3>
+    <form id="merch-item-edit-form" onSubmit={submitItem} className="space-y-4">
       <label className="block text-[13px] font-bold">
         品名
         <input
@@ -516,7 +515,7 @@ function MerchItemEditForm({
         {photoError !== null && <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-[13px] text-destructive">{photoError}</p>}
       </div>
       <Button type="submit" className="w-full" disabled={pending || !canSaveItem}>
-        {pending && pendingAction === "item" ? <ActionProgress>保存しています</ActionProgress> : "品目を保存"}
+        {pending && pendingAction === "item" ? <ActionProgress>保存しています</ActionProgress> : "保存"}
       </Button>
     </form>
   );
@@ -541,6 +540,8 @@ function MerchItemSheet({ open, item, members, imagesPaused, pending, pendingAct
   onDeleteConfirm: (item: MerchListItem) => Promise<void>;
 }) {
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const editTitleRef = useRef<HTMLHeadingElement | null>(null);
+  const editButtonRef = useRef<HTMLButtonElement | null>(null);
   const dialogRef = useModalDialog(open, closeButtonRef);
   const initializedItemRef = useRef<string | null>(null);
   const { crop, cropPreviewUrl, cropRef, replaceCrop } = useMerchCropPreview();
@@ -551,8 +552,11 @@ function MerchItemSheet({ open, item, members, imagesPaused, pending, pendingAct
   const [priceError, setPriceError] = useState<string | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [deleteText, setDeleteText] = useState<{ itemId: string; text: string } | null>(null);
+  const [editingItemId, setEditingItemId] = useState<string | null>(null);
+  const wasEditingRef = useRef(false);
   const itemId = item?.id ?? null;
   const myQuantity = item?.myQuantity ?? 0;
+  const editing = open && item !== null && editingItemId === item.id;
 
   useEffect(() => {
     if (!open || item === null) {
@@ -592,6 +596,17 @@ function MerchItemSheet({ open, item, members, imagesPaused, pending, pendingAct
     }
   }
 
+  useEffect(() => {
+    if (!open) {
+      wasEditingRef.current = false;
+      setEditingItemId(null);
+      return;
+    }
+    if (editing && !wasEditingRef.current) editTitleRef.current?.focus();
+    if (!editing && wasEditingRef.current) editButtonRef.current?.focus();
+    wasEditingRef.current = editing;
+  }, [editing, open]);
+
   if (item === null) return <dialog ref={dialogRef} aria-label="品目の詳細" className="hidden" />;
   const currentItem = item;
   const activeDeleteText = deleteText?.itemId === item.id ? deleteText.text : null;
@@ -617,6 +632,11 @@ function MerchItemSheet({ open, item, members, imagesPaused, pending, pendingAct
     void runAction("delete", () => onDeleteConfirm(currentItem));
   }
 
+  function closeSheet() {
+    setEditingItemId(null);
+    onClose();
+  }
+
   return (
     <dialog
       ref={dialogRef}
@@ -624,68 +644,83 @@ function MerchItemSheet({ open, item, members, imagesPaused, pending, pendingAct
       className="fixed inset-x-0 bottom-0 top-auto mx-auto max-h-[88dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-[28px] border-0 bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-foreground shadow-[0_-8px_32px_rgb(0_0_0/0.5)] backdrop:bg-black/60"
       onCancel={(event) => {
         event.preventDefault();
-        onClose();
+        closeSheet();
       }}
     >
       {activeDeleteText === null ? (
         <div className="space-y-6">
           <div className="flex items-start gap-3">
-            <MerchThumbnail name={item.name} imageUrl={cropPreviewUrl ?? item.imageUrl} imagesPaused={imagesPaused && cropPreviewUrl === null} large />
+            {!editing && (
+              <MerchThumbnail name={item.name} imageUrl={cropPreviewUrl ?? item.imageUrl} imagesPaused={imagesPaused && cropPreviewUrl === null} large />
+            )}
             <div className="min-w-0 flex-1 pt-1">
-              <h2 id="merch-item-sheet-title" className="text-lg font-bold wrap-anywhere">{item.name}</h2>
-              <p className="mt-1 text-[13px] text-muted-foreground">{formatMerchAmount(item.price)}</p>
-              <p className="mt-1 text-[12px] text-muted-foreground">{formatMerchTotalQuantity(item.totalQuantity)}</p>
+              <h2 id="merch-item-sheet-title" ref={editTitleRef} tabIndex={-1} className="text-lg font-bold wrap-anywhere">{editing ? "品目を編集" : item.name}</h2>
+              {!editing && (
+                <>
+                  <p className="mt-1 text-[13px] text-muted-foreground">{formatMerchAmount(item.price)}</p>
+                  <p className="mt-1 text-[12px] text-muted-foreground">{formatMerchTotalQuantity(item.totalQuantity)}</p>
+                </>
+              )}
             </div>
-            <button ref={closeButtonRef} type="button" aria-label="閉じる" onClick={onClose} className="grid size-11 shrink-0 place-items-center rounded-full bg-secondary text-2xl leading-none focus-visible:outline-2 focus-visible:outline-ring">
+            <button ref={closeButtonRef} type="button" aria-label="閉じる" onClick={closeSheet} className="grid size-11 shrink-0 place-items-center rounded-full bg-secondary text-2xl leading-none focus-visible:outline-2 focus-visible:outline-ring">
               <span aria-hidden="true">×</span>
             </button>
           </div>
           <Notice message={actionMessage} />
-          <QuantityStepper
-            quantityInput={quantityInput}
-            error={quantityError}
-            pending={pending}
-            canDelete={item.myQuantity > 0}
-            onChange={(value) => {
-              setQuantityInput(value);
-              setQuantityError(null);
-            }}
-            onSave={saveQuantity}
-            onDelete={() => void runAction("request", () => onDeleteRequest(item))}
-          />
-          <BuyerPicker
-            item={item}
-            members={members}
-            pending={pending}
-            onAssign={(userId) => void runAction("buyer", () => onAssignBuyer(item, userId))}
-            onClear={() => void runAction("buyer", () => onClearBuyer(item))}
-          />
-          <MerchItemEditForm
-            item={item}
-            itemForm={itemForm}
-            setItemForm={setItemForm}
-            nameError={nameError}
-            setNameError={setNameError}
-            priceError={priceError}
-            setPriceError={setPriceError}
-            photoError={photoError}
-            setPhotoError={setPhotoError}
-            crop={crop}
-            cropPreviewUrl={cropPreviewUrl}
-            cropRef={cropRef}
-            replaceCrop={replaceCrop}
-            imagesPaused={imagesPaused}
-            pending={pending}
-            pendingAction={pendingAction}
-            initializedItemRef={initializedItemRef}
-            runAction={runAction}
-            onSaveItem={onSaveItem}
-          />
-          <div className="border-t border-border pt-4">
-            <button type="button" disabled={pending} onClick={startDelete} className="min-h-11 rounded-full px-2 text-[14px] font-bold text-destructive focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50">
-              品目を削除
-            </button>
-          </div>
+          {editing ? (
+            <>
+              <MerchItemEditForm
+                item={item}
+                itemForm={itemForm}
+                setItemForm={setItemForm}
+                nameError={nameError}
+                setNameError={setNameError}
+                priceError={priceError}
+                setPriceError={setPriceError}
+                photoError={photoError}
+                setPhotoError={setPhotoError}
+                crop={crop}
+                cropPreviewUrl={cropPreviewUrl}
+                cropRef={cropRef}
+                replaceCrop={replaceCrop}
+                imagesPaused={imagesPaused}
+                pending={pending}
+                pendingAction={pendingAction}
+                initializedItemRef={initializedItemRef}
+                runAction={runAction}
+                onSaveItem={onSaveItem}
+              />
+              <div className="border-t border-border pt-4 text-center">
+                <button type="button" disabled={pending} onClick={startDelete} className="min-h-11 rounded-full px-2 text-[14px] font-bold text-destructive focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50">
+                  品目を削除
+                </button>
+              </div>
+              <Button type="button" variant="outline" className="w-full" onClick={() => setEditingItemId(null)}>数と担当へ戻る</Button>
+            </>
+          ) : (
+            <>
+              <QuantityStepper
+                quantityInput={quantityInput}
+                error={quantityError}
+                pending={pending}
+                canDelete={item.myQuantity > 0}
+                onChange={(value) => {
+                  setQuantityInput(value);
+                  setQuantityError(null);
+                }}
+                onSave={saveQuantity}
+                onDelete={() => void runAction("request", () => onDeleteRequest(item))}
+              />
+              <BuyerPicker
+                item={item}
+                members={members}
+                pending={pending}
+                onAssign={(userId) => void runAction("buyer", () => onAssignBuyer(item, userId))}
+                onClear={() => void runAction("buyer", () => onClearBuyer(item))}
+              />
+              <Button ref={editButtonRef} type="button" variant="outline" className="w-full" onClick={() => setEditingItemId(item.id)} aria-controls="merch-item-edit-form">品目を編集</Button>
+            </>
+          )}
         </div>
       ) : (
         <DeleteConfirmation

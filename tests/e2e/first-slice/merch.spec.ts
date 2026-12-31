@@ -336,6 +336,13 @@ async function closeItemSheet(page: Page, sheet: Locator): Promise<void> {
   await expect(sheet).toBeHidden();
 }
 
+async function openItemEditor(page: Page, sheet: Locator): Promise<Locator> {
+  await sheet.getByRole("button", { name: "品目を編集" }).click();
+  const editor = page.getByRole("dialog", { name: "品目を編集" });
+  await expect(editor.getByLabel("品名")).toBeVisible();
+  return editor;
+}
+
 function requestPath(flow: SharedFlow, itemId: string): string {
   return `/api/groups/${flow.groupId}/concerts/${flow.concertId}/merch-list/requests/${itemId}`;
 }
@@ -626,7 +633,8 @@ test("MX-01: 重複品目の削除影響を確かめ、公演編集に消せな�
   await captureMobilePrScreen(page, "mx01-s15-draft-delete-confirm");
   await page.getByRole("button", { name: "やめる" }).click();
   const sheet = await openItemSheet(page, shirtName, 1);
-  await sheet.getByRole("button", { name: "品目を削除" }).click();
+  const editor = await openItemEditor(page, sheet);
+  await editor.getByRole("button", { name: "品目を削除" }).click();
   const confirmation = page.getByRole("alertdialog", { name: "この品目を削除しますか。" });
   await expect(confirmation).toBeVisible();
   await expect(confirmation).toContainText(`${memberName}さん（1点）の欲しい数`);

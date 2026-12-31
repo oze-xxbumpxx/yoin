@@ -117,9 +117,52 @@ async function openFirstItem(name = "Tシャツ") {
   return await screen.findByRole("dialog", { name });
 }
 
+async function openItemEditor(dialog: HTMLElement): Promise<void> {
+  fireEvent.click(within(dialog).getByRole("button", { name: "品目を編集" }));
+  expect(await within(dialog).findByLabelText("品名")).toBeTruthy();
+}
+
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+});
+
+describe("item sheet layout", () => {
+  it("shows quantity and buyer first and keeps unsaved item edits when returning", async () => {
+    renderMerchList();
+
+    const dialog = await openFirstItem();
+    expect(within(dialog).queryByLabelText("品名")).toBeNull();
+    expect(within(dialog).queryByRole("button", { name: "品目を削除" })).toBeNull();
+
+    const title = within(dialog).getByRole("heading", { name: "Tシャツ" });
+    const quantityHeading = within(dialog).getByRole("heading", { name: "欲しい数" });
+    const buyerHeading = within(dialog).getByRole("heading", { name: "購入担当" });
+    const editButton = within(dialog).getByRole("button", { name: "品目を編集" });
+    expect(title.compareDocumentPosition(quantityHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(quantityHeading.compareDocumentPosition(buyerHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(buyerHeading.compareDocumentPosition(editButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const deleteRequestButton = within(dialog).getByRole("button", { name: "欲しい数を削除" });
+    expect(deleteRequestButton.className).toContain("text-muted-foreground");
+    expect(deleteRequestButton.className).not.toContain("bg-primary");
+
+    fireEvent.click(editButton);
+    expect(await within(dialog).findByLabelText("品名")).toBeTruthy();
+    expect(within(dialog).queryByLabelText("自分の欲しい数")).toBeNull();
+    expect(within(dialog).queryByRole("radio", { name: "Ben" })).toBeNull();
+    expect(within(dialog).getByRole("button", { name: "保存" })).toBeTruthy();
+    expect(within(dialog).getByRole("button", { name: "品目を削除" })).toBeTruthy();
+    expect(document.activeElement).toBe(within(dialog).getByRole("heading", { name: "品目を編集" }));
+
+    fireEvent.change(within(dialog).getByLabelText("品名"), { target: { value: "入力中のTシャツ" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "数と担当へ戻る" }));
+    expect(within(dialog).queryByLabelText("品名")).toBeNull();
+    expect(within(dialog).getByLabelText("自分の欲しい数")).toBeTruthy();
+    expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "品目を編集" }));
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "品目を編集" }));
+    expect((await within(dialog).findByLabelText("品名") as HTMLInputElement).value).toBe("入力中のTシャツ");
+  });
 });
 
 describe("MW-14 S-15 scope sections and entries", () => {
@@ -296,16 +339,19 @@ describe("MW-17 S-15 buyer assignment", () => {
     });
 
     const dialog = await openFirstItem();
+    await openItemEditor(dialog);
     fireEvent.change(within(dialog).getByLabelText("品名"), { target: { value: "入力中のTシャツ" } });
     fireEvent.change(within(dialog).getByLabelText("価格（円）"), { target: { value: "4500" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "切り抜き結果を使う" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "数と担当へ戻る" }));
     fireEvent.click(within(dialog).getByRole("radio", { name: "Ben" }));
     await waitFor(() => expect(putMerchBuyer).toHaveBeenCalled());
     await waitFor(() => expect(within(dialog).getByRole("radio", { name: /^Ben/u }).getAttribute("aria-checked")).toBe("true"));
 
+    await openItemEditor(dialog);
     expect((within(dialog).getByLabelText("品名") as HTMLInputElement).value).toBe("入力中のTシャツ");
     expect((within(dialog).getByLabelText("価格（円）") as HTMLInputElement).value).toBe("4500");
-    fireEvent.click(within(dialog).getByRole("button", { name: "品目を保存" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
     await waitFor(() => expect(updateMerchItem).toHaveBeenCalled());
     expect(uploadMerchImage).toHaveBeenCalledWith("band", cropperMock.cropResult.blob, "image/jpeg");
     expect(updateMerchItem).toHaveBeenCalledWith("band", merchItem().id, {
@@ -340,10 +386,11 @@ describe("MW-17 S-15 buyer assignment", () => {
     fireEvent.click(within(dialog).getByRole("radio", { name: "Ben" }));
     await waitFor(() => expect(within(dialog).getByRole("radio", { name: /^Ben/u }).getAttribute("aria-checked")).toBe("true"));
 
+    await openItemEditor(dialog);
     expect((within(dialog).getByLabelText("品名") as HTMLInputElement).value).toBe("別の人が直したTシャツ");
     expect((within(dialog).getByLabelText("価格（円）") as HTMLInputElement).value).toBe("6000");
     fireEvent.change(within(dialog).getByLabelText("価格（円）"), { target: { value: "4500" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "品目を保存" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
 
     await waitFor(() => expect(updateMerchItem).toHaveBeenCalledTimes(1));
     expect(updateMerchItem).toHaveBeenCalledWith("band", merchItem().id, { price: 4500 });
@@ -353,6 +400,7 @@ describe("MW-17 S-15 buyer assignment", () => {
     renderMerchList();
 
     const dialog = await openFirstItem();
+    await openItemEditor(dialog);
     fireEvent.change(within(dialog).getByLabelText("品名"), { target: { value: "Tシャツ " } });
 
     expect((within(dialog).getByLabelText("品名") as HTMLInputElement).value).toBe("Tシャツ ");
@@ -377,11 +425,14 @@ describe("MW-17 S-15 buyer assignment", () => {
     });
 
     const dialog = await openFirstItem();
+    await openItemEditor(dialog);
     fireEvent.change(within(dialog).getByLabelText("品名"), { target: { value: "Tシャツ " } });
     expect((within(dialog).getByLabelText("品名") as HTMLInputElement).value).toBe("Tシャツ ");
+    fireEvent.click(within(dialog).getByRole("button", { name: "数と担当へ戻る" }));
     fireEvent.click(within(dialog).getByRole("radio", { name: "Ben" }));
 
     await waitFor(() => expect(within(dialog).getByRole("radio", { name: /^Ben/u }).getAttribute("aria-checked")).toBe("true"));
+    await openItemEditor(dialog);
     expect((within(dialog).getByLabelText("品名") as HTMLInputElement).value).toBe("別の人が直したTシャツ");
   });
 
@@ -410,18 +461,21 @@ describe("MW-17 S-15 buyer assignment", () => {
     });
 
     const dialog = await openFirstItem();
+    await openItemEditor(dialog);
     fireEvent.change(within(dialog).getByLabelText("品名"), { target: { value: "Tシャツ " } });
     fireEvent.change(within(dialog).getByLabelText("価格（円）"), { target: { value: "04500" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "品目を保存" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
     await waitFor(() => expect(updateMerchItem).toHaveBeenCalledWith("band", merchItem().id, { price: 4500 }));
 
+    fireEvent.click(within(dialog).getByRole("button", { name: "数と担当へ戻る" }));
     fireEvent.click(within(dialog).getByRole("radio", { name: "Ben" }));
     await waitFor(() => expect(within(dialog).getByRole("radio", { name: /^Ben/u }).getAttribute("aria-checked")).toBe("true"));
 
+    await openItemEditor(dialog);
     expect((within(dialog).getByLabelText("品名") as HTMLInputElement).value).toBe("別の人が直したTシャツ");
     expect((within(dialog).getByLabelText("価格（円）") as HTMLInputElement).value).toBe("6000");
     fireEvent.change(within(dialog).getByLabelText("価格（円）"), { target: { value: "5000" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "品目を保存" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
 
     await waitFor(() => expect(updateMerchItem).toHaveBeenCalledTimes(2));
     expect(updateMerchItem.mock.calls[1]?.[2]).toEqual({ price: 5000 });
@@ -480,6 +534,7 @@ describe("MW-18 S-15 item deletion", () => {
     });
 
     const dialog = await openFirstItem();
+    await openItemEditor(dialog);
     fireEvent.click(within(dialog).getByRole("button", { name: "品目を削除" }));
     expect(await screen.findByText("ゆきさん（2点）、けんさん（1点）の欲しい数と、購入担当（しろさん）の記録が消えます。")).toBeTruthy();
     expect(deleteMerchItem).not.toHaveBeenCalled();
@@ -494,6 +549,7 @@ describe("MW-18 S-15 item deletion", () => {
     renderMerchList({ overrides: { merchItemDeletionImpact, deleteMerchItem } });
 
     const dialog = await openFirstItem();
+    await openItemEditor(dialog);
     fireEvent.click(within(dialog).getByRole("button", { name: "品目を削除" }));
     await waitFor(() => expect(deleteMerchItem).toHaveBeenCalledWith("band", merchItem().id));
     expect(screen.queryByText("この品目を削除しますか。")).toBeNull();
@@ -514,6 +570,7 @@ describe("MW-18 S-15 item deletion", () => {
     });
 
     const firstDialog = await openFirstItem("品目A");
+    await openItemEditor(firstDialog);
     fireEvent.click(within(firstDialog).getByRole("button", { name: "品目を削除" }));
     await waitFor(() => expect(merchItemDeletionImpact).toHaveBeenCalledWith("band", firstItem.id));
     fireEvent.click(within(firstDialog).getByRole("button", { name: "閉じる" }));
@@ -553,10 +610,11 @@ describe("MW-19 S-15 item edit", () => {
     renderMerchList({ overrides: { uploadMerchImage, updateMerchItem } });
 
     const dialog = await openFirstItem();
+    await openItemEditor(dialog);
     fireEvent.change(within(dialog).getByLabelText("品名"), { target: { value: "直したTシャツ" } });
     fireEvent.change(within(dialog).getByLabelText("価格（円）"), { target: { value: "4500" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "切り抜き結果を使う" }));
-    fireEvent.click(within(dialog).getByRole("button", { name: "品目を保存" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
 
     await waitFor(() => expect(updateMerchItem).toHaveBeenCalledTimes(1));
     expect(calls).toEqual(["upload", "patch"]);
@@ -576,13 +634,14 @@ describe("MW-19 S-15 item edit", () => {
     renderMerchList({ overrides: { uploadMerchImage, updateMerchItem } });
 
     const dialog = await openFirstItem();
+    await openItemEditor(dialog);
     fireEvent.change(within(dialog).getByLabelText("品名"), { target: { value: "写真なしで保存するTシャツ" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "切り抜き結果を使う" }));
-    fireEvent.click(within(dialog).getByRole("button", { name: "品目を保存" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
 
     expect(await within(dialog).findByText("今は写真を追加できません。")).toBeTruthy();
     expect(uploadMerchImage).toHaveBeenCalledTimes(1);
-    fireEvent.click(within(dialog).getByRole("button", { name: "品目を保存" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
     await waitFor(() => expect(updateMerchItem).toHaveBeenCalledTimes(1));
     expect(updateMerchItem).toHaveBeenCalledWith("band", merchItem().id, { name: "写真なしで保存するTシャツ" });
     expect(uploadMerchImage).toHaveBeenCalledTimes(1);
@@ -599,10 +658,11 @@ describe("MW-19 S-15 item edit", () => {
     renderMerchList({ overrides: { uploadMerchImage, updateMerchItem } });
 
     const dialog = await openFirstItem();
+    await openItemEditor(dialog);
     fireEvent.click(within(dialog).getByRole("button", { name: "切り抜き結果を使う" }));
-    fireEvent.click(within(dialog).getByRole("button", { name: "品目を保存" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
     await waitFor(() => expect(updateMerchItem).toHaveBeenCalledTimes(1));
-    fireEvent.click(within(dialog).getByRole("button", { name: "品目を保存" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
 
     await waitFor(() => expect(updateMerchItem).toHaveBeenCalledTimes(2));
     expect(uploadMerchImage).toHaveBeenCalledTimes(1);
@@ -624,11 +684,13 @@ describe("MW-19 S-15 item edit", () => {
     });
 
     const firstDialog = await openFirstItem("品目A");
+    await openItemEditor(firstDialog);
     fireEvent.click(within(firstDialog).getByRole("button", { name: "切り抜き結果を使う" }));
-    fireEvent.click(within(firstDialog).getByRole("button", { name: "品目を保存" }));
+    fireEvent.click(within(firstDialog).getByRole("button", { name: "保存" }));
     await waitFor(() => expect(updateMerchItem).toHaveBeenCalledWith("band", firstItem.id, { uploadKey: "uploads/band/user/late-photo" }));
     fireEvent.click(within(firstDialog).getByRole("button", { name: "閉じる" }));
     const secondDialog = await openFirstItem("品目B");
+    await openItemEditor(secondDialog);
     fireEvent.click(within(secondDialog).getByRole("button", { name: "切り抜き結果を使う" }));
 
     await act(async () => {
@@ -637,7 +699,7 @@ describe("MW-19 S-15 item edit", () => {
     });
 
     expect(within(secondDialog).queryByText("今は写真を追加できません。")).toBeNull();
-    expect((within(secondDialog).getByRole("button", { name: "品目を保存" }) as HTMLButtonElement).disabled).toBe(false);
+    expect((within(secondDialog).getByRole("button", { name: "保存" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("shows a price error for non-numeric input when the saved price is empty", async () => {
@@ -648,8 +710,9 @@ describe("MW-19 S-15 item edit", () => {
     });
 
     const dialog = await openFirstItem();
+    await openItemEditor(dialog);
     fireEvent.change(within(dialog).getByLabelText("価格（円）"), { target: { value: "abc" } });
-    const saveButton = within(dialog).getByRole("button", { name: "品目を保存" }) as HTMLButtonElement;
+    const saveButton = within(dialog).getByRole("button", { name: "保存" }) as HTMLButtonElement;
     expect(saveButton.disabled).toBe(false);
     fireEvent.click(saveButton);
 
