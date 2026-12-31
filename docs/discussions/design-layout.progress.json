@@ -1,0 +1,39 @@
+{
+  "feature": "design-layout",
+  "title": "画面の組み方の直し",
+  "level": "L2",
+  "page": "https://claude.ai/artifact/8UWq1p7fySiiBRWrkNVDci",
+  "round": 1,
+  "stages": {
+    "requirements": {
+      "state": "skipped",
+      "reason": "L2なので要件定義書は作らない"
+    },
+    "design": {
+      "state": "done",
+      "docs": [
+        "docs/discussions/design-layout.md"
+      ],
+      "approved": {
+        "pr": 704,
+        "at": "2026-12-31"
+      }
+    },
+    "plan": {
+      "state": "pending"
+    },
+    "implement": {
+      "state": "pending"
+    },
+    "review": {
+      "state": "pending"
+    },
+    "merge": {
+      "state": "pending"
+    },
+    "reflect": {
+      "state": "pending"
+    }
+  },
+  "updated_at": "2026-12-31T03:11:35.752Z"
+}
