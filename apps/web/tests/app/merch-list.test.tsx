@@ -132,7 +132,7 @@ describe("item sheet layout", () => {
     renderMerchList();
 
     const dialog = await openFirstItem();
-    expect(within(dialog).queryByLabelText("品名")).toBeNull();
+    expect(within(dialog).queryByRole("textbox", { name: "品名" })).toBeNull();
     expect(within(dialog).queryByRole("button", { name: "品目を削除" })).toBeNull();
 
     const title = within(dialog).getByRole("heading", { name: "Tシャツ" });
@@ -148,7 +148,7 @@ describe("item sheet layout", () => {
 
     fireEvent.click(editButton);
     expect(await within(dialog).findByLabelText("品名")).toBeTruthy();
-    expect(within(dialog).queryByLabelText("自分の欲しい数")).toBeNull();
+    expect(within(dialog).queryByRole("spinbutton", { name: "自分の欲しい数" })).toBeNull();
     expect(within(dialog).queryByRole("radio", { name: "Ben" })).toBeNull();
     expect(within(dialog).getByRole("button", { name: "保存" })).toBeTruthy();
     expect(within(dialog).getByRole("button", { name: "品目を削除" })).toBeTruthy();
@@ -156,8 +156,8 @@ describe("item sheet layout", () => {
 
     fireEvent.change(within(dialog).getByLabelText("品名"), { target: { value: "入力中のTシャツ" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "数と担当へ戻る" }));
-    expect(within(dialog).queryByLabelText("品名")).toBeNull();
-    expect(within(dialog).getByLabelText("自分の欲しい数")).toBeTruthy();
+    expect(within(dialog).queryByRole("textbox", { name: "品名" })).toBeNull();
+    expect(within(dialog).getByRole("spinbutton", { name: "自分の欲しい数" })).toBeTruthy();
     expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "品目を編集" }));
 
     fireEvent.click(within(dialog).getByRole("button", { name: "品目を編集" }));
