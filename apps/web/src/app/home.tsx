@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { Link, useParams } from "react-router";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useNavigate, useParams } from "react-router";
 import { Button } from "../components/ui/button";
 import { ConcertArt } from "../components/ui/concert-art";
 import { EmptyState } from "../components/ui/empty-state";
 import { StatusBadge } from "../components/ui/status-badge";
 import { useAccount } from "./account-provider";
-import { appQueryKeys } from "./app-cache";
+import { appQueryKeys, removeAttendanceCache } from "./app-cache";
 import { ChangeBadge } from "./change-badge";
 import { ConcertShelf } from "./concert-shelf";
 import { concertColor } from "./concert-utils";
@@ -14,7 +14,7 @@ import { browserLocalStorage, dismissGuideBanner, isGuideBannerDismissed, should
 import { isGroupNotFound } from "./group-unavailable";
 import { memberRingGradient } from "./member-color";
 import type { ConcertListItem, Group, Member, MyAttendanceListItem, PushSubscription, TicketApplication } from "./registration";
-import { detailClass, LoadError, RegistrationScreen, registrationMessage } from "./registration-screen";
+import { ActionProgress, detailClass, LoadError, newRequestId, Notice, RegistrationScreen, registrationMessage, useAction } from "./registration-screen";
 import { useSession } from "./session-provider";
 import { concertDaysRemaining, formatJapanShortDateTime, nextTicketActions, ticketStatusLabels } from "./ticket-utils";
 import type { NextTicketAction } from "./ticket-utils";
@@ -23,6 +23,7 @@ type HomeData = {
   group: Group;
   members: Member[];
   upcoming: ConcertListItem[];
+  past: ConcertListItem[] | null;
   applications: TicketApplication[];
   pushSubscriptions: PushSubscription[];
 };
@@ -48,10 +49,9 @@ function remainingLabel(days: number) {
   return days === 0 ? "今日" : `あと${days}日`;
 }
 
-function HomeHeader({ data, todayText, nextConcert, focusHeading }: {
+function HomeHeader({ data, todayText, focusHeading }: {
   data: HomeData | undefined;
   todayText: string;
-  nextConcert: ConcertListItem | null;
   focusHeading: (heading: HTMLHeadingElement | null) => void;
 }) {
   return <div data-concert-home="" className="flex items-center gap-3">
@@ -70,9 +70,6 @@ function HomeHeader({ data, todayText, nextConcert, focusHeading }: {
         <span aria-hidden="true" className="shrink-0 text-xl text-muted-foreground">›</span>
       </Link>
     </div>
-    {nextConcert !== null && <Button asChild variant="secondary" size="sm" className="shrink-0">
-      <Link to={`ticket-applications/new?concertId=${encodeURIComponent(nextConcert.id)}`}>＋ 申込を追加</Link>
-    </Button>}
   </div>;
 }
 
@@ -89,14 +86,19 @@ function HomeContent({ groupId }: { groupId: string }) {
     queryFn: async (): Promise<HomeData | null> => {
       if (api === null) throw new Error("API is unavailable");
       try {
-        const [group, members, upcoming, applications, pushSubscriptions] = await Promise.all([
+        const pastConcerts = api.concerts(groupId, "past").catch((error: unknown) => {
+          if (isGroupNotFound(error)) throw error;
+          return null;
+        });
+        const [group, members, upcoming, past, applications, pushSubscriptions] = await Promise.all([
           api.group(groupId),
           api.members(groupId),
           api.concerts(groupId, "upcoming"),
+          pastConcerts,
           api.ticketApplications(groupId, { applicant: "me" }),
           api.pushSubscriptions().catch(() => [] as PushSubscription[]),
         ]);
-        return { group, members, upcoming, applications, pushSubscriptions };
+        return { group, members, upcoming, past, applications, pushSubscriptions };
       } catch (error) {
         if (isGroupNotFound(error)) return null;
         throw error;
@@ -156,7 +158,7 @@ function HomeContent({ groupId }: { groupId: string }) {
   const today = new Date(now + 9 * 60 * 60_000);
   const todayText = `${today.getUTCMonth() + 1}月${today.getUTCDate()}日（${["日", "月", "火", "水", "木", "金", "土"][today.getUTCDay()]}）`;
   const nextConcert = data?.upcoming[0] ?? null;
-  const header = <HomeHeader data={data} todayText={todayText} nextConcert={nextConcert} focusHeading={focusHeading} />;
+  const header = <HomeHeader data={data} todayText={todayText} focusHeading={focusHeading} />;
 
   const guideReady = userId !== null && (guideDismissed || !guideQuery.isPending);
   if (api === null || ((data === undefined || !guideReady) && loadError === null)) {
@@ -174,67 +176,148 @@ function HomeContent({ groupId }: { groupId: string }) {
       : "通知が拒否されています";
   const guideGroups = guideQuery.data ?? null;
   const showGuideBanner = !guideClosed && !guideDismissed && guideGroups !== null && shouldShowGuideBanner(guideGroups);
+  const pastConcerts = data.past ?? [];
+  const zeroConcerts = data.upcoming.length === 0 && data.past !== null && data.past.length === 0;
+  const latestPastConcert = [...pastConcerts].sort((left, right) => right.date.localeCompare(left.date))[0] ?? null;
+  const attendedConcertIds = new Set((attendances ?? []).map((item) => item.concertId));
+  const attendancePromptConcert = attendances === undefined || attendancesLoadError || latestPastConcert === null || attendedConcertIds.has(latestPastConcert.id)
+    ? null
+    : latestPastConcert;
+  const inviteButton = data.group.kind === "shared" && data.members.length === 1
+    ? <Button asChild variant="outline" className="w-full"><Link to="members">仲間を招待する</Link></Button>
+    : null;
+  const guideBanner = showGuideBanner
+    ? <section aria-label="はじめての方へ" className="flex min-h-[76px] items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3">
+      <div className="min-w-0 flex-1">
+        <p className="font-bold">はじめての方へ</p>
+        <p className="mt-0.5 text-[13px] text-muted-foreground">使い方をまとめました。</p>
+      </div>
+      <Link to="guide" onClick={closeGuideBanner} className="flex min-h-11 shrink-0 items-center rounded-lg px-1 font-bold text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+        読む<span aria-hidden="true"> ›</span>
+      </Link>
+      <button type="button" aria-label="使い方の案内を閉じる" onClick={closeGuideBanner} className="grid size-11 shrink-0 place-items-center rounded-lg text-xl text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring">
+        <span aria-hidden="true">×</span>
+      </button>
+    </section>
+    : null;
 
   return (
     <RegistrationScreen title={data.group.name} group header={header}>
       <LoadError message={loadError} onRetry={() => void homeQuery.refetch()} />
-      {showGuideBanner && (
-        <section aria-label="はじめての方へ" className="flex min-h-[76px] items-center gap-3 rounded-2xl bg-accent-soft px-4 py-3">
-          <div className="min-w-0 flex-1">
-            <p className="font-bold">はじめての方へ</p>
-            <p className="mt-0.5 text-[13px] text-muted-foreground">使い方をまとめました。</p>
-          </div>
-          <Link to="guide" onClick={closeGuideBanner} className="flex min-h-11 shrink-0 items-center rounded-lg px-1 font-bold text-accent-ink focus-visible:outline-2 focus-visible:outline-ring">
-            読む<span aria-hidden="true"> ›</span>
-          </Link>
-          <button type="button" aria-label="使い方の案内を閉じる" onClick={closeGuideBanner} className="grid size-11 shrink-0 place-items-center rounded-lg text-xl text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring">
-            <span aria-hidden="true">×</span>
-          </button>
-        </section>
-      )}
-      {data.group.kind === "shared" && data.members.length === 1 && (
-        <Button asChild variant="outline" className="w-full"><Link to="members">仲間を招待する</Link></Button>
-      )}
-      <section className="space-y-3" aria-labelledby="home-next-concert">
-        <div className="flex items-baseline justify-between gap-3">
-          <h2 id="home-next-concert" className="text-[15px] font-bold">次の公演</h2>
-          {nextConcert !== null && <Link to="concerts" className="flex min-h-11 items-center rounded-lg px-1 text-[13px] font-bold text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring">公演一覧 ›</Link>}
-        </div>
-        {nextConcert === null ? (
-          <EmptyState
-            icon={<TicketIcon className="size-11" />}
-            title="これからの公演は、まだありません"
-            description="公演を追加すると、ここに次の予定が出ます。"
-            action={<Button asChild className="w-full"><Link to="concert-drafts/new">公演を追加</Link></Button>}
-          />
-        ) : (
-          <NextConcertCard concert={nextConcert} now={now} />
-        )}
-      </section>
+      {zeroConcerts ? (
+        <>
+          <section aria-label="公演はまだありません" className="rounded-2xl bg-card px-5 py-5">
+            <p className="font-bold">公演はまだありません。</p>
+            <p className="mt-1 text-[15px] text-muted-foreground">最初の公演を追加します。</p>
+          </section>
+          <Button asChild className="w-full"><Link to="concert-drafts/new">公演を追加</Link></Button>
+          {inviteButton}
+          {guideBanner}
+        </>
+      ) : (
+        <>
+          <section className="space-y-3" aria-labelledby="home-next-concert">
+            <div className="flex items-baseline justify-between gap-3">
+              <h2 id="home-next-concert" className="text-[15px] font-bold">次の公演</h2>
+              {nextConcert !== null && <Link to="concerts" className="flex min-h-11 items-center rounded-lg px-1 text-[13px] font-bold text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring">公演一覧 ›</Link>}
+            </div>
+            {nextConcert === null ? (
+              <EmptyState
+                icon={<TicketIcon className="size-11" />}
+                title="これからの公演は、まだありません"
+                description="公演を追加すると、ここに次の予定が出ます。"
+                action={<Button asChild className="w-full"><Link to="concert-drafts/new">公演を追加</Link></Button>}
+              />
+            ) : (
+              <>
+                <NextConcertCard concert={nextConcert} now={now} />
+                <Button asChild variant="secondary" className="w-full">
+                  <Link to={`ticket-applications/new?concertId=${encodeURIComponent(nextConcert.id)}`}>＋この公演の申込を追加</Link>
+                </Button>
+              </>
+            )}
+          </section>
 
-      <section className="space-y-3" aria-labelledby="home-next-actions">
-        <h2 id="home-next-actions" className="text-[15px] font-bold">次にすること</h2>
-        {actions.length === 0 ? <p className={detailClass}>次にすることは、まだありません。</p> : (
-          <ul className="overflow-hidden rounded-2xl bg-card">
-            {actions.map((action, index) => <NextActionRow key={`${action.application.id}-${action.kind}`} action={action} nearest={index === 0} now={now} />)}
-          </ul>
-        )}
-      </section>
+          <section className="space-y-3" aria-labelledby="home-next-actions">
+            <h2 id="home-next-actions" className="text-[15px] font-bold">次にすること</h2>
+            {actions.length === 0 ? <p className={detailClass}>次にすることは、まだありません。</p> : (
+              <ul className="overflow-hidden rounded-2xl bg-card">
+                {actions.map((action, index) => <NextActionRow key={`${action.application.id}-${action.kind}`} action={action} nearest={index === 0} now={now} />)}
+              </ul>
+            )}
+          </section>
 
-      {(pushDenied || data.pushSubscriptions.length === 0 || data.pushSubscriptions.some((subscription) => subscription.lastFailedAt !== null)) && (
-        <Link to="push" className="flex min-h-11 items-center gap-3 rounded-lg px-1 focus-visible:outline-2 focus-visible:outline-ring">
-          <BellIcon className="size-5 shrink-0 text-muted-foreground" />
-          <span className="min-w-0 flex-1 text-[15px]">{notificationText}</span>
-          <span className="shrink-0 font-bold">設定する</span>
-          <span aria-hidden="true" className="shrink-0 text-muted-foreground">›</span>
-        </Link>
-      )}
+          {(pushDenied || data.pushSubscriptions.length === 0 || data.pushSubscriptions.some((subscription) => subscription.lastFailedAt !== null)) && (
+            <Link to="push" className="flex min-h-11 items-center gap-3 rounded-lg px-1 focus-visible:outline-2 focus-visible:outline-ring">
+              <BellIcon className="size-5 shrink-0 text-muted-foreground" />
+              <span className="min-w-0 flex-1 text-[15px]">{notificationText}</span>
+              <span className="shrink-0 font-bold">設定する</span>
+              <span aria-hidden="true" className="shrink-0 text-muted-foreground">›</span>
+            </Link>
+          )}
 
-      {attendancesLoadError && attendances !== undefined && (
-        <LoadError message="行った公演を読み込めませんでした。時間をおいて、もう一度お試しください。" onRetry={() => void attendancesQuery.refetch()} />
+          {attendancePromptConcert !== null && <AttendancePrompt groupId={groupId} concert={attendancePromptConcert} />}
+          {guideBanner}
+
+          {attendancesLoadError && attendances !== undefined && (
+            <LoadError message="行った公演を読み込めませんでした。時間をおいて、もう一度お試しください。" onRetry={() => void attendancesQuery.refetch()} />
+          )}
+          <ConcertShelf attendances={attendances ?? []} groupId={groupId} loading={attendancesQuery.isPending} loadError={attendancesLoadError && attendances === undefined} onRetry={() => void attendancesQuery.refetch()} />
+          {inviteButton}
+        </>
       )}
-      <ConcertShelf attendances={attendances ?? []} groupId={groupId} loading={attendancesQuery.isPending} loadError={attendancesLoadError && attendances === undefined} onRetry={() => void attendancesQuery.refetch()} />
     </RegistrationScreen>
+  );
+}
+
+function formatAttendancePromptDate(date: string) {
+  return `${Number(date.slice(5, 7))}月${Number(date.slice(8, 10))}日`;
+}
+
+function AttendancePrompt({ groupId, concert }: { groupId: string; concert: ConcertListItem }) {
+  const account = useAccount();
+  const api = account?.api ?? null;
+  const session = useSession();
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const action = useAction();
+  const busy = useRef(false);
+  const attempt = useRef<{ concertId: string; id: string } | null>(null);
+
+  async function createAttendance() {
+    if (api === null || busy.current) return;
+    busy.current = true;
+    if (attempt.current?.concertId !== concert.id) attempt.current = { concertId: concert.id, id: newRequestId() };
+    try {
+      const created = await api.createAttendance(groupId, concert.id, { id: attempt.current.id });
+      attempt.current = null;
+      if (session !== null) removeAttendanceCache(queryClient, session, groupId, concert.id);
+      await navigate(`/groups/${encodeURIComponent(groupId)}/attendances/${encodeURIComponent(created.id)}/record`);
+    } finally {
+      busy.current = false;
+    }
+  }
+
+  function press() {
+    if (busy.current || action.pending) return;
+    void action.run(createAttendance);
+  }
+
+  return (
+    <div className="space-y-3">
+      <section aria-label={`${concert.title}に行きましたか`} className="flex min-h-[76px] items-center gap-3 rounded-2xl bg-card px-4 py-3">
+        <div className="min-w-0 flex-1">
+          <p className="font-bold wrap-anywhere">{concert.title}に行きましたか</p>
+          <p className="mt-1 text-[13px] text-muted-foreground"><time dateTime={concert.date}>{formatAttendancePromptDate(concert.date)}</time></p>
+        </div>
+        <Button variant="secondary" size="sm" aria-busy={action.pending} disabled={action.pending} onClick={press} className="shrink-0">
+          {action.pending
+            ? <ActionProgress><span className="sr-only">参戦を作っています</span></ActionProgress>
+            : "行った"}
+        </Button>
+      </section>
+      <Notice message={action.message} />
+    </div>
   );
 }
 
