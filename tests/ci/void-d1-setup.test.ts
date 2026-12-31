@@ -125,6 +125,9 @@ it("C04 configures one Worker, two D1 bindings, one R2 binding, one scheduled jo
   expect(config.remote).toBe(false);
   expect(config.cloudflare).toBe(worker);
   expect(worker).toHaveProperty("name", "yoin");
+  expect(worker).toHaveProperty("workers_dev", true);
+  expect(worker).toHaveProperty("preview_urls", true);
+  expect(worker).toHaveProperty("routes", []);
   expect(worker).not.toHaveProperty("env");
   expect(Object.keys(worker.vars)).toEqual(["VAPID_PUBLIC_KEY", "APP_ORIGIN"]);
   expect(worker.d1_databases).toEqual([
