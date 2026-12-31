@@ -189,16 +189,15 @@ describe("W03 concert detail", () => {
     expect(router.state.location.pathname).toBe("/groups/band/concerts/concert/merch");
   });
 
-  it("shows the merch entry when both counts are zero", async () => {
+  it("shows the merch entry without counts when both counts are zero", async () => {
     renderConcertApp("/groups/band/concerts/concert", {
       concert: async () => concertDetail(),
       merchSummary: async () => ({ itemCount: 0, myPurchaseCount: 0 }),
       ...attendanceOverrides(attendanceList([])),
     });
 
-    const entry = await screen.findByRole("link", { name: "グッズ、品目0件、買う物0件" });
-    expect(entry.textContent).toContain("グッズ0件");
-    expect(entry.textContent).toContain("買う物0件");
+    const entry = await screen.findByRole("link", { name: "グッズ" });
+    expect(entry.textContent).not.toContain("0件");
   });
 
   it("shows the merch entry without counts while the summary is loading", async () => {
@@ -281,7 +280,7 @@ describe("W03 concert detail", () => {
     expect(within(overview).getByText(badge)).toBeTruthy();
   });
 
-  it("shows neither a remaining nor same-day badge after the concert date", async () => {
+  it("shows neither a remaining nor same-day badge after the concert date and fades the art", async () => {
     vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-11T00:00:00+09:00"));
     renderConcertApp("/groups/band/concerts/concert", {
       concert: async () => concertDetail(),
@@ -293,6 +292,7 @@ describe("W03 concert detail", () => {
     expect(within(overview).queryByText("NEXT LIVE")).toBeNull();
     expect(within(overview).queryByText("本日")).toBeNull();
     expect(within(overview).queryByText(/あと\d+日/u)).toBeNull();
+    expect(overview.querySelector("[data-slot=concert-art-fade]")).not.toBeNull();
   });
 
   it("shows the paid applicant seat and omits the field without one", async () => {
@@ -375,7 +375,13 @@ describe("W03 concert detail", () => {
     await screen.findByRole("heading", { name: "Spring Live" });
     expect(screen.getByText("NIGHTFALL")).toBeTruthy();
     expect(screen.getByText("グッズ販売: 14:00から")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "ツアーの公式サイト" }).getAttribute("href")).toBe("https://example.test/tour");
+    const tourOfficial = screen.getByRole("link", { name: "ツアーの公式サイト" });
+    expect(tourOfficial.getAttribute("href")).toBe("https://example.test/tour");
+    expect(tourOfficial.querySelector("svg")).not.toBeNull();
+    expect(tourOfficial.className).not.toContain("bg-secondary");
+    const concertOfficial = screen.getByRole("link", { name: "公式サイト" });
+    expect(concertOfficial.querySelector("svg")).not.toBeNull();
+    expect(concertOfficial.className).not.toContain("bg-secondary");
     const setlist = screen.getByRole("link", { name: /セトリ/u });
     expect(setlist.getAttribute("href")).toBe(`/groups/band/concerts/${concertListItem().id}/setlist`);
     expect(within(setlist).getByText("3曲")).toBeTruthy();

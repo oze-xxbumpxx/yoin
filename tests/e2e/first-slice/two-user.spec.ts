@@ -295,7 +295,7 @@ test("X01: オーナーと2人目が公演と申込を受取済みまで進め�
   await expect(flow.owner.page).toHaveURL(`${flow.concertUrl}/setlist`);
   await expect(flow.owner.page.getByRole("heading", { name: "セトリ" })).toBeVisible();
   await capturePrScreen(flow.owner.page, "concert-setlist");
-  await flow.owner.page.getByRole("link", { name: "戻る" }).click();
+  await flow.owner.page.getByRole("button", { name: "戻る" }).click();
   await expect(flow.owner.page).toHaveURL(flow.concertUrl);
   await expect(flow.owner.page.getByRole("heading", { name: flow.concertTitle })).toBeVisible();
 
@@ -312,9 +312,9 @@ test("X01: オーナーと2人目が公演と申込を受取済みまで進め�
     window.scrollTo(0, document.documentElement.scrollHeight);
     window.scrollTo(0, 0);
   });
-  const backLink = flow.owner.page.getByRole("link", { name: "戻る" });
-  await backLink.focus();
-  await backLink.click();
+  const backButton = flow.owner.page.getByRole("button", { name: "戻る" });
+  await backButton.focus();
+  await backButton.click();
   const leaveDialog = flow.owner.page.getByRole("alertdialog");
   const stayButton = flow.owner.page.getByRole("button", { name: "この画面に残る" });
   await expect(leaveDialog).toBeVisible();
@@ -345,7 +345,7 @@ test("X01: オーナーと2人目が公演と申込を受取済みまで進め�
   await stayButton.click();
   await expect(flow.owner.page).toHaveURL(`${flow.concertUrl}/setlist`);
   await expect(flow.owner.page.getByLabel("1曲目の曲名")).toHaveValue("E2Eの曲");
-  await expect(backLink).toBeFocused();
+  await expect(backButton).toBeFocused();
   await flow.owner.page.goBack();
   await expect(leaveDialog).toBeVisible();
   await expect(leaveDialog).toBeInViewport();
@@ -355,7 +355,7 @@ test("X01: オーナーと2人目が公演と申込を受取済みまで進め�
   await expect(leaveDialog).toHaveCount(0);
   await expect(flow.owner.page).toHaveURL(`${flow.concertUrl}/setlist`);
   await expect(flow.owner.page.getByLabel("1曲目の曲名")).toHaveValue("E2Eの曲");
-  await expect(backLink).toBeFocused();
+  await expect(backButton).toBeFocused();
   expect(voidPageRequests).toEqual([]);
   await flow.owner.page.goBack();
   await expect(leaveDialog).toBeVisible();
@@ -365,8 +365,16 @@ test("X01: オーナーと2人目が公演と申込を受取済みまで進め�
   await expect(flow.owner.page.getByRole("heading", { name: flow.concertTitle })).toBeVisible();
 
   await flow.owner.page.getByRole("link", { name: "セトリ" }).click();
-  await flow.owner.page.getByRole("link", { name: "戻る" }).click();
+  await expect(flow.owner.page).toHaveURL(`${flow.concertUrl}/setlist`);
+  await expect(flow.owner.page.getByRole("heading", { name: "セトリ" })).toBeVisible();
+  await flow.owner.page.getByRole("button", { name: "戻る" }).click();
   await expect(flow.owner.page).toHaveURL(flow.concertUrl);
+
+  await flow.owner.page.getByRole("link", { name: "セトリ" }).click();
+  await expect(flow.owner.page).toHaveURL(`${flow.concertUrl}/setlist`);
+  await expect(flow.owner.page.getByRole("heading", { name: "セトリ" })).toBeVisible();
+  await flow.owner.page.getByRole("navigation", { name: "グループのナビゲーション" }).getByRole("link", { name: "公演" }).click();
+  await expect(flow.owner.page).toHaveURL(`${origin}/groups/${flow.groupId}/concerts`);
   await flow.owner.page.goBack();
   await expect(flow.owner.page).toHaveURL(`${flow.concertUrl}/setlist`);
   await flow.owner.page.getByRole("button", { name: "曲を追加" }).click();
@@ -632,6 +640,7 @@ test("CX-02: 2人目が貼ったセトリをオーナーが同じ順序とメモ
   await flow.member.page.goto(flow.tourConcertUrl);
   await flow.member.page.getByRole("link", { name: /^セトリ/u }).click();
   await expect(flow.member.page.getByRole("heading", { name: "セトリ" })).toBeVisible();
+  await expect(flow.member.page.getByRole("button", { name: "保存" })).toBeDisabled();
   await flow.member.page.getByText("まとめて貼り付ける").click();
   await flow.member.page.getByLabel("貼り付け文").fill([
     "1. E2E開幕の曲",
@@ -643,12 +652,17 @@ test("CX-02: 2人目が貼ったセトリをオーナーが同じ順序とメモ
   await expect(flow.member.page.getByLabel("2曲目の曲名")).toHaveValue("E2E中盤の曲");
   await expect(flow.member.page.getByLabel("3曲目の曲名")).toHaveValue("E2E最後の曲");
   await expect(flow.member.page.getByLabel("3曲目のメモ")).toHaveValue("アンコール");
+  const setlistSaveButton = flow.member.page.getByRole("button", { name: "保存" });
+  await expect(setlistSaveButton).toBeEnabled();
   const setlistSaved = flow.member.page.waitForResponse((response) =>
     response.request().method() === "PUT" && response.url().endsWith("/setlist") && response.status() === 200
   );
-  await flow.member.page.getByRole("button", { name: "保存" }).click();
+  await setlistSaveButton.click();
   await setlistSaved;
   await expect(flow.member.page.getByText(new RegExp(`最後に保存: ${flow.memberName}`, "u"))).toBeVisible();
+  await expect(flow.member.page.getByRole("status")).toHaveText("保存しました");
+  await expect(setlistSaveButton).toBeDisabled();
+  await capturePrScreen(flow.member.page, "cx02-member-setlist-saved");
 
   await flow.owner.page.goto(flow.tourConcertUrl);
   const setlistLink = flow.owner.page.getByRole("link", { name: /^セトリ/u });
@@ -726,7 +740,8 @@ test("AT13: 参戦した昨日の公演がホームの棚に出て、編集で�
   await capturePrScreen(flow.owner.page, "attendance-home-shelf");
 
   await shelf.getByRole("link", { name: new RegExp(concertTitle, "u") }).click();
-  await expect(flow.owner.page).toHaveURL(new RegExp(`/groups/${flow.groupId}/concerts/${concertId}$`, "u"));
+  await expect(flow.owner.page).toHaveURL(new RegExp(`/groups/${flow.groupId}/attendances/[^/]+/record$`, "u"));
+  await expect(flow.owner.page.getByRole("heading", { name: concertTitle })).toBeVisible();
 
   await flow.owner.page.goto(`${concertUrl}/edit`);
   await expect(flow.owner.page.getByRole("heading", { name: "公演の編集" })).toBeVisible();

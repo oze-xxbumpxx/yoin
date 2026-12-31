@@ -11,7 +11,6 @@ import type {
   Artist, ArtistInput, ConcertDraft, ConcertDraftConcert, ConcertDraftPayload, Tour, TourInput, Venue, VenueInput,
 } from "./registration";
 import { concertErrorText, concertRowFieldLabel, concertRowFieldPath, useCatalogApi } from "./concert-screen-utils";
-import { concertWeekday, formatTicketDate } from "./concert-utils";
 import { NavigationBlocker } from "./navigation-blocker";
 import type { LeaveBlocker } from "./navigation-blocker";
 import type { ConcertRowField } from "./concert-screen-utils";
@@ -93,8 +92,15 @@ function concertTitleFor(row: ConcertRow, tourName: string | null) {
   return row.title.trim() === "" ? tourName ?? "公演名未定" : row.title.trim();
 }
 
+const japaneseWeekdays = ["日", "月", "火", "水", "木", "金", "土"] as const;
+
 function reviewDateFor(row: ConcertRow) {
-  return validDateInput(row.date) ? `${formatTicketDate(row.date)} ${concertWeekday(row.date)}` : "日付未定";
+  if (!validDateInput(row.date)) return "日付未定";
+  const year = Number(row.date.slice(0, 4));
+  const month = Number(row.date.slice(5, 7));
+  const day = Number(row.date.slice(8, 10));
+  const weekday = japaneseWeekdays[new Date(Date.UTC(year, month - 1, day)).getUTCDay()] ?? "";
+  return `${year}年${month}月${day}日（${weekday}）`;
 }
 
 function missingField(row: ConcertRow, field: ConcertRowField) {
