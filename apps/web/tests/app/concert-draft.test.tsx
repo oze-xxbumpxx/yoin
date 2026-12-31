@@ -52,9 +52,11 @@ describe("W03 concert draft", () => {
     fireEvent.change(screen.getByLabelText("開演"), { target: { value: "18:00" } });
     fireEvent.change(screen.getByLabelText("公演の公式サイトのURL"), { target: { value: "https://example.test/live" } });
     expect(screen.getByText(/公演を確定するには会場が必要です/u)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("会場"), { target: { value: "existing" } });
+    expect(screen.getByText("登録済みの会場は、まだありません。")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("会場"), { target: { value: "new" } });
     fireEvent.change(screen.getByLabelText("会場名"), { target: { value: "New Hall" } });
-    fireEvent.change(screen.getByLabelText("メモ"), { target: { value: "1階" } });
+    fireEvent.change(screen.getByLabelText("会場メモ"), { target: { value: "1階" } });
     fireEvent.click(screen.getByRole("button", { name: "アーティストを追加" }));
     expect(document.activeElement).toBe(screen.getByLabelText("入力方法"));
     fireEvent.change(screen.getByLabelText("入力方法"), { target: { value: "new" } });
@@ -64,7 +66,7 @@ describe("W03 concert draft", () => {
     expect(review.textContent).toContain("2027.01.10");
     expect(review.textContent).toContain("New Hall");
     expect(review.textContent).toContain("17:30開場・18:00開演");
-    expect(review.textContent).toContain("New Act");
+    expect(review.textContent).toContain("アーティスト New Act");
     expect(review.textContent).toContain("https://example.test/live");
     await waitFor(() => expect(store.getSnapshot()).not.toBeNull());
     const session = store.getSnapshot()!;

@@ -208,9 +208,12 @@ describe("CC13 setlist screen", () => {
     await waitFor(() => expect(screen.getAllByLabelText(/曲目の曲名$/u)).toHaveLength(100));
     expect((screen.getByLabelText("100曲目の曲名") as HTMLInputElement).value).toBe("100曲目");
     expect(screen.queryByLabelText("101曲目の曲名")).toBeNull();
-    expect(screen.getByText("曲目は100曲までです。1件は足せませんでした。")).toBeTruthy();
+    expect(screen.getByText("曲目は100曲までです。1件は追加できませんでした。")).toBeTruthy();
     expect(screen.getByText("曲目は100曲までです。")).toBeTruthy();
     expect((screen.getByRole("button", { name: "曲を追加" }) as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "分けて曲目に追加" }));
+    expect(screen.getByText("曲目は100曲までです。これ以上は追加できません。")).toBeTruthy();
   });
 
   it("does not add empty lines or number-only lines", async () => {

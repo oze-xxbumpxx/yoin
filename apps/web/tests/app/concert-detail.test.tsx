@@ -590,7 +590,7 @@ describe("AW concert attendance", () => {
     expect(await screen.findByRole("heading", { name: "Spring Live" })).toBeTruthy();
     const aya = memberRow("Aya");
     expect(within(aya).getByText("Cブロック 8列 19番")).toBeTruthy();
-    expect(within(aya).getByText("Ben、母、ほか2名")).toBeTruthy();
+    expect(within(aya).getByText("Ben、母、ほか2人")).toBeTruthy();
     expect(within(aya).getByText("また行きたい")).toBeTruthy();
     const ben = memberRow("Ben");
     expect(within(ben).getByText("Ben")).toBeTruthy();

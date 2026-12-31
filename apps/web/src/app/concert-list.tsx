@@ -71,7 +71,7 @@ function ConcertListContent() {
             {data.drafts.map((draft) => <DraftRow key={draft.id} draft={draft} />)}
           </ul>
         </section>}
-        <ConcertYearGroups concerts={concerts} empty={tab === "upcoming" ? "これからの公演はありません。" : "過去の公演はありません。"} />
+        <ConcertYearGroups concerts={concerts} empty={tab === "upcoming" ? "これからの公演は、まだありません。" : "過去の公演は、まだありません。"} />
       </>}
     </RegistrationScreen>
   );
@@ -93,7 +93,7 @@ function draftTitle(draft: ConcertDraft) {
   if (firstTitle !== undefined) return firstTitle;
   if (draft.tour !== null && !("tourId" in draft.tour) && draft.tour.name.trim() !== "") return draft.tour.name;
   const date = draft.concerts.map((concert) => concert.date).find((value) => value !== null && value !== "");
-  return date === undefined || date === null ? "公演名は未入力" : `公演名は未入力（${date.slice(5).replace("-", "/")}）`;
+  return date === undefined || date === null ? "公演名未定" : `公演名未定（${date.slice(5).replace("-", "/")}）`;
 }
 
 function draftSummary(draft: ConcertDraft) {

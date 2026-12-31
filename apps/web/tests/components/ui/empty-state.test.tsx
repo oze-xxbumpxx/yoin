@@ -8,18 +8,18 @@ afterEach(cleanup);
 
 describe("EmptyState", () => {
   it("places the icon, title and description in a dotted frame", () => {
-    render(<EmptyState icon={<span data-testid="icon">券</span>} title="これからの公演はありません" description="公演を登録すると、ここに次の予定が表示されます。" />);
-    const title = screen.getByRole("heading", { name: "これからの公演はありません" });
+    render(<EmptyState icon={<span data-testid="icon">券</span>} title="これからの公演は、まだありません" description="公演を追加すると、ここに次の予定が出ます。" />);
+    const title = screen.getByRole("heading", { name: "これからの公演は、まだありません" });
     const frame = title.parentElement;
     expect(frame?.className).toContain("border-dashed");
     expect(frame?.className).toContain("rounded-2xl");
     expect(screen.getByTestId("icon")).toBeTruthy();
-    expect(screen.getByText("公演を登録すると、ここに次の予定が表示されます。")).toBeTruthy();
+    expect(screen.getByText("公演を追加すると、ここに次の予定が出ます。")).toBeTruthy();
   });
 
   it("places one primary action below the dotted frame", () => {
-    const { container } = render(<EmptyState icon={<span>券</span>} title="空です" description="説明" action={<Button>公演を追加する</Button>} />);
-    const action = screen.getByRole("button", { name: "公演を追加する" });
+    const { container } = render(<EmptyState icon={<span>券</span>} title="空です" description="説明" action={<Button>公演を追加</Button>} />);
+    const action = screen.getByRole("button", { name: "公演を追加" });
     const frame = screen.getByRole("heading", { name: "空です" }).parentElement;
     expect(frame?.contains(action)).toBe(false);
     expect(container.querySelector('[data-slot="empty-state"]')?.contains(action)).toBe(true);

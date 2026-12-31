@@ -52,9 +52,9 @@ export function ConcertShelf({ attendances, groupId, loading = false, loadError 
     {loading
       ? <p className={detailClass}>読み込んでいます。</p>
       : loadError
-        ? <LoadError message="行った公演を読み込めませんでした。時間をおいてやり直してください。" onRetry={onRetry} />
+        ? <LoadError message="行った公演を読み込めませんでした。時間をおいて、もう一度お試しください。" onRetry={onRetry} />
         : linkedAttendances.length > 0
           ? <AttendanceCards attendances={linkedAttendances} groupId={groupId} />
-          : <p className={detailClass}>行った公演がここに並びます。</p>}
+          : <p className={detailClass}>行った公演は、まだありません。行くと、ここに並びます。</p>}
   </section>;
 }

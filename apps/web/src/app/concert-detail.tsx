@@ -54,7 +54,7 @@ function firstCharacter(value: string) {
 
 function companionSummary(record: NonNullable<ConcertAttendanceList["attendances"][number]["record"]>) {
   const companions = record.companions.map((companion) => "userId" in companion ? companion.displayName : companion.name);
-  if (record.hiddenCompanionCount > 0) companions.push(`ほか${record.hiddenCompanionCount}名`);
+  if (record.hiddenCompanionCount > 0) companions.push(`ほか${record.hiddenCompanionCount}人`);
   return companions.join("、");
 }
 

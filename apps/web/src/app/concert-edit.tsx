@@ -337,7 +337,7 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
           <label className={labelClass}>会場
             <select className={fieldClass} value={venueChoice} onChange={(event) => setVenueChoice(event.currentTarget.value)}>
               {venues.map((venue) => <option key={venue.id} value={venue.id}>{venue.name}</option>)}
-              <option value="new">新しい会場を作る</option>
+              <option value="new">新しく入力する</option>
             </select>
           </label>
           {venueChoice === "new" && <div className="space-y-3 rounded-xl bg-secondary p-3">
@@ -356,7 +356,7 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
               }}>アーティストを追加</Button>
             </div>
             {artistEntries.length >= 20 && <p className={detailClass}>アーティストは20人までです。</p>}
-            {artistEntries.length === 0 && <p className={detailClass}>アーティストは選んでいません。</p>}
+            {artistEntries.length === 0 && <p className={detailClass}>アーティストは、まだ選んでいません。</p>}
             {artistEntries.map((entry, index) => <section key={entry.key} data-added-key={entry.key} aria-label={`${index + 1}番目のアーティスト`} className="space-y-2 border-t border-border/20 pt-3">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-[13px] font-bold">{index + 1}番目</p>
@@ -374,7 +374,7 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
                   updateArtistEntry(entry.key, value === "new" ? { mode: "new", artistId: "" } : { mode: "existing", artistId: value });
                 }}>
                   {artists.map((artist) => <option key={artist.id} value={artist.id}>{artist.name}</option>)}
-                  <option value="new">新しいアーティストを作る</option>
+                  <option value="new">新しく入力する</option>
                 </select>
               </label>
               {entry.mode === "new" && <>
@@ -396,13 +396,13 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
       }} />
 
       <FoldedSection id="edit-venues" title="会場の一覧を編集">
-        {venues.length === 0 ? <p className={detailClass}>会場はありません。</p> : <ul className="space-y-3">
+        {venues.length === 0 ? <p className={detailClass}>会場は、まだありません。</p> : <ul className="space-y-3">
           {venues.map((venue) => <VenueCard key={venue.id} venue={venue} onSave={(patch) => saveVenue(venue, patch)} onDelete={() => removeVenue(venue)} />)}
         </ul>}
       </FoldedSection>
 
       <FoldedSection id="edit-artists" title="アーティストの一覧を編集">
-        {artists.length === 0 ? <p className={detailClass}>アーティストはいません。</p> : <ul className="space-y-3">
+        {artists.length === 0 ? <p className={detailClass}>アーティストは、まだ登録されていません。</p> : <ul className="space-y-3">
           {artists.map((artist) => <ArtistCard key={artist.id} artist={artist} onSave={(patch) => saveArtist(artist, patch)} onDelete={() => removeArtist(artist)} />)}
         </ul>}
       </FoldedSection>
@@ -490,7 +490,7 @@ function TourEditor({ concert, api, groupId, action, onSaved }: {
         void action.run(save, "save", registrationMessage);
       }}>
         <label className={labelClass}>ツアー名<input className={fieldClass} value={name} maxLength={200} required onChange={(event) => setName(event.currentTarget.value)} /></label>
-        <label className={labelClass}>グッズ販売時間など<input className={fieldClass} value={merchSalesInfo} maxLength={1000} onChange={(event) => setMerchSalesInfo(event.currentTarget.value)} /></label>
+        <label className={labelClass}>グッズ販売時間<input className={fieldClass} value={merchSalesInfo} maxLength={1000} onChange={(event) => setMerchSalesInfo(event.currentTarget.value)} /></label>
         <label className={labelClass}>ツアーの公式サイトのURL<input className={fieldClass} type="url" value={officialUrl} maxLength={2048} onChange={(event) => setOfficialUrl(event.currentTarget.value)} /></label>
         <Notice message={action.message} />
         <Button type="submit" variant="outline" className="w-full" aria-busy={action.pending} disabled={action.pending}>
