@@ -157,16 +157,19 @@ test("S-16: 買う物の内訳と合計を表示し、売り切れにすると�
   await captureMobilePrScreen(page, "merch-buy-list");
 
   await page.setViewportSize({ width: 320, height: 844 });
-  const narrowSelect = page.getByLabel("ペンライトの印");
-  const narrowRow = page.locator("article", { has: narrowSelect });
-  const selectBox = await narrowSelect.boundingBox();
+  const narrowBoughtButton = page.getByRole("button", { name: "ペンライトの買えた" });
+  const narrowSoldOutButton = page.getByRole("button", { name: "ペンライトの売り切れ" });
+  const narrowRow = page.locator("article", { has: narrowSoldOutButton });
   const rowBox = await narrowRow.boundingBox();
-  expect(selectBox).not.toBeNull();
   expect(rowBox).not.toBeNull();
-  expect(selectBox!.x + selectBox!.width).toBeLessThanOrEqual(rowBox!.x + rowBox!.width);
+  for (const button of [narrowBoughtButton, narrowSoldOutButton]) {
+    const buttonBox = await button.boundingBox();
+    expect(buttonBox).not.toBeNull();
+    expect(buttonBox!.x + buttonBox!.width).toBeLessThanOrEqual(rowBox!.x + rowBox!.width);
+  }
 
   await actAndExpectPurchaseStatusResponse(page, async () => {
-    await narrowSelect.selectOption("sold_out");
+    await narrowSoldOutButton.click();
   });
   await expect(page.getByRole("region", { name: "合計" })).toContainText("¥15,000");
   const statusRows = executeD1(

@@ -44,46 +44,38 @@ function requesterLabel(item: MerchPurchaseItem, currentUserId: string | null): 
     .join("・");
 }
 
-function PurchaseStatusSelect({
+const purchaseStatusChoices = [
+  { value: "bought", label: "買えた", selectedClass: "border-transparent bg-status-success text-primary-foreground" },
+  { value: "sold_out", label: "売り切れ", selectedClass: "border-transparent bg-status-danger text-primary-foreground" },
+] as const;
+
+function PurchaseStatusButtons({
   item,
   pending,
-  onSelect,
+  onPress,
 }: {
   item: MerchPurchaseItem;
   pending: boolean;
-  onSelect: (item: MerchPurchaseItem, value: string) => void;
+  onPress: (item: MerchPurchaseItem, value: MerchPurchaseStatus) => void;
 }) {
-  const colorClass = item.purchaseStatus === "bought"
-    ? "text-status-success"
-    : item.purchaseStatus === "sold_out"
-      ? "text-status-danger"
-      : "text-muted-foreground";
   return (
-    <div className="relative shrink-0">
-      <select
-        aria-label={`${item.name}の印`}
-        className={`h-11 appearance-none rounded-xl border border-input bg-transparent py-2 pl-3 pr-8 text-base font-bold outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30 disabled:opacity-60 ${colorClass}`}
-        disabled={pending}
-        value={item.purchaseStatus ?? ""}
-        onChange={(event) => onSelect(item, event.currentTarget.value)}
-      >
-        <option disabled value="">買えた？</option>
-        <option value="bought">買えた</option>
-        <option value="sold_out">売り切れ</option>
-        {item.purchaseStatus === null ? null : <option value="clear">まだ</option>}
-      </select>
-      <svg
-        aria-hidden="true"
-        className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2"
-        fill="none"
-        stroke="currentColor"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth="2.5"
-        viewBox="0 0 24 24"
-      >
-        <path d="m6 9 6 6 6-6" />
-      </svg>
+    <div className="ml-auto flex min-w-0 flex-wrap justify-end gap-2">
+      {purchaseStatusChoices.map((choice) => {
+        const selected = item.purchaseStatus === choice.value;
+        return (
+          <button
+            key={choice.value}
+            type="button"
+            aria-label={`${item.name}の${choice.label}`}
+            aria-pressed={selected}
+            className={`min-h-11 whitespace-nowrap rounded-full border px-3 text-[15px] font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-60 ${selected ? choice.selectedClass : "border-input bg-transparent text-foreground"}`}
+            disabled={pending}
+            onClick={() => onPress(item, choice.value)}
+          >
+            {choice.label}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -179,14 +171,9 @@ function MerchBuyListContent() {
     );
   }
 
-  function selectPurchaseStatus(item: MerchPurchaseItem, value: string) {
+  function pressPurchaseStatus(item: MerchPurchaseItem, value: MerchPurchaseStatus) {
     if (action.pending || api === null) return;
-    let purchaseStatus: MerchPurchaseStatus | null;
-    if (value === "bought") purchaseStatus = "bought";
-    else if (value === "sold_out") purchaseStatus = "sold_out";
-    else if (value === "clear") purchaseStatus = null;
-    else return;
-    if (purchaseStatus === item.purchaseStatus) return;
+    const purchaseStatus = item.purchaseStatus === value ? null : value;
     void action.run(async () => {
       try {
         const result = await api.putMerchPurchaseStatus(groupId, concertId, item.id, { purchaseStatus });
@@ -266,7 +253,7 @@ function MerchBuyListContent() {
                       <span className="text-xl whitespace-nowrap">{formatMerchItemQuantity(item.totalQuantity)}</span>
                       <span className="text-[15px]">{formatMerchAmount(item.amount)}</span>
                     </p>
-                    <PurchaseStatusSelect item={item} pending={action.pending} onSelect={selectPurchaseStatus} />
+                    <PurchaseStatusButtons item={item} pending={action.pending} onPress={pressPurchaseStatus} />
                   </div>
                 </div>
               </article>
