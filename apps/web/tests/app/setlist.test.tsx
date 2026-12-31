@@ -37,6 +37,11 @@ function openRowDetails() {
   }
 }
 
+async function enterEditMode() {
+  fireEvent.click(await screen.findByRole("button", { name: "編集" }));
+  await screen.findByRole("button", { name: "保存" });
+}
+
 function renderSetlistScreen(overrides: Partial<ReturnType<typeof createRegistrationApi>>, initialEntry = "/groups/band/concerts/concert/setlist") {
   const router = createMemoryRouter([
     { path: "/groups/:groupId/concerts/:concertId/setlist", element: <SetlistScreen /> },
@@ -65,7 +70,64 @@ describe("CC13 setlist screen", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band/concerts/concert"));
   });
 
-  it("keeps opened song details open after saving", async () => {
+  it("shows saved songs in a read view first and switches to edit with focus", async () => {
+    renderSetlistScreen({
+      setlist: async () => setlist([
+        { title: "Opening song", note: null, artistId: "artist-a" },
+        { title: "Closing song", note: "MC", artistId: "artist-b" },
+      ], { updatedBy: "Aya", updatedAt: "2027-01-01T10:00:00+09:00" }),
+    });
+
+    expect(await screen.findByRole("button", { name: "編集" })).toBeTruthy();
+    expect(screen.getByText("Opening song")).toBeTruthy();
+    expect(screen.getByText("Closing song")).toBeTruthy();
+    expect(screen.getByText("MC・Artist B")).toBeTruthy();
+    expect(screen.getByText((_, element) => element?.tagName === "P" && element.textContent === "最後に保存: Aya・1/1 10:00")).toBeTruthy();
+    expect(screen.queryByLabelText("1曲目の曲名")).toBeNull();
+    expect(screen.queryByLabelText("貼り付け文")).toBeNull();
+    expect(screen.queryByRole("button", { name: "保存" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "曲を追加" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /曲目の詳細と並べ替え/u })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "編集" }));
+    expect((await screen.findByLabelText("1曲目の曲名") as HTMLInputElement).value).toBe("Opening song");
+    expect((screen.getByLabelText("2曲目の曲名") as HTMLInputElement).value).toBe("Closing song");
+    expect(document.activeElement).toBe(screen.getByLabelText("1曲目の曲名"));
+  });
+
+  it("returns to the read view after saving songs and moves focus to edit", async () => {
+    const saveSetlist = vi.fn(async (_group: string, _concert: string, input: { version: number; items: SetlistItemInput[] }) => setlist(input.items, { version: input.version + 1 }));
+    renderSetlistScreen({ saveSetlist });
+
+    fireEvent.click(await screen.findByRole("button", { name: "曲を追加" }));
+    fireEvent.change(screen.getByLabelText("1曲目の曲名"), { target: { value: "Saved song" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+
+    const editButton = await screen.findByRole("button", { name: "編集" });
+    expect(screen.getByText("Saved song")).toBeTruthy();
+    expect(screen.queryByLabelText("1曲目の曲名")).toBeNull();
+    expect(screen.queryByLabelText("貼り付け文")).toBeNull();
+    expect(screen.getByRole("status").textContent).toBe("保存しました");
+    expect(document.activeElement).toBe(editButton);
+  });
+
+  it("stays in edit when pasted text is not added before saving", async () => {
+    const saveSetlist = vi.fn(async (_group: string, _concert: string, input: { version: number; items: SetlistItemInput[] }) => setlist(input.items, { version: input.version + 1 }));
+    renderSetlistScreen({ saveSetlist });
+
+    fireEvent.click(await screen.findByRole("button", { name: "曲を追加" }));
+    fireEvent.change(screen.getByLabelText("1曲目の曲名"), { target: { value: "Saved song" } });
+    fireEvent.change(screen.getByLabelText("貼り付け文"), { target: { value: "1. Not added yet" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+
+    await waitFor(() => expect(saveSetlist).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("保存しました"));
+    expect(screen.queryByRole("button", { name: "編集" })).toBeNull();
+    expect((screen.getByLabelText("貼り付け文") as HTMLTextAreaElement).value).toBe("1. Not added yet");
+    expect((screen.getByLabelText("1曲目の曲名") as HTMLTextAreaElement).value).toBe("Saved song");
+  });
+
+  it("clears the concert detail cache after saving", async () => {
     const saveSetlist = vi.fn(async (_group: string, _concert: string, input: { version: number; items: SetlistItemInput[] }) => ({
       ...setlist(input.items, { version: input.version + 1 }),
       items: input.items.map((item, index) => ({ id: `saved-${index + 1}`, position: index + 1, ...item })),
@@ -75,13 +137,11 @@ describe("CC13 setlist screen", () => {
     const session = store.getSnapshot()!;
     const detailKey = appQueryKeys.concertDetail(session, "band", "concert");
     session.queryClient.setQueryData(detailKey, "stale-detail");
-    fireEvent.click(await screen.findByRole("button", { name: "1曲目の詳細と並べ替え" }));
-    expect((screen.getByRole("button", { name: "保存" }) as HTMLButtonElement).disabled).toBe(true);
+    await enterEditMode();
     fireEvent.change(screen.getByLabelText("1曲目の曲名"), { target: { value: "First song changed" } });
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
     await waitFor(() => expect(saveSetlist).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect((screen.getByRole("button", { name: "保存" }) as HTMLButtonElement).disabled).toBe(true));
-    expect(screen.getByRole("button", { name: "1曲目の詳細と並べ替え" }).getAttribute("aria-expanded")).toBe("true");
+    expect(await screen.findByRole("button", { name: "編集" })).toBeTruthy();
     expect(session.queryClient.getQueryData(detailKey)).toBeUndefined();
   });
 
@@ -99,6 +159,7 @@ describe("CC13 setlist screen", () => {
       saveSetlist,
     });
 
+    await enterEditMode();
     expect(await screen.findByLabelText("貼り付け文")).toBeTruthy();
     expect(screen.getByRole("button", { name: "保存" })).toBeTruthy();
     expect(screen.getByText((_, element) => element?.tagName === "P" && element.textContent === "最後に保存: Aya・1/1 10:00")).toBeTruthy();
@@ -122,7 +183,8 @@ describe("CC13 setlist screen", () => {
     expect((await screen.findByText((_, element) => element?.tagName === "P" && element.textContent === "最後に保存: Ben・1/2 12:34"))).toBeTruthy();
     expect(screen.getByRole("status").textContent).toBe("保存しました");
 
-    fireEvent.change(screen.getByLabelText("1曲目の曲名"), { target: { value: "Edited again" } });
+    fireEvent.click(screen.getByRole("button", { name: "編集" }));
+    fireEvent.change(await screen.findByLabelText("1曲目の曲名"), { target: { value: "Edited again" } });
     expect(screen.getByRole("status").textContent).toBe("");
   });
 
@@ -136,6 +198,7 @@ describe("CC13 setlist screen", () => {
       saveSetlist,
     });
 
+    await enterEditMode();
     fireEvent.change(await screen.findByLabelText("1曲目の曲名"), { target: { value: "Song 1 changed" } });
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
     const alert = await screen.findByRole("alert");
@@ -150,6 +213,7 @@ describe("CC13 setlist screen", () => {
       setlist: async () => setlist([{ title: "Existing song", note: null, artistId: null }]),
       saveSetlist,
     });
+    await enterEditMode();
     const pasted = [...Array.from({ length: 19 }, (_, index) => `${index + 1}. Song ${index + 1}`), "EN1 Encore song"].join("\n");
 
     fireEvent.change(await screen.findByLabelText("貼り付け文"), { target: { value: `${pasted}\n\n3.` } });
@@ -181,6 +245,7 @@ describe("CC13 setlist screen", () => {
       ]),
     });
 
+    await enterEditMode();
     await screen.findByLabelText("2曲目の曲名");
     openRowDetails();
     fireEvent.click(screen.getByRole("button", { name: "1曲目を下へ" }));
@@ -199,6 +264,7 @@ describe("CC13 setlist screen", () => {
       saveSetlist,
     });
 
+    await enterEditMode();
     fireEvent.click(await screen.findByRole("button", { name: "曲を追加" }));
     expect(document.activeElement).toBe(screen.getByLabelText("2曲目の曲名"));
     fireEvent.change(screen.getByLabelText("2曲目の曲名"), { target: { value: "Added song" } });
@@ -211,12 +277,17 @@ describe("CC13 setlist screen", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
     await waitFor(() => expect(saveSetlist).toHaveBeenCalledWith("band", "concert", { version: 4, items: [] }));
+    expect(await screen.findByRole("button", { name: "保存" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "編集" })).toBeNull();
+    expect(screen.getByText("曲目はまだありません。")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("保存しました");
   });
 
   it("does not add items beyond 100 and shows the limit", async () => {
     const initialItems = Array.from({ length: 99 }, (_, index) => ({ title: `Song ${index + 1}`, note: null, artistId: null }));
     renderSetlistScreen({ setlist: async () => setlist(initialItems) });
 
+    await enterEditMode();
     fireEvent.change(await screen.findByLabelText("貼り付け文"), { target: { value: "100曲目\n101曲目" } });
     fireEvent.click(screen.getByRole("button", { name: "分けて曲目に追加" }));
 
@@ -254,6 +325,7 @@ describe("CC13 setlist screen", () => {
       saveSetlist,
     });
 
+    await enterEditMode();
     fireEvent.change(await screen.findByLabelText("1曲目の曲名"), { target: { value: "My song" } });
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
 
@@ -291,6 +363,7 @@ describe("CC13 setlist screen", () => {
       saveSetlist,
     });
 
+    await enterEditMode();
     fireEvent.change(await screen.findByLabelText("1曲目の曲名"), { target: { value: "My song" } });
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
     fireEvent.click(await screen.findByRole("button", { name: "保存されている曲目を使う" }));
@@ -366,7 +439,8 @@ describe("CC13 setlist screen", () => {
     fireEvent.change(screen.getByLabelText("1曲目の曲名"), { target: { value: "Saved song" } });
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
     await waitFor(() => expect(saveSetlist).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect((screen.getByLabelText("1曲目の曲名") as HTMLInputElement).value).toBe("Saved song"));
+    expect(await screen.findByRole("button", { name: "編集" })).toBeTruthy();
+    expect(screen.getByText("Saved song")).toBeTruthy();
 
     await act(async () => { await router.navigate("/groups/band/concerts/concert"); });
     expect(router.state.location.pathname).toBe("/groups/band/concerts/concert");
