@@ -1,9 +1,10 @@
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { expect, it, vi } from "vitest";
 import { cron } from "../../crons/first-slice.ts";
 import { secretSchema } from "../../env.ts";
-import { migrateLocalDatabases, queryLocalDatabaseAsync } from "../../scripts/local-void.ts";
+import { migrateLocalDatabases } from "../../scripts/local-void.ts";
 import config, { worker } from "../../void.config.ts";
 
 const fixtures = [
@@ -120,6 +121,40 @@ if (migrateDecision.action === "skip") {
   process.stdout.write(`${migrateDecision.reason}\n`);
 }
 
+// 手元のD1はMiniflareのmetadata.sqliteを共有する。wranglerを同時に起動するとSQLITE_BUSYになる。
+function localD1Files(project: string): string[] {
+  const directory = join(project, ".void", "v3", "d1", "miniflare-D1DatabaseObject");
+  if (!existsSync(directory)) return [];
+  return readdirSync(directory)
+    .filter((name) => name.endsWith(".sqlite") && name !== "metadata.sqlite")
+    .map((name) => join(directory, name));
+}
+
+function withLocalD1<T>(path: string, read: (sqlite: DatabaseSync) => T): T {
+  const sqlite = new DatabaseSync(path, { readOnly: true });
+  try {
+    return read(sqlite);
+  } finally {
+    sqlite.close();
+  }
+}
+
+function localD1HasTable(path: string, table: string): boolean {
+  return withLocalD1(path, (sqlite) => sqlite.prepare(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+  ).get(table) !== undefined);
+}
+
+function localD1Rows(path: string, sql: string): unknown[] {
+  return withLocalD1(path, (sqlite) => sqlite.prepare(sql).all());
+}
+
+function localD1WithLedger(project: string, ledger: string): string {
+  const path = localD1Files(project).find((file) => localD1HasTable(file, ledger));
+  if (!path) throw new Error(`Missing local D1 ledger: ${ledger}`);
+  return path;
+}
+
 it("C04 configures one Worker, two D1 bindings, one R2 binding, one scheduled job and secret names only", async () => {
   expect(config.target).toBe("cloudflare");
   expect(config.remote).toBe(false);
@@ -187,7 +222,7 @@ it("C04 fails instead of skipping when CI is set and Void's Node engines are not
   expect(migrateDecision.action === "skip" && process.env.CI !== undefined).toBe(false);
 });
 
-it.skipIf(migrateDecision.action === "skip")(migrateTitle, async () => {
+it.skipIf(migrateDecision.action === "skip")(migrateTitle, () => {
   if (migrateDecision.action === "fail") throw new Error(migrateDecision.reason);
   const project = mkdtempSync(resolve("node_modules", "c04-"));
   const output = join(project, "wrangler-output.json");
@@ -204,20 +239,13 @@ it.skipIf(migrateDecision.action === "skip")(migrateTitle, async () => {
       copyFileSync(join("tests", "fixtures", "c04", fixture.directory, fixture.file),
         join(project, directory, fixture.file));
     }
-    // 2つのD1は別ファイルなので、確認の問い合わせは同時に出せる。
-    const before = await Promise.all(fixtures.map((fixture) => queryLocalDatabaseAsync(
-      project, fixture.binding,
-      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'c04_fixture'",
-    )));
-    for (const result of before) expect(result).toMatchObject([{ results: [] }]);
+    expect(localD1Files(project).some((path) => localD1HasTable(path, "c04_fixture"))).toBe(false);
     for (let attempt = 0; attempt < 2; attempt++) {
       migrateLocalDatabases(project);
-      const after = await Promise.all(fixtures.map((fixture) => queryLocalDatabaseAsync(
-        project, fixture.binding,
-        `SELECT value FROM c04_fixture; SELECT name FROM ${fixture.ledger}`,
-      )));
-      for (const [index, fixture] of fixtures.entries()) {
-        expect(after[index]).toMatchObject([{ results: [{ value: fixture.value }] }, { results: [{ name: fixture.file }] }]);
+      for (const fixture of fixtures) {
+        const path = localD1WithLedger(project, fixture.ledger);
+        expect(localD1Rows(path, "SELECT value FROM c04_fixture")).toEqual([{ value: fixture.value }]);
+        expect(localD1Rows(path, `SELECT name FROM ${fixture.ledger}`)).toEqual([{ name: fixture.file }]);
       }
     }
     expect(existsSync(output)).toBe(false);

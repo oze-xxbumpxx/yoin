@@ -1,5 +1,4 @@
-import { execFile, execFileSync, spawn } from "node:child_process";
-import { promisify } from "node:util";
+import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { devNull } from "node:os";
 import { join, resolve } from "node:path";
@@ -84,43 +83,6 @@ export function queryLocalDatabase(
   return JSON.parse(
     localD1(project, ["execute", binding, "--json", `--command=${sql}`]),
   );
-}
-
-const execFileAsync = promisify(execFile);
-
-export async function queryLocalDatabaseAsync(
-  project: string,
-  binding: string,
-  sql: string,
-): Promise<unknown> {
-  const config = join(project, ".yoin-wrangler-local.json");
-  const env = localVoidEnv();
-  writeFileSync(config, JSON.stringify(worker));
-  const { stdout } = await execFileAsync(
-    process.execPath,
-    [
-      join(nodeModules, "wrangler", "bin", "wrangler.js"),
-      "d1",
-      "execute",
-      binding,
-      "--json",
-      `--command=${sql}`,
-      "--config",
-      config,
-      "--env-file",
-      devNull,
-      "--local",
-      "--persist-to",
-      d1PersistRoot(project),
-    ],
-    {
-      cwd: project,
-      env: { PATH: process.env.PATH, HOME: env.TMPDIR, ...env },
-      encoding: "utf8",
-      timeout: 30_000,
-    },
-  );
-  return JSON.parse(stdout);
 }
 
 if (
