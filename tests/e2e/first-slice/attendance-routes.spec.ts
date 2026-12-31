@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { newUuid7 } from "../../../src/contexts/group/index.ts";
 import { japanDateInput } from "../../support/first-slice/dates.ts";
-import { createUserSession } from "../../support/first-slice/flows.ts";
+import { captureMobilePrScreen, createUserSession } from "../../support/first-slice/flows.ts";
 import type { UserSession } from "../../support/first-slice/flows.ts";
 import { createTestPushDevice } from "../../support/first-slice/push.ts";
 import { capturePrScreen, savePrVideo } from "../../support/pr-media.ts";
@@ -94,6 +94,23 @@ async function createAttendance(page: Page, groupId: string, concertId: string):
   return result.body.id;
 }
 
+async function saveSetlist(page: Page, groupId: string, concertId: string, titles: string[]): Promise<void> {
+  const result = await page.evaluate(async ({ path, items }) => {
+    const response = await fetch(path, {
+      method: "PUT",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ version: 0, items }),
+    });
+    const body = await response.json().catch(() => null);
+    return { status: response.status, body };
+  }, {
+    path: `/api/groups/${encodeURIComponent(groupId)}/concerts/${encodeURIComponent(concertId)}/setlist`,
+    items: titles.map((title) => ({ title, note: null, artistId: null })),
+  });
+  expect(result.status, JSON.stringify(result.body)).toBe(200);
+}
+
 test("AT16: S-11、S-18、S-19をルートと画面のつながりで開く", async () => {
   const session = requireOwner();
   const page = session.page;
@@ -112,9 +129,24 @@ test("AT16: S-11、S-18、S-19をルートと画面のつながりで開く", as
   await expect(page.getByRole("heading", { name: "参戦記録", exact: true })).toBeVisible({ timeout: passkeyTimeout });
   await expect(page.getByRole("heading", { name: concertTitle })).toBeVisible();
   await expect(page.getByLabel("座席")).toBeVisible();
+  await expect(page.getByText("セトリはまだありません。")).toBeVisible();
+  await expect(page.getByRole("link", { name: "セトリを残す" })).toHaveAttribute("href", `/groups/${groupId}/concerts/${concertId}/setlist`);
+  await capturePrScreen(page, "attendance-record");
+
+  const setlistTitles = ["E2E記録の1曲目", "E2E記録の2曲目", "E2E記録の3曲目", "E2E記録の4曲目", "E2E記録の5曲目", "E2E記録の6曲目"];
+  await saveSetlist(page, groupId, concertId, setlistTitles);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "参戦記録", exact: true })).toBeVisible({ timeout: passkeyTimeout });
+  await expect(page.getByRole("heading", { name: "セトリ" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "直す" })).toHaveAttribute("href", `/groups/${groupId}/concerts/${concertId}/setlist`);
+  await expect(page.getByText("E2E記録の5曲目")).toBeVisible();
+  await expect(page.getByText("E2E記録の6曲目")).toHaveCount(0);
+  await captureMobilePrScreen(page, "attendance-record-setlist");
+  await page.getByRole("button", { name: "残り1曲を開く" }).click();
+  await expect(page.getByText("E2E記録の6曲目")).toBeVisible();
+
   await page.getByLabel("座席").fill("アリーナA1");
   await page.getByLabel("ひとこと").fill("E2Eの参戦記録");
-  await capturePrScreen(page, "attendance-record");
   await page.getByRole("button", { name: "保存" }).evaluate((element) => element.scrollIntoView({ block: "center" }));
   await capturePrScreen(page, "attendance-record-save");
   await page.getByRole("button", { name: "保存" }).click();
