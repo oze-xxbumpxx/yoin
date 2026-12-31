@@ -169,6 +169,30 @@ describe("W04 ticket application screen privacy and seat selection", () => {
     expect(screen.getByLabelText("申込の段階").textContent?.match(/✓/gu)).toHaveLength(1);
   });
 
+  it("shows a scheduled reminder as muted text with a bell and keeps its link tappable", async () => {
+    const own = application({
+      status: "applied",
+      displayStatus: "applied",
+      resultAnnouncedAt: isoInDays(2),
+      reminders: [{ kind: "result", sendAt: isoInDays(2), status: "scheduled", sentToAnyDevice: false }],
+    });
+    const api = apiFor("user-b", {
+      ticketApplication: vi.fn(async () => own),
+      concert: vi.fn(async () => concertDetail),
+      pushSubscriptions: vi.fn(async () => []),
+    });
+    renderWithAccount(`/groups/g/ticket-applications/${own.id}`, "/groups/:groupId/ticket-applications/:applicationId", <TicketApplicationScreen />, api);
+    const scheduledText = await screen.findByText("通知します。");
+    const reminder = scheduledText.closest("p");
+    if (reminder === null) throw new Error("scheduled reminder paragraph is missing");
+    expect(reminder.className).toContain("text-muted-foreground");
+    expect(reminder.className).not.toContain("text-accent-ink");
+    expect(reminder.querySelector("svg")).not.toBeNull();
+    const targetLink = within(reminder).getByRole("link", { name: "通知先を登録すると届きます" });
+    expect(targetLink.className).toContain("min-h-11");
+    expect(targetLink.className).toContain("text-accent-ink");
+  });
+
   it("shows the six states with badges and the designed progress visibility", async () => {
     const cases = [
       { status: "applied", displayStatus: "applied", label: "申込済み", progress: true, current: 0 },
@@ -456,9 +480,10 @@ describe("W04 ticket application screen privacy and seat selection", () => {
       updateTicketApplication: update,
     });
     renderWithAccount(`/groups/g/ticket-applications/${expired.id}?edit=1`, "/groups/:groupId/ticket-applications/:applicationId", <TicketApplicationScreen />, api);
+    expect(within(await screen.findByRole("region", { name: "申込の内容" })).getByText("期限切れ")).toBeTruthy();
+    fireEvent.change(await screen.findByLabelText("座席・整理番号"), { target: { value: "Aブロック 12番" } });
     await moveTicketFormToReview();
     expect(screen.queryByText(/今の時刻より後の日時を入れてください。/u)).toBeNull();
-    fireEvent.change(await screen.findByLabelText("座席・整理番号"), { target: { value: "Aブロック 12番" } });
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
     await waitFor(() => expect(update).toHaveBeenCalled());
     const patch = update.mock.calls[0]?.[2];
@@ -474,6 +499,7 @@ describe("W04 ticket application screen privacy and seat selection", () => {
     });
     renderWithAccount(`/groups/g/ticket-applications/new?concertId=${concert.id}`, "/groups/:groupId/ticket-applications/new", <NewTicketApplicationScreen />, api);
     fireEvent.change(await screen.findByLabelText("受付名"), { target: { value: "FC先行" } });
+    fireEvent.change(screen.getByLabelText("座席・整理番号"), { target: { value: "Aブロック 12番" } });
     expect(within(screen.getByRole("region", { name: "申込の内容" })).getByText("FC先行")).toBeTruthy();
     expect(screen.queryByLabelText("入金期限")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "次へ" }));
@@ -483,11 +509,10 @@ describe("W04 ticket application screen privacy and seat selection", () => {
     fireEvent.click(screen.getByRole("button", { name: "次へ" }));
     expect(document.activeElement).toBe(screen.getByRole("heading", { name: "確認" }));
     expect(await screen.findByText(formatJapanDateTime(japanInputToIso(deadlineInput) ?? ""))).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("座席・整理番号"), { target: { value: "Aブロック 12番" } });
-    expect(within(screen.getByRole("region", { name: "確認" })).getByDisplayValue("Aブロック 12番")).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "確認" })).queryByLabelText("座席・整理番号")).toBeNull();
   });
 
-  it("shows full review values and the expired state before saving", async () => {
+  it("shows full review values before saving", async () => {
     const longSaleName = "長い受付名".repeat(13).slice(0, 100);
     const longSeat = "長い座席番号".repeat(29).slice(0, 200);
     const api = apiFor("user-b", {
@@ -498,25 +523,32 @@ describe("W04 ticket application screen privacy and seat selection", () => {
 
     fireEvent.change(await screen.findByLabelText("受付名"), { target: { value: longSaleName } });
     fireEvent.change(screen.getByLabelText("枚数"), { target: { value: "01" } });
-    fireEvent.click(screen.getByLabelText("スマチケ"));
-    fireEvent.click(screen.getByLabelText("当選"));
+    fireEvent.change(screen.getByLabelText("座席・整理番号"), { target: { value: longSeat } });
+    fireEvent.click(screen.getByRole("radio", { name: "スマチケ" }));
+    fireEvent.click(screen.getByRole("radio", { name: "当選" }));
+    expect(screen.getByRole("radio", { name: "スマチケ" }).className).toContain("bg-border");
+    expect(screen.getByRole("radio", { name: "スマチケ" }).className).not.toContain("bg-accent");
+    expect(screen.getByRole("radio", { name: "当選" }).className).toContain("bg-border");
+    expect(screen.getByRole("radio", { name: "当選" }).className).not.toContain("bg-accent");
     fireEvent.click(screen.getByRole("button", { name: "次へ" }));
     fireEvent.change(await screen.findByLabelText("入金期限"), { target: { value: japanInputValue(isoInDays(1 / 24)) } });
     fireEvent.click(screen.getByRole("button", { name: "次へ" }));
-    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 2 * 60 * 60_000);
-    fireEvent.change(await screen.findByLabelText("座席・整理番号"), { target: { value: longSeat } });
-    expect(within(screen.getByRole("region", { name: "申込の内容" })).getByText("期限切れ")).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "申込の内容" })).getByText("当選")).toBeTruthy();
 
     const review = screen.getByRole("region", { name: "確認" });
     expect(review.textContent).toContain(longSaleName);
     expect(within(review).getByText("枚数").parentElement?.textContent).toBe("枚数1");
     expect(review.textContent).toContain("スマチケ");
-    expect(review.textContent).toContain("期限切れ");
-    const seatInput = within(review).getByLabelText("座席・整理番号");
-    expect((seatInput as HTMLInputElement | HTMLTextAreaElement).value).toBe(longSeat);
+    expect(review.textContent).toContain("当選");
+    expect(within(review).getByText("座席・整理番号").parentElement?.textContent).toBe(`座席・整理番号${longSeat}`);
+    expect(within(review).queryByLabelText("座席・整理番号")).toBeNull();
+    expect(screen.queryByLabelText("座席・整理番号")).toBeNull();
     const reviewList = review.querySelector("dl");
     expect(reviewList).not.toBeNull();
-    expect((seatInput.compareDocumentPosition(reviewList as HTMLElement) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(api.createTicketApplication).toHaveBeenCalledTimes(1));
+    expect(api.createTicketApplication).toHaveBeenCalledWith("g", expect.objectContaining({ seatOrEntryNumber: longSeat }));
   });
 
   it("warns before leaving a dirty application form", async () => {

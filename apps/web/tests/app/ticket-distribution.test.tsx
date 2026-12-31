@@ -178,6 +178,7 @@ describe("TW ticket distribution sheet", () => {
     expect(dialog.textContent).toContain("自分");
     expect(dialog.textContent).toContain("Ben");
     expect(dialog.textContent).toContain("母");
+    expect(within(dialog).getByRole("button", { name: "閉じる" }).className).toContain("size-11");
     expect(distributedControl(dialog, 1).getAttribute("aria-pressed")).toBe("true");
     expect(distributedControl(dialog, 2).getAttribute("aria-pressed")).toBe("false");
   });
@@ -357,7 +358,7 @@ describe("TW ticket distribution sheet", () => {
     const updateTicketApplication = vi.fn(async (_groupId: string, _applicationId: string, _input: unknown) => initial);
     renderConcertApp(`/groups/band/ticket-applications/${initial.id}?edit=1`, apiOverrides(initial, { updateTicketApplication }));
     expect(await screen.findByRole("heading", { name: "申込を編集" })).toBeTruthy();
-    fireEvent.click(screen.getByLabelText("コンビニ発券"));
+    fireEvent.click(screen.getByRole("radio", { name: "コンビニ発券" }));
     fireEvent.click(screen.getByRole("button", { name: "次へ" }));
     fireEvent.click(screen.getByRole("button", { name: "次へ" }));
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
