@@ -717,7 +717,7 @@ function MerchItemSheet({ open, item, members, imagesPaused, pending, pendingAct
                   品目を削除
                 </button>
               </div>
-              <Button type="button" variant="outline" className="w-full" onClick={() => setEditingItemId(null)}>数と担当へ戻る</Button>
+              <Button type="button" variant="outline" className="w-full" disabled={pending && pendingAction === "item"} onClick={() => setEditingItemId(null)}>数と担当へ戻る</Button>
             </div>
           </>
         )}

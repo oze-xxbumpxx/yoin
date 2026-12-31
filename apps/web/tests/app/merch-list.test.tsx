@@ -29,11 +29,21 @@ const cropperMock = vi.hoisted(() => {
   };
 });
 
-vi.mock("../../src/components/merch/image-cropper", () => ({
-  ImageCropper: (props: { onCrop: (result: typeof cropperMock.cropResult) => void }) => (
-    <button type="button" onClick={() => props.onCrop(cropperMock.cropResult)}>切り抜き結果を使う</button>
-  ),
-}));
+vi.mock("../../src/components/merch/image-cropper", async () => {
+  const { useState } = await import("react");
+  return {
+    ImageCropper: (props: { onCrop: (result: typeof cropperMock.cropResult) => void }) => {
+      const [imageSelected, setImageSelected] = useState(false);
+      return (
+        <div>
+          <button type="button" onClick={() => setImageSelected(true)}>写真を選ぶ</button>
+          {imageSelected && <button type="button">切り抜きに戻る</button>}
+          <button type="button" onClick={() => props.onCrop(cropperMock.cropResult)}>切り抜き結果を使う</button>
+        </div>
+      );
+    },
+  };
+});
 
 function tourConcert() {
   return concertDetail({
@@ -155,6 +165,8 @@ describe("item sheet layout", () => {
     expect(document.activeElement).toBe(within(dialog).getByRole("heading", { name: "品目を編集" }));
 
     fireEvent.change(within(dialog).getByLabelText("品名"), { target: { value: "入力中のTシャツ" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "写真を選ぶ" }));
+    expect(within(dialog).getByRole("button", { name: "切り抜きに戻る" })).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "数と担当へ戻る" }));
     expect(within(dialog).queryByRole("textbox", { name: "品名" })).toBeNull();
     expect(within(dialog).getByRole("spinbutton", { name: "自分の欲しい数" })).toBeTruthy();
@@ -162,6 +174,7 @@ describe("item sheet layout", () => {
 
     fireEvent.click(within(dialog).getByRole("button", { name: "品目を編集" }));
     expect((await within(dialog).findByLabelText("品名") as HTMLInputElement).value).toBe("入力中のTシャツ");
+    expect(within(dialog).getByRole("button", { name: "切り抜きに戻る" })).toBeTruthy();
   });
 });
 
@@ -627,9 +640,11 @@ describe("MW-19 S-15 item edit", () => {
   });
 
   it("removes the cropped photo after the image limit and saves text fields without uploadKey", async () => {
-    const uploadMerchImage = vi.fn(async () => {
-      throw new RegistrationError(409, "limit_reached");
+    let rejectUpload: (error: unknown) => void = () => undefined;
+    const uploadPromise = new Promise<never>((_resolve, reject) => {
+      rejectUpload = reject;
     });
+    const uploadMerchImage = vi.fn(() => uploadPromise);
     const updateMerchItem = vi.fn(async () => merchItem());
     renderMerchList({ overrides: { uploadMerchImage, updateMerchItem } });
 
@@ -639,7 +654,15 @@ describe("MW-19 S-15 item edit", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "切り抜き結果を使う" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
 
+    const backButton = within(dialog).getByRole("button", { name: "数と担当へ戻る" }) as HTMLButtonElement;
+    expect(backButton.disabled).toBe(true);
+    await act(async () => {
+      rejectUpload(new RegistrationError(409, "limit_reached"));
+      await uploadPromise.catch(() => undefined);
+    });
+
     expect(await within(dialog).findByText("今は写真を追加できません。")).toBeTruthy();
+    expect(backButton.disabled).toBe(false);
     expect(uploadMerchImage).toHaveBeenCalledTimes(1);
     fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
     await waitFor(() => expect(updateMerchItem).toHaveBeenCalledTimes(1));
