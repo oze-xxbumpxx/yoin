@@ -243,19 +243,26 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
     setVenueChoice(match?.id ?? null);
   }
 
+  function clearVenueDetailsIfUnchanged(station: string, memo: string, detailsOpen: boolean) {
+    setNewVenueStation((current) => current === station ? "" : current);
+    setNewVenueMemo((current) => current === memo ? "" : current);
+    setVenueDetailsOpen((current) => current === detailsOpen ? false : current);
+  }
+
   async function resolveVenueId() {
     if (venueChoice !== null) return venueChoice;
     const input = {
       name: venueName.trim(), nearestStation: textOrNull(newVenueStation), memo: textOrNull(newVenueMemo),
     };
+    const stationAtCreate = newVenueStation;
+    const memoAtCreate = newVenueMemo;
+    const detailsOpenAtCreate = venueDetailsOpen;
     const key = JSON.stringify(input);
     if (venueCreateAttempt.current?.key !== key) venueCreateAttempt.current = { key, id: newRequestId() };
     const created = await api.createVenue(groupId, { id: venueCreateAttempt.current.id, ...input });
     setVenues((items) => upsertById(items, created));
     setVenueChoice(created.id);
-    setNewVenueStation("");
-    setNewVenueMemo("");
-    setVenueDetailsOpen(false);
+    clearVenueDetailsIfUnchanged(stationAtCreate, memoAtCreate, detailsOpenAtCreate);
     return created.id;
   }
 
@@ -307,6 +314,9 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
     const entriesForSave = artistEntriesWithPending(artistEntries, artistInput, artists, concert.artists);
     if (entriesForSave !== artistEntries) setArtistEntries(entriesForSave);
     if (artistInput.trim() !== "") setArtistInput("");
+    const stationAtSave = newVenueStation;
+    const memoAtSave = newVenueMemo;
+    const detailsOpenAtSave = venueDetailsOpen;
     const venueId = await resolveVenueId();
     const artistIds = await resolveArtistIds(entriesForSave);
     if (nextTitle !== baseline.title) patch.title = nextTitle;
@@ -319,6 +329,7 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
       patch.artists = artistIds.map((artistId) => ({ artistId }));
     }
     if (Object.keys(patch).length === 0) {
+      clearVenueDetailsIfUnchanged(stationAtSave, memoAtSave, detailsOpenAtSave);
       concertAction.setMessage("変更はありません。");
       return;
     }
@@ -329,9 +340,7 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
       concertBaseline.current = advanceConcertBaseline(baseline, patch);
       setConcert(updated);
       setBlockers(updated.blockers);
-      setNewVenueStation("");
-      setNewVenueMemo("");
-      setVenueDetailsOpen(false);
+      clearVenueDetailsIfUnchanged(stationAtSave, memoAtSave, detailsOpenAtSave);
     } catch (error) {
       if (isTimeOrderInvalidInput(error)) {
         setTimeOrderError(true);

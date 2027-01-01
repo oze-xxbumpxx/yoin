@@ -838,6 +838,43 @@ describe("concert edit screen", () => {
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
+  it("does not block navigation after a no-change save discards detailed venue input that no longer applies", async () => {
+    const updateConcert = vi.fn(async () => concertDetail());
+    const { router } = renderConcertEdit({ updateConcert });
+    await screen.findByLabelText("公演名");
+    fireEvent.change(venueInput(), { target: { value: "New Hall" } });
+    fireEvent.click(screen.getByRole("button", { name: "＋ 最寄り駅とメモを足す" }));
+    fireEvent.change(screen.getByLabelText("最寄り駅"), { target: { value: "New Station" } });
+    fireEvent.change(venueInput(), { target: { value: "Hall" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("変更はありません。");
+    expect(updateConcert).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("link", { name: "ホーム" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band"));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("keeps detailed venue input added while the concert save is pending", async () => {
+    let finishSave!: (value: ReturnType<typeof concertDetail>) => void;
+    const saveResponse = new Promise<ReturnType<typeof concertDetail>>((resolve) => { finishSave = resolve; });
+    const updateConcert = vi.fn(() => saveResponse);
+    renderConcertEdit({ updateConcert });
+    await screen.findByLabelText("公演名");
+    fireEvent.change(screen.getByLabelText("公演名"), { target: { value: "Edited Live" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(updateConcert).toHaveBeenCalledTimes(1));
+
+    fireEvent.change(venueInput(), { target: { value: "New Hall" } });
+    fireEvent.click(screen.getByRole("button", { name: "＋ 最寄り駅とメモを足す" }));
+    fireEvent.change(screen.getByLabelText("最寄り駅"), { target: { value: "New Station" } });
+    finishSave(concertDetail({ title: "Edited Live" }));
+
+    await waitFor(() => expect((screen.getByLabelText("最寄り駅") as HTMLInputElement).value).toBe("New Station"));
+    fireEvent.click(screen.getByRole("link", { name: "ホーム" }));
+    expect(await screen.findByRole("alertdialog")).toBeTruthy();
+  });
+
   it("confirms before leaving with unsaved venue detail edits in the venue list", async () => {
     const { router } = renderConcertEdit();
     await screen.findByLabelText("公演名");
