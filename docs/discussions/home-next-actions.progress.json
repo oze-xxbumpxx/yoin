@@ -10,7 +10,10 @@
       "reason": "L2なので要件定義書は作らない"
     },
     "design": {
-      "state": "waiting"
+      "state": "approval",
+      "docs": [
+        "docs/designs/home-next-actions.md"
+      ]
     },
     "plan": {
       "state": "pending"
@@ -28,5 +31,5 @@
       "state": "pending"
     }
   },
-  "updated_at": "2027-01-01T06:04:31.360Z"
+  "updated_at": "2027-01-01T08:00:12.930Z"
 }
