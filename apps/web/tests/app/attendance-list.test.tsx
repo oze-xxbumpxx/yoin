@@ -162,8 +162,8 @@ describe("AW-16 自分の参戦の一覧", () => {
     ).toBeTruthy();
     expect(
       screen
-        .getByRole("button", { name: "これから" })
-        .getAttribute("aria-pressed"),
+        .getByRole("radio", { name: "これから" })
+        .getAttribute("aria-checked"),
     ).toBe("true");
     const nextA = screen.getByRole("link", { name: /Next A/u });
     expect(nextA).toBeTruthy();
@@ -179,7 +179,7 @@ describe("AW-16 自分の参戦の一覧", () => {
     expect(myAttendances).toHaveBeenCalledWith({ when: "upcoming" });
     expect(myAttendances).toHaveBeenCalledWith({ when: "past" });
 
-    fireEvent.click(screen.getByRole("button", { name: "行った" }));
+    fireEvent.click(screen.getByRole("radio", { name: "行った" }));
     expect(await screen.findByRole("link", { name: /Past A/u })).toBeTruthy();
     expect(screen.queryByText("Next A")).toBeNull();
     expect(view.router.state.location.search).toBe("?tab=past");
@@ -330,7 +330,7 @@ describe("AW-17 行った公演の年代と年", () => {
     await waitFor(() => expect(screen.queryByText("2020 Live")).toBeNull());
     expect(screen.getByText("2026 Live")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "これから" }));
+    fireEvent.click(screen.getByRole("radio", { name: "これから" }));
     expect(
       await screen.findByRole("link", { name: /Future Live/u }),
     ).toBeTruthy();
@@ -340,7 +340,7 @@ describe("AW-17 行った公演の年代と年", () => {
     });
     expect(view.router.state.location.search).toBe("?tab=upcoming&year=2026");
 
-    fireEvent.click(screen.getByRole("button", { name: "行った" }));
+    fireEvent.click(screen.getByRole("radio", { name: "行った" }));
     await waitFor(() =>
       expect(view.router.state.location.search).toBe("?tab=past&year=2026"),
     );
@@ -349,6 +349,28 @@ describe("AW-17 行った公演の年代と年", () => {
         .getByRole("button", { name: "2026" })
         .getAttribute("aria-pressed"),
     ).toBe("true");
+  });
+
+  it("年の絞り込みは8px間隔で、選んでいない年も同じ札の形にする", async () => {
+    renderAttendanceList("/me/attendances?tab=past", {
+      myAttendances: yearMock(),
+      attendanceYears: async () => years,
+    });
+
+    expect(await screen.findByRole("link", { name: /2026 Live/u })).toBeTruthy();
+    const allYears = screen.getByRole("button", { name: "すべて" });
+    expect(allYears.parentElement?.className).toContain("gap-2");
+    expect(allYears.parentElement?.className).not.toContain("gap-12");
+    const unselectedYear = screen.getByRole("button", { name: "2026" });
+    for (const className of ["min-h-11", "rounded-full", "px-4", "bg-card"]) {
+      expect(unselectedYear.className).toContain(className);
+    }
+
+    fireEvent.click(unselectedYear);
+    await waitFor(() => expect(screen.getByRole("button", { name: "2026" }).getAttribute("aria-pressed")).toBe("true"));
+    const selectedYear = screen.getByRole("button", { name: "2026" });
+    expect(selectedYear.className).toContain("bg-border");
+    expect(selectedYear.className).toContain("shadow-[inset_0_0_0_1px_var(--field-line)]");
   });
 
   it("再読み込みしたURLの年の選択を引き継ぐ", async () => {
@@ -452,7 +474,7 @@ describe("自分の参戦の空状態と異常系", () => {
     expect(
       await screen.findByText("これからの参戦は、まだありません。"),
     ).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "行った" }));
+    fireEvent.click(screen.getByRole("radio", { name: "行った" }));
     expect(await screen.findByText("行った公演は、まだありません。")).toBeTruthy();
   });
 
@@ -482,8 +504,8 @@ describe("自分の参戦の空状態と異常系", () => {
     expect(screen.getByRole("link", { name: /Future Live/u })).toBeTruthy();
     expect(
       screen
-        .getByRole("button", { name: "これから" })
-        .getAttribute("aria-pressed"),
+        .getByRole("radio", { name: "これから" })
+        .getAttribute("aria-checked"),
     ).toBe("true");
   });
 

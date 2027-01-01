@@ -81,7 +81,8 @@ export async function joinInvite(page: Page, inviteUrl: string, displayName: str
   await expect(page.getByRole("heading", { name: "招待に参加する" })).toBeVisible();
   await captureMobilePrScreen(page, "invite-login");
   await page.getByRole("button", { name: "パスキーを登録" }).click();
-  await expect(page.getByRole("heading", { name: `「${groupName}」に招待されました` })).toBeVisible({ timeout: passkeyTimeout });
+  await expect(page.getByRole("heading", { name: "招待が届いています" })).toBeVisible({ timeout: passkeyTimeout });
+  await expect(page.getByText(groupName, { exact: true })).toBeVisible();
   await page.getByLabel("表示名").fill(displayName);
   await captureMobilePrScreen(page, "invite-join");
   await page.getByRole("button", { name: "参加する" }).click();

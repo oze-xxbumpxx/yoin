@@ -117,7 +117,8 @@ async function joinMerchInvite(page: Page, inviteUrl: string): Promise<void> {
   await page.goto(inviteUrl);
   await expect(page.getByRole("heading", { name: "招待に参加する" })).toBeVisible();
   await page.getByRole("button", { name: "パスキーを登録" }).click();
-  await expect(page.getByRole("heading", { name: `「${groupName}」に招待されました` })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: "招待が届いています" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(groupName, { exact: true })).toBeVisible();
   await page.getByLabel("表示名").fill(memberName);
   await page.getByRole("button", { name: "参加する" }).click();
   await expect(page).toHaveURL(/\/groups\/[0-9a-f-]+$/u, { timeout: 15_000 });

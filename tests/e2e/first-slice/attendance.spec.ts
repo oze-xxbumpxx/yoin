@@ -250,7 +250,7 @@ test("AX-01: 2人で参戦と同行者の知らせを通し、参戦の画面を
   await expect(ownerPage.getByRole("heading", { name: "自分の参戦" })).toBeVisible();
   await expect(ownerPage.getByRole("link", { name: new RegExp(yesterdayTitle, "u") }))
     .toHaveAttribute("href", new RegExp(`/groups/${groupId}/attendances/[^/]+/record$`, "u"));
-  await capturePrScreen(ownerPage, "attendance-e2e-my-attendances");
+  await captureMobilePrScreen(ownerPage, "attendance-e2e-my-attendances");
 
   await ownerPage.getByRole("link", { name: "アーティストごとに見る" }).click();
   await expect(ownerPage).toHaveURL(/\/me\/artist-summary$/u);

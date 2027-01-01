@@ -300,7 +300,7 @@
 | [verification-pipeline/count-escapes](../discussions/verification-pipeline.md) | 設計判断 | 見逃しと誤検知を、どう数えるか | A）機械が数える。見逃しの候補は、マージから14日以内の`fix:`、`fix(`、`Revert`、`revert:`で、同じファイルを1つ以上変えたPRである。ラベル`not-escape`が無い限り数える。規則で見えない分は、任意のIssueも数える。誤検知は、同じコミットで`Quality`が失敗したあと再実行で成功したものと、ラベル`false-positive`である。`size-exception`は数えない。広げる月は、見逃し0件、誤検知率20%以下、`Quality`が失敗したPRが5件以上、見本の見逃し0件である。見逃し0件の判定は、測る月が終わってから14日後にする。月の終わりにマージされたPRも、14日を全部数える。広げるかは持ち主が決める。この段階では変数を作らない | 同じ | 2026-12-05 |
 | [verification-pipeline/guard-tests](../discussions/verification-pipeline.md) | 設計判断 | 安全を守る試験と、行を減らす変更を、自動マージするか | A）自動マージ、レビューの判定、hookを守る試験と`tests/ci/`は対象外にする。ファイルの削除と、試験で削除行が追加行より多い変更は、人がマージする | 同じ | 2026-12-07 |
 
-## AIの仮決定（72件）
+## AIの仮決定（74件）
 
 大関さんが異議なしで承認するか、PRのマージで決定に移るまで、決まったこととして扱わない。
 
@@ -324,6 +324,8 @@
 | [concert-catalog/cc-setlist-leave-dialog-visual](../discussions/concert-catalog.md) | 画面の体験 | セトリの離脱の確かめのポップアップの幅と暗幕をどうするか | A）幅を画面より左右16px狭くし上限24remにし、暗幕は黒60%にする | （推奨で仮に決めた） |  |
 | [concert-catalog/cc-back-direct-fallback](../discussions/concert-catalog.md) | 画面の体験 | 公演と申込を直接開いたとき、「戻る」の行き先をどうするか | A）アプリ内の履歴があるときはその1つ前へ戻し、直接開いたときは申込はその公演へ、公演は公演の一覧へ移す | （推奨で仮に決めた） | 2026-12-28 |
 | [design-fixes/accidental-tap-copy](../discussions/design-fixes.md) | 画面の体験 | 「落選にする」と「送らない」の確かめの文を、どう書くか | A）落選は「落選にするとあとから戻せず、まだ届いていない通知は止まります。」、通知が無ければ「落選にするとあとから戻せません。」、送らないは「「<公演>」の<人>さんの<種類>のリマインドは送られず、あとから戻せません。」にする | （推奨で仮に決めた） | 2026-12-31 |
+| [design-fixes/segmented-selected-appearance](../discussions/design-fixes.md) | 画面の体験 | 選択中の切り替えと年の印をどう見せるか | A）選択中の切り替えを上げた面の色にし、細い輪郭を付ける。地にも細い輪郭を付け、カードの中でも分かるようにする。年は未選択にも同じ大きさの札の形を付ける | （推奨で仮に決めた） | 2026-12-31 |
+| [design-fixes/join-group-name-placement](../discussions/design-fixes.md) | 画面の体験 | 招待の画面のグループ名をどこへ残すか | B）カードの行にだけ残す | （推奨で仮に決めた） | 2026-12-31 |
 | [design-layout/screen-home-invite](../discussions/design-layout.md) | 画面の体験 | 通常時のホームの招待ボタンの位置 | A）通常時は行った公演の下に置く。公演0件のときは見本どおり「公演を追加」の下に置く | （推奨で仮に決めた） | 2026-12-31 |
 | [design-layout/screen-concert-detail-after-extras](../discussions/design-layout.md) | 画面の体験 | 公演のあとの残り部品の置き場所 | A）同行者の知らせは参戦記録の札の直前、人数と名前と参戦の丸いボタンは札の下の段に置く。グッズの入口はチケット申込の下に置き、みんなの参戦記録はグッズの入口の下に置く。みんなの一覧の見出しは、自分の札と区別するため「みんなの参戦記録」にする | （推奨で仮に決めた） | 2026-12-31 |
 | [design-layout/screen-setlist-empty](../discussions/design-layout.md) | 画面の体験 | セトリが0曲のときの表示 | A）0曲のときは最初から編集の画面を出す | （推奨で仮に決めた） | 2026-12-31 |

@@ -30,7 +30,7 @@ export function SegmentedControl<T extends string>({ label, options, value, onVa
     choose(index);
   }
   return (
-    <div role="radiogroup" aria-label={label} data-slot="segmented-control" className={cn("grid grid-cols-2 gap-1 rounded-[12px] bg-secondary p-1", className)}>
+    <div role="radiogroup" aria-label={label} data-slot="segmented-control" className={cn("grid grid-cols-2 gap-1 rounded-[12px] bg-card p-1 shadow-[inset_0_0_0_1px_var(--line)]", className)}>
       {options.map((option, index) => {
         const selected = option.value === value;
         return (
@@ -42,7 +42,7 @@ export function SegmentedControl<T extends string>({ label, options, value, onVa
             data-press-kind="row"
             aria-checked={selected}
             tabIndex={selected ? 0 : -1}
-            className={cn("min-h-11 rounded-[10px] px-3 text-[15px] font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring", selected ? "bg-border text-foreground" : "text-muted-foreground hover:text-foreground")}
+            className={cn("min-h-11 rounded-[10px] px-3 text-[15px] font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring", selected ? "bg-border text-foreground shadow-[inset_0_0_0_1px_var(--field-line)]" : "text-muted-foreground hover:text-foreground")}
             onClick={() => choose(index)}
             onKeyDown={onKeyDown}
           >
