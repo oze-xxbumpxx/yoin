@@ -6,7 +6,7 @@
 
 番号は出典へのリンクで、論点の記録は`<機能名>/<論点のid>`、ADRは`ADR-0008/3`の形。ADRの選んだ案と推奨と同じかは、ADRの本文と論点の記録にある。
 
-## 大関さんの決定（289件）
+## 大関さんの決定（291件）
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
@@ -286,6 +286,8 @@
 | [user-guide/guide-art](../discussions/user-guide.md) | 画面の体験 | ページの絵は、何で描くか | A）画面を簡単にした絵を描き、押す場所に印を付ける | 同じ | 2026-12-28 |
 | [user-guide/guide-scope](../discussions/user-guide.md) | 画面の体験 | ページに何を載せるか | A）招待で参加した人が使うこと（通知の設定、公演、申込、グッズ、参戦記録） | 同じ | 2026-12-28 |
 | [user-guide/guide-banner-period](../discussions/user-guide.md) | 画面の体験 | ホームの帯を、いつまで出すか | A）参加して7日のあいだ出す。読むか閉じると、その端末では消える | 同じ | 2026-12-28 |
+| [venue-artist-picker/picker-style](../discussions/venue-artist-picker.md) | 画面の体験 | 会場とアーティストは、どうやって選んで追加するか | A）名前の欄に打つと、下に候補が出る | 同じ | 2027-01-01 |
+| [venue-artist-picker/venue-detail-fields](../discussions/venue-artist-picker.md) | 画面の体験 | 新しい会場の最寄り駅と会場メモは、いつ出すか | A）新しい会場を入れたときだけ、下に「最寄り駅とメモを足す」を出して、押すと開く | 同じ | 2027-01-01 |
 | [verification-loop/verify-skill](../discussions/verification-loop.md) | 設計判断 | 動いているアプリを操作して確かめるスキルを、いつ作るか | A）最初の1本の実装計画に、アプリを起動してE2Eの流れを操作するスキルを作るタスクを入れる。Devinが作り、Claude CodeとDevinの両方がPRの前に使う | 同じ | 2026-11-18 |
 | [verification-loop/property-tests](../discussions/verification-loop.md) | 設計判断 | 性質で確かめる試験（fast-check）を道具に入れるか | A）ADR-0004にfast-check（Vitestで動く）を足し、試験計画の観点に「決して破れない決まり・2回流しても同じ」を足す。対象はコアの文脈とリマインドに絞る | 同じ | 2026-11-18 |
 | [verification-loop/review-focus](../discussions/verification-loop.md) | 設計判断 | レビューの重ね方を、人数を増やすのでなく1つの重点の文書で整えるか | A）顔ぶれは今のままにし、リポジトリの直下にREVIEW.mdを置いて、AGENTS.mdの「必ず見る」の中身と、差分で当たったら確かめる項目の一覧をそこにまとめる。Codex・`reviewer`・`review-devin-pr`がそれを読む。委譲の記録で、誰の指摘が採用されたかを数え、3回続けて新しい指摘を出さないレビュアーは外す案を出す | 同じ | 2026-11-18 |
