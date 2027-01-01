@@ -6,7 +6,7 @@
 
 番号は出典へのリンクで、論点の記録は`<機能名>/<論点のid>`、ADRは`ADR-0008/3`の形。ADRの選んだ案と推奨と同じかは、ADRの本文と論点の記録にある。
 
-## 大関さんの決定（291件）
+## 大関さんの決定（294件）
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
@@ -199,6 +199,9 @@
 | [group-management/gi-withdraw-lost-rows](../discussions/group-management.md) | 画面の体験 | 退会の確かめで、件数をどの行に分けるか | A）「同行者として入っている記録」と「あなたに渡す予定のチケット」を別の行にする | 同じ | 2026-12-27 |
 | [group-management/gi-unavailable-check](../discussions/group-management.md) | 設計判断 | グループが開けないことを、どこで確かめるか | A）グループの画面を束ねる1か所で確かめる。画面を移ったときと、APIがグループを見つからないと返したときに調べ、結果を待つあいだは今の画面を出しておく | 同じ | 2026-12-27 |
 | [group-management/gi-unavailable-snapshot-link](../discussions/group-management.md) | アプリの決まり | グループを離れたあと、写しの参戦記録のURLを開けるようにするか | A）本人の写しだけは、読み取り専用で開ける | 同じ | 2026-12-27 |
+| [home-next-actions/overdue-rows](../discussions/home-next-actions.md) | アプリの決まり | 期限の時刻を過ぎた申込を、いつまでホームに残すか | A）公演日が終わるまで残し、先頭に置く／決定の補足: ) 公演日が終わるまで残し、先頭に置く | 同じ | 2027-01-01 |
+| [home-next-actions/others-applications](../discussions/home-next-actions.md) | 画面の体験 | 仲間の申込を、ホームに出すか | A）自分の行の下に「仲間の申込」を2件まで出す／決定の補足: ) 自分の行の下に「仲間の申込」を2件まで出す | 同じ | 2027-01-01 |
+| [home-next-actions/planned-application](../discussions/home-next-actions.md) | アプリの決まり | 申し込む前の状態（締切と、誰が申し込むか）を記録できるようにするか | C）プレリリースのあとに回す／決定の補足: ) プレリリースのあとに回す | 同じ | 2027-01-01 |
 | [human-decisions/hd-scope](../discussions/human-decisions.md) | 設計判断 | 人が決める範囲をどう書くか | A）発表の5つの領域をyoinの言葉で書き、領域ごとに「AIが出すもの」「大関さんが決めるもの」と例を付ける | 同じ | 2026-11-30 |
 | [human-decisions/hd-register](../discussions/human-decisions.md) | 設計判断 | 決めたことをどこに固めるか | A）決定の台帳（`docs/decisions/register.md`）を1本作り、ADRと論点の記録の決定からスクリプトで作る。大関さんの決定とAIの仮決定を別の段に分け、決定ごとに番号を振る | 同じ | 2026-11-30 |
 | [human-decisions/hd-during](../discussions/human-decisions.md) | 設計判断 | 実装の途中で、設計書に無い判断が出たらどうするか | C）決める範囲のうち戻しにくい判断（DB、認可、データを消す処理、リマインド、費用、秘密の値）は、Aのとおり止まって聞く。ほかはBのとおり仮に決めてPRに書く | 同じ | 2026-11-30 |
