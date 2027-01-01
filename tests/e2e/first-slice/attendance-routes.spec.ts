@@ -147,9 +147,15 @@ test("AT16: S-11、S-18、S-19をルートと画面のつながりで開く", as
 
   await page.getByLabel("座席").fill("アリーナA1");
   await page.getByLabel("ひとこと").fill("E2Eの参戦記録");
-  await page.getByRole("button", { name: "保存" }).evaluate((element) => element.scrollIntoView({ block: "center" }));
+  await page.waitForFunction(() => Object.keys(window.localStorage).some((key) => key.startsWith("yoin:attendance-record-draft:")));
+  await page.reload();
+  await expect(page.getByLabel("座席")).toHaveValue("アリーナA1", { timeout: passkeyTimeout });
+  await expect(page.getByLabel("ひとこと")).toHaveValue("E2Eの参戦記録");
+  await expect(page.getByText("保存していない書きかけを出しています。")).toBeVisible();
+  await capturePrScreen(page, "attendance-record-draft");
+  await page.getByRole("button", { name: "保存", exact: true }).evaluate((element) => element.scrollIntoView({ block: "center" }));
   await capturePrScreen(page, "attendance-record-save");
-  await page.getByRole("button", { name: "保存" }).click();
+  await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/groups/${groupId}/concerts/${concertId}$`, "u"));
   await expect(page.getByText("E2Eの参戦記録")).toBeVisible();
 

@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AccountProvider } from "../../src/app/account-provider";
 import { AttendanceRecordScreen } from "../../src/app/attendance-record";
+import { attendanceRecordDraftKey, writeAttendanceRecordDraft } from "../../src/app/attendance-record-draft";
 import { createRegistrationApi, RegistrationError } from "../../src/app/registration";
 import type { AttendanceRecord, AttendanceRecordInput, MyAttendance, Setlist } from "../../src/app/registration";
 import { createSessionStore } from "../../src/app/session";
@@ -13,6 +14,7 @@ import { concertAccount, concertDetail } from "./concert-test-utils";
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  window.localStorage.clear();
 });
 
 const selfId = "018f0c1a-0000-7000-8000-000000000001";
@@ -147,6 +149,7 @@ describe("AW-08 attendance record screen", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band/concerts/concert"));
     expect(await screen.findByText("公演の画面")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "記録を削除" })).toBeNull();
+    expect(window.localStorage.getItem(attendanceRecordDraftKey(selfId, attendanceId))).toBeNull();
   });
 
   it("sends null for whitespace-only seat and comment without trimming other values", async () => {
@@ -473,6 +476,8 @@ describe("AW-11 delete attendance record", () => {
     expect((screen.getByLabelText("ひとこと") as HTMLTextAreaElement).value).toBe("楽しかった");
     expect(screen.getAllByText("Aya").length).toBeGreaterThan(0);
     expect(screen.getByRole("listitem", { name: "母" })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("座席"), { target: { value: "A-2" } });
+    await waitFor(() => expect(window.localStorage.getItem(attendanceRecordDraftKey(selfId, attendanceId))).not.toBeNull());
     expect(screen.getByText("記録だけが消えます。参戦は残ります。")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "記録を削除" }));
     expect(screen.getByText("座席、同行者、ひとことが消えます。元には戻せません。")).toBeTruthy();
@@ -486,6 +491,7 @@ describe("AW-11 delete attendance record", () => {
     expect(deleteAttendanceRecord).toHaveBeenCalledWith("band", attendanceId);
     await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band/concerts/concert"));
     expect(await screen.findByText("公演の画面")).toBeTruthy();
+    expect(window.localStorage.getItem(attendanceRecordDraftKey(selfId, attendanceId))).toBeNull();
   });
 
   it("uses the concert as the direct-link back destination", async () => {
@@ -498,12 +504,188 @@ describe("AW-11 delete attendance record", () => {
   });
 });
 
+describe("attendance record drafts", () => {
+  it("restores seat, companions, a typed companion name, and comment after leaving and reopening", async () => {
+    mockNow();
+    const { router } = renderRecordScreen();
+
+    fireEvent.change(await screen.findByLabelText("ひとこと"), { target: { value: "書きかけのひとこと" } });
+    fireEvent.change(screen.getByLabelText("座席"), { target: { value: "アリーナA1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Aya" }));
+    fireEvent.change(screen.getByLabelText("同行者の名前"), { target: { value: "母" } });
+    await waitFor(() => expect(window.localStorage.getItem(attendanceRecordDraftKey(selfId, attendanceId))).not.toBeNull());
+
+    await act(async () => { await router.navigate("/me/attendances"); });
+    expect(await screen.findByText("自分の参戦の画面")).toBeTruthy();
+    await act(async () => { await router.navigate(recordPath); });
+
+    expect((await screen.findByLabelText("ひとこと") as HTMLTextAreaElement).value).toBe("書きかけのひとこと");
+    expect((screen.getByLabelText("座席") as HTMLInputElement).value).toBe("アリーナA1");
+    expect((screen.getByLabelText("同行者の名前") as HTMLInputElement).value).toBe("母");
+    expect(screen.getByRole("listitem", { name: "Aya" })).toBeTruthy();
+    expect(screen.getByText("保存していない書きかけを出しています。")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "保存した内容に戻す" })).toBeTruthy();
+  });
+
+  it("restores the saved record and clears the draft with the revert action", async () => {
+    mockNow();
+    const savedRecord: AttendanceRecord = {
+      seat: "A-1",
+      comment: "保存済み",
+      hiddenCompanionCount: 0,
+      companions: [{ userId: ayaId, displayName: "Aya" }, { name: "母" }],
+    };
+    writeAttendanceRecordDraft(selfId, attendanceId, {
+      seat: "B-2",
+      comment: "書きかけ",
+      companions: [{ kind: "member", userId: benId, label: "Ben" }],
+      companionName: "父",
+    });
+    renderRecordScreen({ myAttendance: async () => normalAttendance(savedRecord) });
+
+    expect((await screen.findByLabelText("座席") as HTMLInputElement).value).toBe("B-2");
+    expect(screen.getByRole("listitem", { name: "Ben" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "保存した内容に戻す" }));
+
+    expect((screen.getByLabelText("座席") as HTMLInputElement).value).toBe("A-1");
+    expect((screen.getByLabelText("ひとこと") as HTMLTextAreaElement).value).toBe("保存済み");
+    expect((screen.getByLabelText("同行者の名前") as HTMLInputElement).value).toBe("");
+    expect(screen.getByRole("listitem", { name: "Aya" })).toBeTruthy();
+    expect(screen.getByRole("listitem", { name: "母" })).toBeTruthy();
+    expect(screen.queryByRole("listitem", { name: "Ben" })).toBeNull();
+    expect(screen.queryByText("保存していない書きかけを出しています。")).toBeNull();
+    await waitFor(() => expect(window.localStorage.getItem(attendanceRecordDraftKey(selfId, attendanceId))).toBeNull());
+  });
+
+  it("writes only the fields that differ from the saved record", async () => {
+    mockNow();
+    const savedRecord: AttendanceRecord = {
+      seat: "A-1",
+      comment: "保存済みのひとこと",
+      hiddenCompanionCount: 0,
+      companions: [{ userId: ayaId, displayName: "Aya" }],
+    };
+    renderRecordScreen({ myAttendance: async () => normalAttendance(savedRecord) });
+
+    fireEvent.change(await screen.findByLabelText("ひとこと"), { target: { value: "ひとことだけ書きかけ" } });
+
+    await waitFor(() => {
+      const text = window.localStorage.getItem(attendanceRecordDraftKey(selfId, attendanceId));
+      expect(text).not.toBeNull();
+      expect(JSON.parse(text ?? "")).toEqual({
+        version: 1,
+        seat: null,
+        comment: "ひとことだけ書きかけ",
+        companions: null,
+        companionName: null,
+      });
+    });
+  });
+
+  it("keeps newly saved values in fields the draft did not change", async () => {
+    mockNow();
+    const savedRecord: AttendanceRecord = {
+      seat: "A-1",
+      comment: "保存済みのひとこと",
+      hiddenCompanionCount: 0,
+      companions: [{ userId: ayaId, displayName: "Aya" }],
+    };
+    writeAttendanceRecordDraft(selfId, attendanceId, {
+      seat: null,
+      comment: "ひとことだけ書きかけ",
+      companions: null,
+      companionName: null,
+    });
+    renderRecordScreen({ myAttendance: async () => normalAttendance(savedRecord) });
+
+    expect((await screen.findByLabelText("座席") as HTMLInputElement).value).toBe("A-1");
+    expect((screen.getByLabelText("ひとこと") as HTMLTextAreaElement).value).toBe("ひとことだけ書きかけ");
+    expect(screen.getByRole("listitem", { name: "Aya" })).toBeTruthy();
+    expect(screen.getByText("保存していない書きかけを出しています。")).toBeTruthy();
+  });
+
+  it("clears the draft when the input becomes the same as the saved record", async () => {
+    mockNow();
+    const savedRecord: AttendanceRecord = {
+      seat: "A-1",
+      comment: null,
+      hiddenCompanionCount: 0,
+      companions: [],
+    };
+    renderRecordScreen({ myAttendance: async () => normalAttendance(savedRecord) });
+
+    const seat = await screen.findByLabelText("座席");
+    fireEvent.change(seat, { target: { value: "A-2" } });
+    await waitFor(() => expect(window.localStorage.getItem(attendanceRecordDraftKey(selfId, attendanceId))).not.toBeNull());
+    fireEvent.change(seat, { target: { value: "A-1" } });
+    await waitFor(() => expect(window.localStorage.getItem(attendanceRecordDraftKey(selfId, attendanceId))).toBeNull());
+  });
+
+  it("does not show another user's draft", async () => {
+    mockNow();
+    writeAttendanceRecordDraft("another-user", attendanceId, {
+      seat: "別の人の座席",
+      comment: "別の人のひとこと",
+      companions: [],
+      companionName: "",
+    });
+    renderRecordScreen();
+
+    expect((await screen.findByLabelText("座席") as HTMLInputElement).value).toBe("");
+    expect((screen.getByLabelText("ひとこと") as HTMLTextAreaElement).value).toBe("");
+    expect(screen.queryByText("保存していない書きかけを出しています。")).toBeNull();
+    expect(window.localStorage.getItem(attendanceRecordDraftKey("another-user", attendanceId))).not.toBeNull();
+  });
+
+  it("discards a broken draft without breaking the screen", async () => {
+    mockNow();
+    window.localStorage.setItem(attendanceRecordDraftKey(selfId, attendanceId), "not-json");
+    renderRecordScreen();
+
+    expect((await screen.findByLabelText("座席") as HTMLInputElement).value).toBe("");
+    expect(screen.queryByText("保存していない書きかけを出しています。")).toBeNull();
+    expect(window.localStorage.getItem(attendanceRecordDraftKey(selfId, attendanceId))).toBeNull();
+  });
+
+  it("does not restore draft values over the field limits", async () => {
+    mockNow();
+    window.localStorage.setItem(attendanceRecordDraftKey(selfId, attendanceId), JSON.stringify({
+      version: 1,
+      seat: "🎵".repeat(101),
+      comment: "上限内のひとこと",
+      companions: [],
+      companionName: "𠮷".repeat(51),
+    }));
+    renderRecordScreen();
+
+    expect((await screen.findByLabelText("座席") as HTMLInputElement).value).toBe("");
+    expect((screen.getByLabelText("ひとこと") as HTMLTextAreaElement).value).toBe("上限内のひとこと");
+    expect((screen.getByLabelText("同行者の名前") as HTMLInputElement).value).toBe("");
+    expect(screen.getByText("保存していない書きかけを出しています。")).toBeTruthy();
+  });
+
+  it("does not offer a draft where the record cannot be edited", async () => {
+    mockNow("2027-01-09T23:30:00+09:00");
+    writeAttendanceRecordDraft(selfId, attendanceId, {
+      seat: "A-1",
+      comment: "書きかけ",
+      companions: [],
+      companionName: "",
+    });
+    renderRecordScreen();
+
+    expect((await screen.findByText("公演日の前なので、記録はまだ書けません。公演日に開いてください。"))).toBeTruthy();
+    expect(screen.queryByText("保存していない書きかけを出しています。")).toBeNull();
+  });
+});
+
 describe("attendance record loading boundaries", () => {
   it("shows a read-only notice for a snapshot attendance and does not read the concert, members, or candidates", async () => {
     const concert = vi.fn(async () => concertDetail());
     const members = vi.fn(async () => membersFixture);
     const companionNames = vi.fn(async () => ["母"]);
     const saveAttendanceRecord = vi.fn(async (_groupId: string, _attendance: string, input: AttendanceRecordInput) => recordResponse(input));
+    writeAttendanceRecordDraft(selfId, attendanceId, { seat: "A-1", comment: "書きかけ", companions: [], companionName: "" });
     renderRecordScreen({
       myAttendance: async () => snapshotAttendance(),
       concert,
@@ -514,6 +696,7 @@ describe("attendance record loading boundaries", () => {
 
     expect((await screen.findByText("グループを離れたあとの参戦なので、この画面では記録を書き換えられません。"))).toBeTruthy();
     expect(screen.queryByLabelText("座席")).toBeNull();
+    expect(screen.queryByText("保存していない書きかけを出しています。")).toBeNull();
     expect(concert).not.toHaveBeenCalled();
     expect(members).not.toHaveBeenCalled();
     expect(companionNames).not.toHaveBeenCalled();
@@ -521,11 +704,13 @@ describe("attendance record loading boundaries", () => {
   });
 
   it("shows a safe notice when the attendance is missing", async () => {
+    writeAttendanceRecordDraft(selfId, attendanceId, { seat: "A-1", comment: "書きかけ", companions: [], companionName: "" });
     const { router } = renderRecordScreen({ myAttendance: async () => { throw new RegistrationError(404, "not_found"); } });
 
     expect((await screen.findByRole("alert")).textContent).toContain("参戦または公演が見つかりません");
     expect(screen.getByRole("link", { name: "自分の参戦へ戻る" })).toBeTruthy();
     expect(screen.queryByLabelText("座席")).toBeNull();
+    expect(screen.queryByText("保存していない書きかけを出しています。")).toBeNull();
     await waitFor(() => expect(router.state.location.pathname).toBe("/me/attendances"), { timeout: 2000 });
     expect(screen.getByText("自分の参戦の画面")).toBeTruthy();
   });
