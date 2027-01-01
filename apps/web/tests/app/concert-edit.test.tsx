@@ -855,6 +855,30 @@ describe("concert edit screen", () => {
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
+  it("disables detailed venue input while venue creation is pending", async () => {
+    let finishCreate!: (value: Venue) => void;
+    const createResponse = new Promise<Venue>((resolve) => { finishCreate = resolve; });
+    const newVenue = venue({ id: "new-venue", name: "New Hall", inUse: false });
+    const createVenue = vi.fn(() => createResponse);
+    const updateConcert = vi.fn(async () => concertDetail({
+      venue: { id: "new-venue", name: "New Hall", nearestStation: "New Station", memo: null },
+    }));
+    renderConcertEdit({ createVenue, updateConcert });
+    await screen.findByLabelText("公演名");
+    fireEvent.change(venueInput(), { target: { value: "New Hall" } });
+    fireEvent.click(screen.getByRole("button", { name: "＋ 最寄り駅とメモを足す" }));
+    fireEvent.change(screen.getByLabelText("最寄り駅"), { target: { value: "New Station" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(createVenue).toHaveBeenCalledTimes(1));
+    expect((screen.getByLabelText("最寄り駅") as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByLabelText("会場メモ") as HTMLInputElement).disabled).toBe(true);
+    finishCreate(newVenue);
+
+    await waitFor(() => expect(updateConcert).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByLabelText("最寄り駅")).toBeNull());
+  });
+
   it("keeps detailed venue input added while the concert save is pending", async () => {
     let finishSave!: (value: ReturnType<typeof concertDetail>) => void;
     const saveResponse = new Promise<ReturnType<typeof concertDetail>>((resolve) => { finishSave = resolve; });

@@ -189,6 +189,7 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
   const [venueChoice, setVenueChoice] = useState<string | null>(concert.venue.id);
   const [venueName, setVenueName] = useState(concert.venue.name);
   const [venueDetailsOpen, setVenueDetailsOpen] = useState(false);
+  const [venueCreatePending, setVenueCreatePending] = useState(false);
   const [venueRequiredError, setVenueRequiredError] = useState(false);
   const [newVenueStation, setNewVenueStation] = useState("");
   const [newVenueMemo, setNewVenueMemo] = useState("");
@@ -259,11 +260,16 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
     const detailsOpenAtCreate = venueDetailsOpen;
     const key = JSON.stringify(input);
     if (venueCreateAttempt.current?.key !== key) venueCreateAttempt.current = { key, id: newRequestId() };
-    const created = await api.createVenue(groupId, { id: venueCreateAttempt.current.id, ...input });
-    setVenues((items) => upsertById(items, created));
-    setVenueChoice(created.id);
-    clearVenueDetailsIfUnchanged(stationAtCreate, memoAtCreate, detailsOpenAtCreate);
-    return created.id;
+    setVenueCreatePending(true);
+    try {
+      const created = await api.createVenue(groupId, { id: venueCreateAttempt.current.id, ...input });
+      setVenues((items) => upsertById(items, created));
+      setVenueChoice(created.id);
+      clearVenueDetailsIfUnchanged(stationAtCreate, memoAtCreate, detailsOpenAtCreate);
+      return created.id;
+    } finally {
+      setVenueCreatePending(false);
+    }
   }
 
   async function resolveArtistIds(entriesForSave: ArtistEntry[]) {
@@ -487,10 +493,10 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
           />
           {venueChoice === null && venueName.trim() !== "" && <>
             <p className={detailClass}>新しい会場</p>
-            {!venueDetailsOpen && newVenueStation === "" && newVenueMemo === "" && <button type="button" className="min-h-11 font-bold text-accent-ink" onClick={() => setVenueDetailsOpen(true)}>＋ 最寄り駅とメモを足す</button>}
+            {!venueDetailsOpen && newVenueStation === "" && newVenueMemo === "" && <button type="button" className="min-h-11 font-bold text-accent-ink disabled:pointer-events-none disabled:opacity-50" disabled={venueCreatePending} onClick={() => setVenueDetailsOpen(true)}>＋ 最寄り駅とメモを足す</button>}
             {(venueDetailsOpen || newVenueStation !== "" || newVenueMemo !== "") && <div className="space-y-3 rounded-xl bg-secondary p-3">
-              <label className={labelClass}>最寄り駅<input className={fieldClass} value={newVenueStation} maxLength={200} onChange={(event) => setNewVenueStation(event.currentTarget.value)} /></label>
-              <label className={labelClass}>会場メモ<input className={fieldClass} value={newVenueMemo} maxLength={1000} onChange={(event) => setNewVenueMemo(event.currentTarget.value)} /></label>
+              <label className={labelClass}>最寄り駅<input className={fieldClass} value={newVenueStation} maxLength={200} disabled={venueCreatePending} onChange={(event) => setNewVenueStation(event.currentTarget.value)} /></label>
+              <label className={labelClass}>会場メモ<input className={fieldClass} value={newVenueMemo} maxLength={1000} disabled={venueCreatePending} onChange={(event) => setNewVenueMemo(event.currentTarget.value)} /></label>
             </div>}
           </>}
           <section className="space-y-3" aria-labelledby="edit-concert-artists">
