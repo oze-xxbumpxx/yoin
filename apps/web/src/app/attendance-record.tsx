@@ -7,6 +7,8 @@ import { InlineConfirm } from "../components/ui/inline-confirm";
 import { ConcertArt } from "../components/ui/concert-art";
 import { InitialAvatar } from "../components/ui/initial-avatar";
 import { useAccount } from "./account-provider";
+import { clearAttendanceRecordDraft, commentMaxLength, companionLimit, companionNameMaxLength, readAttendanceRecordDraft, seatMaxLength, writeAttendanceRecordDraft } from "./attendance-record-draft";
+import type { AttendanceRecordDraftCompanion } from "./attendance-record-draft";
 import { removeAttendanceCache } from "./app-cache";
 import { concertColor, isJapanDateTodayOrBefore, pastConcertFade } from "./concert-utils";
 import { memberColor } from "./member-color";
@@ -18,10 +20,6 @@ import {
 } from "./registration-screen";
 import { useSession } from "./session-provider";
 
-const companionLimit = 20;
-const seatMaxLength = 100;
-const commentMaxLength = 1000;
-const companionNameMaxLength = 50;
 const inputClass = "mt-3 block min-h-12 w-full min-w-0 rounded-[12px] border border-input bg-card px-4 text-base font-normal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-invalid:border-destructive";
 const recordLabelClass = "block min-w-0 text-[15px] font-bold";
 const japaneseWeekdays = ["日", "月", "火", "水", "木", "金", "土"] as const;
@@ -32,9 +30,7 @@ type ScreenData = {
   members: Member[];
   companionNames: string[];
 };
-type EditableCompanion =
-  | { kind: "member"; userId: string; label: string }
-  | { kind: "name"; name: string; label: string };
+type EditableCompanion = AttendanceRecordDraftCompanion;
 type ErrorField = "seat" | "comment" | "companions" | "concert";
 type FieldErrors = Partial<Record<ErrorField, string>>;
 type SetlistRead =
@@ -80,6 +76,10 @@ function initialCompanions(record: AttendanceRecord | null): EditableCompanion[]
 
 function companionInput(companions: readonly EditableCompanion[]): AttendanceCompanionInput[] {
   return companions.map((companion) => companion.kind === "member" ? { userId: companion.userId } : { name: companion.name });
+}
+
+function sameCompanions(left: readonly EditableCompanion[], right: readonly EditableCompanion[]) {
+  return left.length === right.length && left.every((companion, index) => companionKey(companion) === companionKey(right[index]));
 }
 
 function companionsForSave(companions: readonly EditableCompanion[], companionName: string): { companions: readonly EditableCompanion[]; limitExceeded: boolean } {
@@ -318,16 +318,31 @@ function AttendanceRecordForm({ groupId, attendance, concert, members, companion
   const navigationType = useNavigationType();
   const action = useAction<"save" | "delete">();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const [seat, setSeat] = useState(attendance.record?.seat ?? "");
-  const [comment, setComment] = useState(attendance.record?.comment ?? "");
-  const [companions, setCompanions] = useState<EditableCompanion[]>(() => initialCompanions(attendance.record));
-  const [companionName, setCompanionName] = useState("");
+  const [restoredDraft] = useState(() => readAttendanceRecordDraft(currentUserId, attendance.attendanceId));
+  const savedSeat = attendance.record?.seat ?? "";
+  const savedComment = attendance.record?.comment ?? "";
+  const savedCompanions = initialCompanions(attendance.record);
+  const [seat, setSeat] = useState(restoredDraft?.seat ?? savedSeat);
+  const [comment, setComment] = useState(restoredDraft?.comment ?? savedComment);
+  const [companions, setCompanions] = useState<EditableCompanion[]>(() => restoredDraft?.companions ?? savedCompanions);
+  const [companionName, setCompanionName] = useState(restoredDraft?.companionName ?? "");
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [draftDismissed, setDraftDismissed] = useState(false);
   const [setlistRead, setSetlistRead] = useState<SetlistRead>({ status: "loading" });
   const companionKeys = new Set(companions.map(companionKey));
   const candidates = companionNames.slice(0, companionLimit).filter((name) => !companionKeys.has(`name:${name}`));
   const selectableMembers = members.filter((member) => member.userId !== currentUserId);
   const limitReached = companions.length >= companionLimit;
+  const inputsMatchSaved = seat === savedSeat && comment === savedComment && companionName === "" && sameCompanions(companions, savedCompanions);
+  const showRestoredDraft = restoredDraft !== null && !draftDismissed && !inputsMatchSaved;
+
+  useEffect(() => {
+    if (inputsMatchSaved) {
+      clearAttendanceRecordDraft(currentUserId, attendance.attendanceId);
+      return;
+    }
+    writeAttendanceRecordDraft(currentUserId, attendance.attendanceId, { seat, comment, companions, companionName });
+  }, [attendance.attendanceId, currentUserId, seat, comment, companions, companionName, inputsMatchSaved]);
 
   useEffect(() => {
     if (api === null) return;
@@ -369,6 +384,7 @@ function AttendanceRecordForm({ groupId, attendance, concert, members, companion
       comment: nullIfBlank(comment),
       companions: companionInput(companionsToSave.companions),
     });
+    clearAttendanceRecordDraft(currentUserId, attendance.attendanceId);
     if (session !== null) removeAttendanceCache(queryClient, session, groupId, concert.id);
     await returnToPreviousScreen();
   }
@@ -376,6 +392,7 @@ function AttendanceRecordForm({ groupId, attendance, concert, members, companion
   async function removeRecord() {
     if (api === null) return;
     await api.deleteAttendanceRecord(groupId, attendance.attendanceId);
+    clearAttendanceRecordDraft(currentUserId, attendance.attendanceId);
     if (session !== null) removeAttendanceCache(queryClient, session, groupId, concert.id);
     await returnToPreviousScreen();
   }
@@ -405,6 +422,16 @@ function AttendanceRecordForm({ groupId, attendance, concert, members, companion
     if (name === companionName.trim()) setCompanionName("");
   }
 
+  function restoreSavedRecord() {
+    clearAttendanceRecordDraft(currentUserId, attendance.attendanceId);
+    setSeat(savedSeat);
+    setComment(savedComment);
+    setCompanions(savedCompanions);
+    setCompanionName("");
+    setFieldErrors({});
+    setDraftDismissed(true);
+  }
+
   return (
     <RegistrationScreen title="参戦記録" group groupNavActive="concerts" header={<AttendanceRecordHeader title="参戦記録" fallback={`/groups/${groupId}/concerts/${concert.id}`} />}>
       <section aria-label="公演" className="flex items-center gap-4">
@@ -415,6 +442,10 @@ function AttendanceRecordForm({ groupId, attendance, concert, members, companion
         </div>
       </section>
       <AttendanceRecordSetlist groupId={groupId} concertId={concert.id} read={setlistRead} />
+      {showRestoredDraft && <section aria-label="書きかけ" className="space-y-3 rounded-2xl bg-accent-soft p-4 text-accent-ink">
+        <p>保存していない書きかけを出しています。</p>
+        <Button variant="outline" className="w-full bg-card" disabled={action.pending} onClick={restoreSavedRecord}>保存した内容に戻す</Button>
+      </section>}
       <form method="post" className="space-y-8" onSubmit={(event) => {
         event.preventDefault();
         setFieldErrors({});

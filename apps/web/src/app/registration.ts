@@ -583,8 +583,10 @@ export function createAccountActions(api: AccountApi, store: SessionStore) {
     },
     async signOut() {
       ++revision;
+      const userId = activeUserId;
       await api.signOut();
       clear();
+      return userId;
     },
     clear,
   };

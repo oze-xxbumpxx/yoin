@@ -13,6 +13,7 @@ vi.mock("../../src/app/push-client", async (importOriginal) => {
   };
 });
 
+import { attendanceRecordDraftKey, writeAttendanceRecordDraft } from "../../src/app/attendance-record-draft";
 import { clearLastGroup, readLastGroup, writeLastGroup } from "../../src/app/group-storage";
 import { createRegistrationApi, RegistrationError } from "../../src/app/registration";
 import type { ErasureLostCounts, WithdrawalPreview } from "../../src/app/registration";
@@ -180,8 +181,10 @@ describe("GW-36 withdrawal input", () => {
 });
 
 describe("GW-37 accepted withdrawal", () => {
-  it("clears screen data, the last group, and this device subscription, then shows the accepted screen", async () => {
+  it("clears screen data, the last group, attendance drafts, and this device subscription, then shows the accepted screen", async () => {
     writeLastGroup(concertAccount.user.userId, "band");
+    writeAttendanceRecordDraft(concertAccount.user.userId, "attendance-1", { seat: "A-1", comment: "", companions: [], companionName: "" });
+    writeAttendanceRecordDraft("another-user", "attendance-1", { seat: "B-1", comment: "", companions: [], companionName: "" });
     const withdraw = vi.fn<Api["withdraw"]>(async () => ({ accepted: true }));
     const { router, store, signOut } = renderWithdrawal({ withdraw });
     await openWithdrawal();
@@ -196,6 +199,8 @@ describe("GW-37 accepted withdrawal", () => {
     expect(screen.getByText("ログアウトしました。データの削除は、このあと自動で進みます。画面を閉じて大丈夫です。")).toBeTruthy();
     expect(withdraw).toHaveBeenCalledTimes(1);
     expect(readLastGroup(concertAccount.user.userId)).toBeNull();
+    expect(window.localStorage.getItem(attendanceRecordDraftKey(concertAccount.user.userId, "attendance-1"))).toBeNull();
+    expect(window.localStorage.getItem(attendanceRecordDraftKey("another-user", "attendance-1"))).not.toBeNull();
     expect(currentPushEndpointMock).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(unsubscribeCurrentPushDeviceMock).toHaveBeenCalledWith(endpoint));
     expect(session.queryClient.getQueryData(["withdrawal-test"])).toBeUndefined();
