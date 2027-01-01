@@ -73,7 +73,6 @@ describe("NameSuggestionInput", () => {
     expect(screen.getByRole("option", { name: /Existing Hall/u })).toBeTruthy();
   });
 
-
   it("shows all registered candidates when a filled field is pressed", () => {
     render(<Harness initialValue="Exi" />);
     const input = screen.getByRole("combobox", { name: "名前" });
@@ -143,7 +142,7 @@ describe("NameSuggestionInput", () => {
     expect(onCommitText).toHaveBeenCalledExactlyOnceWith("Typed Name");
   });
 
-  it("keeps the list in place until a pointer click that moves focus finishes", async () => {
+  it("keeps the list in place until a mouse click that moves focus finishes", async () => {
     const onCommitText = vi.fn();
     render(<Harness onCommitText={onCommitText} />);
     const input = screen.getByRole("combobox", { name: "名前" });
@@ -156,6 +155,29 @@ describe("NameSuggestionInput", () => {
     expect(screen.getByRole("listbox")).toBeTruthy();
 
     fireEvent.pointerUp(document.body);
+    expect(onCommitText).not.toHaveBeenCalled();
+    expect(screen.getByRole("listbox")).toBeTruthy();
+    fireEvent.click(document.body);
+    await waitFor(() =>
+      expect(onCommitText).toHaveBeenCalledExactlyOnceWith("Exi"),
+    );
+    expect(screen.queryByRole("listbox")).toBeNull();
+  });
+
+  it("keeps the list in place when touch sends blur after pointerup", async () => {
+    const onCommitText = vi.fn();
+    render(<Harness onCommitText={onCommitText} />);
+    const input = screen.getByRole("combobox", { name: "名前" });
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: "Exi" } });
+    fireEvent.pointerDown(document.body);
+    fireEvent.pointerUp(document.body);
+    fireEvent.blur(input);
+
+    expect(onCommitText).not.toHaveBeenCalled();
+    expect(screen.getByRole("listbox")).toBeTruthy();
+
+    fireEvent.click(document.body);
     await waitFor(() =>
       expect(onCommitText).toHaveBeenCalledExactlyOnceWith("Exi"),
     );
@@ -180,6 +202,8 @@ describe("NameSuggestionInput", () => {
     fireEvent.keyDown(input, { key: "Enter" });
     expect(onCommitText).not.toHaveBeenCalled();
     fireEvent.compositionEnd(input);
+    fireEvent.keyDown(input, { key: "Enter", keyCode: 229 });
+    expect(onCommitText).not.toHaveBeenCalled();
     fireEvent.keyDown(input, { key: "Enter" });
     expect(onCommitText).toHaveBeenCalledExactlyOnceWith("あーティスト");
   });

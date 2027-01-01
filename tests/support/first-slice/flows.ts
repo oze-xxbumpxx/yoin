@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import type { Browser, BrowserContext, Locator, Page } from "@playwright/test";
+import type { Browser, BrowserContext, BrowserContextOptions, Locator, Page } from "@playwright/test";
 import { capturePrScreen, prMediaContextOptions, startPrVideo } from "../pr-media.ts";
 import { japanDateInput } from "./dates.ts";
 import type { TestPushDevice } from "./push.ts";
@@ -20,8 +20,9 @@ export async function createUserSession(
   browser: Browser,
   userAgent: string,
   pushDevice: TestPushDevice,
+  contextOptions: BrowserContextOptions = {},
 ): Promise<UserSession> {
-  const context = await browser.newContext({ userAgent, ...prMediaContextOptions() });
+  const context = await browser.newContext({ userAgent, ...prMediaContextOptions(), ...contextOptions });
   await installTestPush(context, pushDevice);
   const page = await context.newPage();
   await startPrVideo(page);

@@ -114,11 +114,11 @@ export function NameSuggestionInput({
       }
     };
     document.addEventListener("pointerdown", startPointer, true);
-    document.addEventListener("pointerup", finishPointer, true);
+    document.addEventListener("click", finishPointer, true);
     document.addEventListener("pointercancel", finishPointer, true);
     return () => {
       document.removeEventListener("pointerdown", startPointer, true);
-      document.removeEventListener("pointerup", finishPointer, true);
+      document.removeEventListener("click", finishPointer, true);
       document.removeEventListener("pointercancel", finishPointer, true);
       if (blurTimer.current !== null) clearTimeout(blurTimer.current);
     };
@@ -186,7 +186,7 @@ export function NameSuggestionInput({
   }
 
   function keyDown(event: KeyboardEvent<HTMLInputElement>) {
-    if (composing.current || event.nativeEvent.isComposing) return;
+    if (composing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
     if (event.key === "ArrowDown") {
       event.preventDefault();
       moveActive(1);

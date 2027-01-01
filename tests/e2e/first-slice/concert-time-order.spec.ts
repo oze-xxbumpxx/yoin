@@ -10,6 +10,7 @@ import { cleanupFirstSliceOwner, seedFirstSliceOwner } from "../../support/first
 import { voidServerInfo } from "../../support/first-slice/void-runtime.ts";
 
 const ownerUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36";
+const touchUserAgent = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36";
 const timeOrderMessage = "開場は開演より前か同じ時刻にしてください。";
 
 let owner: UserSession | null = null;
@@ -112,4 +113,47 @@ test("公演の追加と編集で、開場が開演より後のまま保存で�
   await page.getByRole("button", { name: "保存" }).click();
   expect((await saved).status()).toBe(200);
   await expect(page.getByText(timeOrderMessage)).toHaveCount(0);
+});
+
+test("タッチで打ったまま確定を押しても1回で進む", async ({ browser }) => {
+  const touchOwner = await createUserSession(
+    browser,
+    touchUserAgent,
+    await createTestPushDevice("concert-time-order-touch-owner"),
+    { hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } },
+  );
+  let seededTouch: SeededOwner | null = null;
+  try {
+    seededTouch = await seedFirstSliceOwner(touchOwner.context, {
+      displayName: "E2Eタッチオーナー",
+      groupName: `E2Eタッチグループ ${japanDateInput(0)}`,
+    });
+    const page = touchOwner.page;
+    const { origin } = voidServerInfo();
+    const title = `E2Eタッチ公演 ${japanDateInput(30)}`;
+
+    await page.goto(`${origin}/groups/${seededTouch.groupId}/concert-drafts/new`);
+    await expect(page.getByRole("heading", { name: "公演を追加", level: 1 })).toBeVisible();
+    const row = page.getByRole("region", { name: "公演1", exact: true });
+    await row.getByLabel("公演名").fill(title);
+    await row.getByLabel("公演日").fill(japanDateInput(30));
+    await row.getByLabel("開場").fill("17:30");
+    await row.getByLabel("開演").fill("18:00");
+    await row.getByLabel("公演の公式サイトのURL").fill("https://example.invalid/concert");
+    await row.getByRole("combobox", { name: "会場" }).fill(`E2Eタッチホール ${title}`);
+    if ((await row.getByLabel("最寄り駅").count()) === 0) {
+      await row.getByRole("button", { name: "＋ 最寄り駅とメモを足す" }).click();
+    }
+    await row.getByLabel("最寄り駅").fill("E2Eタッチ駅");
+    await row.getByRole("combobox", { name: "アーティスト名" }).fill("E2Eタッチアーティスト");
+
+    await page.getByRole("button", { name: "公演を確定する" }).tap();
+    await expect(page).toHaveURL(new RegExp(`/groups/${seededTouch.groupId}/concerts/[0-9a-f-]+$`, "u"), { timeout: 15_000 });
+    await expect(page.getByRole("heading", { name: title })).toBeVisible();
+    await expect(page.getByText("E2Eタッチアーティスト")).toBeVisible();
+  } finally {
+    if (seededTouch !== null) cleanupFirstSliceOwner(seededTouch);
+    await touchOwner.context.close();
+    await savePrVideo(touchOwner.page, "concert-time-order-touch-owner");
+  }
 });
