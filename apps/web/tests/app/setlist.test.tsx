@@ -136,13 +136,16 @@ describe("CC13 setlist screen", () => {
     await waitFor(() => expect(store.getSnapshot()).not.toBeNull());
     const session = store.getSnapshot()!;
     const detailKey = appQueryKeys.concertDetail(session, "band", "concert");
+    const setlistKey = appQueryKeys.concertSetlist(session, "band", "concert");
     session.queryClient.setQueryData(detailKey, "stale-detail");
     await enterEditMode();
+    session.queryClient.setQueryData(setlistKey, "stale-setlist");
     fireEvent.change(screen.getByLabelText("1曲目の曲名"), { target: { value: "First song changed" } });
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
     await waitFor(() => expect(saveSetlist).toHaveBeenCalledTimes(1));
     expect(await screen.findByRole("button", { name: "編集" })).toBeTruthy();
     expect(session.queryClient.getQueryData(detailKey)).toBeUndefined();
+    expect(session.queryClient.getQueryData(setlistKey)).toBeUndefined();
   });
 
   it("shows the paste textarea and save button, edits and reorders rows, and saves them with the version", async () => {
