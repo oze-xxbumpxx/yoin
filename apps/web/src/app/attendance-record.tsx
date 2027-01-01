@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useNavigationType, useParams } from "react-router";
 import { AutoGrowTextarea } from "../components/ui/auto-grow-textarea";
 import { Button } from "../components/ui/button";
@@ -321,7 +321,7 @@ function AttendanceRecordForm({ groupId, attendance, concert, members, companion
   const [restoredDraft] = useState(() => readAttendanceRecordDraft(currentUserId, attendance.attendanceId));
   const savedSeat = attendance.record?.seat ?? "";
   const savedComment = attendance.record?.comment ?? "";
-  const savedCompanions = initialCompanions(attendance.record);
+  const savedCompanions = useMemo(() => initialCompanions(attendance.record), [attendance.record]);
   const [seat, setSeat] = useState(restoredDraft?.seat ?? savedSeat);
   const [comment, setComment] = useState(restoredDraft?.comment ?? savedComment);
   const [companions, setCompanions] = useState<EditableCompanion[]>(() => restoredDraft?.companions ?? savedCompanions);
@@ -333,7 +333,8 @@ function AttendanceRecordForm({ groupId, attendance, concert, members, companion
   const candidates = companionNames.slice(0, companionLimit).filter((name) => !companionKeys.has(`name:${name}`));
   const selectableMembers = members.filter((member) => member.userId !== currentUserId);
   const limitReached = companions.length >= companionLimit;
-  const inputsMatchSaved = seat === savedSeat && comment === savedComment && companionName === "" && sameCompanions(companions, savedCompanions);
+  const companionsMatchSaved = sameCompanions(companions, savedCompanions);
+  const inputsMatchSaved = seat === savedSeat && comment === savedComment && companionName === "" && companionsMatchSaved;
   const showRestoredDraft = restoredDraft !== null && !draftDismissed && !inputsMatchSaved;
 
   useEffect(() => {
@@ -341,8 +342,13 @@ function AttendanceRecordForm({ groupId, attendance, concert, members, companion
       clearAttendanceRecordDraft(currentUserId, attendance.attendanceId);
       return;
     }
-    writeAttendanceRecordDraft(currentUserId, attendance.attendanceId, { seat, comment, companions, companionName });
-  }, [attendance.attendanceId, currentUserId, seat, comment, companions, companionName, inputsMatchSaved]);
+    writeAttendanceRecordDraft(currentUserId, attendance.attendanceId, {
+      seat: seat === savedSeat ? null : seat,
+      comment: comment === savedComment ? null : comment,
+      companions: companionsMatchSaved ? null : companions,
+      companionName: companionName === "" ? null : companionName,
+    });
+  }, [attendance.attendanceId, currentUserId, seat, comment, companions, companionName, inputsMatchSaved, companionsMatchSaved, savedSeat, savedComment, savedCompanions]);
 
   useEffect(() => {
     if (api === null) return;

@@ -557,6 +557,53 @@ describe("attendance record drafts", () => {
     await waitFor(() => expect(window.localStorage.getItem(attendanceRecordDraftKey(selfId, attendanceId))).toBeNull());
   });
 
+  it("writes only the fields that differ from the saved record", async () => {
+    mockNow();
+    const savedRecord: AttendanceRecord = {
+      seat: "A-1",
+      comment: "保存済みのひとこと",
+      hiddenCompanionCount: 0,
+      companions: [{ userId: ayaId, displayName: "Aya" }],
+    };
+    renderRecordScreen({ myAttendance: async () => normalAttendance(savedRecord) });
+
+    fireEvent.change(await screen.findByLabelText("ひとこと"), { target: { value: "ひとことだけ書きかけ" } });
+
+    await waitFor(() => {
+      const text = window.localStorage.getItem(attendanceRecordDraftKey(selfId, attendanceId));
+      expect(text).not.toBeNull();
+      expect(JSON.parse(text ?? "")).toEqual({
+        version: 1,
+        seat: null,
+        comment: "ひとことだけ書きかけ",
+        companions: null,
+        companionName: null,
+      });
+    });
+  });
+
+  it("keeps newly saved values in fields the draft did not change", async () => {
+    mockNow();
+    const savedRecord: AttendanceRecord = {
+      seat: "A-1",
+      comment: "保存済みのひとこと",
+      hiddenCompanionCount: 0,
+      companions: [{ userId: ayaId, displayName: "Aya" }],
+    };
+    writeAttendanceRecordDraft(selfId, attendanceId, {
+      seat: null,
+      comment: "ひとことだけ書きかけ",
+      companions: null,
+      companionName: null,
+    });
+    renderRecordScreen({ myAttendance: async () => normalAttendance(savedRecord) });
+
+    expect((await screen.findByLabelText("座席") as HTMLInputElement).value).toBe("A-1");
+    expect((screen.getByLabelText("ひとこと") as HTMLTextAreaElement).value).toBe("ひとことだけ書きかけ");
+    expect(screen.getByRole("listitem", { name: "Aya" })).toBeTruthy();
+    expect(screen.getByText("保存していない書きかけを出しています。")).toBeTruthy();
+  });
+
   it("clears the draft when the input becomes the same as the saved record", async () => {
     mockNow();
     const savedRecord: AttendanceRecord = {

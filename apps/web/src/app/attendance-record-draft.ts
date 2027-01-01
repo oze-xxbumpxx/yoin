@@ -8,18 +8,13 @@ export type AttendanceRecordDraftCompanion =
   | { kind: "name"; name: string; label: string };
 
 export type AttendanceRecordDraft = {
-  seat: string;
-  comment: string;
-  companions: AttendanceRecordDraftCompanion[];
-  companionName: string;
-};
-
-export type RestoredAttendanceRecordDraft = {
   seat: string | null;
   comment: string | null;
   companions: AttendanceRecordDraftCompanion[] | null;
   companionName: string | null;
 };
+
+export type RestoredAttendanceRecordDraft = AttendanceRecordDraft;
 
 const draftVersion = 1;
 const keyPrefix = "yoin:attendance-record-draft";
@@ -95,25 +90,30 @@ function validStoredDraft(value: unknown): AttendanceRecordDraft | null {
     ])
   )
     return null;
+  if (value.version !== draftVersion) return null;
+  const { seat, comment, companionName } = value;
+  const storedCompanions = value.companions;
   if (
-    value.version !== draftVersion ||
-    typeof value.seat !== "string" ||
-    typeof value.comment !== "string" ||
-    typeof value.companionName !== "string" ||
-    !Array.isArray(value.companions)
+    (typeof seat !== "string" && seat !== null) ||
+    (typeof comment !== "string" && comment !== null) ||
+    (typeof companionName !== "string" && companionName !== null) ||
+    (storedCompanions !== null && !Array.isArray(storedCompanions))
   )
     return null;
-  const companions: AttendanceRecordDraftCompanion[] = [];
-  for (const item of value.companions) {
-    const companion = validCompanion(item);
-    if (companion === null) return null;
-    companions.push(companion);
+  let companions: AttendanceRecordDraftCompanion[] | null = null;
+  if (storedCompanions !== null) {
+    companions = [];
+    for (const item of storedCompanions) {
+      const companion = validCompanion(item);
+      if (companion === null) return null;
+      companions.push(companion);
+    }
   }
   return {
-    seat: value.seat,
-    comment: value.comment,
+    seat,
+    comment,
     companions,
-    companionName: value.companionName,
+    companionName,
   };
 }
 
@@ -126,17 +126,17 @@ function restoreWithinLimits(
     companions: null,
     companionName: null,
   };
-  if (codePointLength(draft.seat) <= seatMaxLength) restored.seat = draft.seat;
-  if (codePointLength(draft.comment) <= commentMaxLength)
+  if (draft.seat !== null && codePointLength(draft.seat) <= seatMaxLength) restored.seat = draft.seat;
+  if (draft.comment !== null && codePointLength(draft.comment) <= commentMaxLength)
     restored.comment = draft.comment;
-  if (draft.companions.length <= companionLimit) {
+  if (draft.companions !== null && draft.companions.length <= companionLimit) {
     restored.companions = draft.companions.filter(
       (companion) =>
         companion.kind === "member" ||
         codePointLength(companion.name) <= companionNameMaxLength,
     );
   }
-  if (codePointLength(draft.companionName) <= companionNameMaxLength)
+  if (draft.companionName !== null && codePointLength(draft.companionName) <= companionNameMaxLength)
     restored.companionName = draft.companionName;
   return restored.seat === null && restored.comment === null && restored.companions === null && restored.companionName === null ? null : restored;
 }

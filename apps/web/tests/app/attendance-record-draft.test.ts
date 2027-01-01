@@ -44,6 +44,22 @@ describe("attendance record draft storage", () => {
     expect(readAttendanceRecordDraft(userId, "attendance-b")).toBeNull();
   });
 
+  it("round-trips only the fields that differ from the saved record", () => {
+    writeAttendanceRecordDraft(userId, attendanceId, {
+      seat: null,
+      comment: "ひとことだけ書きかけ",
+      companions: null,
+      companionName: null,
+    });
+
+    expect(readAttendanceRecordDraft(userId, attendanceId)).toEqual({
+      seat: null,
+      comment: "ひとことだけ書きかけ",
+      companions: null,
+      companionName: null,
+    });
+  });
+
   it("discards malformed json and shape mismatches", () => {
     const key = attendanceRecordDraftKey(userId, attendanceId);
     window.localStorage.setItem(key, "not-json");
