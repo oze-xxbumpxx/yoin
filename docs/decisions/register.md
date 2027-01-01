@@ -6,7 +6,7 @@
 
 番号は出典へのリンクで、論点の記録は`<機能名>/<論点のid>`、ADRは`ADR-0008/3`の形。ADRの選んだ案と推奨と同じかは、ADRの本文と論点の記録にある。
 
-## 大関さんの決定（291件）
+## 大関さんの決定（294件）
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
@@ -105,9 +105,9 @@
 | [concert-catalog/cc-draft-confirm-source](../discussions/concert-catalog.md) | 設計判断 | 下書きの確定の送り直しを、どの下書きの結果と区別するか | A）公演と品目の表に、null可の`source_draft_id`を足す。確定で作った行に下書きのIDを書き、送り直しは同じIDだけを成功にする | 同じ | 2026-12-29 |
 | [dark-visibility/dsv-base](../discussions/dark-visibility.md) | 画面の体験 | 画面をどこまで明るくするか | B）暗いまま、全体を一段明るくする | 同じ | 2026-12-28 |
 | [dark-visibility/dsv-focus](../discussions/dark-visibility.md) | 画面の体験 | 入力中の欄を、どう目立たせるか | B）欄を明るくして、黄色の枠と光をつけ、項目名も黄色にする | 同じ | 2026-12-28 |
-| [design-fixes/past-due](../discussions/design-fixes.md) | アプリの決まり | 結果発表や入金期限の時刻を過ぎた申込を、ホームに残すか | A）状態が進むまで残し、先頭に「まだ済んでいない」行として出す | 同じ | 2026-12-30 |
+| [design-fixes/past-due](../discussions/design-fixes.md) | アプリの決まり | 結果発表や入金期限の時刻を過ぎた申込を、ホームに残すか | 状態が進まなくても、公演日が終わるまで残す（2027-01-01に変更。論点の記録home-next-actionsの「overdue-rows」） | 違う | 2026-12-30 |
 | [design-fixes/friends-apps](../discussions/design-fixes.md) | 画面の体験 | 仲間の申込を、ホームにも出すか | A）自分の行の下に「仲間の申込」を小さく出す | 同じ | 2026-12-30 |
-| [design-fixes/pre-application](../discussions/design-fixes.md) | アプリの決まり | 申し込む前の「申込の締切」と「申し込む予定」を足すか | A）足す。ほかの直しのあと、1月の前に作る | 同じ | 2026-12-30 |
+| [design-fixes/pre-application](../discussions/design-fixes.md) | アプリの決まり | 申し込む前の「申込の締切」と「申し込む予定」を足すか | B）プレリリースのあとに回す。今はPRODUCT.mdを直す | 違う | 2026-12-30 |
 | [design-fixes/unsaved-input](../discussions/design-fixes.md) | 画面の体験 | 書きかけの参戦記録と公演の編集を、離れても失わないようにする方法 | C）参戦記録は下書き、公演の編集は確認 | 同じ | 2026-12-30 |
 | [design-fixes/accidental-tap](../discussions/design-fixes.md) | 画面の体験 | 「落選にする」「送らない」の押し間違いを、どう防ぐか | A）その場でもう一度確かめる | 同じ | 2026-12-30 |
 | [design-fixes/recovery-link-name](../discussions/design-fixes.md) | 画面の体験 | 端末をなくした人に渡すリンクの呼び名を、どうそろえるか | A）画面の呼び名はそのまま、規約に「画面では再ログイン用のリンク」と添える | 同じ | 2026-12-30 |
@@ -199,6 +199,9 @@
 | [group-management/gi-withdraw-lost-rows](../discussions/group-management.md) | 画面の体験 | 退会の確かめで、件数をどの行に分けるか | A）「同行者として入っている記録」と「あなたに渡す予定のチケット」を別の行にする | 同じ | 2026-12-27 |
 | [group-management/gi-unavailable-check](../discussions/group-management.md) | 設計判断 | グループが開けないことを、どこで確かめるか | A）グループの画面を束ねる1か所で確かめる。画面を移ったときと、APIがグループを見つからないと返したときに調べ、結果を待つあいだは今の画面を出しておく | 同じ | 2026-12-27 |
 | [group-management/gi-unavailable-snapshot-link](../discussions/group-management.md) | アプリの決まり | グループを離れたあと、写しの参戦記録のURLを開けるようにするか | A）本人の写しだけは、読み取り専用で開ける | 同じ | 2026-12-27 |
+| [home-next-actions/overdue-rows](../discussions/home-next-actions.md) | アプリの決まり | 期限の時刻を過ぎた申込を、いつまでホームに残すか | A）公演日が終わるまで残し、先頭に置く | 同じ | 2027-01-01 |
+| [home-next-actions/others-applications](../discussions/home-next-actions.md) | 画面の体験 | 仲間の申込を、ホームに出すか | A）自分の行の下に「仲間の申込」を2件まで出す | 同じ | 2027-01-01 |
+| [home-next-actions/planned-application](../discussions/home-next-actions.md) | アプリの決まり | 申し込む前の状態（締切と、誰が申し込むか）を記録できるようにするか | C）プレリリースのあとに回す | 同じ | 2027-01-01 |
 | [human-decisions/hd-scope](../discussions/human-decisions.md) | 設計判断 | 人が決める範囲をどう書くか | A）発表の5つの領域をyoinの言葉で書き、領域ごとに「AIが出すもの」「大関さんが決めるもの」と例を付ける | 同じ | 2026-11-30 |
 | [human-decisions/hd-register](../discussions/human-decisions.md) | 設計判断 | 決めたことをどこに固めるか | A）決定の台帳（`docs/decisions/register.md`）を1本作り、ADRと論点の記録の決定からスクリプトで作る。大関さんの決定とAIの仮決定を別の段に分け、決定ごとに番号を振る | 同じ | 2026-11-30 |
 | [human-decisions/hd-during](../discussions/human-decisions.md) | 設計判断 | 実装の途中で、設計書に無い判断が出たらどうするか | C）決める範囲のうち戻しにくい判断（DB、認可、データを消す処理、リマインド、費用、秘密の値）は、Aのとおり止まって聞く。ほかはBのとおり仮に決めてPRに書く | 同じ | 2026-11-30 |

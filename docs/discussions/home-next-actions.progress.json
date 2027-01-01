@@ -1,0 +1,35 @@
+{
+  "feature": "home-next-actions",
+  "title": "ホームの次にすること",
+  "level": "L2",
+  "page": "https://claude.ai/artifact/Vn13Tu9Q2rtznhh5KJKFX6",
+  "round": 1,
+  "stages": {
+    "requirements": {
+      "state": "skipped",
+      "reason": "L2なので要件定義書は作らない"
+    },
+    "design": {
+      "state": "approval",
+      "docs": [
+        "docs/designs/home-next-actions.md"
+      ]
+    },
+    "plan": {
+      "state": "pending"
+    },
+    "implement": {
+      "state": "pending"
+    },
+    "review": {
+      "state": "pending"
+    },
+    "merge": {
+      "state": "pending"
+    },
+    "reflect": {
+      "state": "pending"
+    }
+  },
+  "updated_at": "2027-01-01T08:00:12.930Z"
+}
