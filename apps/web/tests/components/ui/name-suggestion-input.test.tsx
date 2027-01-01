@@ -17,16 +17,18 @@ function Harness({
     { id: "hall-1", name: "Existing Hall" },
     { id: "hall-2", name: "Second Hall" },
   ],
+  initialValue = "",
   showCreate = false,
   onSelect = vi.fn(),
   onCommitText = vi.fn(),
 }: {
   suggestions?: { id: string; name: string }[];
+  initialValue?: string;
   showCreate?: boolean;
   onSelect?: (item: { id: string; name: string }) => void;
   onCommitText?: (name: string) => void;
 }) {
-  const [value, setValue] = useState("");
+  const [value, setValue] = useState(initialValue);
   return (
     <NameSuggestionInput
       id="test-name"
@@ -69,6 +71,35 @@ describe("NameSuggestionInput", () => {
     fireEvent.change(input, { target: { value: "ＥＸＩ" } });
     expect(screen.getAllByRole("option")).toHaveLength(1);
     expect(screen.getByRole("option", { name: /Existing Hall/u })).toBeTruthy();
+  });
+
+
+  it("shows all registered candidates when a filled field is pressed", () => {
+    render(<Harness initialValue="Exi" />);
+    const input = screen.getByRole("combobox", { name: "名前" });
+
+    fireEvent.focus(input);
+    fireEvent.click(input);
+    expect(screen.getAllByRole("option")).toHaveLength(2);
+
+    fireEvent.change(input, { target: { value: "Sec" } });
+    expect(screen.getAllByRole("option")).toHaveLength(1);
+    expect(screen.getByRole("option", { name: /Second Hall/u })).toBeTruthy();
+    fireEvent.click(input);
+    expect(screen.getAllByRole("option")).toHaveLength(1);
+  });
+
+  it("scrolls the active candidate into view", () => {
+    render(<Harness />);
+    const input = screen.getByRole("combobox", { name: "名前" });
+    fireEvent.focus(input);
+    const scrollIntoView = vi.fn<HTMLElement["scrollIntoView"]>();
+    for (const option of screen.getAllByRole("option")) {
+      option.scrollIntoView = scrollIntoView;
+    }
+
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: "nearest" });
   });
 
   it("chooses the active candidate with the keyboard", () => {

@@ -90,9 +90,10 @@ export function NameSuggestionInput({
   const blurTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
+  const [showAllSuggestions, setShowAllSuggestions] = useState(true);
   const listboxId = `${id}-listbox`;
   const trimmed = value.trim();
-  const filtered = filterSuggestions(suggestions, value);
+  const filtered = filterSuggestions(suggestions, showAllSuggestions ? "" : value);
   const createVisible = showCreate && trimmed !== "";
   const optionCount = filtered.length + (createVisible ? 1 : 0);
   const expanded = open && !disabled && optionCount > 0;
@@ -128,6 +129,13 @@ export function NameSuggestionInput({
       setActiveIndex(null);
   }, [activeIndex, optionCount]);
 
+  useEffect(() => {
+    if (!expanded || activeIndex === null) return;
+    const option = document.getElementById(`${id}-option-${activeIndex}`);
+    if (option !== null && typeof option.scrollIntoView === "function")
+      option.scrollIntoView({ block: "nearest" });
+  }, [activeIndex, expanded, id]);
+
   function close() {
     setOpen(false);
     setActiveIndex(null);
@@ -138,6 +146,7 @@ export function NameSuggestionInput({
   }
 
   function choose(item: NameSuggestionItem) {
+    setShowAllSuggestions(true);
     onSelect(item);
     close();
     inputRef.current?.focus();
@@ -227,6 +236,7 @@ export function NameSuggestionInput({
           aria-describedby={describedBy}
           onFocus={(event) => {
             cancelBlurTimer();
+            setShowAllSuggestions(true);
             setOpen(true);
             const fieldLabel = event.currentTarget.closest("label");
             if (
@@ -237,6 +247,7 @@ export function NameSuggestionInput({
           }}
           onClick={() => setOpen(true)}
           onChange={(event) => {
+            setShowAllSuggestions(false);
             setOpen(true);
             setActiveIndex(null);
             onValueChange(event.currentTarget.value);

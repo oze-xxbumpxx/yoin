@@ -411,7 +411,6 @@ describe("W03 concert draft", () => {
     const firstInputRow = await screen.findByRole("region", { name: "公演1" });
     fireEvent.change(venueInput(firstInputRow), { target: { value: "Existing Hall" } });
     fireEvent.change(artistInput(firstInputRow), { target: { value: "Existing Act" } });
-    fireEvent.blur(artistInput(firstInputRow));
     fireEvent.click(screen.getByRole("button", { name: "公演をもう1件追加" }));
     const copiedRowElement = await screen.findByRole("region", { name: "公演2" });
     expect(inputValue(venueInput(copiedRowElement))).toBe("Existing Hall");

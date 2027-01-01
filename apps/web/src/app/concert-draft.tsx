@@ -761,7 +761,7 @@ function copiedRow(source: ConcertRow | null, data: DraftData): ConcertRow {
     nearestStation: source.nearestStation,
     venueMemo: source.venueMemo,
     venueDetailsOpen: source.venueDetailsOpen,
-    artistEntries: source.artistEntries.map((entry) => ({ ...entry, key: newRequestId() })),
+    artistEntries: artistEntriesWithPending(source, data).map((entry) => ({ ...entry, key: newRequestId() })),
     artistInput: "",
   };
 }
