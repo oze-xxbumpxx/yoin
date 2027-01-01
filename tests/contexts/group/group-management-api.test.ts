@@ -1640,7 +1640,7 @@ describe("GAPI withdrawal", () => {
     fixture.catalog.sqlite.prepare(`INSERT INTO auth_passkey (id, userId, publicKey, credentialID, counter, deviceType, backedUp)
       VALUES (?, ?, 'public', ?, 0, 'singleDevice', 0)`).run(`passkey-${authUserId}`, authUserId, `credential-${authUserId}`);
     fixture.catalog.sqlite.prepare(`INSERT INTO auth_session (id, userId, token, expiresAt, createdAt, updatedAt, registrationTicketId)
-      VALUES (?, ?, ?, ?, ?, ?, ?)`).run(`session-${authUserId}`, authUserId, `token-${authUserId}`, start + 60_000, start, start, proof.ticketId);
+      VALUES (?, ?, ?, ?, ?, ?, ?)`).run(`session-${authUserId}`, authUserId, `token-${authUserId}`, Date.now() + 60_000, start, start, proof.ticketId);
     const registrationSession: RegistrationSession = {
       authSessionId: `session-${authUserId}`,
       authUserId,

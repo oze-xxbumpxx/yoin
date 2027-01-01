@@ -6,8 +6,9 @@ import { groupRecovery, groupRegistration, newUuid7, registrationAuth, verifyReg
 import type { GroupDatabase, GroupStatement } from "../../../src/contexts/group/index.ts";
 
 const migrations = "db/migrations";
-const start = Date.UTC(2027, 0, 1);
 const hour = 60 * 60_000;
+// 送信記録のSQLは実際の時刻を使うので、固定の日付にすると、その日を過ぎたときに落ちる。
+const start = Date.now() - hour;
 let sqlite: DatabaseSync;
 let sendSqlite: DatabaseSync;
 let db: GroupDatabase;
