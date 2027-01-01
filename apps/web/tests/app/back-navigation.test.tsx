@@ -246,8 +246,7 @@ describe("公演と申込の戻る", () => {
     expect(await screen.findByRole("heading", { name: "公演を追加" })).toBeTruthy();
     fireEvent.change(screen.getByLabelText("公演名"), { target: { value: "New Live" } });
     fireEvent.change(screen.getByLabelText("公演日"), { target: { value: "2027-01-10" } });
-    fireEvent.change(screen.getByLabelText("会場"), { target: { value: "new" } });
-    fireEvent.change(screen.getByLabelText("会場名"), { target: { value: "New Hall" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "会場" }), { target: { value: "New Hall" } });
     fireEvent.click(screen.getByRole("button", { name: "公演を確定する" }));
     await waitFor(() => expect(router.state.location.pathname).toBe(`/groups/band/concerts/${concert.id}`));
     expect(confirmConcertDraft).toHaveBeenCalledTimes(1);

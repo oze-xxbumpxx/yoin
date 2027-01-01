@@ -250,8 +250,7 @@ test("公演を確定したあと、戻るは入力画面へ戻らない", async
   const row = page.getByRole("region", { name: "公演1" });
   await row.getByLabel("公演名").fill(title);
   await row.getByLabel("公演日").fill(japanDateInput(31));
-  await row.getByLabel("会場").selectOption("new");
-  await row.getByLabel("会場名").fill("E2E戻る確定ホール");
+  await row.getByRole("combobox", { name: "会場" }).fill(`E2E戻る確定ホール ${title}`);
   await page.getByRole("button", { name: "公演を確定する" }).click();
   await expect(page).toHaveURL(new RegExp(`/groups/${groupId}/concerts/[0-9a-f-]+$`, "u"), { timeout: 15_000 });
   await expect(page.getByRole("heading", { name: title })).toBeVisible();

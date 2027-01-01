@@ -24,6 +24,19 @@ function artist(overrides: Partial<Artist> = {}): Artist {
   return { id: "artist", name: "First Act", color: "#1565C0", inUse: true, ...overrides };
 }
 
+function venueInput() {
+  return screen.getByRole("combobox", { name: "会場" });
+}
+
+function artistInput() {
+  return screen.getByRole("combobox", { name: "アーティスト名" });
+}
+
+function enterNewArtist(name: string) {
+  fireEvent.change(artistInput(), { target: { value: name } });
+  fireEvent.blur(artistInput());
+}
+
 function renderConcertEdit(overrides: Partial<ReturnType<typeof createRegistrationApi>> = {}) {
   const router = createMemoryRouter([
     { path: "/groups/:groupId/concerts/:concertId/edit", element: <ConcertEdit /> },
@@ -53,6 +66,136 @@ describe("concert edit screen", () => {
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
     await waitFor(() => expect(updateConcert).toHaveBeenCalledTimes(1));
     expect(updateConcert).toHaveBeenCalledExactlyOnceWith("band", "00000000-0000-7000-8000-000000000101", { title: "Edited Live" });
+  });
+
+  it("keeps the second same-named venue when the concert is saved without touching the venue input", async () => {
+    const updateConcert = vi.fn(async () =>
+      concertDetail({ title: "Edited Live" }),
+    );
+    renderConcertEdit({
+      venues: async () => [
+        venue({
+          id: "venue-first",
+          name: "Hall",
+          nearestStation: "First Station",
+        }),
+        venue({
+          id: "venue-second",
+          name: "Hall",
+          nearestStation: "Second Station",
+        }),
+      ],
+      concert: async () =>
+        concertDetail({
+          venue: {
+            id: "venue-second",
+            name: "Hall",
+            nearestStation: "Second Station",
+            memo: null,
+          },
+        }),
+      updateConcert,
+    });
+
+    await screen.findByLabelText("公演名");
+    fireEvent.focus(venueInput());
+    expect(screen.getByRole("option", { name: /First Station/u })).toBeTruthy();
+    expect(
+      screen.getByRole("option", { name: /Second Station/u }),
+    ).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("公演名"), {
+      target: { value: "Edited Live" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+
+    await waitFor(() => expect(updateConcert).toHaveBeenCalledTimes(1));
+    expect(updateConcert).toHaveBeenCalledExactlyOnceWith(
+      "band",
+      "00000000-0000-7000-8000-000000000101",
+      { title: "Edited Live" },
+    );
+  });
+
+  it("keeps the id of a same-named venue chosen from the candidates", async () => {
+    const updateConcert = vi.fn(async () => concertDetail());
+    renderConcertEdit({
+      venues: async () => [
+        venue({
+          id: "venue-first",
+          name: "Hall",
+          nearestStation: "First Station",
+        }),
+        venue({
+          id: "venue-second",
+          name: "Hall",
+          nearestStation: "Second Station",
+        }),
+      ],
+      concert: async () =>
+        concertDetail({
+          venue: {
+            id: "venue-first",
+            name: "Hall",
+            nearestStation: "First Station",
+            memo: null,
+          },
+        }),
+      updateConcert,
+    });
+
+    await screen.findByLabelText("公演名");
+    fireEvent.focus(venueInput());
+    fireEvent.click(screen.getByRole("option", { name: /Second Station/u }));
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+
+    await waitFor(() => expect(updateConcert).toHaveBeenCalledTimes(1));
+    expect(updateConcert).toHaveBeenCalledExactlyOnceWith(
+      "band",
+      "00000000-0000-7000-8000-000000000101",
+      { venueId: "venue-second" },
+    );
+  });
+
+  it("reuses the registered venue when the typed name differs only in width, case, or spaces", async () => {
+    const createVenue = vi.fn(async () =>
+      venue({ id: "new-venue", name: "New Hall" }),
+    );
+    const updateConcert = vi.fn(async () =>
+      concertDetail({ title: "Edited Live" }),
+    );
+    renderConcertEdit({ createVenue, updateConcert });
+
+    await screen.findByLabelText("公演名");
+    fireEvent.change(venueInput(), { target: { value: "Ｈａｌｌ　" } });
+    fireEvent.change(screen.getByLabelText("公演名"), {
+      target: { value: "Edited Live" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+
+    await waitFor(() => expect(updateConcert).toHaveBeenCalledTimes(1));
+    expect(createVenue).not.toHaveBeenCalled();
+    expect(updateConcert).toHaveBeenCalledExactlyOnceWith(
+      "band",
+      "00000000-0000-7000-8000-000000000101",
+      { title: "Edited Live" },
+    );
+  });
+
+  it("does not save the concert while the venue input is empty", async () => {
+    const createVenue = vi.fn(async () =>
+      venue({ id: "new-venue", name: "New Hall" }),
+    );
+    const updateConcert = vi.fn(async () => concertDetail());
+    renderConcertEdit({ createVenue, updateConcert });
+
+    await screen.findByLabelText("公演名");
+    fireEvent.change(venueInput(), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+
+    expect(await screen.findByText("会場を入れてください。")).toBeTruthy();
+    expect(venueInput().getAttribute("aria-invalid")).toBe("true");
+    expect(createVenue).not.toHaveBeenCalled();
+    expect(updateConcert).not.toHaveBeenCalled();
   });
 
   it("drops cached concert screens after saving an edit, without touching another group", async () => {
@@ -136,35 +279,83 @@ describe("concert edit screen", () => {
     renderConcertEdit({ createVenue, createArtist, updateArtist, updateConcert });
     await screen.findByLabelText("公演名");
 
-    const venueSelect = screen.getByLabelText("会場", { selector: "select" });
-    expect(within(venueSelect).getByRole("option", { name: "新しく入力する" })).toBeTruthy();
-    fireEvent.change(venueSelect, { target: { value: "new" } });
-    fireEvent.change(screen.getByLabelText("新しい会場名"), { target: { value: "New Hall" } });
+    fireEvent.change(venueInput(), { target: { value: "New Hall" } });
+    fireEvent.click(screen.getByRole("button", { name: "＋ 最寄り駅とメモを足す" }));
     fireEvent.change(screen.getByLabelText("最寄り駅"), { target: { value: "New Station" } });
     fireEvent.change(screen.getByLabelText("会場メモ"), { target: { value: "Arena side" } });
-    const artistSelect = screen.getByLabelText("アーティスト", { selector: "select" });
-    expect(within(artistSelect).getByRole("option", { name: "新しく入力する" })).toBeTruthy();
-    fireEvent.change(artistSelect, { target: { value: "new" } });
-    fireEvent.change(screen.getByLabelText("新しいアーティスト名"), { target: { value: "New Act" } });
+    fireEvent.click(screen.getByRole("button", { name: "外す" }));
+    enterNewArtist("New Act");
     fireEvent.click(screen.getByRole("radio", { name: "#1565C0" }));
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
 
     await waitFor(() => expect(updateConcert).toHaveBeenCalledTimes(1));
     expect(createVenue).toHaveBeenCalledTimes(1);
-    const [venueGroup, venueInput] = createVenue.mock.calls[0] as unknown as [string, { id: string; name: string; nearestStation: string | null; memo: string | null }];
+    const [venueGroup, createdVenueInput] = createVenue.mock.calls[0] as unknown as [string, { id: string; name: string; nearestStation: string | null; memo: string | null }];
     expect(venueGroup).toBe("band");
-    expect(venueInput).toMatchObject({ name: "New Hall", nearestStation: "New Station", memo: "Arena side" });
-    expect(venueInput.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7/u);
+    expect(createdVenueInput).toMatchObject({ name: "New Hall", nearestStation: "New Station", memo: "Arena side" });
+    expect(createdVenueInput.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7/u);
     expect(createArtist).toHaveBeenCalledTimes(1);
-    const [artistGroup, artistInput] = createArtist.mock.calls[0] as unknown as [string, { id: string; name: string }];
+    const [artistGroup, createdArtistInput] = createArtist.mock.calls[0] as unknown as [string, { id: string; name: string }];
     expect(artistGroup).toBe("band");
-    expect(artistInput).toMatchObject({ name: "New Act" });
+    expect(createdArtistInput).toMatchObject({ name: "New Act" });
     expect(updateArtist).toHaveBeenCalledExactlyOnceWith("band", "new-artist", { color: "#1565C0" });
     expect(updateConcert).toHaveBeenCalledExactlyOnceWith("band", "00000000-0000-7000-8000-000000000101", {
       venueId: "new-venue", artists: [{ artistId: "new-artist" }],
     });
   });
 
+  it("keeps a typed artist name when saving before the input loses focus", async () => {
+    const newArtist = artist({
+      id: "new-artist",
+      name: "Typed Act",
+      color: "#C2185B",
+      inUse: false,
+    });
+    const createArtist = vi.fn(async () => newArtist);
+    const updateConcert = vi.fn(async () =>
+      concertDetail({ title: "Edited Live" }),
+    );
+    renderConcertEdit({ createArtist, updateConcert });
+
+    await screen.findByLabelText("公演名");
+    fireEvent.change(artistInput(), { target: { value: "Typed Act" } });
+    fireEvent.change(screen.getByLabelText("公演名"), {
+      target: { value: "Edited Live" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+
+    await waitFor(() => expect(updateConcert).toHaveBeenCalledTimes(1));
+    expect(createArtist).toHaveBeenCalledTimes(1);
+    const patch = (
+      updateConcert.mock.calls[0] as unknown as [string, string, ConcertPatch]
+    )[2];
+    expect(patch.artists).toEqual([
+      { artistId: "artist" },
+      { artistId: "new-artist" },
+    ]);
+  });
+
+  it("stops artist input at twenty artists", async () => {
+    const twentyArtists = Array.from({ length: 20 }, (_, index) =>
+      artist({ id: `artist-${index + 1}`, name: `Act ${index + 1}` }),
+    );
+    renderConcertEdit({
+      artists: async () => twentyArtists,
+      concert: async () =>
+        concertDetail({
+          artists: twentyArtists.map((entry, index) => ({
+            id: entry.id,
+            name: entry.name,
+            color: entry.color,
+            position: index + 1,
+          })),
+        }),
+    });
+
+    await screen.findByLabelText("公演名");
+    expect((artistInput() as HTMLInputElement).disabled).toBe(true);
+    expect(screen.getByText("アーティストは20人までです。")).toBeTruthy();
+  });
 
   it("sends null for cleared optional concert fields", async () => {
     const updateConcert = vi.fn(async () => concertDetail({ doorsOpenAt: null, startsAt: null, officialUrl: null }));
@@ -208,10 +399,9 @@ describe("concert edit screen", () => {
     renderConcertEdit({ createVenue, createArtist, updateConcert });
     await screen.findByLabelText("公演名");
     fireEvent.change(screen.getByLabelText("開場"), { target: { value: "19:00" } });
-    fireEvent.change(screen.getByLabelText("会場", { selector: "select" }), { target: { value: "new" } });
-    fireEvent.change(screen.getByLabelText("新しい会場名"), { target: { value: "New Hall" } });
-    fireEvent.change(screen.getByLabelText("アーティスト", { selector: "select" }), { target: { value: "new" } });
-    fireEvent.change(screen.getByLabelText("新しいアーティスト名"), { target: { value: "New Act" } });
+    fireEvent.change(venueInput(), { target: { value: "New Hall" } });
+    fireEvent.click(screen.getByRole("button", { name: "外す" }));
+    enterNewArtist("New Act");
     fireEvent.click(screen.getByRole("radio", { name: "#1565C0" }));
 
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
@@ -237,10 +427,9 @@ describe("concert edit screen", () => {
     const updateConcert = vi.fn(async () => concertDetail());
     renderConcertEdit({ createVenue, createArtist, updateConcert });
     await screen.findByLabelText("公演名");
-    fireEvent.change(screen.getByLabelText("会場", { selector: "select" }), { target: { value: "new" } });
-    fireEvent.change(screen.getByLabelText("新しい会場名"), { target: { value: "New Hall" } });
-    fireEvent.change(screen.getByLabelText("アーティスト", { selector: "select" }), { target: { value: "new" } });
-    fireEvent.change(screen.getByLabelText("新しいアーティスト名"), { target: { value: "New Act" } });
+    fireEvent.change(venueInput(), { target: { value: "New Hall" } });
+    fireEvent.click(screen.getByRole("button", { name: "外す" }));
+    enterNewArtist("New Act");
 
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
     expect((await screen.findByRole("alert")).textContent).toContain("通信を確かめて、時間をおいてもう一度お試しください");
@@ -263,8 +452,8 @@ describe("concert edit screen", () => {
     const updateConcert = vi.fn(async () => concertDetail());
     renderConcertEdit({ createArtist, updateArtist, updateConcert });
     await screen.findByLabelText("公演名");
-    fireEvent.change(screen.getByLabelText("アーティスト", { selector: "select" }), { target: { value: "new" } });
-    fireEvent.change(screen.getByLabelText("新しいアーティスト名"), { target: { value: "New Act" } });
+    fireEvent.click(screen.getByRole("button", { name: "外す" }));
+    enterNewArtist("New Act");
 
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
     expect((await screen.findByRole("alert")).textContent).toContain("通信を確かめて、時間をおいてもう一度お試しください");
@@ -278,28 +467,33 @@ describe("concert edit screen", () => {
     expect(updateArtist).toHaveBeenCalledExactlyOnceWith("band", "new-artist", { color: "#2E7D32" });
   });
 
-  it("does not reuse a completed creation id when the same name is entered again", async () => {
-    const newArtist = artist({ id: "new-artist", name: "New Act", color: "#C2185B", inUse: false });
-    const createArtist = vi.fn()
+  it("reuses an already created artist when the same normalized name is entered again", async () => {
+    const newArtist = artist({
+      id: "new-artist",
+      name: "New Act",
+      color: "#C2185B",
+      inUse: false,
+    });
+    const createArtist = vi
+      .fn()
       .mockResolvedValueOnce(newArtist)
       .mockRejectedValueOnce(new RegistrationError(409, "already_exists"));
     const updateArtist = vi.fn(async () => newArtist);
     const updateConcert = vi.fn(async () => concertDetail());
     renderConcertEdit({ createArtist, updateArtist, updateConcert });
     await screen.findByLabelText("公演名");
-    fireEvent.change(screen.getByLabelText("アーティスト", { selector: "select" }), { target: { value: "new" } });
-    fireEvent.change(screen.getByLabelText("新しいアーティスト名"), { target: { value: "New Act" } });
+    fireEvent.click(screen.getByRole("button", { name: "外す" }));
+    enterNewArtist("New Act");
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
     await waitFor(() => expect(updateConcert).toHaveBeenCalledTimes(1));
 
-    fireEvent.change(screen.getByLabelText("アーティスト", { selector: "select" }), { target: { value: "new" } });
-    fireEvent.click(screen.getByRole("radio", { name: "#2E7D32" }));
+    fireEvent.click(screen.getByRole("button", { name: "外す" }));
+    enterNewArtist("Ｎｅｗ　Ａｃｔ");
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
-    expect((await screen.findByRole("alert")).textContent).toContain("同じ登録がすでにあります");
-    expect(createArtist).toHaveBeenCalledTimes(2);
-    const firstId = (createArtist.mock.calls[0] as unknown as [string, { id: string; name: string }])[1].id;
-    const secondId = (createArtist.mock.calls[1] as unknown as [string, { id: string; name: string }])[1].id;
-    expect(secondId).not.toBe(firstId);
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "変更はありません。",
+    );
+    expect(createArtist).toHaveBeenCalledTimes(1);
     expect(updateArtist).not.toHaveBeenCalled();
   });
 
@@ -332,10 +526,12 @@ describe("concert edit screen", () => {
     await screen.findByLabelText("公演名");
     expect(venues).toHaveBeenCalledWith("band");
     expect(artists).toHaveBeenCalledWith("band");
-    expect(within(screen.getByLabelText("会場", { selector: "select" })).getByRole("option", { name: "Band Hall" })).toBeTruthy();
-    expect(within(screen.getByLabelText("会場", { selector: "select" })).queryByRole("option", { name: "Other Hall" })).toBeNull();
-    expect(within(screen.getByLabelText("アーティスト", { selector: "select" })).getByRole("option", { name: "Band Act" })).toBeTruthy();
-    expect(within(screen.getByLabelText("アーティスト", { selector: "select" })).queryByRole("option", { name: "Other Act" })).toBeNull();
+    fireEvent.focus(venueInput());
+    expect(screen.getByRole("option", { name: /Band Hall/u })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: /Other Hall/u })).toBeNull();
+    fireEvent.focus(artistInput());
+    expect(screen.getByRole("option", { name: /Band Act/u })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: /Other Act/u })).toBeNull();
   });
 
   it("sends only changed tour fields", async () => {
@@ -367,6 +563,18 @@ describe("concert edit screen", () => {
     await waitFor(() => expect(updateTour).toHaveBeenCalledTimes(2));
     const patch = (updateTour.mock.calls[1] as unknown as [string, string, Record<string, unknown>])[2];
     expect(patch).toEqual({ officialUrl: "https://tour.example" });
+  });
+
+  it("shows the new name in the concert venue input when the selected venue is renamed", async () => {
+    const updateVenue = vi.fn(async () => ({ ...venue(), name: "Renamed Hall" }));
+    renderConcertEdit({ updateVenue });
+    await screen.findByLabelText("公演名");
+    fireEvent.click(screen.getByRole("button", { name: "Hallを編集" }));
+    fireEvent.change(screen.getByLabelText("会場名"), { target: { value: "Renamed Hall" } });
+    fireEvent.click(screen.getByRole("button", { name: "会場を保存" }));
+
+    await waitFor(() => expect(updateVenue).toHaveBeenCalledExactlyOnceWith("band", "venue", { name: "Renamed Hall" }));
+    expect((venueInput() as HTMLInputElement).value).toBe("Renamed Hall");
   });
 
   it("edits an unused venue and deletes it without deleting concerts", async () => {
@@ -447,8 +655,8 @@ describe("concert edit screen", () => {
       updateConcert,
     });
     await screen.findByLabelText("公演名");
-    fireEvent.click(screen.getByRole("button", { name: "アーティストを追加" }));
-    expect(document.activeElement?.closest("section")?.getAttribute("aria-label")).toBe("1番目のアーティスト");
+    enterNewArtist("Unused Act");
+    expect(screen.getByRole("region", { name: "1番目のアーティスト" }).textContent).toContain("Unused Act");
     fireEvent.click(screen.getByRole("button", { name: "Unused Actを削除" }));
     fireEvent.click(screen.getByRole("button", { name: "アーティストを削除" }));
     await waitFor(() => expect(deleteArtist).toHaveBeenCalledExactlyOnceWith("band", "unused-artist"));
@@ -484,7 +692,8 @@ describe("concert edit screen", () => {
     renderConcertEdit({ updateArtist });
     await screen.findByLabelText("公演名");
     fireEvent.click(screen.getByRole("button", { name: "First Actを編集" }));
-    fireEvent.change(screen.getByLabelText("アーティスト名"), { target: { value: "Renamed Act" } });
+    const form = screen.getByRole("button", { name: "アーティストを保存" }).closest("form");
+    fireEvent.change(within(form as HTMLElement).getByLabelText("アーティスト名"), { target: { value: "Renamed Act" } });
     fireEvent.click(screen.getByRole("button", { name: "アーティストを保存" }));
     await waitFor(() => expect(updateArtist).toHaveBeenCalledTimes(1));
 
