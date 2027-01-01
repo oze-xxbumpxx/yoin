@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { memberColor } from "../../src/app/member-color";
 import { appQueryKeys } from "../../src/app/app-cache";
 import { RegistrationError } from "../../src/app/registration";
-import type { AttendanceRecord, ConcertAttendance, ConcertAttendanceList, TicketApplication } from "../../src/app/registration";
+import type { AttendanceRecord, ConcertAttendance, ConcertAttendanceList, Setlist, SetlistItem, TicketApplication } from "../../src/app/registration";
 import { concertDetail, concertListItem, renderConcertApp } from "./concert-test-utils";
 
 
@@ -79,6 +79,24 @@ function deferred<T>() {
 function rgb(hex: string) {
   const value = Number.parseInt(hex.slice(1), 16);
   return `rgb(${value >> 16}, ${(value >> 8) & 255}, ${value & 255})`;
+}
+
+function setlistItem(position: number, title: string): SetlistItem {
+  return { id: `item-${position}`, position, title, artistId: null, note: null };
+}
+
+function setlist(items: SetlistItem[] = []): Setlist {
+  return { version: 1, items, updatedBy: null, updatedAt: null };
+}
+
+function sectionForHeading(name: string) {
+  const section = screen.getByRole("heading", { name }).closest("section");
+  expect(section).not.toBeNull();
+  return section as HTMLElement;
+}
+
+function expectBefore(earlier: Element, later: Element) {
+  expect(earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
 }
 
 function memberRow(name: string) {
@@ -445,6 +463,226 @@ describe("W03 concert detail", () => {
     expect(screen.getByRole("link", { name: "公演一覧へ戻る" })).toBeTruthy();
     await waitFor(() => expect(view.router.state.location.pathname).toBe("/groups/band/concerts"), { timeout: 2000 });
     expect((await screen.findByRole("heading", { name: "公演" }))).toBeTruthy();
+  });
+});
+
+describe("concert detail layout", () => {
+  it("places applications, entries, and attendance in the pre-concert order without reading the setlist", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-08T12:00:00+09:00"));
+    const readSetlist = vi.fn(async () => setlist());
+    renderConcertApp("/groups/band/concerts/concert", {
+      concert: async () => concertDetail(),
+      ticketApplications: async () => [ticketApplication()],
+      setlist: readSetlist,
+      ...attendanceOverrides(attendanceList([])),
+    });
+
+    expect(await screen.findByText("行く予定の人はまだいません")).toBeTruthy();
+    const overview = screen.getByLabelText("公演の概要");
+    const tickets = sectionForHeading("チケット申込");
+    const entries = screen.getByLabelText("公演の操作");
+    const attendance = screen.getByLabelText("参戦");
+    expectBefore(overview, tickets);
+    expectBefore(tickets, entries);
+    expectBefore(entries, attendance);
+    const merch = within(entries).getByRole("link", { name: "グッズ" });
+    const setlistEntry = within(entries).getByRole("link", { name: "セトリ" });
+    expectBefore(merch, setlistEntry);
+    expect(readSetlist).not.toHaveBeenCalled();
+  });
+
+  it("keeps the concert day in the pre-concert order and keeps the same-day record link", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-10T12:00:00+09:00"));
+    const readSetlist = vi.fn(async () => setlist());
+    renderConcertApp("/groups/band/concerts/concert", {
+      concert: async () => concertDetail(),
+      readAccount: async () => registeredAccount(userB, "Ben"),
+      setlist: readSetlist,
+      ...attendanceOverrides(attendanceList([
+        attendanceMember(),
+        attendanceMember({ userId: userB, displayName: "Ben", attendanceId: "attendance-ben" }),
+      ])),
+    });
+
+    expect(await screen.findByRole("link", { name: "記録を書く" })).toBeTruthy();
+    expectBefore(sectionForHeading("チケット申込"), screen.getByLabelText("参戦"));
+    expect(screen.queryByRole("region", { name: "セトリ" })).toBeNull();
+    expect(readSetlist).not.toHaveBeenCalled();
+  });
+
+  it("keeps the concert day in the pre-concert order after the start time", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-10T20:00:00+09:00"));
+    const readSetlist = vi.fn(async () => setlist());
+    renderConcertApp("/groups/band/concerts/concert", {
+      concert: async () => concertDetail(),
+      readAccount: async () => registeredAccount(userB, "Ben"),
+      setlist: readSetlist,
+      ...attendanceOverrides(attendanceList([
+        attendanceMember(),
+        attendanceMember({ userId: userB, displayName: "Ben", attendanceId: "attendance-ben" }),
+      ])),
+    });
+
+    expect(await screen.findByRole("link", { name: "記録を書く" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "行った" })).toBeTruthy();
+    expectBefore(sectionForHeading("チケット申込"), screen.getByLabelText("参戦"));
+    expect(screen.queryByRole("region", { name: "セトリ" })).toBeNull();
+    expect(readSetlist).not.toHaveBeenCalled();
+  });
+
+  it("places the own record, setlist songs, applications, and merch in the post-concert order", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-12T12:00:00+09:00"));
+    const readSetlist = vi.fn(async () => setlist([
+      setlistItem(2, "海の曲"),
+      setlistItem(1, "夜明け"),
+    ]));
+    renderConcertApp("/groups/band/concerts/concert", {
+      concert: async () => concertDetail(),
+      ticketApplications: async () => [ticketApplication()],
+      readAccount: async () => registeredAccount(userB, "Ben"),
+      setlist: readSetlist,
+      ...attendanceOverrides(attendanceList([
+        attendanceMember({ attendanceId: "attendance-aya", record: attendanceRecord({ comment: "また行きたい" }) }),
+        attendanceMember({ userId: userB, displayName: "Ben", attendanceId: "attendance-ben" }),
+      ])),
+    });
+
+    expect(await screen.findByText("夜明け")).toBeTruthy();
+    expect(readSetlist).toHaveBeenCalledWith("band", "concert");
+    const overview = screen.getByLabelText("公演の概要");
+    const attendance = screen.getByLabelText("参戦");
+    const setlistRegion = screen.getByRole("region", { name: "セトリ" });
+    const tickets = sectionForHeading("チケット申込");
+    expectBefore(overview, attendance);
+    expectBefore(attendance, setlistRegion);
+    expectBefore(setlistRegion, tickets);
+    const merch = screen.getByRole("link", { name: "グッズ" });
+    expectBefore(tickets, merch);
+    expectBefore(merch, screen.getByRole("region", { name: "みんなの参戦記録" }));
+
+    const ownRecord = screen.getByRole("region", { name: "参戦記録" });
+    const recordLink = within(ownRecord).getByRole("link", { name: "記録を書く" });
+    expect(recordLink.getAttribute("href")).toBe("/groups/band/attendances/attendance-ben/record");
+    expect(within(ownRecord).getByText("2人が行った")).toBeTruthy();
+    expect(within(ownRecord).getByText("Aya、Ben")).toBeTruthy();
+    expect(within(ownRecord).getByRole("button", { name: "行った" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "みんなの参戦記録" })).toBeTruthy();
+
+    const editLink = within(setlistRegion).getByRole("link", { name: "セトリを直す" });
+    expect(editLink.getAttribute("href")).toBe("/groups/band/concerts/concert/setlist");
+    expect(within(setlistRegion).getByText("01")).toBeTruthy();
+    expect(within(setlistRegion).getByText("02")).toBeTruthy();
+    expectBefore(within(setlistRegion).getByText("夜明け"), within(setlistRegion).getByText("海の曲"));
+  });
+
+  it("puts the edit record link in the post-concert record card", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-12T12:00:00+09:00"));
+    renderConcertApp("/groups/band/concerts/concert", {
+      concert: async () => concertDetail(),
+      readAccount: async () => registeredAccount(userB, "Ben"),
+      ...attendanceOverrides(attendanceList([
+        attendanceMember(),
+        attendanceMember({
+          userId: userB,
+          displayName: "Ben",
+          attendanceId: "attendance-ben",
+          record: attendanceRecord({ comment: "書いた" }),
+        }),
+      ])),
+    });
+
+    const ownRecord = await screen.findByRole("region", { name: "参戦記録" });
+    const recordLink = within(ownRecord).getByRole("link", { name: "記録を見る・編集" });
+    expect(recordLink.getAttribute("href")).toBe("/groups/band/attendances/attendance-ben/record");
+  });
+
+  it("keeps the attendance button in the post-concert position when the current user is not attending", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-12T12:00:00+09:00"));
+    renderConcertApp("/groups/band/concerts/concert", {
+      concert: async () => concertDetail(),
+      readAccount: async () => registeredAccount(userC, "Coco"),
+      ...attendanceOverrides(attendanceList([
+        attendanceMember({ attendanceId: "attendance-aya" }),
+        attendanceMember({ userId: userB, displayName: "Ben" }),
+      ])),
+    });
+
+    const button = await screen.findByRole("button", { name: "行った" });
+    const attendance = screen.getByLabelText("参戦");
+    expect(attendance.contains(button)).toBe(true);
+    expect(within(attendance).getByText("1人が行った")).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "参戦記録" })).toBeNull();
+    expectBefore(attendance, screen.getByRole("region", { name: "セトリ" }));
+  });
+
+  it("keeps the same attendance button element when attendance is added to a past concert", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-12T12:00:00+09:00"));
+    const initial = attendanceList([]);
+    const attending = attendanceList([
+      attendanceMember({ userId: userB, displayName: "Ben", attendanceId: "attendance-ben" }),
+    ]);
+    const concertAttendances = vi.fn()
+      .mockResolvedValueOnce(initial)
+      .mockResolvedValue(attending);
+    const createAttendance = vi.fn(async () => attendanceCreated("attendance-ben"));
+    renderConcertApp("/groups/band/concerts/concert", {
+      concert: async () => concertDetail(),
+      readAccount: async () => registeredAccount(userB, "Ben"),
+      concertAttendances,
+      createAttendance,
+    });
+
+    const before = await screen.findByRole("button", { name: "行った" });
+    before.focus();
+    fireEvent.click(before);
+
+    expect(await screen.findByText("1人が行った")).toBeTruthy();
+    const after = screen.getByRole("button", { name: "行った" });
+    expect(after).toBe(before);
+    expect(document.activeElement).toBe(after);
+  });
+
+  it("keeps the setlist entry without songs when the post-concert setlist is empty", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-12T12:00:00+09:00"));
+    renderConcertApp("/groups/band/concerts/concert", {
+      concert: async () => concertDetail(),
+      setlist: async () => setlist(),
+      ...attendanceOverrides(attendanceList([])),
+    });
+
+    const region = await screen.findByRole("region", { name: "セトリ" });
+    expect(await within(region).findByText("曲はまだありません。")).toBeTruthy();
+    expect(within(region).queryByText("01")).toBeNull();
+    expect(within(region).getByRole("link", { name: "セトリを直す" })).toBeTruthy();
+  });
+
+  it("keeps the setlist entry without songs while the post-concert setlist is loading", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-12T12:00:00+09:00"));
+    const request = deferred<Setlist>();
+    renderConcertApp("/groups/band/concerts/concert", {
+      concert: async () => concertDetail(),
+      setlist: async () => request.promise,
+      ...attendanceOverrides(attendanceList([])),
+    });
+
+    const region = await screen.findByRole("region", { name: "セトリ" });
+    expect(within(region).getByText("読み込んでいます。")).toBeTruthy();
+    expect(within(region).queryByText("01")).toBeNull();
+    expect(within(region).getByRole("link", { name: "セトリを直す" })).toBeTruthy();
+  });
+
+  it("keeps the setlist entry without songs when the post-concert setlist fails to load", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-12T12:00:00+09:00"));
+    renderConcertApp("/groups/band/concerts/concert", {
+      concert: async () => concertDetail(),
+      setlist: async () => { throw new RegistrationError(500, "internal"); },
+      ...attendanceOverrides(attendanceList([])),
+    });
+
+    const region = await screen.findByRole("region", { name: "セトリ" });
+    expect(await within(region).findByText("処理できませんでした。時間をおいて、もう一度お試しください。")).toBeTruthy();
+    expect(within(region).queryByText("01")).toBeNull();
+    expect(within(region).getByRole("link", { name: "セトリを直す" })).toBeTruthy();
   });
 });
 

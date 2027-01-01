@@ -12,7 +12,7 @@ import { concertColor, isJapanDateTodayOrBefore, pastConcertFade } from "./conce
 import { memberColor } from "./member-color";
 import { canReturnWithHistory, HistoryBackButton } from "./my-navigation";
 import { RegistrationError } from "./registration";
-import type { AttendanceCompanionInput, AttendanceRecord, ConcertDetail, Member, MyAttendance } from "./registration";
+import type { AttendanceCompanionInput, AttendanceRecord, ConcertDetail, Member, MyAttendance, Setlist } from "./registration";
 import {
   ActionProgress, detailClass, LoadError, Notice, RegistrationScreen, registrationMessage, useAction,
 } from "./registration-screen";
@@ -37,6 +37,10 @@ type EditableCompanion =
   | { kind: "name"; name: string; label: string };
 type ErrorField = "seat" | "comment" | "companions" | "concert";
 type FieldErrors = Partial<Record<ErrorField, string>>;
+type SetlistRead =
+  | { status: "loading" }
+  | { status: "error" }
+  | { status: "loaded"; setlist: Setlist };
 
 function useApi() {
   const account = useAccount();
@@ -242,6 +246,63 @@ export function AttendanceRecordScreen() {
   );
 }
 
+function AttendanceRecordSetlist({ groupId, concertId, read }: {
+  groupId: string;
+  concertId: string;
+  read: SetlistRead;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const setlistPath = `/groups/${encodeURIComponent(groupId)}/concerts/${encodeURIComponent(concertId)}/setlist`;
+
+  if (read.status === "loading") {
+    return (
+      <section aria-label="セトリ" className="rounded-md bg-card p-4">
+        <p className={detailClass}>セトリを読み込んでいます。</p>
+      </section>
+    );
+  }
+  if (read.status === "error") {
+    return (
+      <section aria-label="セトリ" className="rounded-md bg-card p-4">
+        <Notice message="セトリを読み込めませんでした。記録の入力と保存は使えます。" />
+      </section>
+    );
+  }
+
+  const items = [...read.setlist.items].sort((left, right) => left.position - right.position);
+  if (items.length === 0) {
+    return (
+      <section aria-label="セトリ" className="space-y-3 rounded-md bg-card p-4">
+        <p>セトリはまだありません。</p>
+        <Button asChild variant="outline" className="w-full"><Link to={setlistPath}>セトリを残す</Link></Button>
+      </section>
+    );
+  }
+
+  const visibleItems = expanded ? items : items.slice(0, 5);
+  return (
+    <section aria-labelledby="attendance-record-setlist" className="rounded-md bg-card p-4">
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="attendance-record-setlist" className="text-xl font-bold">セトリ</h2>
+        <Link to={setlistPath} className="inline-flex min-h-11 shrink-0 items-center px-2 text-[15px] font-bold focus-visible:outline-2 focus-visible:outline-ring">直す</Link>
+      </div>
+      <ol className="mt-2">
+        {visibleItems.map((item, index) => (
+          <li key={item.id} className="flex min-h-8 items-baseline gap-4 py-0.5">
+            <span aria-hidden="true" className="w-7 shrink-0 font-latin text-[15px] font-bold text-muted-foreground">{String(index + 1).padStart(2, "0")}</span>
+            <span className="min-w-0 flex-1 font-medium wrap-anywhere">{item.title}</span>
+          </li>
+        ))}
+      </ol>
+      {items.length > 5 && (
+        <button type="button" aria-expanded={expanded} className="min-h-11 w-full rounded-xl text-[13px] font-bold text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring" onClick={() => setExpanded((current) => !current)}>
+          {expanded ? "畳む" : `残り${items.length - 5}曲を開く`}
+        </button>
+      )}
+    </section>
+  );
+}
+
 function AttendanceRecordForm({ groupId, attendance, concert, members, companionNames, currentUserId }: {
   groupId: string;
   attendance: NormalAttendance;
@@ -262,10 +323,23 @@ function AttendanceRecordForm({ groupId, attendance, concert, members, companion
   const [companions, setCompanions] = useState<EditableCompanion[]>(() => initialCompanions(attendance.record));
   const [companionName, setCompanionName] = useState("");
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [setlistRead, setSetlistRead] = useState<SetlistRead>({ status: "loading" });
   const companionKeys = new Set(companions.map(companionKey));
   const candidates = companionNames.slice(0, companionLimit).filter((name) => !companionKeys.has(`name:${name}`));
   const selectableMembers = members.filter((member) => member.userId !== currentUserId);
   const limitReached = companions.length >= companionLimit;
+
+  useEffect(() => {
+    if (api === null) return;
+    let active = true;
+    setSetlistRead({ status: "loading" });
+    void api.setlist(groupId, concert.id).then((setlist) => {
+      if (active) setSetlistRead({ status: "loaded", setlist });
+    }).catch(() => {
+      if (active) setSetlistRead({ status: "error" });
+    });
+    return () => { active = false; };
+  }, [api, groupId, concert.id]);
 
   function saveError(error: unknown) {
     if (error instanceof RegistrationError && error.code === "invalid_input") {
@@ -340,11 +414,28 @@ function AttendanceRecordForm({ groupId, attendance, concert, members, companion
           <p className="mt-1 text-[15px] text-muted-foreground"><time dateTime={concert.date}>{formatRecordDate(concert.date)}</time>・<span className="wrap-anywhere">{concert.venue.name}</span></p>
         </div>
       </section>
+      <AttendanceRecordSetlist groupId={groupId} concertId={concert.id} read={setlistRead} />
       <form method="post" className="space-y-8" onSubmit={(event) => {
         event.preventDefault();
         setFieldErrors({});
         void action.run(save, "save", saveError);
       }}>
+        <div>
+          <label className={recordLabelClass}>ひとこと
+            <AutoGrowTextarea
+              className={`${inputClass} py-3`}
+              rows={4}
+              value={comment}
+              disabled={action.pending}
+              aria-invalid={fieldErrors.comment !== undefined}
+              aria-describedby={fieldErrors.comment === undefined ? "comment-help" : "comment-help comment-error"}
+              onChange={(event) => setComment(event.currentTarget.value)}
+            />
+          </label>
+          <p id="comment-help" className="sr-only">{commentMaxLength}字まで入力できます。</p>
+          {fieldErrors.comment !== undefined && <p id="comment-error" role="alert" className="mt-2 text-[13px] text-destructive">{fieldErrors.comment}</p>}
+        </div>
+
         <div>
           <label className={recordLabelClass}>座席
             <input
@@ -442,22 +533,6 @@ function AttendanceRecordForm({ groupId, attendance, concert, members, companion
           {limitReached && <p className="rounded-xl bg-secondary px-3 py-2 text-[13px]">同行者は{companionLimit}人までです。</p>}
           {fieldErrors.companions !== undefined && <p id="companions-error" role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-[13px] text-destructive">{fieldErrors.companions}</p>}
         </section>
-
-        <div>
-          <label className={recordLabelClass}>ひとこと
-            <AutoGrowTextarea
-              className={`${inputClass} py-3`}
-              rows={4}
-              value={comment}
-              disabled={action.pending}
-              aria-invalid={fieldErrors.comment !== undefined}
-              aria-describedby={fieldErrors.comment === undefined ? "comment-help" : "comment-help comment-error"}
-              onChange={(event) => setComment(event.currentTarget.value)}
-            />
-          </label>
-          <p id="comment-help" className="sr-only">{commentMaxLength}字まで入力できます。</p>
-          {fieldErrors.comment !== undefined && <p id="comment-error" role="alert" className="mt-2 text-[13px] text-destructive">{fieldErrors.comment}</p>}
-        </div>
 
         {fieldErrors.concert !== undefined && <p role="alert" className="rounded-md bg-secondary px-3 py-2 text-[13px] text-destructive">{fieldErrors.concert}</p>}
         {action.message !== null && action.message !== "" && <Notice message={action.message} />}

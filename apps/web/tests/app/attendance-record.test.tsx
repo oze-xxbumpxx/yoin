@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AccountProvider } from "../../src/app/account-provider";
 import { AttendanceRecordScreen } from "../../src/app/attendance-record";
 import { createRegistrationApi, RegistrationError } from "../../src/app/registration";
-import type { AttendanceRecord, AttendanceRecordInput, MyAttendance } from "../../src/app/registration";
+import type { AttendanceRecord, AttendanceRecordInput, MyAttendance, Setlist } from "../../src/app/registration";
 import { createSessionStore } from "../../src/app/session";
 import { SessionProvider } from "../../src/app/session-provider";
 import { concertAccount, concertDetail } from "./concert-test-utils";
@@ -74,6 +74,25 @@ function recordResponse(input: AttendanceRecordInput): AttendanceRecord {
   };
 }
 
+function setlistResponse(titles: string[] = []): Setlist {
+  return {
+    version: 1,
+    items: titles.map((title, index) => ({
+      id: `song-${index + 1}`,
+      position: index + 1,
+      title,
+      artistId: null,
+      note: null,
+    })),
+    updatedBy: null,
+    updatedAt: null,
+  };
+}
+
+function expectBefore(first: Element, second: Element) {
+  expect(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+}
+
 function mockNow(value = "2027-01-10T12:00:00+09:00") {
   vi.spyOn(Date, "now").mockReturnValue(Date.parse(value));
 }
@@ -82,6 +101,7 @@ function renderRecordScreen(overrides: Partial<ReturnType<typeof createRegistrat
   const router = createMemoryRouter([
     { path: "/groups/:groupId/attendances/:attendanceId/record", element: <AttendanceRecordScreen /> },
     { path: "/groups/:groupId/concerts/:concertId", element: <p>公演の画面</p> },
+    { path: "/groups/:groupId/concerts/:concertId/setlist", element: <p>セトリの画面</p> },
     { path: "/me/attendances", element: <p>自分の参戦の画面</p> },
   ], { initialEntries: [initialEntry] });
   const store = createSessionStore();
@@ -93,6 +113,7 @@ function renderRecordScreen(overrides: Partial<ReturnType<typeof createRegistrat
     concert: async () => concertDetail({ id: "concert" }),
     members: async () => membersFixture,
     companionNames: async () => [],
+    setlist: async () => setlistResponse(),
     ...overrides,
   };
   render(<AccountProvider store={store} api={api}><SessionProvider store={store}><RouterProvider router={router} /></SessionProvider></AccountProvider>);
@@ -251,6 +272,89 @@ describe("AW-08 attendance record screen", () => {
     expect(saveAttendanceRecord).not.toHaveBeenCalled();
   });
 
+});
+
+describe("attendance record setlist panel", () => {
+  it("shows up to five songs above the inputs, expands the rest, and links to the setlist screen", async () => {
+    mockNow();
+    const titles = ["第1曲", "第2曲", "第3曲", "第4曲", "第5曲", "第6曲"];
+    renderRecordScreen({ setlist: async () => setlistResponse(titles) });
+
+    const heading = await screen.findByRole("heading", { name: "セトリ" });
+    expect(screen.getByText("第1曲")).toBeTruthy();
+    expect(screen.getByText("第5曲")).toBeTruthy();
+    expect(screen.queryByText("第6曲")).toBeNull();
+    expect(screen.getByText("01")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "直す" }).getAttribute("href")).toBe("/groups/band/concerts/concert/setlist");
+
+    fireEvent.click(screen.getByRole("button", { name: "残り1曲を開く" }));
+    expect(screen.getByText("第6曲")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "畳む" }).getAttribute("aria-expanded")).toBe("true");
+
+    const commentInput = screen.getByLabelText("ひとこと");
+    const seatInput = screen.getByLabelText("座席");
+    const companionsHeading = screen.getByRole("heading", { name: "同行者" });
+    const saveButton = screen.getByRole("button", { name: "保存" });
+    expectBefore(heading, commentInput);
+    expectBefore(commentInput, seatInput);
+    expectBefore(seatInput, companionsHeading);
+    expectBefore(companionsHeading, saveButton);
+  });
+
+  it("shows the empty setlist action without a zero-song list", async () => {
+    mockNow();
+    renderRecordScreen({ setlist: async () => setlistResponse() });
+
+    expect(await screen.findByText("セトリはまだありません。")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "セトリ" })).toBeNull();
+    expect(screen.getByRole("link", { name: "セトリを残す" }).getAttribute("href")).toBe("/groups/band/concerts/concert/setlist");
+  });
+
+  it("keeps the record inputs and save usable while the setlist is loading", async () => {
+    mockNow();
+    let finishSetlist: (setlist: Setlist) => void = () => undefined;
+    const pendingSetlist = new Promise<Setlist>((resolve) => { finishSetlist = resolve; });
+    const saveAttendanceRecord = vi.fn(async (_groupId: string, _attendance: string, input: AttendanceRecordInput) => recordResponse(input));
+    renderRecordScreen({ setlist: async () => pendingSetlist, saveAttendanceRecord });
+
+    const commentInput = await screen.findByLabelText("ひとこと");
+    expect(screen.getByText("セトリを読み込んでいます。")).toBeTruthy();
+    expect(screen.queryByText("セトリはまだありません。")).toBeNull();
+    expect((commentInput as HTMLTextAreaElement).disabled).toBe(false);
+
+    fireEvent.change(commentInput, { target: { value: "読み込み中の記録" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(saveAttendanceRecord).toHaveBeenCalledTimes(1));
+    expect(saveAttendanceRecord).toHaveBeenCalledWith("band", attendanceId, {
+      seat: null,
+      comment: "読み込み中の記録",
+      companions: [],
+    });
+    finishSetlist(setlistResponse());
+  });
+
+  it("keeps the record inputs and save usable when the setlist fails to load", async () => {
+    mockNow();
+    const saveAttendanceRecord = vi.fn(async (_groupId: string, _attendance: string, input: AttendanceRecordInput) => recordResponse(input));
+    renderRecordScreen({
+      setlist: async () => { throw new RegistrationError(500, "internal"); },
+      saveAttendanceRecord,
+    });
+
+    const commentInput = await screen.findByLabelText("ひとこと");
+    expect(await screen.findByText("セトリを読み込めませんでした。記録の入力と保存は使えます。")).toBeTruthy();
+    expect(screen.queryByText("セトリはまだありません。")).toBeNull();
+    expect((commentInput as HTMLTextAreaElement).disabled).toBe(false);
+
+    fireEvent.change(commentInput, { target: { value: "失敗時の記録" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(saveAttendanceRecord).toHaveBeenCalledTimes(1));
+    expect(saveAttendanceRecord).toHaveBeenCalledWith("band", attendanceId, {
+      seat: null,
+      comment: "失敗時の記録",
+      companions: [],
+    });
+  });
 });
 
 describe("AW-09 companion name candidates", () => {
