@@ -4,6 +4,7 @@ import { useNavigate } from "react-router";
 import { BackButton } from "../components/ui/back-button";
 import { Button } from "../components/ui/button";
 import { useAccount } from "./account-provider";
+import { clearAttendanceRecordDrafts } from "./attendance-record-draft";
 import { FaqEntryLink, FaqScreen } from "./faq";
 import { formatTicketDate } from "./concert-utils";
 import { clearLastGroup } from "./group-storage";
@@ -200,7 +201,10 @@ export function Withdrawal({ onBack }: { onBack: () => void }) {
   }, [api]);
 
   function finishAccepted() {
-    if (user !== null) clearLastGroup(user.userId);
+    if (user !== null) {
+      clearLastGroup(user.userId);
+      clearAttendanceRecordDrafts(user.userId);
+    }
     session?.queryClient.clear();
     navigate("/login", { replace: true, state: { withdrawalAccepted: true } });
   }

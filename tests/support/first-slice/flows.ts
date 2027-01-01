@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import type { Browser, BrowserContext, Locator, Page } from "@playwright/test";
+import type { Browser, BrowserContext, BrowserContextOptions, Locator, Page } from "@playwright/test";
 import { capturePrScreen, prMediaContextOptions, startPrVideo } from "../pr-media.ts";
 import { japanDateInput } from "./dates.ts";
 import type { TestPushDevice } from "./push.ts";
@@ -20,8 +20,9 @@ export async function createUserSession(
   browser: Browser,
   userAgent: string,
   pushDevice: TestPushDevice,
+  contextOptions: BrowserContextOptions = {},
 ): Promise<UserSession> {
-  const context = await browser.newContext({ userAgent, ...prMediaContextOptions() });
+  const context = await browser.newContext({ userAgent, ...prMediaContextOptions(), ...contextOptions });
   await installTestPush(context, pushDevice);
   const page = await context.newPage();
   await startPrVideo(page);
@@ -108,26 +109,19 @@ async function fillConcertRow(row: Locator, input: ConcertRowInput, complete: bo
   await row.getByLabel("開演").fill("18:00");
   if (!complete) return;
   await row.getByLabel("公演の公式サイトのURL").fill("https://example.invalid/concert");
-  if ((await row.getByLabel("会場名").count()) === 0) {
-    await row.getByLabel("会場").selectOption("new");
+  await row.getByRole("combobox", { name: "会場" }).fill(input.venueName);
+  if ((await row.getByLabel("最寄り駅").count()) === 0) {
+    await row.getByRole("button", { name: "＋ 最寄り駅とメモを足す" }).click();
   }
-  await row.getByLabel("会場名").fill(input.venueName);
   await row.getByLabel("最寄り駅").fill(input.nearestStation);
-  if ((await row.getByLabel("アーティスト名").count()) === 0) {
-    await row.getByRole("button", { name: "アーティストを追加" }).click();
-  }
-  const inputMethod = row.getByLabel("入力方法");
-  if ((await inputMethod.count()) > 0) {
-    await inputMethod.selectOption("new");
-  }
-  await row.getByLabel("アーティスト名").fill(input.artistName);
+  await row.getByRole("combobox", { name: "アーティスト名" }).fill(input.artistName);
 }
 
 async function fillConcertDraft(page: Page, title: string, date: string, complete: boolean): Promise<void> {
   await fillConcertRow(page.getByRole("region", { name: "公演1", exact: true }), {
     title,
     date,
-    venueName: "E2Eホール",
+    venueName: `E2Eホール ${title}`,
     nearestStation: "E2E駅",
     artistName: "E2Eアーティスト",
   }, complete);

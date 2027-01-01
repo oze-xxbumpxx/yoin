@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AccountProvider } from "../../src/app/account-provider";
+import { attendanceRecordDraftKey, writeAttendanceRecordDraft } from "../../src/app/attendance-record-draft";
 import { isIphoneSafariTab } from "../../src/app/join";
 import { InviteForm } from "../../src/app/members-and-invites";
 import { createRegistrationApi, RegistrationError } from "../../src/app/registration";
@@ -14,6 +15,7 @@ import { SessionProvider } from "../../src/app/session-provider";
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  window.localStorage.clear();
 });
 
 function renderApp(path: string, overrides: Partial<ReturnType<typeof createRegistrationApi>>) {
@@ -95,12 +97,16 @@ describe("W02 registration screens", () => {
     fireEvent.click(verify);
     const pending = await setupRequest.promise;
 
+    writeAttendanceRecordDraft("owner", "attendance-1", { seat: "A-1", comment: "", companions: [], companionName: "" });
+    writeAttendanceRecordDraft("another-user", "attendance-1", { seat: "B-1", comment: "", companions: [], companionName: "" });
+
     const logout = await account.view.findByRole("button", { name: "ログアウト" });
     fireEvent.click(logout);
     await account.view.findByRole("alert");
     expect(messages).toEqual([]);
     expect(members.view.queryByRole("textbox", { name: "招待リンク" })).not.toBeNull();
     expect(pending.aborted).toBe(false);
+    expect(window.localStorage.getItem(attendanceRecordDraftKey("owner", "attendance-1"))).not.toBeNull();
 
     refuseLogout = false;
     fireEvent.click(logout);
@@ -115,6 +121,8 @@ describe("W02 registration screens", () => {
     expect(oldSession.queryClient.getQueryData(oldKey)).toBeUndefined();
     expect(oldSession.signal.aborted).toBe(true);
     expect(pending.aborted).toBe(true);
+    expect(window.localStorage.getItem(attendanceRecordDraftKey("owner", "attendance-1"))).toBeNull();
+    expect(window.localStorage.getItem(attendanceRecordDraftKey("another-user", "attendance-1"))).not.toBeNull();
   });
 
   it("always links account settings to notification destinations", async () => {

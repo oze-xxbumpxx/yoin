@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { clearAttendanceRecordDrafts } from "./attendance-record-draft";
 import { createAccountActions, createRegistrationApi } from "./registration";
 import type { Account } from "./registration";
 import type { SessionStore } from "./session";
@@ -98,7 +99,8 @@ export function AccountProvider({ store, children, api: supplied }: {
       refresh: () => publish(client.actions.refresh),
       signIn: () => publish(client.actions.signIn),
       signOut: async () => {
-        await client.actions.signOut();
+        const userId = await client.actions.signOut();
+        if (userId !== null) clearAttendanceRecordDrafts(userId);
         if (client.controller.signal.aborted) return;
         connection.reset();
         setLoading(false);

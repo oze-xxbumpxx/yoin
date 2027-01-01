@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Button } from "../components/ui/button";
-import { addAndFocus } from "../components/ui/focus-added";
+import { duplicatedNameKeys, exactNameMatches, NameSuggestionInput, normalizePickedName } from "../components/ui/name-suggestion-input";
 import { concertErrorText, useCatalogApi } from "./concert-screen-utils";
 import { useSession } from "./session-provider";
 import { removeConcertCatalogCache } from "./app-cache";
@@ -130,6 +130,34 @@ function MissingConcert({ groupId }: { groupId: string }) {
   );
 }
 
+function editArtistEntryName(entry: ArtistEntry, artists: Artist[], concertArtists: ConcertDetail["artists"]) {
+  if (entry.mode === "new") return entry.name.trim();
+  return artists.find((artist) => artist.id === entry.artistId)?.name
+    ?? concertArtists.find((artist) => artist.id === entry.artistId)?.name
+    ?? "";
+}
+
+function editArtistEntryKey(entry: ArtistEntry, artists: Artist[], concertArtists: ConcertDetail["artists"]) {
+  return normalizePickedName(editArtistEntryName(entry, artists, concertArtists));
+}
+
+function addEditArtistEntry(entries: ArtistEntry[], artists: Artist[], concertArtists: ConcertDetail["artists"], name: string, selectedArtistId: string | null): ArtistEntry[] {
+  const trimmed = name.trim();
+  if (trimmed === "" || entries.length >= 20) return entries;
+  const key = normalizePickedName(trimmed);
+  if (entries.some((entry) => editArtistEntryKey(entry, artists, concertArtists) === key)) return entries;
+  const selected = selectedArtistId === null ? undefined : artists.find((artist) => artist.id === selectedArtistId);
+  const match = selected ?? exactNameMatches(artists, trimmed)[0];
+  return [...entries, match === undefined
+    ? { key: newRequestId(), mode: "new" as const, artistId: "", name: trimmed, color: artistColors[0] }
+    : { key: newRequestId(), mode: "existing" as const, artistId: match.id, name: "", color: artistColors[0] }];
+}
+
+function artistEntriesWithPending(entries: ArtistEntry[], input: string, artists: Artist[], concertArtists: ConcertDetail["artists"]) {
+  if (input.trim() === "") return entries;
+  return addEditArtistEntry(entries, artists, concertArtists, input, null);
+}
+
 function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; data: EditData }) {
   const navigate = useNavigate();
   const session = useSession();
@@ -144,10 +172,13 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
   const [startsAt, setStartsAt] = useState(concert.startsAt ?? "");
   const [timeOrderError, setTimeOrderError] = useState(false);
   const [officialUrl, setOfficialUrl] = useState(concert.officialUrl ?? "");
-  const [venueChoice, setVenueChoice] = useState(concert.venue.id);
-  const [newVenueName, setNewVenueName] = useState("");
+  const [venueChoice, setVenueChoice] = useState<string | null>(concert.venue.id);
+  const [venueName, setVenueName] = useState(concert.venue.name);
+  const [venueDetailsOpen, setVenueDetailsOpen] = useState(false);
+  const [venueRequiredError, setVenueRequiredError] = useState(false);
   const [newVenueStation, setNewVenueStation] = useState("");
   const [newVenueMemo, setNewVenueMemo] = useState("");
+  const [artistInput, setArtistInput] = useState("");
   const [artistEntries, setArtistEntries] = useState<ArtistEntry[]>(() => concert.artists.map((artist) => ({
     key: artist.id, mode: "existing", artistId: artist.id, name: "", color: artistColors[0],
   })));
@@ -176,10 +207,21 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
     });
   }
 
+  function changeVenueInput(value: string) {
+    setVenueName(value);
+    setVenueRequiredError(false);
+    if (value.trim() === "") {
+      setVenueChoice(null);
+      return;
+    }
+    const match = exactNameMatches(venues, value)[0];
+    setVenueChoice(match?.id ?? null);
+  }
+
   async function resolveVenueId() {
-    if (venueChoice !== "new") return venueChoice;
+    if (venueChoice !== null) return venueChoice;
     const input = {
-      name: newVenueName.trim(), nearestStation: textOrNull(newVenueStation), memo: textOrNull(newVenueMemo),
+      name: venueName.trim(), nearestStation: textOrNull(newVenueStation), memo: textOrNull(newVenueMemo),
     };
     const key = JSON.stringify(input);
     if (venueCreateAttempt.current?.key !== key) venueCreateAttempt.current = { key, id: newRequestId() };
@@ -189,9 +231,9 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
     return created.id;
   }
 
-  async function resolveArtistIds() {
+  async function resolveArtistIds(entriesForSave: ArtistEntry[]) {
     const ids: string[] = [];
-    for (const entry of artistEntries) {
+    for (const entry of entriesForSave) {
       if (entry.mode === "existing") {
         ids.push(entry.artistId);
         continue;
@@ -230,8 +272,15 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
       setTimeOrderError(true);
       return;
     }
+    if (venueName.trim() === "") {
+      setVenueRequiredError(true);
+      return;
+    }
+    const entriesForSave = artistEntriesWithPending(artistEntries, artistInput, artists, concert.artists);
+    if (entriesForSave !== artistEntries) setArtistEntries(entriesForSave);
+    if (artistInput.trim() !== "") setArtistInput("");
     const venueId = await resolveVenueId();
-    const artistIds = await resolveArtistIds();
+    const artistIds = await resolveArtistIds(entriesForSave);
     if (nextTitle !== baseline.title) patch.title = nextTitle;
     if (date !== baseline.date) patch.date = date;
     if (nextDoorsOpenAt !== baseline.doorsOpenAt) patch.doorsOpenAt = nextDoorsOpenAt;
@@ -271,13 +320,17 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
         venue: { id: updated.id, name: updated.name, nearestStation: updated.nearestStation, memo: updated.memo },
       }));
     }
+    if (venueChoice === venue.id) setVenueName(updated.name);
   }
 
   async function removeVenue(venue: Venue) {
     await api.deleteVenue(groupId, venue.id);
     if (session !== null) removeConcertCatalogCache(queryClient, session, groupId);
     setVenues((items) => items.filter((item) => item.id !== venue.id));
-    if (venueChoice === venue.id) setVenueChoice(concert.venue.id);
+    if (venueChoice === venue.id) {
+      setVenueChoice(concert.venue.id);
+      setVenueName(concert.venue.name);
+    }
   }
 
   async function saveArtist(artist: Artist, patch: ArtistPatch) {
@@ -319,6 +372,18 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
     }
   }
 
+  const duplicatedVenueKeys = duplicatedNameKeys(venues);
+  const venueCandidates = venues.map((venue) => ({
+    id: venue.id,
+    name: venue.name,
+    detail: duplicatedVenueKeys.has(normalizePickedName(venue.name)) ? venue.nearestStation ?? "最寄り駅は未入力" : null,
+  }));
+  const entryKeys = new Set(artistEntries.map((entry) => editArtistEntryKey(entry, artists, concert.artists)).filter((key) => key !== ""));
+  const artistCandidates = artists.filter((artist) => !entryKeys.has(normalizePickedName(artist.name)))
+    .map((artist) => ({ id: artist.id, name: artist.name, detail: null }));
+  const artistInputKey = normalizePickedName(artistInput.trim());
+  const duplicateArtistInput = artistInputKey !== "" && entryKeys.has(artistInputKey);
+
   return (
     <RegistrationScreen title="公演の編集" group back>
       <form method="post" className="space-y-4" onSubmit={(event) => {
@@ -334,54 +399,79 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
           </div>
           {timeOrderError && <p id="concert-time-order-error" className="text-[13px] text-destructive">開場は開演より前か同じ時刻にしてください。</p>}
           <label className={labelClass}>公式サイトのURL<input className={fieldClass} type="url" value={officialUrl} maxLength={2048} onChange={(event) => setOfficialUrl(event.currentTarget.value)} /></label>
-          <label className={labelClass}>会場
-            <select className={fieldClass} value={venueChoice} onChange={(event) => setVenueChoice(event.currentTarget.value)}>
-              {venues.map((venue) => <option key={venue.id} value={venue.id}>{venue.name}</option>)}
-              <option value="new">新しく入力する</option>
-            </select>
-          </label>
-          {venueChoice === "new" && <div className="space-y-3 rounded-xl bg-secondary p-3">
-            <label className={labelClass}>新しい会場名<input className={fieldClass} value={newVenueName} maxLength={200} required onChange={(event) => setNewVenueName(event.currentTarget.value)} /></label>
-            <label className={labelClass}>最寄り駅<input className={fieldClass} value={newVenueStation} maxLength={200} onChange={(event) => setNewVenueStation(event.currentTarget.value)} /></label>
-            <label className={labelClass}>会場メモ<input className={fieldClass} value={newVenueMemo} maxLength={1000} onChange={(event) => setNewVenueMemo(event.currentTarget.value)} /></label>
-          </div>}
+          {venueRequiredError && <p id="concert-venue-required-error" className="text-[13px] text-destructive">会場を入れてください。</p>}
+          <NameSuggestionInput
+            id="edit-concert-venue"
+            label="会場"
+            labelClassName={labelClass}
+            inputClassName={fieldClass}
+            value={venueName}
+            placeholder="会場名を入力"
+            maxLength={200}
+            invalid={venueRequiredError}
+            describedBy={venueRequiredError ? "concert-venue-required-error" : undefined}
+            suggestions={venueCandidates}
+            showCreate={venueChoice === null && venueName.trim() !== ""}
+            onValueChange={changeVenueInput}
+            onSelect={(item) => {
+              setVenueName(item.name);
+              setVenueChoice(item.id);
+              setVenueRequiredError(false);
+            }}
+            onCommitText={changeVenueInput}
+          />
+          {venueChoice === null && venueName.trim() !== "" && <>
+            <p className={detailClass}>新しい会場</p>
+            {!venueDetailsOpen && newVenueStation === "" && newVenueMemo === "" && <button type="button" className="min-h-11 font-bold text-accent-ink" onClick={() => setVenueDetailsOpen(true)}>＋ 最寄り駅とメモを足す</button>}
+            {(venueDetailsOpen || newVenueStation !== "" || newVenueMemo !== "") && <div className="space-y-3 rounded-xl bg-secondary p-3">
+              <label className={labelClass}>最寄り駅<input className={fieldClass} value={newVenueStation} maxLength={200} onChange={(event) => setNewVenueStation(event.currentTarget.value)} /></label>
+              <label className={labelClass}>会場メモ<input className={fieldClass} value={newVenueMemo} maxLength={1000} onChange={(event) => setNewVenueMemo(event.currentTarget.value)} /></label>
+            </div>}
+          </>}
           <section className="space-y-3" aria-labelledby="edit-concert-artists">
-            <div className="flex items-center justify-between gap-2">
-              <h3 id="edit-concert-artists" className="text-[13px] font-bold">出演順のアーティスト</h3>
-              <Button variant="outline" className="min-h-11 px-3 text-[13px]" disabled={artistEntries.length >= 20} onClick={() => {
-                const key = newRequestId();
-                addAndFocus(key, () => setArtistEntries((entries) => [...entries, {
-                  key, mode: artists.length > 0 ? "existing" : "new", artistId: artists[0]?.id ?? "", name: "", color: artistColors[0],
-                }]));
-              }}>アーティストを追加</Button>
-            </div>
-            {artistEntries.length >= 20 && <p className={detailClass}>アーティストは20人までです。</p>}
+            <h3 id="edit-concert-artists" className="text-[13px] font-bold">出演順のアーティスト</h3>
             {artistEntries.length === 0 && <p className={detailClass}>アーティストは、まだ選んでいません。</p>}
-            {artistEntries.map((entry, index) => <section key={entry.key} data-added-key={entry.key} aria-label={`${index + 1}番目のアーティスト`} className="space-y-2 border-t border-border/20 pt-3">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-[13px] font-bold">{index + 1}番目</p>
-                <div className="flex gap-1">
-                  {artistEntries.length > 1 && <>
-                  <button type="button" aria-label={`${index + 1}番目を上へ`} className="min-h-11 min-w-11 rounded-full px-2 text-base text-muted-foreground disabled:opacity-40" disabled={index === 0} onClick={() => moveArtistEntry(entry.key, -1)}>↑</button>
-                  <button type="button" aria-label={`${index + 1}番目を下へ`} className="min-h-11 min-w-11 rounded-full px-2 text-base text-muted-foreground disabled:opacity-40" disabled={index === artistEntries.length - 1} onClick={() => moveArtistEntry(entry.key, 1)}>↓</button>
-                  </>}
-                  <button type="button" className="min-h-11 rounded-full px-3 text-[13px] text-muted-foreground" onClick={() => setArtistEntries((entries) => entries.filter((item) => item.key !== entry.key))}>外す</button>
+            {artistEntries.map((entry, index) => {
+              const name = editArtistEntryName(entry, artists, concert.artists);
+              return <section key={entry.key} data-added-key={entry.key} aria-label={`${index + 1}番目のアーティスト`} className="space-y-2 border-t border-border/20 pt-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[13px] font-bold">{index + 1}番目</p>
+                  <div className="flex gap-1">
+                    {artistEntries.length > 1 && <>
+                    <button type="button" aria-label={`${index + 1}番目を上へ`} className="min-h-11 min-w-11 rounded-full px-2 text-base text-muted-foreground disabled:opacity-40" disabled={index === 0} onClick={() => moveArtistEntry(entry.key, -1)}>↑</button>
+                    <button type="button" aria-label={`${index + 1}番目を下へ`} className="min-h-11 min-w-11 rounded-full px-2 text-base text-muted-foreground disabled:opacity-40" disabled={index === artistEntries.length - 1} onClick={() => moveArtistEntry(entry.key, 1)}>↓</button>
+                    </>}
+                    <button type="button" className="min-h-11 rounded-full px-3 text-[13px] text-muted-foreground" onClick={() => setArtistEntries((entries) => entries.filter((item) => item.key !== entry.key))}>外す</button>
+                  </div>
                 </div>
-              </div>
-              <label className={labelClass}>アーティスト
-                <select className={fieldClass} value={entry.mode === "new" ? "new" : entry.artistId} onChange={(event) => {
-                  const value = event.currentTarget.value;
-                  updateArtistEntry(entry.key, value === "new" ? { mode: "new", artistId: "" } : { mode: "existing", artistId: value });
-                }}>
-                  {artists.map((artist) => <option key={artist.id} value={artist.id}>{artist.name}</option>)}
-                  <option value="new">新しく入力する</option>
-                </select>
-              </label>
-              {entry.mode === "new" && <>
-                <label className={labelClass}>新しいアーティスト名<input className={fieldClass} value={entry.name} maxLength={200} required onChange={(event) => updateArtistEntry(entry.key, { name: event.currentTarget.value })} /></label>
-                <ColorPicker legend="新しいアーティストの色" name={`new-artist-color-${entry.key}`} value={entry.color} onChange={(color) => updateArtistEntry(entry.key, { color })} />
-              </>}
-            </section>)}
+                <p className="font-bold wrap-anywhere">{name}</p>
+                {entry.mode === "new" && <ColorPicker legend="新しいアーティストの色" name={`new-artist-color-${entry.key}`} value={entry.color} onChange={(color) => updateArtistEntry(entry.key, { color })} />}
+              </section>;
+            })}
+            <NameSuggestionInput
+              id="edit-artist-input"
+              label="アーティスト名"
+              hideLabel
+              inputClassName={fieldClass}
+              value={artistInput}
+              placeholder="名前を入力して追加"
+              maxLength={200}
+              disabled={artistEntries.length >= 20}
+              suggestions={artistCandidates}
+              showCreate={artistInput.trim() !== "" && exactNameMatches(artists, artistInput).length === 0 && !duplicateArtistInput}
+              onValueChange={setArtistInput}
+              onSelect={(item) => {
+                setArtistEntries((entries) => addEditArtistEntry(entries, artists, concert.artists, item.name, item.id));
+                setArtistInput("");
+              }}
+              onCommitText={(name) => {
+                setArtistEntries((entries) => addEditArtistEntry(entries, artists, concert.artists, name, null));
+                setArtistInput("");
+              }}
+              commitOnBlur
+              commitOnEnter
+            />
+            {artistEntries.length >= 20 && <p className={detailClass}>アーティストは20人までです。</p>}
           </section>
           <Notice message={concertAction.message} />
           <Button type="submit" className="w-full" aria-busy={concertAction.pending} disabled={concertAction.pending}>
