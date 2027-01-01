@@ -42,6 +42,7 @@ function renderConcertEdit(overrides: Partial<ReturnType<typeof createRegistrati
     { path: "/groups/:groupId/concerts/:concertId/edit", element: <ConcertEdit /> },
     { path: "/groups/:groupId/concerts", element: <div>公演一覧</div> },
     { path: "/groups/:groupId/concerts/:concertId", element: <div>公演</div> },
+    { path: "/groups/:groupId", element: <div>グループホーム</div> },
   ], { initialEntries: ["/groups/band/concerts/concert/edit"] });
   const store = createSessionStore();
   const api = {
@@ -775,5 +776,172 @@ describe("concert edit screen", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("公演が見つかりません");
     expect(screen.getByRole("link", { name: "公演一覧へ戻る" })).toBeTruthy();
     await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band/concerts"), { timeout: 2000 });
+  });
+
+  it("confirms before leaving a dirty concert edit and can stay or leave", async () => {
+    const { router } = renderConcertEdit();
+    await screen.findByLabelText("公演名");
+    fireEvent.change(screen.getByLabelText("公演名"), { target: { value: "Unsaved Live" } });
+
+    fireEvent.click(screen.getByRole("link", { name: "ホーム" }));
+    expect(await screen.findByRole("alertdialog")).toBeTruthy();
+    expect(screen.getByText("この画面を離れると、保存していない変更は残りません。離れますか。")).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/groups/band/concerts/concert/edit");
+
+    fireEvent.click(screen.getByRole("button", { name: "この画面に残る" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect((screen.getByLabelText("公演名") as HTMLInputElement).value).toBe("Unsaved Live");
+    expect(router.state.location.pathname).toBe("/groups/band/concerts/concert/edit");
+
+    fireEvent.click(screen.getByRole("link", { name: "ホーム" }));
+    fireEvent.click(await screen.findByRole("button", { name: "離れる" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band"));
+  });
+
+  it("confirms before leaving with a typed artist name that is not added yet", async () => {
+    const { router } = renderConcertEdit();
+    await screen.findByLabelText("公演名");
+    fireEvent.change(artistInput(), { target: { value: "Typed Act" } });
+
+    fireEvent.click(screen.getByRole("link", { name: "ホーム" }));
+    expect(await screen.findByRole("alertdialog")).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/groups/band/concerts/concert/edit");
+  });
+
+  it("confirms before leaving while detailed venue input remains", async () => {
+    const { router } = renderConcertEdit();
+    await screen.findByLabelText("公演名");
+    fireEvent.change(venueInput(), { target: { value: "New Hall" } });
+    fireEvent.click(screen.getByRole("button", { name: "＋ 最寄り駅とメモを足す" }));
+    fireEvent.change(screen.getByLabelText("最寄り駅"), { target: { value: "New Station" } });
+    fireEvent.change(venueInput(), { target: { value: "Hall" } });
+
+    fireEvent.click(screen.getByRole("link", { name: "ホーム" }));
+    expect(await screen.findByRole("alertdialog")).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/groups/band/concerts/concert/edit");
+  });
+
+  it("does not block navigation after saving when detailed venue input no longer applies", async () => {
+    const updateConcert = vi.fn(async () => concertDetail({ title: "Edited Live" }));
+    const { router } = renderConcertEdit({ updateConcert });
+    await screen.findByLabelText("公演名");
+    fireEvent.change(venueInput(), { target: { value: "New Hall" } });
+    fireEvent.click(screen.getByRole("button", { name: "＋ 最寄り駅とメモを足す" }));
+    fireEvent.change(screen.getByLabelText("最寄り駅"), { target: { value: "New Station" } });
+    fireEvent.change(venueInput(), { target: { value: "Hall" } });
+    fireEvent.change(screen.getByLabelText("公演名"), { target: { value: "Edited Live" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(updateConcert).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("link", { name: "ホーム" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band"));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("confirms before leaving with unsaved venue detail edits in the venue list", async () => {
+    const { router } = renderConcertEdit();
+    await screen.findByLabelText("公演名");
+    fireEvent.click(screen.getByRole("button", { name: "Hallを編集" }));
+    fireEvent.change(screen.getByLabelText("最寄り駅"), { target: { value: "Edited Station" } });
+
+    fireEvent.click(screen.getByRole("link", { name: "ホーム" }));
+    expect(await screen.findByRole("alertdialog")).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/groups/band/concerts/concert/edit");
+  });
+
+  it("confirms before leaving with unsaved tour edits", async () => {
+    const { router } = renderConcertEdit({
+      concert: async () => concertDetail({ tour: { id: "tour", name: "Spring Tour", merchSalesInfo: null, officialUrl: null } }),
+    });
+    await screen.findByLabelText("公演名");
+    fireEvent.change(screen.getByLabelText("グッズ販売時間"), { target: { value: "17:00から" } });
+
+    fireEvent.click(screen.getByRole("link", { name: "ホーム" }));
+    expect(await screen.findByRole("alertdialog")).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/groups/band/concerts/concert/edit");
+  });
+
+  it("stops blocking after unsaved artist list edits are returned to the saved values", async () => {
+    const { router } = renderConcertEdit();
+    await screen.findByLabelText("公演名");
+    fireEvent.click(screen.getByRole("button", { name: "First Actを編集" }));
+    const form = screen.getByRole("button", { name: "アーティストを保存" }).closest("form");
+    expect(form).not.toBeNull();
+    const nameInput = within(form as HTMLElement).getByLabelText("アーティスト名");
+    fireEvent.change(nameInput, { target: { value: "Unsaved Act" } });
+
+    fireEvent.click(screen.getByRole("link", { name: "ホーム" }));
+    expect(await screen.findByRole("alertdialog")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "この画面に残る" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+
+    fireEvent.change(nameInput, { target: { value: "First Act" } });
+    fireEvent.click(screen.getByRole("link", { name: "ホーム" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band"));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("does not block navigation after edited input is returned to the saved values", async () => {
+    const { router } = renderConcertEdit();
+    await screen.findByLabelText("公演名");
+    fireEvent.change(screen.getByLabelText("公演名"), { target: { value: "Unsaved Live" } });
+    fireEvent.change(screen.getByLabelText("公演名"), { target: { value: "Spring Live" } });
+
+    fireEvent.click(screen.getByRole("link", { name: "ホーム" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band"));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("does not block navigation after saving a newly added artist", async () => {
+    const newArtist = artist({ id: "new-artist", name: "New Act", color: "#C2185B", inUse: false });
+    const createArtist = vi.fn(async () => newArtist);
+    const updateConcert = vi.fn(async () => concertDetail({
+      artists: [
+        { id: "artist", name: "First Act", color: "#1565C0", position: 1 },
+        { id: "new-artist", name: "New Act", color: "#C2185B", position: 2 },
+      ],
+    }));
+    const { router } = renderConcertEdit({ createArtist, updateConcert });
+    await screen.findByLabelText("公演名");
+    enterNewArtist("New Act");
+
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(updateConcert).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("link", { name: "ホーム" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band"));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("asks the browser before reloading a dirty edit and does not block navigation after saving", async () => {
+    const updateConcert = vi.fn(async () => concertDetail({ title: "Edited Live" }));
+    const { router } = renderConcertEdit({ updateConcert });
+    await screen.findByLabelText("公演名");
+    fireEvent.change(screen.getByLabelText("公演名"), { target: { value: "Edited Live" } });
+    const dirtyUnload = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(dirtyUnload);
+    expect(dirtyUnload.defaultPrevented).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(updateConcert).toHaveBeenCalledTimes(1));
+    const savedUnload = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(savedUnload);
+    expect(savedUnload.defaultPrevented).toBe(false);
+
+    fireEvent.click(screen.getByRole("link", { name: "ホーム" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band"));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("does not block the navigation after deleting a dirty concert edit", async () => {
+    const deleteConcert = vi.fn(async () => null);
+    const { router } = renderConcertEdit({ deleteConcert });
+    await screen.findByLabelText("公演名");
+    fireEvent.change(screen.getByLabelText("公演名"), { target: { value: "Unsaved Live" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "公演を削除" }));
+    fireEvent.click(screen.getByRole("button", { name: "削除する" }));
+    await waitFor(() => expect(deleteConcert).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/groups/band/concerts"));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 });
