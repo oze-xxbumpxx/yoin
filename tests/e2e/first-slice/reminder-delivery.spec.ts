@@ -132,17 +132,12 @@ async function createConcertThroughScreen(page: Page, groupId: string, title: st
   await row.getByLabel("開場").fill("17:30");
   await row.getByLabel("開演").fill("18:00");
   await row.getByLabel("公演の公式サイトのURL").fill("https://example.invalid/concert");
-  if ((await row.getByLabel("会場名").count()) === 0) {
-    await row.getByLabel("会場").selectOption("new");
+  await row.getByRole("combobox", { name: "会場" }).fill(`E2E通知ホール ${title}`);
+  if ((await row.getByLabel("最寄り駅").count()) === 0) {
+    await row.getByRole("button", { name: "＋ 最寄り駅とメモを足す" }).click();
   }
-  await row.getByLabel("会場名").fill("E2E通知ホール");
   await row.getByLabel("最寄り駅").fill("E2E通知駅");
-  if ((await row.getByLabel("アーティスト名").count()) === 0) {
-    await row.getByRole("button", { name: "アーティストを追加" }).click();
-  }
-  const inputMethod = row.getByLabel("入力方法");
-  if ((await inputMethod.count()) > 0) await inputMethod.selectOption("new");
-  await row.getByLabel("アーティスト名").fill("E2E通知アーティスト");
+  await row.getByRole("combobox", { name: "アーティスト名" }).fill("E2E通知アーティスト");
   await page.getByRole("button", { name: "公演を確定する" }).click();
   await expect(page).toHaveURL(new RegExp(`/groups/${groupId}/concerts/[0-9a-f-]+$`, "u"), { timeout: 15_000 });
   await expect(page.getByRole("heading", { name: title })).toBeVisible();

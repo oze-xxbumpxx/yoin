@@ -49,12 +49,12 @@ async function fillConcertDraft(page: Page, title: string): Promise<void> {
   await row.getByLabel("開場").fill("18:30");
   await row.getByLabel("開演").fill("18:00");
   await row.getByLabel("公演の公式サイトのURL").fill("https://example.invalid/concert");
-  await row.getByLabel("会場").selectOption("new");
-  await row.getByLabel("会場名").fill("E2E時刻ホール");
+  await row.getByRole("combobox", { name: "会場" }).fill(`E2E時刻ホール ${title}`);
+  if ((await row.getByLabel("最寄り駅").count()) === 0) {
+    await row.getByRole("button", { name: "＋ 最寄り駅とメモを足す" }).click();
+  }
   await row.getByLabel("最寄り駅").fill("E2E時刻駅");
-  await row.getByRole("button", { name: "アーティストを追加" }).click();
-  await row.getByLabel("入力方法").selectOption("new");
-  await row.getByLabel("アーティスト名").fill("E2E時刻アーティスト");
+  await row.getByRole("combobox", { name: "アーティスト名" }).fill("E2E時刻アーティスト");
 }
 
 async function captureTopOfScreen(page: Page, name: string): Promise<void> {
@@ -72,8 +72,13 @@ test("公演の追加と編集で、開場が開演より後のまま保存で�
   await page.goto(`${origin}/groups/${groupId}/concert-drafts/new`);
   await expect(page.getByRole("heading", { name: "公演を追加", level: 1 })).toBeVisible();
   await fillConcertDraft(page, title);
-  await page.getByRole("button", { name: "公演を確定する" }).click();
   const draftRow = page.getByRole("region", { name: "公演1", exact: true });
+  const venueInput = draftRow.getByRole("combobox", { name: "会場" });
+  await venueInput.click();
+  await expect(draftRow.getByRole("option", { name: `＋ 「E2E時刻ホール ${title}」を新しく登録` })).toBeVisible();
+  await capturePrScreen(page, "concert-draft-venue-detail");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "公演を確定する" }).click();
   await expect(draftRow.getByText(`公演1の${timeOrderMessage}`)).toBeVisible();
   await expect(draftRow.getByLabel("開場")).toHaveValue("18:30");
   await expect(draftRow.getByLabel("開演")).toHaveValue("18:00");
@@ -84,10 +89,15 @@ test("公演の追加と編集で、開場が開演より後のまま保存で�
   await page.getByRole("button", { name: "公演を確定する" }).click();
   await expect(page).toHaveURL(new RegExp(`/groups/${groupId}/concerts/[0-9a-f-]+$`, "u"));
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  await expect(page.getByText("E2E時刻アーティスト")).toBeVisible();
   const concertUrl = page.url();
 
   await page.goto(`${concertUrl}/edit`);
   await expect(page.getByRole("heading", { name: "公演の編集", level: 1 })).toBeVisible();
+  await page.getByRole("combobox", { name: "会場" }).click();
+  await expect(page.getByRole("option", { name: new RegExp(`E2E時刻ホール ${title}`, "u") })).toBeVisible();
+  await capturePrScreen(page, "concert-edit-venue-suggestions");
+  await page.keyboard.press("Escape");
   await page.getByLabel("開場").fill("19:00");
   await page.getByLabel("開演").fill("18:00");
   await page.getByRole("button", { name: "保存" }).click();

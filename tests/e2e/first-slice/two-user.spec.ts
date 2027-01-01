@@ -111,13 +111,12 @@ async function createPastConcert(page: Page, groupId: string, title: string): Pr
   await row.getByLabel("開場").fill("17:30");
   await row.getByLabel("開演").fill("18:00");
   await row.getByLabel("公演の公式サイトのURL").fill("https://example.invalid/concert");
-  await row.getByLabel("会場").selectOption("new");
-  await row.getByLabel("会場名").fill("E2E参戦ホール");
+  await row.getByRole("combobox", { name: "会場" }).fill(`E2E参戦ホール ${title}`);
+  if ((await row.getByLabel("最寄り駅").count()) === 0) {
+    await row.getByRole("button", { name: "＋ 最寄り駅とメモを足す" }).click();
+  }
   await row.getByLabel("最寄り駅").fill("E2E駅");
-  await row.getByRole("button", { name: "アーティストを追加" }).click();
-  const inputMethod = row.getByLabel("入力方法");
-  if ((await inputMethod.count()) > 0) await inputMethod.selectOption("new");
-  await row.getByLabel("アーティスト名").fill("E2E参戦アーティスト");
+  await row.getByRole("combobox", { name: "アーティスト名" }).fill("E2E参戦アーティスト");
   await page.getByRole("button", { name: "公演を確定する" }).click();
   await expect(page).toHaveURL(new RegExp(`/groups/${groupId}/concerts/[0-9a-f-]+$`, "u"), { timeout: 15_000 });
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
@@ -588,8 +587,8 @@ test("CX-01: ツアーと2公演を確定し、会場の変更ありが開いた
   await flow.member.page.getByRole("link", { name: "編集" }).click();
   await expect(flow.member.page.getByRole("heading", { name: "公演の編集" })).toBeVisible();
   const concertEditor = flow.member.page.getByRole("region", { name: "公演", exact: true });
-  await concertEditor.getByLabel("会場").selectOption("new");
-  await concertEditor.getByLabel("新しい会場名").fill(`E2E直した会場 ${japanDateInput(0)}`);
+  await concertEditor.getByRole("combobox", { name: "会場" }).fill(`E2E直した会場 ${japanDateInput(0)}`);
+  await concertEditor.getByRole("button", { name: "＋ 最寄り駅とメモを足す" }).click();
   await concertEditor.getByLabel("最寄り駅").fill("E2E変更駅");
   const concertSaved = flow.member.page.waitForResponse((response) =>
     response.request().method() === "PATCH" && response.url().includes("/concerts/") && response.status() === 200
