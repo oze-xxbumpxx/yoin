@@ -32,27 +32,28 @@ function localD1(project: string, command: string[]): string {
   const config = join(project, ".yoin-wrangler-local.json");
   const env = localVoidEnv();
   writeFileSync(config, JSON.stringify(worker));
-  const run = (): string => execFileSync(
-    process.execPath,
-    [
-      join(nodeModules, "wrangler", "bin", "wrangler.js"),
-      "d1",
-      ...command,
-      "--config",
-      config,
-      "--env-file",
-      devNull,
-      "--local",
-      "--persist-to",
-      d1PersistRoot(project),
-    ],
-    {
-      cwd: project,
-      env: { PATH: process.env.PATH, HOME: env.TMPDIR, ...env },
-      encoding: "utf8",
-      timeout: 30_000,
-    },
-  );
+  const run = (): string =>
+    execFileSync(
+      process.execPath,
+      [
+        join(nodeModules, "wrangler", "bin", "wrangler.js"),
+        "d1",
+        ...command,
+        "--config",
+        config,
+        "--env-file",
+        devNull,
+        "--local",
+        "--persist-to",
+        d1PersistRoot(project),
+      ],
+      {
+        cwd: project,
+        env: { PATH: process.env.PATH, HOME: env.TMPDIR, ...env },
+        encoding: "utf8",
+        timeout: 30_000,
+      },
+    );
   // 起動中の開発サーバーが手元のD1を書いているあいだは、SQLITE_BUSYで断られる。断られた文は実行されていない。
   for (let attempt = 1; ; attempt += 1) {
     try {
@@ -60,7 +61,12 @@ function localD1(project: string, command: string[]): string {
     } catch (error) {
       const output = `${(error as { stderr?: string }).stderr ?? ""}${(error as { stdout?: string }).stdout ?? ""}`;
       if (attempt >= 5 || !output.includes("SQLITE_BUSY")) throw error;
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200 * attempt);
+      Atomics.wait(
+        new Int32Array(new SharedArrayBuffer(4)),
+        0,
+        0,
+        200 * attempt,
+      );
     }
   }
 }
