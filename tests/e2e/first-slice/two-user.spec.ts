@@ -406,6 +406,14 @@ test("X01: オーナーと2人目が公演と申込を受取済みまで進め�
   await expect(flow.member.page.getByRole("region", { name: "次にすること" }).getByText("結果発表")).toBeVisible();
   await captureMobilePrScreen(flow.member.page, "home-next");
 
+  await flow.owner.page.goto(`${origin}/groups/${flow.groupId}`);
+  await expect(flow.owner.page.getByRole("heading", { name: flow.groupName })).toBeVisible();
+  const companionApplications = flow.owner.page.getByRole("region", { name: "仲間の申込" });
+  await expect(companionApplications).toBeVisible();
+  await expect(companionApplications.getByText(flow.firstSaleName)).toBeVisible();
+  await expect(companionApplications.getByText(flow.memberName)).toBeVisible();
+  await captureMobilePrScreen(flow.owner.page, "home-companion-applications");
+
   const concertId = flow.concertUrl.split("/concerts/")[1];
   if (concertId === undefined) throw new Error("concert id is missing");
   const expiredSaleName = `E2E期限切れ ${japanDateInput(7)}`;
@@ -415,6 +423,12 @@ test("X01: オーナーと2人目が公演と申込を受取済みまで進め�
     paymentDeadline: Date.now() + 2_000,
   });
   await delay(2_100);
+
+  await flow.member.page.goto(`${origin}/groups/${flow.groupId}`);
+  const overdueActions = flow.member.page.getByRole("region", { name: "次にすること" });
+  await expect(overdueActions.getByText(expiredSaleName)).toBeVisible();
+  await expect(overdueActions.getByText("過ぎました")).toBeVisible();
+  await captureMobilePrScreen(flow.member.page, "home-overdue-action");
 
   await flow.member.page.goto(applicationUrl);
   await expect(flow.member.page.getByRole("heading", { name: "チケット申込" })).toBeVisible();
@@ -444,6 +458,7 @@ test("X01: オーナーと2人目が公演と申込を受取済みまで進め�
   await expect(flow.member.page.getByRole("heading", { name: "チケット申込" })).toBeVisible();
   await expect(flow.member.page.getByRole("region", { name: "申込の内容" }).getByText("期限切れ", { exact: true })).toBeVisible();
   await expect(flow.member.page.getByRole("list", { name: "申込の段階" })).toHaveCount(0);
+  await expect(flow.member.page.getByRole("region", { name: "次にすること" })).toHaveCount(0);
   await expect(flow.member.page.getByRole("alert")).toContainText("入金期限を過ぎています");
   await capturePrScreen(flow.member.page, "ticket-state-expired");
   if (memberViewport !== null) await flow.member.page.setViewportSize(memberViewport);
