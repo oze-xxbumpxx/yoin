@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryRouter, MemoryRouter, Route, RouterProvider, Routes } from "react-router";
 import { AccountProvider } from "../src/app/account-provider";
 import { appQueryKeys } from "../src/app/app-cache";
-import { ConcertTicket } from "../src/app/concert-ticket";
 import { contrastRatio, defaultConcertColor, formatShelfDate, isJapanDateBeforeToday, isJapanDateTodayOrBefore, pastConcertFade, shade, ticketTextColor } from "../src/app/concert-utils";
 import { GroupHome } from "../src/app/home";
 import { memberColor, memberRingGradient } from "../src/app/member-color";
@@ -224,10 +223,6 @@ describe("W04 ticket application screen privacy and seat selection", () => {
       const view = renderWithAccount(`/groups/g/ticket-applications/${value.id}`, "/groups/:groupId/ticket-applications/:applicationId", <TicketApplicationScreen />, api);
       const summary = await screen.findByRole("region", { name: "申込の内容" });
       expect(within(summary).getByText(entry.label)).toBeTruthy();
-      expect(document.querySelector(".concert-ticket")).toBeNull();
-      expect(document.querySelector("[data-status-stamp]")).toBeNull();
-      expect(document.querySelector(".ticket-barcode")).toBeNull();
-
       const progress = screen.queryByLabelText("申込の段階");
       if (!entry.progress) {
         expect(progress).toBeNull();
@@ -1668,27 +1663,5 @@ describe("H11 ticket color contrast", () => {
     const afterNewYear = Date.parse("2026-12-31T15:00:00.000Z");
     expect(formatShelfDate("2026-12-24", beforeNewYear)).toBe("12.24");
     expect(formatShelfDate("2026-12-24", afterNewYear)).toBe("2026.12.24");
-  });
-
-  it("uses a Japanese members label for the screen-reader-only ticket count", () => {
-    render(<ConcertTicket concert={concert} membersCount={3} />);
-
-    expect(screen.getByText("メンバー")).toBeTruthy();
-    expect(screen.getByText("3人")).toBeTruthy();
-  });
-
-  it("uses the dark-scheme stub color when the device is dark and the original color when light", async () => {
-    const { container, unmount } = render(<ConcertTicket concert={concert} />);
-    await waitFor(() => expect(container.querySelector("section")?.getAttribute("style")).toContain("--ticket-stub: #9f144b"));
-    expect(container.querySelector("section")?.getAttribute("style")).toContain("--ticket-light: #d15284");
-    unmount();
-    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
-      matches: false,
-      media: query,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-    })) as unknown as typeof window.matchMedia;
-    const light = render(<ConcertTicket concert={concert} />);
-    await waitFor(() => expect(light.container.querySelector("section")?.getAttribute("style")).toContain("--ticket-ink: #FFFFFF"));
   });
 });

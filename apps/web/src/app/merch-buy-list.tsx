@@ -90,7 +90,7 @@ function ItemImage({ item, imagePaused }: { item: MerchPurchaseItem; imagePaused
   }
   if (imagePaused) {
     return (
-      <div className="grid size-14 shrink-0 place-items-center rounded-xl bg-secondary px-1 text-center text-[10px] font-bold leading-tight text-muted-foreground">
+      <div className="grid size-14 shrink-0 place-items-center rounded-xl bg-secondary px-1 text-center text-[11.5px] font-bold leading-tight text-muted-foreground">
         {merchImagesPausedMessage()}
       </div>
     );
@@ -214,9 +214,9 @@ function MerchBuyListContent() {
 
   let content: ReactNode;
   if (api === null || listQuery.isPending || purchasesQuery.isPending) {
-    content = <p className="text-sm text-muted-foreground">読み込んでいます。</p>;
+    content = <p className="text-[15px] text-muted-foreground">読み込んでいます。</p>;
   } else if (listQuery.data === undefined || purchasesQuery.data === undefined) {
-    content = loadFailure ?? <p className="text-sm text-muted-foreground">読み込んでいます。</p>;
+    content = loadFailure ?? <p className="text-[15px] text-muted-foreground">読み込んでいます。</p>;
   } else if (purchasesQuery.data.items.length === 0) {
     content = <>{loadFailure}<EmptyBuyList /></>;
   } else {

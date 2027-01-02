@@ -494,13 +494,13 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
           {venueChoice === null && venueName.trim() !== "" && <>
             <p className={detailClass}>新しい会場</p>
             {!venueDetailsOpen && newVenueStation === "" && newVenueMemo === "" && <button type="button" className="min-h-11 font-bold text-accent-ink disabled:pointer-events-none disabled:opacity-50" disabled={venueCreatePending} onClick={() => setVenueDetailsOpen(true)}>＋ 最寄り駅とメモを足す</button>}
-            {(venueDetailsOpen || newVenueStation !== "" || newVenueMemo !== "") && <div className="space-y-3 rounded-xl bg-secondary p-3">
+            {(venueDetailsOpen || newVenueStation !== "" || newVenueMemo !== "") && <div className="space-y-3 border-t border-border/20 pt-3">
               <label className={labelClass}>最寄り駅<input className={fieldClass} value={newVenueStation} maxLength={200} disabled={venueCreatePending} onChange={(event) => setNewVenueStation(event.currentTarget.value)} /></label>
               <label className={labelClass}>会場メモ<input className={fieldClass} value={newVenueMemo} maxLength={1000} disabled={venueCreatePending} onChange={(event) => setNewVenueMemo(event.currentTarget.value)} /></label>
             </div>}
           </>}
           <section className="space-y-3" aria-labelledby="edit-concert-artists">
-            <h3 id="edit-concert-artists" className="text-[13px] font-bold">出演順のアーティスト</h3>
+            <h2 id="edit-concert-artists" className="text-[13px] font-bold">出演順のアーティスト</h2>
             {artistEntries.length === 0 && <p className={detailClass}>アーティストは、まだ選んでいません。</p>}
             {artistEntries.map((entry, index) => {
               const name = editArtistEntryName(entry, artists, concert.artists);
@@ -759,7 +759,7 @@ function VenueCard({ venue, onSave, onDelete, onDirtyChange }: {
     setEditing(false);
   }
 
-  return <li className="rounded-xl bg-secondary p-3">
+  return <li className="border-t border-border/20 pt-3 first:border-t-0 first:pt-0">
     <div className="flex items-center justify-between gap-3">
       <div className="min-w-0">
         <p className="font-bold wrap-anywhere">{venue.name}</p>
@@ -818,7 +818,7 @@ function ArtistCard({ artist, onSave, onDelete, onDirtyChange }: {
     setEditing(false);
   }
 
-  return <li className="rounded-xl bg-secondary p-3">
+  return <li className="border-t border-border/20 pt-3 first:border-t-0 first:pt-0">
     <div className="flex items-center justify-between gap-3">
       <div className="flex min-w-0 items-center gap-2">
         <span aria-hidden="true" className="size-4 shrink-0 rounded-full" style={{ backgroundColor: artist.color }} />

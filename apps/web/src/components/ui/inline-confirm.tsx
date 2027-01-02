@@ -6,12 +6,13 @@ import { Button } from "./button";
  * 元に戻せない操作の前に、その場で確かめる区画。
  * 開いたときは「やめる」に焦点を置く。続けて押しても消えないようにするため。
  */
-export function InlineConfirm({ message, confirmLabel, pending, pendingLabel, disabled = false, onCancel, onConfirm }: {
+export function InlineConfirm({ message, confirmLabel, pending, pendingLabel, disabled = false, flat = false, onCancel, onConfirm }: {
   message: string;
   confirmLabel: string;
   pending: boolean;
   pendingLabel: ReactNode;
   disabled?: boolean;
+  flat?: boolean;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
@@ -23,7 +24,7 @@ export function InlineConfirm({ message, confirmLabel, pending, pendingLabel, di
     panel.current?.scrollIntoView?.({ block: "nearest" });
   }, []);
   return (
-    <div ref={panel} role="group" aria-label={message} className="w-full scroll-mb-28 space-y-3 rounded-xl bg-secondary p-3 text-left">
+    <div ref={panel} role="group" aria-label={message} className={`w-full scroll-mb-28 space-y-3 text-left ${flat ? "mt-2 border-t border-border/20 pt-3" : "rounded-xl bg-secondary p-3"}`}>
       <p className="text-[13px]">{message}</p>
       <div className="grid grid-cols-2 gap-3">
         <Button ref={cancel} type="button" variant="outline" disabled={pending} onClick={onCancel}>やめる</Button>

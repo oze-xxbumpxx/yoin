@@ -129,7 +129,7 @@ function RequestedMerchRow({ item, imagesPaused, showDivider }: { item: MerchReq
           </div>
         </div>
         <div className="grid shrink-0 justify-items-end gap-2">
-          <p className="whitespace-nowrap font-latin text-[16px] font-bold">{formatMerchAmount(item.amount)}</p>
+          <p className="whitespace-nowrap font-latin text-[15px] font-bold">{formatMerchAmount(item.amount)}</p>
           <StatusBadge tone={purchaseStatusTone(item.purchaseStatus)}>{purchaseStatusLabel(item.purchaseStatus)}</StatusBadge>
         </div>
       </div>

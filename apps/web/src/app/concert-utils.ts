@@ -95,12 +95,6 @@ export function formatShelfDate(date: string, now = Date.now()) {
   return date.slice(0, 4) === japanDateString(now).slice(0, 4) ? full.slice(5) : full;
 }
 
-export function ticketSerial(id: string, date: string) {
-  const monthDay = `${date.slice(5, 7)}${date.slice(8, 10)}`;
-  const suffix = (Number.parseInt(id.replaceAll("-", "").slice(-4), 16) % 10_000).toString().padStart(4, "0");
-  return `${monthDay}-${suffix}`;
-}
-
 export function concertWeekday(date: string) {
   const parsed = new Date(Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10))));
   return ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"][parsed.getUTCDay()];

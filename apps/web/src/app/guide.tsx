@@ -107,7 +107,7 @@ function TicketArt() {
           <GuideStepBadge number={3} className="absolute -right-2 -top-2" />
         </span>
       </div>
-      <ol className="mt-4 grid grid-cols-4 gap-1 text-center text-[10px] leading-4 text-muted-foreground">
+      <ol className="mt-4 grid grid-cols-4 gap-1 text-center text-[11.5px] leading-4 text-muted-foreground">
         {stages.map((stage, index) => (
           <li key={stage}>
             <span className={`guide-ticket-step ${index < 2 ? "guide-ticket-step-done" : ""}`} />

@@ -160,7 +160,7 @@ function PushDevicesContent() {
                     <button
                       type="button"
                       aria-label={`${subscription.label}を外す`}
-                      className="min-h-11 shrink-0 rounded-full px-3 text-[14px] font-bold text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
+                      className="min-h-11 shrink-0 rounded-full px-3 text-[13px] font-bold text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
                       disabled={action.pending || removePending}
                       onClick={() => openRemoveConfirm(subscription)}
                     >外す</button>

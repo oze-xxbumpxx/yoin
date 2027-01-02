@@ -518,7 +518,7 @@ function ConcertOverview({ concert, daysRemaining, seat }: { concert: ConcertDet
             {artist.name}
           </li>)}
         </ul>}
-        {hasTourInformation && tour !== null && <div className="rounded-xl bg-secondary p-4">
+        {hasTourInformation && tour !== null && <div className="border-t border-border/20 pt-3">
           <p className={detailClass}>ツアー</p>
           <p className="mt-1 font-bold wrap-anywhere">{tour.name}</p>
           {merchSalesInfo !== null && <p className="mt-2 text-[13px]">グッズ販売: {merchSalesInfo}</p>}

@@ -280,7 +280,7 @@ function QuantityStepper({ quantityInput, error, pending, onChange, onSave, onDe
       {error !== null && <p id="merch-quantity-error" role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-[13px] text-destructive">{error}</p>}
       <Button type="button" className="w-full" disabled={pending} onClick={onSave}>数を保存</Button>
       <div className="text-center">
-        <button type="button" disabled={pending || !canDelete} onClick={onDelete} className="min-h-11 rounded-full px-2 text-[14px] font-bold text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50">欲しい数を削除</button>
+        <button type="button" disabled={pending || !canDelete} onClick={onDelete} className="min-h-11 rounded-full px-2 text-[13px] font-bold text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50">欲しい数を削除</button>
       </div>
     </section>
   );
@@ -339,7 +339,7 @@ function DeleteConfirmation({ text, pending, onCancel, onConfirm }: {
     <div role="alertdialog" aria-labelledby="merch-delete-title" aria-describedby="merch-delete-description" className="space-y-4 py-2">
       <div>
         <h3 id="merch-delete-title" className="text-lg font-bold">この品目を削除しますか。</h3>
-        <p id="merch-delete-description" className="mt-2 text-[14px] leading-6 text-muted-foreground">{text}</p>
+        <p id="merch-delete-description" className="mt-2 text-[15px] leading-6 text-muted-foreground">{text}</p>
       </div>
       <div className="grid grid-cols-2 gap-3">
         <Button type="button" variant="outline" disabled={pending} onClick={onCancel}>やめる</Button>
@@ -713,7 +713,7 @@ function MerchItemSheet({ open, item, members, imagesPaused, pending, pendingAct
                 onSaveItem={onSaveItem}
               />
               <div className="border-t border-border pt-4 text-center">
-                <button type="button" disabled={pending} onClick={startDelete} className="min-h-11 rounded-full px-2 text-[14px] font-bold text-destructive focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50">
+                <button type="button" disabled={pending} onClick={startDelete} className="min-h-11 rounded-full px-2 text-[13px] font-bold text-destructive focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50">
                   品目を削除
                 </button>
               </div>
@@ -959,6 +959,7 @@ export function MerchList() {
                     </button>
                     {confirmingDraftId === draft.id && (
                       <InlineConfirm
+                        flat
                         message={`「${draft.name}」の下書きが消えます。元に戻せません。`}
                         confirmLabel="下書きを削除"
                         pending={pendingAction === "draft"}

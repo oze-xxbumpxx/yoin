@@ -202,7 +202,7 @@ function FaqQuestion({ item }: { item: FaqItem }) {
           <path d="m6 9 6 6 6-6" />
         </svg>
       </summary>
-      <div className="space-y-3 px-4 pb-4 text-[14px] leading-6 text-muted-foreground">
+      <div className="space-y-3 px-4 pb-4 text-[15px] leading-6 text-muted-foreground">
         {item.answer.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
       </div>
     </details>

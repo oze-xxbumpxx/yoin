@@ -531,7 +531,7 @@ function AttendanceRecordForm({ groupId, attendance, concert, members, companion
                     className={`flex min-h-11 items-center gap-2 rounded-full px-3 py-2 text-[13px] font-bold focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50 ${selected ? "bg-accent-soft outline-2 outline-accent" : "bg-secondary"}`}
                     onClick={() => toggleMember(member)}
                   >
-                    <InitialAvatar name={member.displayName} color={memberColor(member.userId)} className="size-5 text-[10px]" />
+                    <InitialAvatar name={member.displayName} color={memberColor(member.userId)} className="size-5 text-[11.5px]" />
                     {member.displayName}
                     {selected && <span aria-hidden="true" className="text-accent-ink">✓</span>}
                   </button>

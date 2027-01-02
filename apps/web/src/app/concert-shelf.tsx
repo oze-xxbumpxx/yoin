@@ -21,7 +21,7 @@ function AttendanceCards({ attendances, groupId }: {
           className="block overflow-hidden rounded-[14px] bg-card focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
           <ConcertArt artistColor={attendance.artistColor ?? defaultConcertColor} shape="card" overlay fade={pastConcertFade(attendance.date)} className="aspect-auto h-16">
             <div className="flex size-full items-end px-3 pb-2">
-              <p className="min-w-0 truncate font-latin text-sm font-bold text-white">{attendance.title}</p>
+              <p className="min-w-0 truncate font-latin text-[13px] font-bold text-white">{attendance.title}</p>
             </div>
           </ConcertArt>
           <div className="flex min-h-9 items-center justify-between gap-2 px-3 text-xs font-bold">

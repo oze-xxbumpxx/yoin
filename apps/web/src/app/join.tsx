@@ -147,7 +147,7 @@ function InviteJoin({ token, search }: { token: string; search: string }) {
             </div>
           )}
           <Button className="w-full" type="submit" aria-busy={action.pendingAction === "accept"} disabled={action.pending}>{action.pendingAction === "accept" ? <ActionProgress>参加しています</ActionProgress> : "参加する"}</Button>
-          <p className="text-center text-[14px] leading-7 text-muted-foreground">
+          <p className="text-center text-[13px] leading-7 text-muted-foreground">
             参加すると、
             <button type="button" onClick={() => openLegalDocument("terms")} className="rounded px-1 py-2 -my-2 font-bold text-accent-ink underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">利用規約</button>
             と
