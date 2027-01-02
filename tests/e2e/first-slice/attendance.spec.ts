@@ -182,7 +182,8 @@ test("AX-01: 2人で参戦と同行者の知らせを通し、参戦の画面を
 
   await pressAttendance(ownerPage, futureUrl, futureTitle, "行く");
   await memberPage.goto(futureUrl);
-  await expect(memberPage.getByRole("heading", { name: futureTitle })).toBeVisible();
+  // 公演名は公演の読み込みが終わるまで出ない。確認が5秒を超えると既定の待ちでは足りない。
+  await expect(memberPage.getByRole("heading", { name: futureTitle })).toBeVisible({ timeout: 15_000 });
   await expect(memberPage.getByText("1人が行く")).toBeVisible();
   await captureMobilePrScreen(memberPage, "attendance-e2e-future-concert");
 

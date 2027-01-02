@@ -135,10 +135,12 @@ test("TX-02: S-23で最後の端末を外し、空の状態とホームの通知
   expect(rows[0]?.results[0]?.count).toBe(0);
 
   await page.goto(`${origin}/groups/${seededOwner.groupId}`);
+  // グループ名は案内の確認が終わる前にも出る。通知の導線は読み込みが終わってから出る。
   await expect(
     page.getByRole("heading", { name: "E2E通知削除グループ" }),
-  ).toBeVisible();
+  ).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("読み込んでいます。")).toHaveCount(0, { timeout: 15_000 });
   await expect(
     page.getByRole("link", { name: /通知先が未登録です/u }),
-  ).toBeVisible();
+  ).toBeVisible({ timeout: 15_000 });
 });

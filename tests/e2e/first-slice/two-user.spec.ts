@@ -724,6 +724,11 @@ test("MVP1-01: 当日の公演にTODAYと本日が出て、公演画面が375px�
     for (const screen of screens) {
       await page.goto(screen.url);
       await expect(page.getByRole("heading", { name: screen.heading, exact: screen.heading === "公演" })).toBeVisible();
+      // 見出しは読み込み中にも出る画面がある。中身が載る前に測ると、あとから伸びた本文がナビに隠れる。
+      await expect(page.getByText("読み込んでいます。")).toHaveCount(0, { timeout: 15_000 });
+      if (screen.heading === "公演") {
+        await expect(page.getByRole("link", { name: new RegExp(title, "u") })).toBeVisible({ timeout: 15_000 });
+      }
       await expectMvp1MobileLayout(page, width);
     }
   }
