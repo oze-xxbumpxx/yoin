@@ -108,7 +108,7 @@ describe("CC13 setlist screen", () => {
     expect(screen.queryByLabelText("1曲目の曲名")).toBeNull();
     expect(screen.queryByLabelText("貼り付け文")).toBeNull();
     expect(screen.getByRole("status").textContent).toBe("保存しました");
-    expect(document.activeElement).toBe(editButton);
+    await waitFor(() => expect(document.activeElement).toBe(editButton));
   });
 
   it("stays in edit when pasted text is not added before saving", async () => {
