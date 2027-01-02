@@ -372,17 +372,20 @@ async function expectRemainingMemberScreens(scenario: ErasureScenario): Promise<
   const ownerPage = scenario.owner.page;
 
   await ownerPage.goto(`${origin}/groups/${scenario.groupId}/concerts/${scenario.futureConcertId}`);
-  await expect(ownerPage.getByRole("heading", { name: scenario.futureConcertTitle })).toBeVisible();
+  // ログイン確認と公演の読み込みが終わるまで見出しは出ない。確認が5秒を超えると既定の待ちでは足りない。
+  await expect(ownerPage.getByRole("heading", { name: scenario.futureConcertTitle })).toBeVisible({ timeout: 15_000 });
   await expect(ownerPage.getByText(scenario.ownerSaleName, { exact: true })).toBeVisible();
   await expect(ownerPage.getByText(scenario.memberSaleName, { exact: true })).toHaveCount(0);
 
   await ownerPage.goto(`${origin}/groups/${scenario.groupId}/ticket-applications/${scenario.ownerApplicationId}`);
-  await expect(ownerPage.getByRole("heading", { name: "チケット申込" })).toBeVisible();
+  await expect(ownerPage.getByRole("heading", { name: "チケット申込" })).toBeVisible({ timeout: 15_000 });
   await expect(ownerPage.getByText("2枚・自分")).toBeVisible();
   await expect(ownerPage.getByText(scenario.memberName, { exact: true })).toHaveCount(0);
 
   await ownerPage.goto(`${origin}/groups/${scenario.groupId}/concerts/${scenario.futureConcertId}/merch`);
-  await expect(ownerPage.getByRole("heading", { name: "グッズ", exact: true })).toBeVisible();
+  await expect(ownerPage.getByRole("heading", { name: "グッズ", exact: true })).toBeVisible({ timeout: 15_000 });
+  // 見出しは読み込み中にも出る。品目は読み込みが終わってから出る。
+  await expect(ownerPage.getByText("読み込んでいます。")).toHaveCount(0, { timeout: 15_000 });
   const imageRow = ownerPage.getByRole("listitem").filter({ hasText: scenario.imageItemName });
   await expect(imageRow).toContainText("欲しい数 1");
   await expect(imageRow).toContainText("担当未定");
@@ -391,12 +394,13 @@ async function expectRemainingMemberScreens(scenario: ErasureScenario): Promise<
   await expect(plainRow).toContainText(`担当 ${scenario.ownerName}`);
 
   await ownerPage.goto(`${origin}/groups/${scenario.groupId}/concerts/${scenario.futureConcertId}/merch/requested`);
-  await expect(ownerPage.getByRole("heading", { name: "頼んだ物", exact: true })).toBeVisible();
+  await expect(ownerPage.getByRole("heading", { name: "頼んだ物", exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(ownerPage.getByText("読み込んでいます。")).toHaveCount(0, { timeout: 15_000 });
   await expect(ownerPage.getByText(scenario.imageItemName, { exact: true })).toBeVisible();
   await expect(ownerPage.getByText(scenario.plainItemName, { exact: true })).toBeVisible();
 
   await ownerPage.goto(`${origin}/groups/${scenario.groupId}/concerts/${scenario.pastConcertId}`);
-  await expect(ownerPage.getByRole("heading", { name: scenario.pastConcertTitle })).toBeVisible();
+  await expect(ownerPage.getByRole("heading", { name: scenario.pastConcertTitle })).toBeVisible({ timeout: 15_000 });
   const ownerRecord = ownerPage.getByRole("listitem").filter({ hasText: scenario.ownerName });
   await expect(ownerRecord).toContainText("同行者");
   await expect(ownerRecord).toContainText("ほか1人");

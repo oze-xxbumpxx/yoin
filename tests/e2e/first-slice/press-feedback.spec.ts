@@ -141,7 +141,9 @@ test("形ごとの反応が出て、札の端を押してもクリックが届�
   const homeUrl = `${origin}/groups/${seeded.groupId}`;
 
   await page.goto(homeUrl);
-  await expect(page.getByRole("heading", { name: groupName })).toBeVisible();
+  // グループ名は案内の確認が終わる前にも出る。次の公演の札は読み込みが終わってから出る。
+  await expect(page.getByRole("heading", { name: groupName })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("読み込んでいます。")).toHaveCount(0, { timeout: 15_000 });
   const card = page.getByRole("link", { name: new RegExp(`次の公演 ${concertTitle}`, "u") });
   await holdPress(page, card, true);
   await expect(card).toHaveAttribute("data-tapped-kind", "filled");
@@ -154,9 +156,12 @@ test("形ごとの反応が出て、札の端を押してもクリックが届�
   await expect(back).toHaveAttribute("data-tapped-kind", "icon");
   await capturePrScreen(page, "press-feedback-icon");
   await page.mouse.up();
-  await expect(page.getByRole("heading", { name: groupName })).toBeVisible();
+  await expect(page.getByRole("heading", { name: groupName })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("読み込んでいます。")).toHaveCount(0, { timeout: 15_000 });
 
   await page.goto(homeUrl);
+  await expect(page.getByRole("heading", { name: groupName })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("読み込んでいます。")).toHaveCount(0, { timeout: 15_000 });
   const textLink = page.getByRole("link", { name: "公演一覧 ›" });
   await holdPress(page, textLink);
   await expect(textLink).toHaveAttribute("data-tapped-kind", "text");
@@ -184,6 +189,7 @@ test("形ごとの反応が出て、札の端を押してもクリックが届�
 
   await page.goto(`${origin}/groups/${seeded.groupId}/concerts/${concert}/edit`);
   await expect(page.getByRole("heading", { name: "公演の編集", level: 1 })).toBeVisible();
+  await expect(page.getByText("読み込んでいます。")).toHaveCount(0, { timeout: 15_000 });
   const summary = page.locator("summary", { hasText: "会場の一覧を編集" });
   await holdPress(page, summary);
   await expect(summary).toHaveAttribute("data-tapped-kind", "row");
@@ -191,6 +197,7 @@ test("形ごとの反応が出て、札の端を押してもクリックが届�
 
   await page.goto(`${origin}/groups/${seeded.groupId}/concert-drafts/new`);
   await expect(page.getByRole("heading", { name: "公演を追加", level: 1 })).toBeVisible();
+  await expect(page.getByText("読み込んでいます。")).toHaveCount(0, { timeout: 15_000 });
   const titleField = page.getByLabel("公演名").first();
   await titleField.click();
   await expect(titleField).toBeFocused();
@@ -212,6 +219,8 @@ test("形ごとの反応が出て、札の端を押してもクリックが届�
 
   await page.goto(`${origin}/groups/${seeded.groupId}/ticket-applications/new?concertId=${concert}`);
   await expect(page.getByRole("heading", { name: "申込を追加", level: 1 })).toBeVisible();
+  // 見出しは読み込み中にも出る。発券の選択は読み込みが終わってから出る。
+  await expect(page.getByText("読み込んでいます。")).toHaveCount(0, { timeout: 15_000 });
   const pickupChoice = page.getByRole("radio", { name: "コンビニ発券" });
   await pickupChoice.evaluate((element) => element.scrollIntoView({ block: "center" }));
   await holdPress(page, pickupChoice);
