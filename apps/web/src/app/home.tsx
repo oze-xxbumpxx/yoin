@@ -399,7 +399,7 @@ function NextActionRow({ action, nearest, now, showApplicant }: { action: NextTi
             {action.application.saleName ?? "受付名なし"}・{status}{showApplicant ? `・${action.application.applicantDisplayName}` : ""}
           </span>
         </span>
-        <span className="shrink-0 whitespace-nowrap text-right font-latin text-sm font-bold leading-5">
+        <span className="shrink-0 whitespace-nowrap text-right font-latin text-[13px] font-bold leading-5">
           <time dateTime={action.at} className={nearest ? "text-accent-ink" : undefined}>{formatJapanShortDateTime(action.at)}</time>
           {note !== null && <span className={`block text-[11px] ${nearest ? "text-accent-ink" : "text-muted-foreground"}`}>{note}</span>}
         </span>

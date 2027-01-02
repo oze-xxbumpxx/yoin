@@ -173,7 +173,7 @@ function LegalBlockView({ block, blockIndex, operator, onOpenPrivacy }: {
     {block.rows.map((row, rowIndex) => {
       const title = row[0] ?? "";
       return <section data-legal-table-card="" key={`${rowIndex}-${title}`} className="rounded-2xl bg-card p-4">
-        <h3 className="text-[18px] font-bold leading-6"><span className="sr-only">{`${block.headers[0] ?? ""}：`}</span>{renderInline(title, operator, `${keyPrefix}-row-${rowIndex}-title`, onOpenPrivacy)}</h3>
+        <h3 className="text-[15px] font-bold leading-6"><span className="sr-only">{`${block.headers[0] ?? ""}：`}</span>{renderInline(title, operator, `${keyPrefix}-row-${rowIndex}-title`, onOpenPrivacy)}</h3>
         <dl className="mt-3 space-y-3">
           {block.headers.slice(1).map((header, headerIndex) => {
             const value = row[headerIndex + 1] ?? "";

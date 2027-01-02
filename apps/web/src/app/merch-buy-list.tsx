@@ -214,9 +214,9 @@ function MerchBuyListContent() {
 
   let content: ReactNode;
   if (api === null || listQuery.isPending || purchasesQuery.isPending) {
-    content = <p className="text-sm text-muted-foreground">読み込んでいます。</p>;
+    content = <p className="text-[15px] text-muted-foreground">読み込んでいます。</p>;
   } else if (listQuery.data === undefined || purchasesQuery.data === undefined) {
-    content = loadFailure ?? <p className="text-sm text-muted-foreground">読み込んでいます。</p>;
+    content = loadFailure ?? <p className="text-[15px] text-muted-foreground">読み込んでいます。</p>;
   } else if (purchasesQuery.data.items.length === 0) {
     content = <>{loadFailure}<EmptyBuyList /></>;
   } else {

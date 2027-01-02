@@ -576,7 +576,7 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
             {hasMerchBlockers(blockers) && <p>{merchBlockerText(blockers)}</p>}
           </div>
         ) : confirmingConcertDelete ? (
-          <div className="space-y-3 text-left">
+          <div className="space-y-3 rounded-xl bg-secondary p-3">
             <p className="text-[13px]">消えるのは公演1件、アーティストの並び、「変更あり」の印だけです。ツアー、会場、アーティストは残ります。元に戻せません。</p>
             <div className="grid grid-cols-2 gap-3">
               <Button variant="outline" disabled={deleteAction.pending} onClick={() => setConfirmingConcertDelete(false)}>やめる</Button>
