@@ -22,7 +22,7 @@ describe("mutations check version and replay before later validation", () => {
   it("replays an identical ticket create before validating dates", () => {
     const source = read("src/contexts/ticket/ticket-applications.ts");
     const create = source.slice(indexOfOrThrow(source, "async function createApplication"));
-    expect(indexOfOrThrow(create, "existingBeforeCreate"))
+    expect(indexOfOrThrow(create, "status: 200"))
       .toBeLessThan(indexOfOrThrow(create, "throwTicketDateErrors"));
   });
 
@@ -34,10 +34,15 @@ describe("mutations check version and replay before later validation", () => {
   });
 
   it("keeps the concurrent concert time test and the confirm unlock test", () => {
-    expect(read("tests/contexts/catalog/concert-write.test.ts")).toContain("startsAt: \"17:40\"");
+    expect(read("tests/contexts/catalog/concert-write.test.ts"))
+      .toContain('it("rechecks time order inside the write batch when partial time updates overlap"');
     expect(read("apps/web/tests/app/concert-draft.test.tsx"))
-      .toContain("unlocks the rows when a retried confirmation is rejected as invalid input");
+      .toContain('it("unlocks the rows when a retried confirmation is rejected as invalid input"');
     expect(read("apps/web/src/app/concert-draft.tsx")).toContain("setConfirmUncertain(false)");
+    expect(read("tests/contexts/ticket/ticket-applications.test.ts"))
+      .toContain('it("returns stale_version before validating dates in a patch from an old version"');
+    expect(read("tests/contexts/ticket/ticket-applications.test.ts"))
+      .toContain('it("replays an identical create without revalidating dates after time or the concert date changes"');
   });
 
   it("stores only changed attendance draft fields and keeps untouched saved values", () => {
@@ -45,6 +50,6 @@ describe("mutations check version and replay before later validation", () => {
     expect(source).toContain("seat: seat === savedSeat ? null : seat");
     expect(source).toContain("comment: comment === savedComment ? null : comment");
     expect(read("apps/web/tests/app/attendance-record.test.tsx"))
-      .toContain("keeps newly saved values in fields the draft did not change");
+      .toContain('it("keeps newly saved values in fields the draft did not change"');
   });
 });
