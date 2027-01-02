@@ -253,7 +253,7 @@
 | [next-feature/nf-order-rest](../discussions/next-feature.md) | 設計判断 | 参戦記録のあと、残りの機能をどの順で作るか | A）参戦記録、グッズリスト、チケットの残り、グループの管理、仕上げ | 同じ | 2026-12-14 |
 | [prerelease/pr-measure](../discussions/prerelease.md) | 設計判断 | 利用状況の記録が無いまま、公開してよいか | A）記録なしで公開する。数は今ある表から数え、記録はあとで作る | 同じ | 2027-01-02 |
 | [prerelease/pr-android](../discussions/prerelease.md) | アプリの決まり | Androidの確かめは、いつするか | B）Androidを使う仲間1人を最初に招き、一緒に確かめてから残りを招く | 同じ | 2027-01-02 |
-| [prerelease/pr-date](../discussions/prerelease.md) | アプリの決まり | 仲間に招待リンクを送り始める日は、いつにするか | 1月6日（水） | 違う | 2027-01-02 |
+| [prerelease/pr-date](../discussions/prerelease.md) | アプリの決まり | 仲間に招待リンクを送り始める日は、いつにするか | 先行お試しは1月10日（日）ごろに彼女（Android）が触る。公開は1月17日（日）で2人で使い始める。招待リンクは期限が最長7日なので、お試しの前日か当日に発行する。お試しで出た反応から1つ直して公開に臨む。2月末までに家族にも使ってもらい、合わせて5人を目指す | 違う | 2027-01-02 |
 | [press-feedback/prf-style](../discussions/press-feedback.md) | 画面の体験 | 押した時の反応を、どの形にするか | B）枠をやめて、押せる所の形ごとに使い分ける | 同じ | 2026-12-29 |
 | [press-feedback/prf-input](../discussions/press-feedback.md) | 画面の体験 | 入力中の欄の黄色い枠と光も直すか | B）欄の色と項目名は残し、枠を細い1本と淡い光にする | 同じ | 2026-12-29 |
 | [review-measurement/review-measurement](../discussions/review-measurement.md) | 設計判断 | どの方法でレビューの効果を確かめるか | A）修正前後5組を各3回評価し、週次の集計も変更の種類で分ける | 同じ | 2026-12-12 |
