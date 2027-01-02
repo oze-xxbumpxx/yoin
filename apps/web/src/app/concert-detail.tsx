@@ -7,7 +7,7 @@ import { ConcertArt } from "../components/ui/concert-art";
 import { StatusBadge } from "../components/ui/status-badge";
 import type { StatusBadgeTone } from "../components/ui/status-badge";
 import { useAccount } from "./account-provider";
-import { appQueryKeys, removeAttendanceCache } from "./app-cache";
+import { appQueryKeys, queryOrMissing, removeAttendanceCache } from "./app-cache";
 import { concertColor, isJapanDateBeforeToday, pastConcertFade, ticketTextColor } from "./concert-utils";
 import { concertErrorText, useCatalogApi } from "./concert-screen-utils";
 import { HistoryBackButton } from "./history-back-button";
@@ -85,16 +85,13 @@ function ConcertDetailContent() {
     enabled: api !== null && session !== null && groupId !== "" && concertId !== "",
     queryFn: async (): Promise<{ concert: ConcertDetailResponse; applications: TicketApplication[] } | null> => {
       if (api === null) throw new RegistrationError(0, "unauthenticated");
-      try {
+      return queryOrMissing(async () => {
         const [concert, applications] = await Promise.all([
           api.concert(groupId, concertId),
           api.ticketApplications(groupId, { concertId }),
         ]);
         return { concert, applications };
-      } catch (error) {
-        if (isNotFoundError(error)) return null;
-        throw error;
-      }
+      }, isNotFoundError);
     },
   });
   const attendancesQuery = useQuery({
@@ -103,12 +100,7 @@ function ConcertDetailContent() {
     enabled: api !== null && session !== null && groupId !== "" && concertId !== "" && typeof api?.concertAttendances === "function",
     queryFn: async (): Promise<ConcertAttendanceList | null> => {
       if (api === null) throw new RegistrationError(0, "unauthenticated");
-      try {
-        return await api.concertAttendances(groupId, concertId);
-      } catch (error) {
-        if (isNotFoundError(error)) return null;
-        throw error;
-      }
+      return queryOrMissing(() => api.concertAttendances(groupId, concertId), isNotFoundError);
     },
   });
   const merchSummaryQuery = useQuery({

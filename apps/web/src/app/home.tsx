@@ -6,7 +6,7 @@ import { ConcertArt } from "../components/ui/concert-art";
 import { EmptyState } from "../components/ui/empty-state";
 import { StatusBadge } from "../components/ui/status-badge";
 import { useAccount } from "./account-provider";
-import { appQueryKeys, removeAttendanceCache } from "./app-cache";
+import { appQueryKeys, queryOrMissing, removeAttendanceCache } from "./app-cache";
 import { ChangeBadge } from "./change-badge";
 import { ConcertShelf } from "./concert-shelf";
 import { concertColor } from "./concert-utils";
@@ -85,7 +85,7 @@ function HomeContent({ groupId }: { groupId: string }) {
     enabled: api !== null && session !== null,
     queryFn: async (): Promise<HomeData | null> => {
       if (api === null) throw new Error("API is unavailable");
-      try {
+      return queryOrMissing(async () => {
         const pastConcerts = api.concerts(groupId, "past").catch((error: unknown) => {
           if (isGroupNotFound(error)) throw error;
           return null;
@@ -99,10 +99,7 @@ function HomeContent({ groupId }: { groupId: string }) {
           api.pushSubscriptions().catch(() => [] as PushSubscription[]),
         ]);
         return { group, members, upcoming, past, applications, pushSubscriptions };
-      } catch (error) {
-        if (isGroupNotFound(error)) return null;
-        throw error;
-      }
+      }, isGroupNotFound);
     },
   });
   const attendancesQuery = useQuery({
@@ -111,13 +108,10 @@ function HomeContent({ groupId }: { groupId: string }) {
     enabled: api !== null && session !== null,
     queryFn: async (): Promise<MyAttendanceListItem[] | null> => {
       if (api === null) throw new Error("API is unavailable");
-      try {
+      return queryOrMissing(async () => {
         const items = await api.myAttendances({ when: "past", groupId });
         return [...items].sort((left, right) => right.date.localeCompare(left.date));
-      } catch (error) {
-        if (isGroupNotFound(error)) return null;
-        throw error;
-      }
+      }, isGroupNotFound);
     },
   });
   const guideQuery = useQuery({
