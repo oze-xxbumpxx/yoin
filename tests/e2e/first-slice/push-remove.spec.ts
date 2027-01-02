@@ -144,3 +144,28 @@ test("TX-02: S-23で最後の端末を外し、空の状態とホームの通知
     page.getByRole("link", { name: /通知先が未登録です/u }),
   ).toBeVisible({ timeout: 15_000 });
 });
+
+test("通知を拒否したAndroidに、通知先と参加直後の案内を端末に合わせて出す", async () => {
+  if (member === null || seededOwner === null) throw new Error("seeded push removal users are missing");
+  const { origin } = voidServerInfo();
+  const page = member.page;
+  await member.context.addInitScript(() => {
+    class DeniedNotification {
+      static readonly permission = "denied";
+      static async requestPermission() {
+        return "denied";
+      }
+    }
+    Object.defineProperty(window, "Notification", { configurable: true, value: DeniedNotification });
+  });
+
+  await page.goto(`${origin}/groups/${seededOwner.groupId}/push`);
+  await expect(page.getByRole("heading", { name: "通知先", exact: true })).toBeVisible();
+  await expect(page.getByText("通知が拒否されています。端末の設定で、yoinかChromeの通知を許可してから登録してください。")).toBeVisible();
+  await captureMobilePrScreen(page, "push-denied-android");
+
+  await page.goto(`${origin}/groups/${seededOwner.groupId}/first-run`);
+  await expect(page.getByRole("heading", { name: "ホーム画面に追加する" })).toBeVisible();
+  await expect(page.getByText("通知が拒否されています。端末の設定で、yoinかChromeの通知を許可してください。")).toBeVisible();
+  await captureMobilePrScreen(page, "first-run-denied-android");
+});

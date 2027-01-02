@@ -203,11 +203,31 @@ describe("W06 push device screen", () => {
     expect(session.queryClient.getQueryData(appQueryKeys.pushSubscriptions(session))).toHaveLength(1);
   });
 
-  it("keeps denied-permission guidance on the device screen", async () => {
-    notificationPermission = "denied";
-    renderPushDevices(apiWithPush({}));
-    expect(await screen.findByText(/通知が拒否されています/u)).toBeTruthy();
-    expect(screen.getByText(/iPhoneの「設定」→「通知」→「yoin」/u)).toBeTruthy();
+  it.each([
+    {
+      label: "iPhone",
+      userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+      expected: "通知が拒否されています。iPhoneの「設定」→「通知」→「yoin」で通知を許可してから登録してください。",
+    },
+    {
+      label: "Android",
+      userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36",
+      expected: "通知が拒否されています。端末の設定で、yoinかChromeの通知を許可してから登録してください。",
+    },
+    {
+      label: "other",
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+      expected: "通知が拒否されています。ブラウザか端末の設定で、通知を許可してから登録してください。",
+    },
+  ])("shows denied-permission guidance for $label on the device screen", async ({ userAgent, expected }) => {
+    Object.defineProperty(window.navigator, "userAgent", { configurable: true, value: userAgent });
+    try {
+      notificationPermission = "denied";
+      renderPushDevices(apiWithPush({}));
+      expect(await screen.findByText(expected)).toBeTruthy();
+    } finally {
+      Reflect.deleteProperty(window.navigator, "userAgent");
+    }
   });
 
   it("keeps registration available when the initial device list load fails", async () => {

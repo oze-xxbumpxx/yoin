@@ -5,6 +5,7 @@ import { EmptyState } from "../components/ui/empty-state";
 import { useAccount } from "./account-provider";
 import { appQueryKeys, removePushHomeCaches, resetPushSubscriptionCaches } from "./app-cache";
 import { currentPushEndpoint, pushPermission, registerCurrentPushDevice, unsubscribeCurrentPushDevice } from "./push-client";
+import { pushDeniedGuidance } from "./push-denied-guidance";
 import type { PushSubscription } from "./registration";
 import { RegistrationError } from "./registration";
 import { ActionProgress, detailClass, Notice, RegistrationScreen, registrationMessage, useAction } from "./registration-screen";
@@ -127,7 +128,7 @@ function PushDevicesContent() {
 
   const registrationControls = <>
     <p className={detailClass}>ロック画面に公演名と受付名が出ます。通知は、ここに登録した自分の端末に届きます。</p>
-    {permission === "denied" && <p className="rounded-lg bg-secondary p-3 text-[13px]">通知が拒否されています。iPhoneの「設定」→「通知」→「yoin」で通知を許可してから登録してください。</p>}
+    {permission === "denied" && <p className="rounded-lg bg-secondary p-3 text-[13px]">{pushDeniedGuidance(navigator.userAgent, "register")}</p>}
     {permission === "unsupported" && <p className="rounded-lg bg-secondary p-3 text-[13px]">この端末やブラウザでは通知を使えません。</p>}
     <Notice message={permission === "denied" && action.message === pushMessage(new RegistrationError(409, "notification_denied")) ? loadError : action.message ?? loadError} />
     {loadError !== null && <Button variant="outline" className="w-full" onClick={retryLoad}>もう一度読み込む</Button>}

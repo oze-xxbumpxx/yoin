@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { createMemoryRouter, RouterProvider } from "react-router";
+import { createMemoryRouter, MemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AccountProvider } from "../../src/app/account-provider";
 import { attendanceRecordDraftKey, writeAttendanceRecordDraft } from "../../src/app/attendance-record-draft";
-import { isIphoneSafariTab } from "../../src/app/join";
+import { FirstRun, isIphoneSafariTab } from "../../src/app/join";
 import { InviteForm } from "../../src/app/members-and-invites";
 import { createRegistrationApi, RegistrationError } from "../../src/app/registration";
 import type { MyGroup } from "../../src/app/registration";
@@ -801,6 +801,41 @@ describe("W02 registration screens", () => {
     expect(screen.getByRole("heading", { name: "招待リンク" })).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByRole("link", { name: "止めたリマインドを決める" })).toBeNull();
+  });
+
+  it.each([
+    {
+      label: "iPhone",
+      userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+      expected: "通知が拒否されています。iPhoneの「設定」→「通知」→「yoin」で通知を許可してください。",
+    },
+    {
+      label: "Android",
+      userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36",
+      expected: "通知が拒否されています。端末の設定で、yoinかChromeの通知を許可してください。",
+    },
+    {
+      label: "other",
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+      expected: "通知が拒否されています。ブラウザか端末の設定で、通知を許可してください。",
+    },
+  ])("shows denied-permission guidance for $label on the first-run screen", ({ userAgent, expected }) => {
+    Object.defineProperty(window.navigator, "userAgent", { configurable: true, value: userAgent });
+    Object.defineProperty(window.navigator, "standalone", { configurable: true, value: true });
+    Object.defineProperty(window.navigator, "serviceWorker", { configurable: true, value: {} });
+    Object.defineProperty(window, "PushManager", { configurable: true, value: function PushManager() {} });
+    Object.defineProperty(window, "Notification", { configurable: true, value: { permission: "denied" } });
+    try {
+      render(<MemoryRouter initialEntries={["/groups/band/first-run"]}><FirstRun /></MemoryRouter>);
+      expect(screen.getByText(expected)).toBeTruthy();
+    } finally {
+      cleanup();
+      Reflect.deleteProperty(window.navigator, "userAgent");
+      Reflect.deleteProperty(window.navigator, "standalone");
+      Reflect.deleteProperty(window.navigator, "serviceWorker");
+      Reflect.deleteProperty(window, "PushManager");
+      Reflect.deleteProperty(window, "Notification");
+    }
   });
 
   it("shows the two-step first-run guide in an iPhone Safari tab", async () => {
