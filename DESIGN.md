@@ -18,14 +18,29 @@ colors:
   status-success: "#92DBBD"
   status-info: "#A7BAE5"
   fade-target: "#1c1c1c"
+  white: "#FFFFFF"
+  art-overlay: "rgb(0 0 0 / 88%)"
+  guide-inner-line: "rgb(255 255 255 / 10%)"
 typography:
   display:
     fontFamily: "Figtree Variable, -apple-system, BlinkMacSystemFont, Hiragino Kaku Gothic ProN, Yu Gothic, sans-serif"
     fontSize: "28px"
     fontWeight: 800
     lineHeight: 1
+  numeral:
+    fontSize: "32px"
+    fontWeight: 800
+  hero:
+    fontSize: "26px"
+    fontWeight: 800
   headline:
     fontSize: "24px"
+    fontWeight: 700
+  display-long:
+    fontSize: "21px"
+    fontWeight: 800
+  title-large:
+    fontSize: "20px"
     fontWeight: 700
   title:
     fontSize: "18px"
@@ -97,7 +112,7 @@ components:
 
 準備の画面は、暗い地と面の重なりで組んだ静かな道具である。黄色の差し色で、押せる所と期限を示す。色の多い所は、公演の絵と使い方の案内である。行った公演の絵は、日がたつと`#1c1c1c`へ近づく。
 
-この文書は2026-12-30の`apps/web/src/`の値を書いたもので、理想ではない。決まりは`docs/ui-guidelines.md`にあり、食い違うときはそちらに従う。
+この文書は2026-12-30の`apps/web/src/`の値を書き、2027-01-02の直し（文字の大きさと読みにくい字）を反映したもので、理想ではない。決まりは`docs/ui-guidelines.md`にあり、食い違うときはそちらに従う。
 
 **Key Characteristics:**
 
@@ -127,6 +142,8 @@ components:
 
 ### そのほかの色
 
+- 白（`white`）: 絵の上の文字。アーティストの色が面の上で見にくいときは、白を35%混ぜる。
+- 絵の上の文字の下の重ね（`art-overlay`）と、案内の小さい絵の内枠（`guide-inner-line`）。
 - メンバーとアーティストの12色（`member-color.ts`）: `#C2185B` `#1565C0` `#2E7D32` `#6A1B9A` `#E65100` `#00838F` `#AD1457` `#283593` `#558B2F` `#4527A0` `#BF360C` `#00695C`。メンバーの人数の輪は`conic-gradient`。
 - 公演の絵は4枚（夕焼け、球、花、翡翠）。アーティストの色の色相が近い絵を選ぶ。
 - 使い方の案内（`.guide-screen`）だけの色: 印`#FF5C8A`、帯の勾配`#55266D`、`#B9387F`、`#F06B63`、小さい券`#17666B`、`#26324B`。
@@ -137,11 +154,14 @@ components:
 
 ### Hierarchy
 
+- **Numeral**（800、32px）: 大きく見せる数と日付（グッズの合計、チケットの次の期限の日付）。絵の上と読み込み中のロゴも32px。
 - **Display**（800、28px、行の高さ1）: ホームの絵の上の公演の題。題が14文字を超えると21px。ロゴは800。
+- **Hero**（800、26px）: 公演の詳しい画面の絵の上の題。戻るボタンと移動の印「‹」も26px。
+- **Display long**（21px）: 14文字を超えるホームの公演の題（800）、使い方の案内の帯の言葉（700）。
 - **Headline**（700、24px）: 画面の題。
-- **Title**（700、18px）: 戻るボタンつきの画面の題、ホームの「行った公演」。招待の画面とホームのグループ名は20px。
+- **Title**（700、18px）: 戻るボタンつきの画面の題、ホームの「行った公演」。招待の画面とホームのグループ名は20px（**Title large**）。期限の日付に添える曜日も20px（800）。
 - **Section**（700、15px）: ホームの「次の公演」「次にすること」、空の状態の見出し、主なボタン。
-- **Body**（400、15px）: 本文。入力欄は16px。
+- **Body**（400、15px）: 本文。入力欄は16px。iPhoneが拡大しないように、16pxより小さくしない。
 - **Caption**（400、13px）: 説明、添え書き。一覧の小さい行は12pxと11px。
 - **Label**（700、11.5px）: 状態の札。
 
@@ -199,7 +219,7 @@ components:
 - `fieldClass`: 高さ48px、角16px、上の面の地、内側の影。
 - 参戦記録の欄（`inputClass`）: 高さ48px、角12px、面の地。
 
-入力中は地が`field-focus`、枠が差し色、外側に3pxの光。項目名も差し色になる。誤りがあると枠が注意の色。
+例の字（placeholder）は`text-sub`で、薄くしない。入力中は地が`field-focus`、枠が差し色、外側に3pxの光。項目名も差し色になる。誤りがあると枠が注意の色。
 
 ### Navigation
 
@@ -224,10 +244,6 @@ components:
 ### 行った公演の棚
 
 幅45%のカードを横に送る。絵の高さは64px。絵は`min(経過日数 / 365, 0.7)`の濃さで`#1c1c1c`を重ねる。題と日付は薄くしない。
-
-### 使われていないもの
-
-`concert-ticket.tsx`の券（`.stage-ticket`、7秒の光の動きと色つきの影）は、どの画面も読み込んでいない。`.concert-ticket`、`.ticket-barcode`、`[data-countdown-separator]`のCSSも使われていない。
 
 ## Do's and Don'ts
 
