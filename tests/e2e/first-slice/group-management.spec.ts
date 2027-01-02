@@ -20,6 +20,7 @@ import {
 } from "../../support/first-slice/seeded-owner.ts";
 import type { SeededMember, SeededOwner } from "../../support/first-slice/seeded-owner.ts";
 import { executeD1, rows, sqlText, voidServerInfo, waitForErasureJobs } from "../../support/first-slice/void-runtime.ts";
+import { expectAbsentAfterLoaded } from "../../support/e2e-absence.ts";
 import { virtualCredentials } from "../../support/first-slice/webauthn.ts";
 import { savePrVideo } from "../../support/pr-media.ts";
 
@@ -280,8 +281,10 @@ test("GX-05: 解散すると、全員の行った公演が写しで残り、切�
     expect(rows(executeD1("DB", `SELECT id FROM groups_groups WHERE id = ${sqlText(groupId)}`))).toEqual([]);
     for (const page of [ownerPage, member.session.page]) {
       await page.goto(`${origin}/groups/${groupId}/switch`);
-      await expect(page.getByRole("button", { name: "グループを作る" })).toBeVisible();
-      await expect(page.getByRole("button", { name: new RegExp(groupName, "u") })).toHaveCount(0);
+      await expectAbsentAfterLoaded(
+        page.getByRole("button", { name: "グループを作る" }),
+        page.getByRole("button", { name: new RegExp(groupName, "u") }),
+      );
     }
     for (const page of [ownerPage, member.session.page]) {
       await page.goto(`${origin}/me/attendances?tab=past`);
