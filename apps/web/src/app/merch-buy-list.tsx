@@ -149,18 +149,28 @@ function MerchBuyListContent() {
     enabled: api !== null && session !== null && groupId !== "" && concertId !== "",
     queryKey: appQueryKeys.merchList(session, groupId, concertId),
     retry: false,
-    queryFn: () => {
+    queryFn: async () => {
       if (api === null) throw new RegistrationError(0, "unauthenticated");
-      return api.merchList(groupId, concertId);
+      try {
+        return await api.merchList(groupId, concertId);
+      } catch (error) {
+        if (error instanceof RegistrationError && error.code === "not_found") return null;
+        throw error;
+      }
     },
   });
   const purchasesQuery = useQuery({
     enabled: api !== null && session !== null && groupId !== "" && concertId !== "",
     queryKey: appQueryKeys.merchMyPurchases(session, groupId, concertId),
     retry: false,
-    queryFn: () => {
+    queryFn: async () => {
       if (api === null) throw new RegistrationError(0, "unauthenticated");
-      return api.myMerchPurchases(groupId, concertId);
+      try {
+        return await api.myMerchPurchases(groupId, concertId);
+      } catch (error) {
+        if (error instanceof RegistrationError && error.code === "not_found") return null;
+        throw error;
+      }
     },
   });
 
@@ -194,8 +204,9 @@ function MerchBuyListContent() {
     if (purchasesQuery.error !== null) void purchasesQuery.refetch();
   }
 
-  const loadError = listQuery.error ?? purchasesQuery.error;
-  const loadErrorMessage = loadError instanceof RegistrationError && loadError.code === "not_found"
+  const missing = listQuery.data === null || purchasesQuery.data === null;
+  const loadError = missing ? null : listQuery.error ?? purchasesQuery.error;
+  const loadErrorMessage = missing
     ? "公演が見つかりません。すでに削除されている可能性があります。"
     : registrationMessage(loadError);
   const loadFailure = loadError === null ? null : (
@@ -215,6 +226,8 @@ function MerchBuyListContent() {
   let content: ReactNode;
   if (api === null || listQuery.isPending || purchasesQuery.isPending) {
     content = <p className="text-[15px] text-muted-foreground">読み込んでいます。</p>;
+  } else if (listQuery.data === null || purchasesQuery.data === null) {
+    content = <Notice message="公演が見つかりません。すでに削除されている可能性があります。" />;
   } else if (listQuery.data === undefined || purchasesQuery.data === undefined) {
     content = loadFailure ?? <p className="text-[15px] text-muted-foreground">読み込んでいます。</p>;
   } else if (purchasesQuery.data.items.length === 0) {

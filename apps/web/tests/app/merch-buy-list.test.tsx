@@ -307,6 +307,30 @@ describe("S-16 load failure", () => {
     expect(screen.getByRole("heading", { name: /Tシャツ/ })).toBeTruthy();
   });
 
+  it("does not bring back the cached buy list when a failure follows not_found", async () => {
+    let failure: "not_found" | "network" | null = null;
+    const merchListMock = vi.fn(async () => {
+      if (failure === "not_found") throw new RegistrationError(404, "not_found");
+      if (failure === "network") throw new Error("network down");
+      return merchList();
+    });
+    const { store } = renderBuyList({ merchList: merchListMock });
+    expect(await screen.findByRole("heading", { name: /Tシャツ/ })).toBeTruthy();
+    await waitFor(() => expect(store.getSnapshot()).not.toBeNull());
+    const queryClient = store.getSnapshot()?.queryClient;
+    expect(queryClient).toBeDefined();
+
+    failure = "not_found";
+    await queryClient!.invalidateQueries({ queryKey: appQueryKeys.merchList(store.getSnapshot() ?? null, "band", concertId) });
+    expect(await screen.findByText("公演が見つかりません。すでに削除されている可能性があります。")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: /Tシャツ/ })).toBeNull();
+
+    failure = "network";
+    await queryClient!.invalidateQueries({ queryKey: appQueryKeys.merchList(store.getSnapshot() ?? null, "band", concertId) });
+    await waitFor(() => expect(merchListMock.mock.calls.length).toBeGreaterThan(2));
+    expect(screen.queryByRole("heading", { name: /Tシャツ/ })).toBeNull();
+  });
+
   it("shows a retry button, reloads only the failed query, and does not expose the exception message", async () => {
     vi.useFakeTimers();
     let listCalls = 0;
