@@ -17,6 +17,7 @@ import {
 } from "../../support/first-slice/seeded-owner.ts";
 import type { SeededMember, SeededOwner } from "../../support/first-slice/seeded-owner.ts";
 import { executeD1, rows, sqlText, voidServerInfo, waitForErasureJobs } from "../../support/first-slice/void-runtime.ts";
+import { expectAbsentAfterLoaded } from "../../support/e2e-absence.ts";
 import { savePrVideo } from "../../support/pr-media.ts";
 
 const ownerUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36";
@@ -414,8 +415,10 @@ async function expectMemberSnapshotScreen(scenario: ErasureScenario): Promise<vo
   await expect(memberPage.getByRole("link", { name: new RegExp(scenario.pastConcertTitle, "u") })).toBeVisible();
   await expect(memberPage.getByText("以前のグループ")).toBeVisible();
   await memberPage.goto(`${origin}/me/attendances?tab=upcoming`);
-  await expect(memberPage.getByText("これからの参戦は、まだありません。")).toBeVisible();
-  await expect(memberPage.getByRole("link", { name: new RegExp(scenario.futureConcertTitle, "u") })).toHaveCount(0);
+  await expectAbsentAfterLoaded(
+    memberPage.getByText("これからの参戦は、まだありません。"),
+    memberPage.getByRole("link", { name: new RegExp(scenario.futureConcertTitle, "u") }),
+  );
 }
 
 test("G-07: 外すと、残ったメンバーの画面で対象のデータだけが消える", async ({ browser }) => {
@@ -518,8 +521,10 @@ test("G-06: 解散すると、写しだけが残り、品目と画像と申込�
       await expect(page.getByRole("link", { name: new RegExp(scenario.pastConcertTitle, "u") })).toBeVisible();
       await expect(page.getByText("以前のグループ")).toBeVisible();
       await page.goto(`${origin}/me/attendances?tab=upcoming`);
-      await expect(page.getByText("これからの参戦は、まだありません。")).toBeVisible();
-      await expect(page.getByRole("link", { name: new RegExp(scenario.futureConcertTitle, "u") })).toHaveCount(0);
+      await expectAbsentAfterLoaded(
+        page.getByText("これからの参戦は、まだありません。"),
+        page.getByRole("link", { name: new RegExp(scenario.futureConcertTitle, "u") }),
+      );
     }
   } finally {
     await closeErasureScenario(scenario, "ee-disband");
