@@ -6,7 +6,7 @@
 
 番号は出典へのリンクで、論点の記録は`<機能名>/<論点のid>`、ADRは`ADR-0008/3`の形。ADRの選んだ案と推奨と同じかは、ADRの本文と論点の記録にある。
 
-## 大関さんの決定（294件）
+## 大関さんの決定（304件）
 
 | 番号 | 領域 | 決めたこと | 選んだ案 | 推奨と同じか | 決めた日 |
 | --- | --- | --- | --- | --- | --- |
@@ -111,11 +111,20 @@
 | [design-fixes/unsaved-input](../discussions/design-fixes.md) | 画面の体験 | 書きかけの参戦記録と公演の編集を、離れても失わないようにする方法 | C）参戦記録は下書き、公演の編集は確認 | 同じ | 2026-12-30 |
 | [design-fixes/accidental-tap](../discussions/design-fixes.md) | 画面の体験 | 「落選にする」「送らない」の押し間違いを、どう防ぐか | A）その場でもう一度確かめる | 同じ | 2026-12-30 |
 | [design-fixes/recovery-link-name](../discussions/design-fixes.md) | 画面の体験 | 端末をなくした人に渡すリンクの呼び名を、どうそろえるか | A）画面の呼び名はそのまま、規約に「画面では再ログイン用のリンク」と添える | 同じ | 2026-12-30 |
+| [design-fixes/accidental-tap-copy](../discussions/design-fixes.md) | 画面の体験 | 「落選にする」と「送らない」の確かめの文を、どう書くか | A）落選は「落選にするとあとから戻せず、まだ届いていない通知は止まります。」、通知が無ければ「落選にするとあとから戻せません。」、送らないは「「<公演>」の<人>さんの<種類>のリマインドは送られず、あとから戻せません。」にする／決定の補足: （PRのマージで確定） | 同じ | 2026-12-31 |
+| [design-fixes/segmented-selected-appearance](../discussions/design-fixes.md) | 画面の体験 | 選択中の切り替えと年の印をどう見せるか | A）選択中の切り替えを上げた面の色にし、細い輪郭を付ける。地にも細い輪郭を付け、カードの中でも分かるようにする。年は未選択にも同じ大きさの札の形を付ける／決定の補足: （PRのマージで確定） | 同じ | 2026-12-31 |
+| [design-fixes/join-group-name-placement](../discussions/design-fixes.md) | 画面の体験 | 招待の画面のグループ名をどこへ残すか | B）カードの行にだけ残す／決定の補足: （PRのマージで確定） | 同じ | 2026-12-31 |
+| [design-fixes/attendance-draft-over-limit](../discussions/design-fixes.md) | 画面の体験 | 上限を超える値が混ざった参戦記録の書きかけを、どこまで戻すか | A）形が正しい下書きは、上限内の欄だけ戻し、超えた欄と同行者の名前だけ戻さない／決定の補足: （PRのマージで確定） | 同じ | 2027-01-01 |
 | [design-layout/screen-home](../discussions/design-layout.md) | 画面の体験 | ホームの組み方 | A）次の公演、次にすることを先にし、案内の帯は下で地味にする。終わった公演に「行きましたか」の行を出す | 同じ | 2026-12-31 |
+| [design-layout/screen-home-invite](../discussions/design-layout.md) | 画面の体験 | 通常時のホームの招待ボタンの位置 | A）通常時は行った公演の下に置く。公演0件のときは見本どおり「公演を追加」の下に置く／決定の補足: （PRのマージで確定） | 同じ | 2026-12-31 |
 | [design-layout/screen-concert-detail](../discussions/design-layout.md) | 画面の体験 | 公演の詳細の順番 | A）公演の前は申込を上に、終わったら記録とセトリを上にする | 同じ | 2026-12-31 |
+| [design-layout/screen-concert-detail-after-extras](../discussions/design-layout.md) | 画面の体験 | 公演のあとの残り部品の置き場所 | A）同行者の知らせは参戦記録の札の直前、人数と名前と参戦の丸いボタンは札の下の段に置く。グッズの入口はチケット申込の下に置き、みんなの参戦記録はグッズの入口の下に置く。みんなの一覧の見出しは、自分の札と区別するため「みんなの参戦記録」にする／決定の補足: （PRのマージで確定） | 同じ | 2026-12-31 |
 | [design-layout/screen-attendance-record](../discussions/design-layout.md) | 画面の体験 | 参戦記録の画面 | A）セトリを上に出し、ひとこと、座席、同行者の順にする | 同じ | 2026-12-31 |
 | [design-layout/screen-setlist](../discussions/design-layout.md) | 画面の体験 | セトリの見せ方 | A）読む表示を先に出し、「編集」で今の画面にする | 同じ | 2026-12-31 |
+| [design-layout/screen-setlist-empty](../discussions/design-layout.md) | 画面の体験 | セトリが0曲のときの表示 | A）0曲のときは最初から編集の画面を出す／決定の補足: （PRのマージで確定） | 同じ | 2026-12-31 |
+| [design-layout/screen-setlist-save-return](../discussions/design-layout.md) | 画面の体験 | セトリを保存したあとの戻り先 | A）1曲以上保存できたら読む表示に戻し、0曲なら編集の画面に残る。貼り付け欄に追加していない文があるときも編集の画面に残る／決定の補足: （PRのマージで確定） | 同じ | 2026-12-31 |
 | [design-layout/screen-merch-item](../discussions/design-layout.md) | 画面の体験 | グッズの品目の画面 | A）数と担当だけを出し、品目の編集は「品目を編集」を押してから出す | 同じ | 2026-12-31 |
+| [design-layout/screen-merch-item-edit-back](../discussions/design-layout.md) | 画面の体験 | 品目の編集から数と担当の表示へ戻る操作 | A）「品目を削除」の下に「数と担当へ戻る」を出す／決定の補足: （PRのマージで確定） | 同じ | 2026-12-31 |
 | [design-layout/screen-merch-buy](../discussions/design-layout.md) | 画面の体験 | 買う物の印の付け方 | A）「買えた」と「売り切れ」の2つのボタンにし、もう一度押すと「まだ」に戻す | 同じ | 2026-12-31 |
 | [dev-tools/language](../discussions/dev-tools.md) | 設計判断 | LambdaとPWAを、どの言語で書くか | A）LambdaもPWAもTypeScript（Node.js） | 同じ | 2026-11-17 |
 | [dev-tools/db-library](../discussions/dev-tools.md) | 設計判断 | DBを読み書きする道具に、何を使うか | A）Drizzle ORM（スキーマをTypeScriptで書き、drizzle-kitでSQLのマイグレーションを作る） | 同じ | 2026-11-17 |
@@ -202,6 +211,7 @@
 | [home-next-actions/overdue-rows](../discussions/home-next-actions.md) | アプリの決まり | 期限の時刻を過ぎた申込を、いつまでホームに残すか | A）公演日が終わるまで残し、先頭に置く | 同じ | 2027-01-01 |
 | [home-next-actions/others-applications](../discussions/home-next-actions.md) | 画面の体験 | 仲間の申込を、ホームに出すか | A）自分の行の下に「仲間の申込」を2件まで出す | 同じ | 2027-01-01 |
 | [home-next-actions/planned-application](../discussions/home-next-actions.md) | アプリの決まり | 申し込む前の状態（締切と、誰が申し込むか）を記録できるようにするか | C）プレリリースのあとに回す | 同じ | 2027-01-01 |
+| [home-next-actions/companion-row-layout](../discussions/home-next-actions.md) | 画面の体験 | 仲間の申込の行に、申込者の表示名をどう置くか | A）「次にすること」と同じ行の組み方を使い、受付名と状態のあとに表示名を続ける／決定の補足: （PRのマージで確定） | 同じ | 2027-01-02 |
 | [human-decisions/hd-scope](../discussions/human-decisions.md) | 設計判断 | 人が決める範囲をどう書くか | A）発表の5つの領域をyoinの言葉で書き、領域ごとに「AIが出すもの」「大関さんが決めるもの」と例を付ける | 同じ | 2026-11-30 |
 | [human-decisions/hd-register](../discussions/human-decisions.md) | 設計判断 | 決めたことをどこに固めるか | A）決定の台帳（`docs/decisions/register.md`）を1本作り、ADRと論点の記録の決定からスクリプトで作る。大関さんの決定とAIの仮決定を別の段に分け、決定ごとに番号を振る | 同じ | 2026-11-30 |
 | [human-decisions/hd-during](../discussions/human-decisions.md) | 設計判断 | 実装の途中で、設計書に無い判断が出たらどうするか | C）決める範囲のうち戻しにくい判断（DB、認可、データを消す処理、リマインド、費用、秘密の値）は、Aのとおり止まって聞く。ほかはBのとおり仮に決めてPRに書く | 同じ | 2026-11-30 |
@@ -305,7 +315,7 @@
 | [verification-pipeline/count-escapes](../discussions/verification-pipeline.md) | 設計判断 | 見逃しと誤検知を、どう数えるか | A）機械が数える。見逃しの候補は、マージから14日以内の`fix:`、`fix(`、`Revert`、`revert:`で、同じファイルを1つ以上変えたPRである。ラベル`not-escape`が無い限り数える。規則で見えない分は、任意のIssueも数える。誤検知は、同じコミットで`Quality`が失敗したあと再実行で成功したものと、ラベル`false-positive`である。`size-exception`は数えない。広げる月は、見逃し0件、誤検知率20%以下、`Quality`が失敗したPRが5件以上、見本の見逃し0件である。見逃し0件の判定は、測る月が終わってから14日後にする。月の終わりにマージされたPRも、14日を全部数える。広げるかは持ち主が決める。この段階では変数を作らない | 同じ | 2026-12-05 |
 | [verification-pipeline/guard-tests](../discussions/verification-pipeline.md) | 設計判断 | 安全を守る試験と、行を減らす変更を、自動マージするか | A）自動マージ、レビューの判定、hookを守る試験と`tests/ci/`は対象外にする。ファイルの削除と、試験で削除行が追加行より多い変更は、人がマージする | 同じ | 2026-12-07 |
 
-## AIの仮決定（76件）
+## AIの仮決定（66件）
 
 大関さんが異議なしで承認するか、PRのマージで決定に移るまで、決まったこととして扱わない。
 
@@ -328,15 +338,6 @@
 | [concert-catalog/cc-void-leave-blocker](../discussions/concert-catalog.md) | 設計判断 | Voidの画面遷移で、保存していないセトリをどう守るか | A）Voidアプリの普通の`Router`に合う小さなregistryを足し、アプリ内の遷移は`Navigator`で止める。ブラウザの戻る・進むは履歴の番号と`popstate`で止め、Voidへ届く前に止める | （推奨で仮に決めた） |  |
 | [concert-catalog/cc-setlist-leave-dialog-visual](../discussions/concert-catalog.md) | 画面の体験 | セトリの離脱の確かめのポップアップの幅と暗幕をどうするか | A）幅を画面より左右16px狭くし上限24remにし、暗幕は黒60%にする | （推奨で仮に決めた） |  |
 | [concert-catalog/cc-back-direct-fallback](../discussions/concert-catalog.md) | 画面の体験 | 公演と申込を直接開いたとき、「戻る」の行き先をどうするか | A）アプリ内の履歴があるときはその1つ前へ戻し、直接開いたときは申込はその公演へ、公演は公演の一覧へ移す | （推奨で仮に決めた） | 2026-12-28 |
-| [design-fixes/accidental-tap-copy](../discussions/design-fixes.md) | 画面の体験 | 「落選にする」と「送らない」の確かめの文を、どう書くか | A）落選は「落選にするとあとから戻せず、まだ届いていない通知は止まります。」、通知が無ければ「落選にするとあとから戻せません。」、送らないは「「<公演>」の<人>さんの<種類>のリマインドは送られず、あとから戻せません。」にする | （推奨で仮に決めた） | 2026-12-31 |
-| [design-fixes/segmented-selected-appearance](../discussions/design-fixes.md) | 画面の体験 | 選択中の切り替えと年の印をどう見せるか | A）選択中の切り替えを上げた面の色にし、細い輪郭を付ける。地にも細い輪郭を付け、カードの中でも分かるようにする。年は未選択にも同じ大きさの札の形を付ける | （推奨で仮に決めた） | 2026-12-31 |
-| [design-fixes/join-group-name-placement](../discussions/design-fixes.md) | 画面の体験 | 招待の画面のグループ名をどこへ残すか | B）カードの行にだけ残す | （推奨で仮に決めた） | 2026-12-31 |
-| [design-fixes/attendance-draft-over-limit](../discussions/design-fixes.md) | 画面の体験 | 上限を超える値が混ざった参戦記録の書きかけを、どこまで戻すか | A）形が正しい下書きは、上限内の欄だけ戻し、超えた欄と同行者の名前だけ戻さない | （推奨で仮に決めた） | 2027-01-01 |
-| [design-layout/screen-home-invite](../discussions/design-layout.md) | 画面の体験 | 通常時のホームの招待ボタンの位置 | A）通常時は行った公演の下に置く。公演0件のときは見本どおり「公演を追加」の下に置く | （推奨で仮に決めた） | 2026-12-31 |
-| [design-layout/screen-concert-detail-after-extras](../discussions/design-layout.md) | 画面の体験 | 公演のあとの残り部品の置き場所 | A）同行者の知らせは参戦記録の札の直前、人数と名前と参戦の丸いボタンは札の下の段に置く。グッズの入口はチケット申込の下に置き、みんなの参戦記録はグッズの入口の下に置く。みんなの一覧の見出しは、自分の札と区別するため「みんなの参戦記録」にする | （推奨で仮に決めた） | 2026-12-31 |
-| [design-layout/screen-setlist-empty](../discussions/design-layout.md) | 画面の体験 | セトリが0曲のときの表示 | A）0曲のときは最初から編集の画面を出す | （推奨で仮に決めた） | 2026-12-31 |
-| [design-layout/screen-setlist-save-return](../discussions/design-layout.md) | 画面の体験 | セトリを保存したあとの戻り先 | A）1曲以上保存できたら読む表示に戻し、0曲なら編集の画面に残る。貼り付け欄に追加していない文があるときも編集の画面に残る | （推奨で仮に決めた） | 2026-12-31 |
-| [design-layout/screen-merch-item-edit-back](../discussions/design-layout.md) | 画面の体験 | 品目の編集から数と担当の表示へ戻る操作 | A）「品目を削除」の下に「数と担当へ戻る」を出す | （推奨で仮に決めた） | 2026-12-31 |
 | [first-slice/onboarding-skip](../discussions/first-slice.md) | 画面の体験 | 初回の案内を、飛ばして先に進めるか | A）飛ばせる。通知先が無いあいだは、グループのホームに帯を出し続ける（N-02） | （推奨で仮に決めた） |  |
 | [first-slice/session-length](../discussions/first-slice.md) | アプリの決まり | ログインをどれだけ続けるか | A）365日 | （推奨で仮に決めた） |  |
 | [first-slice/ui-tone](../discussions/first-slice.md) | 画面の体験 | 画面の文言を、です・ます調にするか | A）案内や結果の文はです・ます調、ボタンは短い動詞（「保存」「参加する」） | （推奨で仮に決めた） |  |
@@ -360,7 +361,6 @@
 | [first-slice/aborted-revocation-retention-start](../discussions/first-slice.md) | 設計判断 | 中止した失効の記録の90日をどこから数えるか | A）中止した記録は、作った時刻から90日で消す | （推奨で仮に決めた） |  |
 | [first-slice/push-redirect-status-retry](../discussions/first-slice.md) | 設計判断 | Pushサービスの3xx応答をどう扱うか | A）一時失敗として送り直す | （推奨で仮に決めた） |  |
 | [first-slice/push-service-ttl](../discussions/first-slice.md) | 設計判断 | Pushサービスに通知をどのくらい預けるか | A）送信を始めた時刻から`recover_until`までの残り秒数を`TTL`にする | （推奨で仮に決めた） |  |
-| [home-next-actions/companion-row-layout](../discussions/home-next-actions.md) | 画面の体験 | 仲間の申込の行に、申込者の表示名をどう置くか | A）「次にすること」と同じ行の組み方を使い、受付名と状態のあとに表示名を続ける | （推奨で仮に決めた） | 2027-01-02 |
 | [merch/md-image-cache-actual](../discussions/merch.md) | 設計判断 | 画像の応答が`no-store`に書き換わることを、受け入れるか | A）いまの`no-store`を受け入れ、設計と試験の書き方を実際に合わせる | （推奨で仮に決めた） | 2026-12-24 |
 | [merch/mp-image-unavailable-copy](../discussions/merch.md) | 画面の体験 | R2の読み書きに失敗したときの共通画面文を、どうするか | A）「写真を読み書きできませんでした。しばらくしてからやり直してください。」にする | （推奨で仮に決めた） | 2026-12-20 |
 | [merch/mp-image-confirmation-retry-started-at](../discussions/merch.md) | 設計判断 | 確定中の行をやり直すとき、started_atをどうするか | A）確定中の行は1つに保ち、やり直しのたびに`started_at`をその回の時刻へ更新する。APIは自分の`batch()`に書いた時刻を使う | （推奨で仮に決めた） | 2026-12-21 |
