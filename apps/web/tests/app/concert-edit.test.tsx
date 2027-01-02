@@ -59,6 +59,13 @@ function renderConcertEdit(overrides: Partial<ReturnType<typeof createRegistrati
 }
 
 describe("concert edit screen", () => {
+  it("uses h2 for the artist section heading", async () => {
+    renderConcertEdit();
+
+    expect(await screen.findByRole("heading", { name: "出演順のアーティスト", level: 2 })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "出演順のアーティスト", level: 3 })).toBeNull();
+  });
+
   it("sends only changed concert fields in the PATCH body", async () => {
     const updateConcert = vi.fn(async () => concertDetail({ title: "Edited Live" }));
     renderConcertEdit({ updateConcert });

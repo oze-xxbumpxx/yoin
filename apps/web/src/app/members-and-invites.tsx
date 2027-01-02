@@ -163,7 +163,7 @@ export function MembersAndInvites() {
             <div className="flex items-center justify-between gap-2">
               <h2 id="members-heading" className="min-w-0 text-2xl font-bold wrap-anywhere">{current.group.name}</h2>
               {current.group.kind === "shared" && (
-                <Link to={`/groups/${encodeURIComponent(groupId)}/settings`} aria-label="グループの設定" className="flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-[14px] font-bold text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring">
+                <Link to={`/groups/${encodeURIComponent(groupId)}/settings`} aria-label="グループの設定" className="flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-[13px] font-bold text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring">
                   設定
                   <span aria-hidden="true">›</span>
                 </Link>
@@ -180,7 +180,7 @@ export function MembersAndInvites() {
                   <button
                     type="button"
                     aria-label={`${member.displayName}の管理`}
-                    className="flex min-h-11 shrink-0 items-center gap-1 rounded-full px-3 text-[14px] font-bold text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                    className="flex min-h-11 shrink-0 items-center gap-1 rounded-full px-3 text-[13px] font-bold text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"
                     onClick={() => setManagedMember(member)}
                   >
                     管理

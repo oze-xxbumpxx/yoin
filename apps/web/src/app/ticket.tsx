@@ -371,7 +371,7 @@ function TicketApplicationForm({ groupId, concert, initial, onSaved }: {
           </section>}
           {step === 2 && <section aria-labelledby="ticket-form-review" className="space-y-3 rounded-2xl bg-card p-4">
             <div><h2 ref={stepHeadingRef} tabIndex={-1} id="ticket-form-review" className="text-[15px] font-bold focus-visible:outline-2 focus-visible:outline-ring">確認</h2></div>
-            <dl className="grid gap-2 rounded-2xl bg-secondary p-3 text-[13px]">
+            <dl className="grid gap-2 border-t border-border/20 pt-3 text-[13px]">
               {([
                 ["受付名", saleName.trim() === "" ? "未入力" : saleName.trim()],
                 ["枚数", quantity.trim() !== "" && Number.isFinite(Number(quantity)) ? String(Number(quantity)) : "未入力"],
@@ -482,7 +482,7 @@ function TicketDetailHeader({ applicant, groupId, concertId }: { applicant: bool
       <div className="min-w-0 flex-1">
         <h1 tabIndex={-1} className="font-bold text-balance wrap-anywhere text-lg [line-break:strict] focus-visible:outline-none">チケット申込</h1>
       </div>
-      {applicant && <Link to="?edit=1" className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-2 text-[14px] font-bold focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
+      {applicant && <Link to="?edit=1" className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-2 text-[13px] font-bold focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
         <PencilIcon className="size-4" />編集
       </Link>}
     </div>

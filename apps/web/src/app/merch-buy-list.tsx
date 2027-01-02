@@ -90,7 +90,7 @@ function ItemImage({ item, imagePaused }: { item: MerchPurchaseItem; imagePaused
   }
   if (imagePaused) {
     return (
-      <div className="grid size-14 shrink-0 place-items-center rounded-xl bg-secondary px-1 text-center text-[10px] font-bold leading-tight text-muted-foreground">
+      <div className="grid size-14 shrink-0 place-items-center rounded-xl bg-secondary px-1 text-center text-[11.5px] font-bold leading-tight text-muted-foreground">
         {merchImagesPausedMessage()}
       </div>
     );

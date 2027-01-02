@@ -424,7 +424,7 @@ function AttendanceRow({
       />
       <span className="w-12 shrink-0 font-latin text-lg font-extrabold tabular-nums">
         {showYear && (
-          <span className="block text-[10px] leading-3 text-muted-foreground">
+          <span className="block text-[11.5px] leading-3 text-muted-foreground">
             {attendance.date.slice(0, 4)}
           </span>
         )}

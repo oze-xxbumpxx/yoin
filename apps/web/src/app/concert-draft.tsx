@@ -448,15 +448,15 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
             <h2 id="draft-review-heading" className="text-xl font-bold">確認</h2>
             <p className={`${detailClass} mt-1`}>入力した内容を確かめて、保存か確定に進みます。</p>
           </div>
-          {data.toursAvailable && <div className="rounded-xl bg-secondary px-3 py-2 text-[13px]">
+          {data.toursAvailable && <div className="border-t border-border/20 pt-3 text-[13px]">
             <span className="font-bold text-muted-foreground">{tourMode === "none" ? "種類" : "ツアー"}</span>
             <span className="ml-3 font-bold wrap-anywhere">{tourMode === "none" ? "単発・フェス" : tourMode === "existing" ? data.tours.find((tour) => tour.id === tourId)?.name ?? "登録済みのツアー" : tourName.trim() === "" ? "ツアー名未定" : tourName.trim()}</span>
           </div>}
           <ol className="grid gap-2">
             {orderedConcerts.map((row, index) => {
               const artists = artistNamesFor(row, data).join("・");
-              return <li key={row.key} className="flex gap-3 rounded-xl bg-secondary p-3 text-[13px]">
-                <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-full bg-card font-latin text-[11px] font-bold">{index + 1}</span>
+              return <li key={row.key} className="flex gap-3 border-t border-border/20 pt-3 text-[13px] first:border-t-0 first:pt-0">
+                <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-full bg-secondary font-latin text-[11px] font-bold">{index + 1}</span>
                 <div className="min-w-0 flex-1">
                   <p className="font-bold wrap-anywhere">{concertTitleFor(row, previewTourName)}</p>
                   <p className="mt-0.5 text-muted-foreground">{reviewDateFor(row)}・{venueNameFor(row, data)}</p>
@@ -466,7 +466,7 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
               </li>;
             })}
           </ol>
-          {confirmUncertain && <p className="rounded-xl bg-secondary p-3 text-[13px]">前の確定ができたか分かりません。入力はいま変えられません。通信できる状態で、もう一度「公演を確定する」を押してください。</p>}
+          {confirmUncertain && <p className="border-t border-border/20 pt-3 text-[13px]">前の確定ができたか分かりません。入力はいま変えられません。通信できる状態で、もう一度「公演を確定する」を押してください。</p>}
           <Notice message={action.message ?? rowErrorNotice} />
           <div className="grid gap-1">
             <button type="submit" className="min-h-11 font-bold focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50" aria-busy={action.pending && action.pendingAction === "save"} disabled={inputLocked}>
@@ -477,6 +477,7 @@ function ConcertDraftForm({ groupId, data, api, navigate }: {
             </Button>
             {deletableDraftId !== null && (confirmingDelete ? (
               <InlineConfirm
+                flat
                 message="保存した下書きが消えます。元に戻せません。"
                 confirmLabel="削除する"
                 pending={action.pending && action.pendingAction === "delete"}

@@ -159,13 +159,13 @@ function LegalBlockView({ block, blockIndex, operator, onOpenPrivacy }: {
 }) {
   const keyPrefix = `block-${blockIndex}`;
   if (block.type === "heading") {
-    return <h2 className="pt-3 text-[16px] font-bold leading-6 first:pt-0">{renderInline(block.text, operator, keyPrefix, onOpenPrivacy)}</h2>;
+    return <h2 className="pt-3 text-[18px] font-bold leading-6 first:pt-0">{renderInline(block.text, operator, keyPrefix, onOpenPrivacy)}</h2>;
   }
   if (block.type === "paragraph") {
-    return <p className="text-[14px] leading-7 text-muted-foreground">{renderInline(block.text, operator, keyPrefix, onOpenPrivacy)}</p>;
+    return <p className="text-[15px] leading-7 text-muted-foreground">{renderInline(block.text, operator, keyPrefix, onOpenPrivacy)}</p>;
   }
   if (block.type === "list") {
-    return <ul className="list-disc space-y-2 pl-5 text-[14px] leading-7 text-muted-foreground marker:text-muted-foreground">
+    return <ul className="list-disc space-y-2 pl-5 text-[15px] leading-7 text-muted-foreground marker:text-muted-foreground">
       {block.items.map((item, itemIndex) => <li key={`${itemIndex}-${item}`}>{renderInline(item, operator, `${keyPrefix}-item-${itemIndex}`, onOpenPrivacy)}</li>)}
     </ul>;
   }
@@ -173,13 +173,13 @@ function LegalBlockView({ block, blockIndex, operator, onOpenPrivacy }: {
     {block.rows.map((row, rowIndex) => {
       const title = row[0] ?? "";
       return <section data-legal-table-card="" key={`${rowIndex}-${title}`} className="rounded-2xl bg-card p-4">
-        <h3 className="text-[15px] font-bold leading-6"><span className="sr-only">{`${block.headers[0] ?? ""}：`}</span>{renderInline(title, operator, `${keyPrefix}-row-${rowIndex}-title`, onOpenPrivacy)}</h3>
+        <h3 className="text-[18px] font-bold leading-6"><span className="sr-only">{`${block.headers[0] ?? ""}：`}</span>{renderInline(title, operator, `${keyPrefix}-row-${rowIndex}-title`, onOpenPrivacy)}</h3>
         <dl className="mt-3 space-y-3">
           {block.headers.slice(1).map((header, headerIndex) => {
             const value = row[headerIndex + 1] ?? "";
             return <div key={`${headerIndex}-${header}`}>
-              <dt className="text-[12px] font-bold leading-5">{header}</dt>
-              <dd className="mt-1 text-[13px] leading-6 text-muted-foreground">
+              <dt className="text-[11.5px] font-bold leading-5">{header}</dt>
+              <dd className="mt-1 text-[15px] leading-6 text-muted-foreground">
                 {renderInline(value, operator, `${keyPrefix}-row-${rowIndex}-cell-${headerIndex}`, onOpenPrivacy)}
               </dd>
             </div>;
