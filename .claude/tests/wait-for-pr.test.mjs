@@ -91,3 +91,33 @@ test('W-CLI: CLIとして起動してもdelegation.mjsとの読み込みの輪�
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('ENOBUFS: gh pr list の出力が 1MiB を超えても listPrs が全件返す', async () => {
+  const { mkdtempSync, writeFileSync, chmodSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { listPrs } = await import('../scripts/wait-for-pr.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'wait-for-pr-enobufs-'));
+  const originalPath = process.env.PATH;
+  try {
+    // 偽のgh。pr list に本文込みで 1MiB を超える一覧（300件 × 約5KB）を返す。
+    const gh = join(dir, 'gh');
+    writeFileSync(
+      gh,
+      [
+        '#!/bin/sh',
+        'if [ "$1 $2" = "pr list" ]; then',
+        `  node -e 'const pad="x".repeat(5000);const prs=Array.from({length:300},(_,i)=>({number:i+1,title:"t",body:pad,headRefName:"devin/x-"+(i+1),url:"https://example.test/pr/"+(i+1),createdAt:"2026-10-10T01:00:00Z",closingIssuesReferences:[]}));process.stdout.write(JSON.stringify(prs))'`,
+        '  exit 0',
+        'fi',
+        'exit 1',
+      ].join('\n'),
+    );
+    chmodSync(gh, 0o755);
+    process.env.PATH = `${dir}:${originalPath}`;
+    const prs = listPrs('2026-10-10T00:00:00Z');
+    assert.equal(prs.length, 300);
+  } finally {
+    process.env.PATH = originalPath;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

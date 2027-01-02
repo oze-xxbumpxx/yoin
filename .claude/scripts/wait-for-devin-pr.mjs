@@ -107,7 +107,7 @@ export const toOutputLine = (pr) =>
 export function listOpenDevinPrs(since = null, timeout = GH_TIMEOUT_MS) {
   const args = ['pr', 'list', '--state', 'open', '--limit', '1000', '--json', 'number,title,body,headRefName,url,createdAt,closingIssuesReferences,author,headRefOid,state'];
   if (since !== null) args.push('--search', `created:>=${since}`);
-  const out = execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout });
+  const out = execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout, maxBuffer: 32 * 1024 * 1024 });
   const prs = JSON.parse(out);
   if (!Array.isArray(prs) || prs.length >= 1000) throw new Error('PR一覧を全件確認できません');
   return prs.filter((pr) => (pr.headRefName ?? '').startsWith(DEVIN_BRANCH_PREFIX));

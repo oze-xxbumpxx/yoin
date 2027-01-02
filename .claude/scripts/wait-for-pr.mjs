@@ -78,7 +78,7 @@ export function listPrs(since) {
       '--search', `created:>=${since}`,
       '--json', 'number,title,body,headRefName,url,createdAt,closingIssuesReferences',
     ],
-    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 32 * 1024 * 1024 },
   );
   const prs = JSON.parse(out);
   if (!Array.isArray(prs) || prs.length >= 1000) throw new Error('PR一覧を全件確認できません');
