@@ -175,11 +175,11 @@ export function catalogSetlistsModule(options: CatalogServiceOptions) {
   ): Promise<Setlist> {
     const { actor } = await readGroup(authUserId, groupId, true);
     await requireConcert(groupId, concertId);
-    if (!await artistsAreValid(groupId, concertId, artistIds)) invalid("items");
     const current = await currentSetlist(concertId);
     const retry = retrySetlist(input, current, actor.id);
     if (retry !== null) return retry;
     if (current.version !== input.version) throw staleError(current);
+    if (!await artistsAreValid(groupId, concertId, artistIds)) invalid("items");
     throw error;
   }
 
@@ -190,13 +190,13 @@ export function catalogSetlistsModule(options: CatalogServiceOptions) {
     const input = parseInput(rawInput);
     await requireConcert(groupId, concertId);
     const artistIds = distinctArtistIds(input.items);
-    if (!await artistsAreValid(groupId, concertId, artistIds)) invalid("items");
     const current = await currentSetlist(concertId);
     if (current.version !== input.version) {
       const retry = retrySetlist(input, current, actor.id);
       if (retry !== null) return retry;
       throw staleError(current);
     }
+    if (!await artistsAreValid(groupId, concertId, artistIds)) invalid("items");
 
     const timestamp = now();
     const items = input.items.map((item, index): SetlistItem => ({

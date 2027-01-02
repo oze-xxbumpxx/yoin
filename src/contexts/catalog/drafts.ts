@@ -248,9 +248,16 @@ export function catalogDraftsModule(options: CatalogServiceOptions) {
     if (!isUuid7(data.id)) invalid("id");
     const payloadInput = Object.fromEntries(Object.entries(data).filter(([key]) => key !== "id"));
     const payload = canonical(payloadFrom(payloadInput));
+    const stored = JSON.stringify(payload);
+    const existing = await draftById(data.id);
+    if (existing !== null) {
+      if (existing.groupId !== groupId || existing.createdBy !== actor.id || JSON.stringify(parsePayload(existing.payload)) !== stored) {
+        throw new GroupError("id_conflict");
+      }
+      return { draft: mapDraft(existing), status: 200 };
+    }
     await validateReferences(groupId, payload);
     const timestamp = now();
-    const stored = JSON.stringify(payload);
     let inserted = false;
     try {
       const result = await db.batch<{ id: string }>([

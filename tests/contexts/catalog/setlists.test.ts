@@ -352,6 +352,22 @@ describe("setlist versions, retries and races", () => {
     expect(await service().readSetlist(users.a.auth, groupId, concertId)).toEqual(second);
   });
 
+  it("returns stale_version before rejecting an artist that left the concert", async () => {
+    await service().saveSetlist(users.a.auth, groupId, concertId, {
+      version: 0,
+      items: [{ title: "First", note: null, artistId: artistAId }],
+    });
+    await service().saveSetlist(users.b.auth, groupId, concertId, {
+      version: 1,
+      items: [{ title: "Current", note: null, artistId: artistBId }],
+    });
+    sqlite.prepare("DELETE FROM catalog_concert_artists WHERE concert_id = ? AND artist_id = ?").run(concertId, artistAId);
+    await expectGroupError(service().saveSetlist(users.a.auth, groupId, concertId, {
+      version: 1,
+      items: [{ title: "Old", note: null, artistId: artistAId }],
+    }), "stale_version");
+  });
+
   it("reads the version and items from one snapshot when another save lands during the read", async () => {
     const first = await service().saveSetlist(users.a.auth, groupId, concertId, {
       version: 0,

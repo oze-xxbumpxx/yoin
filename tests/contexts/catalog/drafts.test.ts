@@ -437,6 +437,19 @@ describe("A07 concert draft authorization and idempotent writes", () => {
     expect(count("catalog_drafts")).toBe(1);
   });
 
+  it("replays an identical draft create after the referenced venue is gone", async () => {
+    const venueId = id();
+    sqlite.prepare("INSERT INTO catalog_venues (id, group_id, name) VALUES (?, ?, 'Hall')").run(venueId, groupId);
+    const input = { ...completeInput(), venue: { venueId } };
+    const created = await api("createConcertDraft", { input });
+    expect(created.status).toBe(201);
+    sqlite.prepare("DELETE FROM catalog_venues WHERE id = ?").run(venueId);
+    const replay = await api("createConcertDraft", { input });
+    expect(replay.status).toBe(200);
+    expect(replay.body).toEqual(created.body);
+    expect(count("catalog_drafts")).toBe(1);
+  });
+
 
   it("treats another group's draft as not found without exposing it", async () => {
     const otherDraft = id();
