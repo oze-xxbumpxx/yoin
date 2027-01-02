@@ -5,6 +5,7 @@ import { ConcertArtEntryHeader } from "../components/ui/concert-art";
 import { useAccount } from "./account-provider";
 import { writeLastGroup } from "./group-storage";
 import { pushPermission } from "./push-client";
+import { pushDeniedGuidance } from "./push-denied-guidance";
 import { LegalDocumentScreen } from "./legal";
 import type { LegalDocumentKind } from "./legal";
 import { inviteNextStep, RegistrationError } from "./registration";
@@ -204,7 +205,7 @@ export function FirstRun() {
         </ol>
       ) : (
         <div className="grid gap-4">
-          {pushPermission() === "denied" && <p className="rounded-lg bg-secondary p-3 text-[13px]">通知が拒否されています。iPhoneの「設定」→「通知」→「yoin」で通知を許可してください。</p>}
+          {pushPermission() === "denied" && <p className="rounded-lg bg-secondary p-3 text-[13px]">{pushDeniedGuidance(navigator.userAgent, "enable")}</p>}
           <Button asChild className="w-full"><Link to="../push">通知先を開く</Link></Button>
         </div>
       )}
