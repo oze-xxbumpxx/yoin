@@ -225,7 +225,7 @@ MVP1の機能が入ったときに、次を有効にする。実装する機能�
 
 ## 確認方法
 
-公開前に、次をE2Eまたは手元のD1で確かめる。
+記録を作るときに、次をE2Eまたは手元のD1で確かめる。
 
 - 招待から参加までのイベントが、`invite_link_opened`から`invite_accepted`まで順に記録される。
 - 申込を作って状態を進めると、`ticket_application_created`と`ticket_application_status_changed`が記録される。
