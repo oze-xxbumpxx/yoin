@@ -113,6 +113,15 @@ test("公演の追加と編集で、開場が開演より後のまま保存で�
   await page.getByRole("button", { name: "保存" }).click();
   expect((await saved).status()).toBe(200);
   await expect(page.getByText(timeOrderMessage)).toHaveCount(0);
+
+  await page.getByLabel("公演名").fill(`${title} 仮`);
+  await page.getByRole("link", { name: "戻る" }).click();
+  const leaveDialog = page.getByRole("alertdialog");
+  await expect(leaveDialog).toBeVisible();
+  await expect(page.getByText("この画面を離れると、保存していない変更は残りません。離れますか。")).toBeVisible();
+  await captureTopOfScreen(page, "concert-edit-leave-confirm");
+  await page.getByRole("button", { name: "この画面に残る" }).click();
+  await expect(leaveDialog).toHaveCount(0);
 });
 
 test("タッチで打ったまま確定を押しても1回で進む", async ({ browser }) => {

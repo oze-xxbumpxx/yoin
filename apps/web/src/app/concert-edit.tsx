@@ -1,12 +1,14 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Button } from "../components/ui/button";
 import { duplicatedNameKeys, exactNameMatches, NameSuggestionInput, normalizePickedName } from "../components/ui/name-suggestion-input";
 import { concertErrorText, useCatalogApi } from "./concert-screen-utils";
 import { useSession } from "./session-provider";
 import { removeConcertCatalogCache } from "./app-cache";
+import { NavigationBlocker } from "./navigation-blocker";
+import type { LeaveBlocker } from "./navigation-blocker";
 import { RegistrationError } from "./registration";
 import type { Artist, ArtistPatch, ConcertDetail, ConcertPatch, TourPatch, Venue, VenuePatch } from "./registration";
 import { ActionProgress, detailClass, fieldClass, labelClass, newRequestId, LoadError, Notice, RegistrationScreen, registrationMessage, useAction } from "./registration-screen";
@@ -26,6 +28,7 @@ type ConcertBaseline = {
 type TourBaseline = { name: string; merchSalesInfo: string | null; officialUrl: string | null };
 type VenueBaseline = { name: string; nearestStation: string | null; memo: string | null };
 type ArtistBaseline = { name: string; color: string };
+type DirtyReporter = (part: string, dirty: boolean) => void;
 
 function initialConcertBaseline(concert: ConcertDetail): ConcertBaseline {
   return {
@@ -53,6 +56,17 @@ function textOrNull(value: string) {
 
 function sameMembers(left: string[], right: string[]) {
   return left.length === right.length && left.every((value, index) => value === right[index]);
+}
+
+function sameArtistEntries(entries: ArtistEntry[], artistIds: string[]) {
+  return entries.length === artistIds.length && entries.every((entry, index) => entry.mode === "existing" && entry.artistId === artistIds[index]);
+}
+
+function useDirtyReport(part: string, dirty: boolean, onDirtyChange: DirtyReporter) {
+  useEffect(() => {
+    onDirtyChange(part, dirty);
+    return () => onDirtyChange(part, false);
+  }, [part, dirty, onDirtyChange]);
 }
 
 function upsertById<T extends { id: string }>(items: T[], item: T) {
@@ -175,6 +189,7 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
   const [venueChoice, setVenueChoice] = useState<string | null>(concert.venue.id);
   const [venueName, setVenueName] = useState(concert.venue.name);
   const [venueDetailsOpen, setVenueDetailsOpen] = useState(false);
+  const [venueCreatePending, setVenueCreatePending] = useState(false);
   const [venueRequiredError, setVenueRequiredError] = useState(false);
   const [newVenueStation, setNewVenueStation] = useState("");
   const [newVenueMemo, setNewVenueMemo] = useState("");
@@ -189,6 +204,17 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
   const tourAction = useAction<"save">();
   const deleteAction = useAction<"delete">();
   const [confirmingConcertDelete, setConfirmingConcertDelete] = useState(false);
+  const [heading, setHeading] = useState<HTMLHeadingElement | null>(null);
+  const [dirtyParts, setDirtyParts] = useState<Set<string>>(() => new Set());
+  const reportDirtyPart = useCallback((part: string, dirty: boolean) => {
+    setDirtyParts((current) => {
+      if (current.has(part) === dirty) return current;
+      const next = new Set(current);
+      if (dirty) next.add(part);
+      else next.delete(part);
+      return next;
+    });
+  }, []);
 
   function updateArtistEntry(key: string, patch: Partial<ArtistEntry>) {
     setArtistEntries((entries) => entries.map((entry) => entry.key === key ? { ...entry, ...patch } : entry));
@@ -218,17 +244,32 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
     setVenueChoice(match?.id ?? null);
   }
 
+  function clearVenueDetailsIfUnchanged(station: string, memo: string, detailsOpen: boolean) {
+    setNewVenueStation((current) => current === station ? "" : current);
+    setNewVenueMemo((current) => current === memo ? "" : current);
+    setVenueDetailsOpen((current) => current === detailsOpen ? false : current);
+  }
+
   async function resolveVenueId() {
     if (venueChoice !== null) return venueChoice;
     const input = {
       name: venueName.trim(), nearestStation: textOrNull(newVenueStation), memo: textOrNull(newVenueMemo),
     };
+    const stationAtCreate = newVenueStation;
+    const memoAtCreate = newVenueMemo;
+    const detailsOpenAtCreate = venueDetailsOpen;
     const key = JSON.stringify(input);
     if (venueCreateAttempt.current?.key !== key) venueCreateAttempt.current = { key, id: newRequestId() };
-    const created = await api.createVenue(groupId, { id: venueCreateAttempt.current.id, ...input });
-    setVenues((items) => upsertById(items, created));
-    setVenueChoice(created.id);
-    return created.id;
+    setVenueCreatePending(true);
+    try {
+      const created = await api.createVenue(groupId, { id: venueCreateAttempt.current.id, ...input });
+      setVenues((items) => upsertById(items, created));
+      setVenueChoice(created.id);
+      clearVenueDetailsIfUnchanged(stationAtCreate, memoAtCreate, detailsOpenAtCreate);
+      return created.id;
+    } finally {
+      setVenueCreatePending(false);
+    }
   }
 
   async function resolveArtistIds(entriesForSave: ArtistEntry[]) {
@@ -279,6 +320,9 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
     const entriesForSave = artistEntriesWithPending(artistEntries, artistInput, artists, concert.artists);
     if (entriesForSave !== artistEntries) setArtistEntries(entriesForSave);
     if (artistInput.trim() !== "") setArtistInput("");
+    const stationAtSave = newVenueStation;
+    const memoAtSave = newVenueMemo;
+    const detailsOpenAtSave = venueDetailsOpen;
     const venueId = await resolveVenueId();
     const artistIds = await resolveArtistIds(entriesForSave);
     if (nextTitle !== baseline.title) patch.title = nextTitle;
@@ -291,6 +335,7 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
       patch.artists = artistIds.map((artistId) => ({ artistId }));
     }
     if (Object.keys(patch).length === 0) {
+      clearVenueDetailsIfUnchanged(stationAtSave, memoAtSave, detailsOpenAtSave);
       concertAction.setMessage("変更はありません。");
       return;
     }
@@ -301,6 +346,7 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
       concertBaseline.current = advanceConcertBaseline(baseline, patch);
       setConcert(updated);
       setBlockers(updated.blockers);
+      clearVenueDetailsIfUnchanged(stationAtSave, memoAtSave, detailsOpenAtSave);
     } catch (error) {
       if (isTimeOrderInvalidInput(error)) {
         setTimeOrderError(true);
@@ -372,6 +418,30 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
     }
   }
 
+  const baselineForDirty = concertBaseline.current;
+  const entriesForDirty = artistEntriesWithPending(artistEntries, artistInput, artists, concert.artists);
+  const concertDirty = textOrNull(title) !== baselineForDirty.title
+    || date !== baselineForDirty.date
+    || (doorsOpenAt === "" ? null : doorsOpenAt) !== baselineForDirty.doorsOpenAt
+    || (startsAt === "" ? null : startsAt) !== baselineForDirty.startsAt
+    || textOrNull(officialUrl) !== baselineForDirty.officialUrl
+    || venueChoice !== baselineForDirty.venueId
+    || newVenueStation.trim() !== ""
+    || newVenueMemo.trim() !== ""
+    || artistInput.trim() !== ""
+    || !sameArtistEntries(entriesForDirty, baselineForDirty.artistIds);
+  const dirty = concertDirty || dirtyParts.size > 0;
+
+  useEffect(() => {
+    if (!dirty || deleteAction.pending) return;
+    const confirmUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", confirmUnload);
+    return () => window.removeEventListener("beforeunload", confirmUnload);
+  }, [dirty, deleteAction.pending]);
+
   const duplicatedVenueKeys = duplicatedNameKeys(venues);
   const venueCandidates = venues.map((venue) => ({
     id: venue.id,
@@ -385,7 +455,8 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
   const duplicateArtistInput = artistInputKey !== "" && entryKeys.has(artistInputKey);
 
   return (
-    <RegistrationScreen title="公演の編集" group back>
+    <NavigationBlocker when={dirty && !deleteAction.pending}>{(blocker) => (
+    <RegistrationScreen title="公演の編集" headingRef={setHeading} group back>
       <form method="post" className="space-y-4" onSubmit={(event) => {
         event.preventDefault();
         void concertAction.run(saveConcert, "save", editErrorText);
@@ -422,10 +493,10 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
           />
           {venueChoice === null && venueName.trim() !== "" && <>
             <p className={detailClass}>新しい会場</p>
-            {!venueDetailsOpen && newVenueStation === "" && newVenueMemo === "" && <button type="button" className="min-h-11 font-bold text-accent-ink" onClick={() => setVenueDetailsOpen(true)}>＋ 最寄り駅とメモを足す</button>}
+            {!venueDetailsOpen && newVenueStation === "" && newVenueMemo === "" && <button type="button" className="min-h-11 font-bold text-accent-ink disabled:pointer-events-none disabled:opacity-50" disabled={venueCreatePending} onClick={() => setVenueDetailsOpen(true)}>＋ 最寄り駅とメモを足す</button>}
             {(venueDetailsOpen || newVenueStation !== "" || newVenueMemo !== "") && <div className="space-y-3 rounded-xl bg-secondary p-3">
-              <label className={labelClass}>最寄り駅<input className={fieldClass} value={newVenueStation} maxLength={200} onChange={(event) => setNewVenueStation(event.currentTarget.value)} /></label>
-              <label className={labelClass}>会場メモ<input className={fieldClass} value={newVenueMemo} maxLength={1000} onChange={(event) => setNewVenueMemo(event.currentTarget.value)} /></label>
+              <label className={labelClass}>最寄り駅<input className={fieldClass} value={newVenueStation} maxLength={200} disabled={venueCreatePending} onChange={(event) => setNewVenueStation(event.currentTarget.value)} /></label>
+              <label className={labelClass}>会場メモ<input className={fieldClass} value={newVenueMemo} maxLength={1000} disabled={venueCreatePending} onChange={(event) => setNewVenueMemo(event.currentTarget.value)} /></label>
             </div>}
           </>}
           <section className="space-y-3" aria-labelledby="edit-concert-artists">
@@ -480,20 +551,20 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
         </section>
       </form>
 
-      <TourEditor concert={concert} api={api} groupId={groupId} action={tourAction} onSaved={(tour) => {
+      <TourEditor concert={concert} api={api} groupId={groupId} action={tourAction} onDirtyChange={reportDirtyPart} onSaved={(tour) => {
         if (session !== null) removeConcertCatalogCache(queryClient, session, groupId, concert.id);
         setConcert((current) => ({ ...current, tour }));
       }} />
 
       <FoldedSection id="edit-venues" title="会場の一覧を編集">
         {venues.length === 0 ? <p className={detailClass}>会場は、まだありません。</p> : <ul className="space-y-3">
-          {venues.map((venue) => <VenueCard key={venue.id} venue={venue} onSave={(patch) => saveVenue(venue, patch)} onDelete={() => removeVenue(venue)} />)}
+          {venues.map((venue) => <VenueCard key={venue.id} venue={venue} onSave={(patch) => saveVenue(venue, patch)} onDelete={() => removeVenue(venue)} onDirtyChange={reportDirtyPart} />)}
         </ul>}
       </FoldedSection>
 
       <FoldedSection id="edit-artists" title="アーティストの一覧を編集">
         {artists.length === 0 ? <p className={detailClass}>アーティストは、まだ登録されていません。</p> : <ul className="space-y-3">
-          {artists.map((artist) => <ArtistCard key={artist.id} artist={artist} onSave={(patch) => saveArtist(artist, patch)} onDelete={() => removeArtist(artist)} />)}
+          {artists.map((artist) => <ArtistCard key={artist.id} artist={artist} onSave={(patch) => saveArtist(artist, patch)} onDelete={() => removeArtist(artist)} onDirtyChange={reportDirtyPart} />)}
         </ul>}
       </FoldedSection>
 
@@ -519,7 +590,60 @@ function ConcertEditForm({ groupId, api, data }: { groupId: string; api: Api; da
         )}
         <Notice message={deleteAction.message} />
       </section>
+      <ConcertEditLeaveDialog blocker={blocker} fallbackFocus={heading} />
     </RegistrationScreen>
+    )}</NavigationBlocker>
+  );
+}
+
+function ConcertEditLeaveDialog({ blocker, fallbackFocus }: { blocker: LeaveBlocker; fallbackFocus: HTMLHeadingElement | null }) {
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const stayButtonRef = useRef<HTMLButtonElement | null>(null);
+  const restoreFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (dialog === null) return;
+    if (blocker.state === "blocked") {
+      if (!dialog.open) {
+        const active = document.activeElement;
+        restoreFocusRef.current = active instanceof HTMLElement && active !== document.body ? active : null;
+        if (typeof dialog.showModal === "function") dialog.showModal();
+        else dialog.setAttribute("open", "");
+      }
+      stayButtonRef.current?.focus();
+      return;
+    }
+    if (!dialog.open) return;
+    if (typeof dialog.close === "function") dialog.close();
+    else dialog.removeAttribute("open");
+    const restoreFocus = restoreFocusRef.current;
+    restoreFocusRef.current = null;
+    if (restoreFocus !== null && restoreFocus.isConnected) restoreFocus.focus();
+    else fallbackFocus?.focus();
+  }, [blocker.state, fallbackFocus]);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      role="alertdialog"
+      aria-labelledby="concert-edit-leave"
+      aria-describedby="concert-edit-leave-description"
+      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-sm overflow-y-auto rounded-lg border-0 bg-card p-4 text-foreground shadow-[0_8px_24px_rgb(0_0_0/0.5)] backdrop:bg-black/60"
+      onCancel={(event) => {
+        event.preventDefault();
+        blocker.reset();
+      }}
+    >
+      <div className="space-y-3">
+        <h2 id="concert-edit-leave" className="font-bold">保存していない変更は消えます</h2>
+        <p id="concert-edit-leave-description" className="text-[13px]">この画面を離れると、保存していない変更は残りません。離れますか。</p>
+        <div className="grid grid-cols-2 gap-3">
+          <Button ref={stayButtonRef} onClick={() => blocker.reset()}>この画面に残る</Button>
+          <Button variant="outline" onClick={() => blocker.proceed()}>離れる</Button>
+        </div>
+      </div>
+    </dialog>
   );
 }
 
@@ -537,9 +661,10 @@ function FoldedSection({ id, title, children }: { id: string; title: string; chi
   );
 }
 
-function TourEditor({ concert, api, groupId, action, onSaved }: {
+function TourEditor({ concert, api, groupId, action, onDirtyChange, onSaved }: {
   concert: ConcertDetail; api: Api; groupId: string;
   action: ReturnType<typeof useAction<"save">>;
+  onDirtyChange: DirtyReporter;
   onSaved: (tour: NonNullable<ConcertDetail["tour"]>) => void;
 }) {
   const tour = concert.tour;
@@ -549,6 +674,13 @@ function TourEditor({ concert, api, groupId, action, onSaved }: {
   const tourBaseline = useRef<TourBaseline | null>(tour === null ? null : {
     name: tour.name, merchSalesInfo: tour.merchSalesInfo, officialUrl: tour.officialUrl,
   });
+  const baselineForDirty = tourBaseline.current;
+  const dirty = tour !== null && baselineForDirty !== null && (
+    name.trim() !== baselineForDirty.name
+    || textOrNull(merchSalesInfo) !== baselineForDirty.merchSalesInfo
+    || textOrNull(officialUrl) !== baselineForDirty.officialUrl
+  );
+  useDirtyReport("tour", dirty, onDirtyChange);
   if (tour === null) {
     return <section className="rounded-2xl bg-card p-4"><h2 className="text-xl font-bold">ツアー</h2><p className={`${detailClass} mt-2`}>この公演にツアーはありません。ツアーは削除できません。</p></section>;
   }
@@ -591,8 +723,8 @@ function TourEditor({ concert, api, groupId, action, onSaved }: {
   );
 }
 
-function VenueCard({ venue, onSave, onDelete }: {
-  venue: Venue; onSave: (patch: VenuePatch) => Promise<void>; onDelete: () => Promise<void>;
+function VenueCard({ venue, onSave, onDelete, onDirtyChange }: {
+  venue: Venue; onSave: (patch: VenuePatch) => Promise<void>; onDelete: () => Promise<void>; onDirtyChange: DirtyReporter;
 }) {
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -603,6 +735,11 @@ function VenueCard({ venue, onSave, onDelete }: {
     name: venue.name, nearestStation: venue.nearestStation, memo: venue.memo,
   });
   const action = useAction<"save" | "delete">();
+  const baselineForDirty = venueBaseline.current;
+  const dirty = name.trim() !== baselineForDirty.name
+    || textOrNull(nearestStation) !== baselineForDirty.nearestStation
+    || textOrNull(memo) !== baselineForDirty.memo;
+  useDirtyReport(`venue:${venue.id}`, dirty, onDirtyChange);
 
   async function save() {
     const baseline = venueBaseline.current;
@@ -653,8 +790,8 @@ function VenueCard({ venue, onSave, onDelete }: {
   </li>;
 }
 
-function ArtistCard({ artist, onSave, onDelete }: {
-  artist: Artist; onSave: (patch: ArtistPatch) => Promise<void>; onDelete: () => Promise<void>;
+function ArtistCard({ artist, onSave, onDelete, onDirtyChange }: {
+  artist: Artist; onSave: (patch: ArtistPatch) => Promise<void>; onDelete: () => Promise<void>; onDirtyChange: DirtyReporter;
 }) {
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -662,6 +799,9 @@ function ArtistCard({ artist, onSave, onDelete }: {
   const [color, setColor] = useState(artist.color);
   const artistBaseline = useRef<ArtistBaseline>({ name: artist.name, color: artist.color });
   const action = useAction<"save" | "delete">();
+  const baselineForDirty = artistBaseline.current;
+  const dirty = name.trim() !== baselineForDirty.name || color !== baselineForDirty.color;
+  useDirtyReport(`artist:${artist.id}`, dirty, onDirtyChange);
 
   async function save() {
     const baseline = artistBaseline.current;
