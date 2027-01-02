@@ -185,9 +185,14 @@ function MerchRequestedListContent() {
   const listQuery = useQuery({
     queryKey: appQueryKeys.merchList(session, groupId, concertId),
     retry: false,
-    queryFn: () => {
+    queryFn: async () => {
       if (api === null) throw new RegistrationError(0, "unauthenticated");
-      return api.merchList(groupId, concertId);
+      try {
+        return await api.merchList(groupId, concertId);
+      } catch (error) {
+        if (error instanceof RegistrationError && error.code === "not_found") return null;
+        throw error;
+      }
     },
     enabled,
   });
@@ -201,13 +206,15 @@ function MerchRequestedListContent() {
     enabled,
   });
   const pending = api === null || listQuery.isPending || requestedQuery.isPending;
-  const error = listQuery.error ?? requestedQuery.error;
+  const missing = listQuery.data === null;
+  const error = missing ? null : listQuery.error ?? requestedQuery.error;
 
   return (
     <RegistrationScreen title="頼んだ物" group header={<MerchRequestedHeader groupId={groupId} concertId={concertId} />}>
       {pending && <p className="text-[13px] text-muted-foreground">読み込んでいます。</p>}
-      {!pending && error !== null && <Notice message={requestedListErrorMessage(error)} />}
-      {!pending && error === null && listQuery.data !== undefined && requestedQuery.data !== undefined && (
+      {!pending && missing && <Notice message="公演が見つかりません。すでに削除されている可能性があります。" />}
+      {!pending && !missing && error !== null && <Notice message={requestedListErrorMessage(error)} />}
+      {!pending && !missing && error === null && listQuery.data != null && requestedQuery.data !== undefined && (
         <RequestedListContent
           items={requestedQuery.data.items}
           total={requestedQuery.data.total}

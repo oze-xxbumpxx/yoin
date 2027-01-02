@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { cleanup, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { appQueryKeys } from "../../src/app/app-cache";
 import type { MerchList, MerchListItem, MerchRequestedItem, MerchRequestedList } from "../../src/app/merch-api";
+import { RegistrationError } from "../../src/app/registration";
 import { renderConcertApp } from "./concert-test-utils";
 
 afterEach(() => {
@@ -189,5 +191,53 @@ describe("頼んだ物の画面", () => {
 
     expect(await screen.findByRole("heading", { name: "頼んだ物は、まだありません" })).toBeTruthy();
     expect(screen.getByText("自分が頼んだ品目がここに並びます。")).toBeTruthy();
+  });
+
+  test("買う物の画面が見つからない結果を残したあとでも、頼んだ物の画面は落ちない", async () => {
+    let missing = false;
+    const merchListApi = vi.fn(async () => {
+      if (missing) throw new RegistrationError(404, "not_found");
+      return merchList();
+    });
+    const { router } = renderConcertApp(requestedPath, {
+      merchList: merchListApi,
+      myMerchRequests: async () => requestedList(),
+      myMerchPurchases: async () => ({
+        items: [],
+        total: 0,
+        totalExcludingSoldOut: 0,
+        unpricedCount: 0,
+      }),
+    });
+
+    expect(await screen.findByText("Tシャツ")).toBeTruthy();
+    missing = true;
+    await router.navigate(`/groups/${groupId}/concerts/${concertId}/merch/buy`);
+    expect(await screen.findByText("公演が見つかりません。すでに削除されている可能性があります。")).toBeTruthy();
+
+    await router.navigate(requestedPath);
+    expect(await screen.findByText("公演が見つかりません。すでに削除されている可能性があります。")).toBeTruthy();
+    expect(screen.queryByText("Tシャツ")).toBeNull();
+  });
+
+  test("取り置きのグッズリストがnullでも、頼んだ物の画面は落ちない", async () => {
+    let missing = false;
+    const merchListApi = vi.fn(async () => {
+      if (missing) throw new RegistrationError(404, "not_found");
+      return merchList();
+    });
+    const { store } = renderConcertApp(requestedPath, {
+      merchList: merchListApi,
+      myMerchRequests: async () => requestedList(),
+    });
+    expect(await screen.findByText("Tシャツ")).toBeTruthy();
+    await waitFor(() => expect(store.getSnapshot()).not.toBeNull());
+    const session = store.getSnapshot();
+    const queryClient = session?.queryClient;
+    expect(queryClient).toBeDefined();
+    missing = true;
+    queryClient!.setQueryData(appQueryKeys.merchList(session ?? null, groupId, concertId), null);
+    expect(await screen.findByText("公演が見つかりません。すでに削除されている可能性があります。")).toBeTruthy();
+    expect(screen.queryByText("Tシャツ")).toBeNull();
   });
 });
