@@ -189,7 +189,7 @@ function MerchBuyListContent() {
         const result = await api.putMerchPurchaseStatus(groupId, concertId, item.id, { purchaseStatus });
         queryClient.setQueryData<MerchPurchaseList>(
           appQueryKeys.merchMyPurchases(session, groupId, concertId),
-          (current) => current === undefined ? current : purchaseListWithStatus(current, result.itemId, result.purchaseStatus),
+          (current) => current == null ? current : purchaseListWithStatus(current, result.itemId, result.purchaseStatus),
         );
       } catch (error) {
         if (error instanceof RegistrationError && (error.code === "not_found" || error.code === "forbidden")) await reloadMerchQueries();
