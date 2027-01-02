@@ -213,7 +213,7 @@ export function formatStatus(status) {
 }
 
 function ghJson(args, timeout) {
-  return JSON.parse(execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout }));
+  return JSON.parse(execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout, maxBuffer: 32 * 1024 * 1024 }));
 }
 
 /** 完了していない記録のPR（作成日時がいちばん古い委譲以降のPRを、閉じたものも含めて）。 */

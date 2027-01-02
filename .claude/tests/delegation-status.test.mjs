@@ -215,6 +215,50 @@ test('collectStatus は正 ∪ 写しを読み、写しの古い完了済みを�
   });
 });
 
+test('S-21: 1MiBを超えるPR一覧でも、例外にならず全件返す（ENOBUFSにならない）', () => {
+  withTmp((dir) => {
+    const bin = join(dir, 'bin');
+    mkdirSync(bin);
+    // 40件・本文64KiBずつで計2.5MiBを超える一覧。いちばん後ろのPRが記録に紐づく
+    const big = Array.from({ length: 40 }, (_, i) =>
+      ghPr(100 + i, { body: 'x'.repeat(64 * 1024), closingIssuesReferences: [] }),
+    );
+    big[39] = { ...big[39], body: `Closes #980 ${'x'.repeat(64 * 1024)}`, createdAt: '2026-09-27T09:30:00Z' };
+    const bigPath = join(dir, 'big.json');
+    writeFileSync(bigPath, JSON.stringify(big));
+    writeFileSync(
+      join(bin, 'gh'),
+      [
+        '#!/bin/sh',
+        'case "$*" in',
+        '  *"--state all"*) cat "$GH_BIG_JSON" ;;',
+        '  *"--state open"*) echo "[]" ;;',
+        '  *"pr view"*) echo "{\"comments\":[]}" ;;',
+        '  *) exit 1 ;;',
+        'esac',
+      ].join('\n'),
+      { mode: 0o755 },
+    );
+    const primary = join(dir, 'delegations');
+    writeRecord(primary, issueRec(980, { delegated_at: '2026-09-27T09:00:00Z' }));
+    const savedPath = process.env.PATH;
+    const savedBig = process.env.GH_BIG_JSON;
+    process.env.PATH = `${bin}:${dirname(process.execPath)}:/usr/bin:/bin`;
+    process.env.GH_BIG_JSON = bigPath;
+    try {
+      const status = collectStatus({ dir: primary, mirrorDir: null, candidatesDir: join(dir, 'candidates'), now: NOW });
+      assert.equal(status.offline, false, `offlineになった: ${status.ghError}`);
+      const action = status.actions.find((a) => a.key === 980);
+      assert.equal(action.pr, 139);
+      assert.equal(action.state, 'review');
+    } finally {
+      process.env.PATH = savedPath;
+      if (savedBig === undefined) delete process.env.GH_BIG_JSON;
+      else process.env.GH_BIG_JSON = savedBig;
+    }
+  });
+});
+
 test('S-19: フックは出す行があれば SessionStart の additionalContext、無ければ何も出さない', () => {
   assert.equal(hookOutput(''), null);
   assert.deepEqual(JSON.parse(hookOutput('📋 x')), { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: '📋 x' } });
