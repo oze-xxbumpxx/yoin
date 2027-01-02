@@ -18,18 +18,19 @@ describe("screens drop missing cached data and keep failure guidance", () => {
   });
 
   it("loads home, concert list, and concert detail through queryOrMissing", () => {
-    expect(read("apps/web/src/app/home.tsx")).toContain("queryOrMissing");
-    expect(read("apps/web/src/app/concert-list.tsx")).toContain("queryOrMissing");
-    expect(read("apps/web/src/app/concert-detail.tsx")).toContain("queryOrMissing");
+    const calls = (path: string) => read(path).split("queryOrMissing(").length - 1;
+    expect(calls("apps/web/src/app/home.tsx")).toBe(2);
+    expect(calls("apps/web/src/app/concert-list.tsx")).toBe(1);
+    expect(calls("apps/web/src/app/concert-detail.tsx")).toBe(2);
   });
 
   it("keeps the tests that a later failure does not restore data hidden by not_found", () => {
     expect(read("apps/web/tests/ticket-home.test.tsx"))
-      .toContain("does not bring back the cached home when a failure follows not_found");
+      .toContain('it("does not bring back the cached home when a failure follows not_found"');
     expect(read("apps/web/tests/app/concert-list.test.tsx"))
-      .toContain("does not bring back a cached list when a failure follows not_found");
+      .toContain('it("does not bring back a cached list when a failure follows not_found"');
     expect(read("apps/web/tests/app/concert-detail.test.tsx"))
-      .toContain("does not bring back a cached concert when a failure follows not_found");
+      .toContain('it("does not bring back a cached concert when a failure follows not_found"');
   });
 
   it("keeps recovery errors on the screen state and clears them after leaving", () => {
@@ -37,9 +38,9 @@ describe("screens drop missing cached data and keep failure guidance", () => {
     expect(source).toContain("type RecoveryProgress = { token: string }");
     expect(source).toContain("const [message, setMessage] = useState<string | null>(null)");
     expect(read("apps/web/tests/app/registration-screens.test.tsx"))
-      .toContain("clears a cancellation message after leaving and reopening the recovery link");
+      .toContain('it("clears a cancellation message after leaving and reopening the recovery link"');
     expect(read("apps/web/tests/app/registration-screens.test.tsx"))
-      .toContain("moves to login without reregistering when groups cannot load after recovery");
+      .toContain('it("moves to login without reregistering when groups cannot load after recovery"');
   });
 
   it("keeps the merch edit back button disabled while the item save is pending", () => {
