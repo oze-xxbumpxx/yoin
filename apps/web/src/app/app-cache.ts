@@ -149,3 +149,12 @@ export async function resetPushSubscriptionCaches(queryClient: QueryClient, sess
   removePushHomeCaches(queryClient);
   await queryClient.resetQueries({ queryKey: appQueryKeys.pushSubscriptions(session) });
 }
+
+export async function queryOrMissing<T>(load: () => Promise<T>, isMissing: (error: unknown) => boolean): Promise<T | null> {
+  try {
+    return await load();
+  } catch (error) {
+    if (isMissing(error)) return null;
+    throw error;
+  }
+}

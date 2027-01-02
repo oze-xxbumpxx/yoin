@@ -3,7 +3,7 @@ import { Link, useParams, useSearchParams } from "react-router";
 import { Button } from "../components/ui/button";
 import { ConcertArt } from "../components/ui/concert-art";
 import { SegmentedControl } from "../components/ui/segmented-control";
-import { appQueryKeys } from "./app-cache";
+import { appQueryKeys, queryOrMissing } from "./app-cache";
 import { ChangeBadge } from "./change-badge";
 import { concertColor, pastConcertFade } from "./concert-utils";
 import { concertErrorText, useCatalogApi } from "./concert-screen-utils";
@@ -41,17 +41,14 @@ function ConcertListContent() {
     enabled: api !== null && session !== null,
     queryFn: async (): Promise<ConcertData | null> => {
       if (api === null) throw new Error("API is unavailable");
-      try {
+      return queryOrMissing(async () => {
         const [upcoming, past, drafts] = await Promise.all([
           api.concerts(groupId, "upcoming"),
           api.concerts(groupId, "past"),
           api.concertDrafts(groupId),
         ]);
         return { upcoming, past, drafts };
-      } catch (error) {
-        if (isGroupNotFound(error)) return null;
-        throw error;
-      }
+      }, isGroupNotFound);
     },
   });
 
