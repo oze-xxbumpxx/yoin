@@ -26,6 +26,10 @@ export type NextTicketAction = {
   timestamp: number;
 };
 
+export type NextTicketActionsOptions = {
+  keepOverdueUntilConcertEnd: boolean;
+};
+
 function timestamp(value: string) {
   return Date.parse(value);
 }
@@ -121,7 +125,16 @@ export function ticketDateErrorMessage(errors: TicketDateError[]) {
   return Array.from(new Set(errors.map(ticketDateErrorText))).join(" ");
 }
 
-export function nextTicketActions(applications: TicketApplication[], now: number): NextTicketAction[] {
+function japanConcertEndTimestamp(date: string) {
+  return Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10))) - jstOffset + day;
+}
+
+export function nextTicketActions(
+  applications: TicketApplication[],
+  now: number,
+  options: NextTicketActionsOptions | null = null,
+): NextTicketAction[] {
+  const keepOverdueUntilConcertEnd = options !== null && options.keepOverdueUntilConcertEnd;
   const actions: NextTicketAction[] = [];
   for (const application of applications) {
     const candidate = application.status === "applied" && application.resultAnnouncedAt !== null
@@ -133,7 +146,10 @@ export function nextTicketActions(applications: TicketApplication[], now: number
       : null;
     if (candidate === null) continue;
     const time = timestamp(candidate.at);
-    if (time <= now) continue;
+    if (time <= now) {
+      const concertEnd = japanConcertEndTimestamp(application.concertDate);
+      if (!keepOverdueUntilConcertEnd || !Number.isFinite(concertEnd) || now >= concertEnd) continue;
+    }
     actions.push({ application, ...candidate, timestamp: time });
   }
   return actions.sort((left, right) => left.timestamp - right.timestamp ||

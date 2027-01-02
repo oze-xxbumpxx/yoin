@@ -53,6 +53,14 @@ function japanDateInDays(days: number) {
   return new Date(Date.now() + days * 24 * 60 * 60_000 + 9 * 60 * 60_000).toISOString().slice(0, 10);
 }
 
+function japanDateAddDays(date: string, days: number) {
+  return new Date(Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10)) + days)).toISOString().slice(0, 10);
+}
+
+function japanMidnightTimestamp(date: string) {
+  return Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10))) - 9 * 60 * 60_000;
+}
+
 function concertDetailOn(date: string) {
   return { ...concertDetail, date };
 }
@@ -298,6 +306,21 @@ describe("W04 ticket application screen privacy and seat selection", () => {
     });
     renderWithAccount(`/groups/g/ticket-applications/${result.id}`, "/groups/:groupId/ticket-applications/:applicationId", <TicketApplicationScreen />, foreignResultApi);
     expect(await screen.findByText("Benさんが記録します。")).toBeTruthy();
+  });
+
+  it("does not show the next action panel after the result announcement time passes", async () => {
+    const result = application({
+      status: "applied",
+      displayStatus: "applied",
+      resultAnnouncedAt: new Date(Date.now() - 60_000).toISOString(),
+    });
+    const api = apiFor("user-b", {
+      ticketApplication: vi.fn(async () => result),
+      concert: vi.fn(async () => concertDetail),
+    });
+    renderWithAccount(`/groups/g/ticket-applications/${result.id}`, "/groups/:groupId/ticket-applications/:applicationId", <TicketApplicationScreen />, api);
+    expect(await screen.findByRole("heading", { name: "チケット申込" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "次にすること" })).toBeNull();
   });
 
   it("names the invalid input fields returned by the API", async () => {
@@ -774,7 +797,7 @@ describe("W05 home next concerts, next actions and empty states", () => {
       paymentDeadline: null, concertTitle: "OSAKA LIVE", saleName: "一般", displayStatus: "applied",
     });
     const past = application({
-      id: "01936a5c-7c00-7000-8000-000000000203", paymentDeadline: "2026-01-01T21:00:00.000+09:00",
+      id: "01936a5c-7c00-7000-8000-000000000203", paymentDeadline: "2026-01-01T21:00:00.000+09:00", concertDate: "2026-12-31",
     });
     const lost = application({ id: "01936a5c-7c00-7000-8000-000000000204", status: "lost" });
     const seated = application({
@@ -829,6 +852,158 @@ describe("W05 home next concerts, next actions and empty states", () => {
     const pastCard = screen.getByText("HAZE ワンマン").closest("[data-past-concert-card]");
     expect(pastCard?.querySelector('[data-slot="concert-art"]')?.getAttribute("data-artwork")).toBe(concertArtworkForColor("#1565C0", "card"));
     vi.useRealTimers();
+  });
+
+  it("keeps overdue own rows on home until the concert day ends and hides them the next day", async () => {
+    const visible = application({
+      id: "overdue-visible",
+      status: "applied",
+      displayStatus: "applied",
+      saleName: "公演日まで残る受付",
+      resultAnnouncedAt: new Date(Date.now() - 60_000).toISOString(),
+      concertDate: japanDateInDays(0),
+    });
+    const hidden = application({
+      id: "overdue-hidden",
+      status: "applied",
+      displayStatus: "applied",
+      saleName: "公演日の翌日に消える受付",
+      resultAnnouncedAt: new Date(Date.now() - 60_000).toISOString(),
+      concertDate: japanDateInDays(-1),
+    });
+    const future = application({
+      id: "future-after-overdue",
+      status: "applied",
+      displayStatus: "applied",
+      saleName: "これからの受付",
+      resultAnnouncedAt: new Date(Date.now() + 2 * 60 * 60_000).toISOString(),
+      concertDate: japanDateInDays(1),
+    });
+    const pickup = application({
+      id: "pickup-open",
+      status: "paid",
+      displayStatus: "paid",
+      saleName: "受取できる受付",
+      pickupStartsAt: new Date(Date.now() - 60_000).toISOString(),
+      concertDate: japanDateInDays(0),
+    });
+    const ticketApplications = vi.fn(async () => [visible, hidden, future, pickup]);
+    const api = apiFor("user-b", {
+      group: vi.fn(async () => ({ id: "g", name: "いつもの5人", kind: "shared" as const, status: "active" as const, isOwner: false })),
+      members: vi.fn(async () => []),
+      concerts: vi.fn(async () => [concertListItem]),
+      ticketApplications,
+    });
+    renderWithAccount("/groups/g", "/groups/:groupId", <GroupHome />, api);
+
+    const actionRegion = await screen.findByRole("region", { name: "次にすること" });
+    const actionLinks = within(actionRegion).getAllByRole("link");
+    expect(actionLinks).toHaveLength(3);
+    expect(within(actionLinks[0]).getByText("公演日まで残る受付・申込済み")).toBeTruthy();
+    expect(within(actionLinks[0]).getByText("過ぎました")).toBeTruthy();
+    expect(actionLinks[0].querySelector("time")?.className).not.toContain("text-accent-ink");
+    expect(within(actionLinks[1]).getByText("受取できる受付・入金済み")).toBeTruthy();
+    expect(within(actionLinks[1]).getByText("受け取れます")).toBeTruthy();
+    expect(within(actionLinks[2]).getByText("これからの受付・申込済み")).toBeTruthy();
+    expect(actionLinks[2].querySelector("time")?.className).toContain("text-accent-ink");
+    expect(within(actionRegion).queryByText(/公演日の翌日に消える受付/u)).toBeNull();
+    expect(ticketApplications).toHaveBeenCalledExactlyOnceWith("g");
+  });
+
+  it("shows only the nearest two future companion applications and keeps own applications out of the companion section", async () => {
+    const now = Date.now();
+    const own = application({
+      id: "own-application",
+      applicantUserId: "user-b",
+      applicantDisplayName: "Ben",
+      saleName: "自分の受付",
+      concertTitle: "自分の公演",
+      status: "applied",
+      displayStatus: "applied",
+      resultAnnouncedAt: new Date(now + 60 * 60_000).toISOString(),
+    });
+    const nearest = application({
+      id: "companion-nearest",
+      applicantUserId: "user-a",
+      applicantDisplayName: "Aya",
+      saleName: "いちばん近い受付",
+      concertTitle: "いちばん近い公演",
+      status: "applied",
+      displayStatus: "applied",
+      resultAnnouncedAt: new Date(now + 2 * 60 * 60_000).toISOString(),
+    });
+    const second = application({
+      id: "companion-second",
+      applicantUserId: "user-c",
+      applicantDisplayName: "Chi",
+      saleName: "2件目の受付",
+      concertTitle: "2件目の公演",
+      status: "applied",
+      displayStatus: "applied",
+      resultAnnouncedAt: new Date(now + 3 * 60 * 60_000).toISOString(),
+    });
+    const farthest = application({
+      id: "companion-farthest",
+      applicantUserId: "user-d",
+      applicantDisplayName: "Dai",
+      saleName: "3件目の受付",
+      concertTitle: "3件目の公演",
+      status: "applied",
+      displayStatus: "applied",
+      resultAnnouncedAt: new Date(now + 4 * 60 * 60_000).toISOString(),
+    });
+    const overdueCompanion = application({
+      id: "companion-overdue",
+      applicantUserId: "user-e",
+      applicantDisplayName: "Eri",
+      saleName: "期限を過ぎた仲間の受付",
+      concertTitle: "期限を過ぎた仲間の公演",
+      status: "applied",
+      displayStatus: "applied",
+      resultAnnouncedAt: new Date(now - 60_000).toISOString(),
+    });
+    const api = apiFor("user-b", {
+      group: vi.fn(async () => ({ id: "g", name: "いつもの5人", kind: "shared" as const, status: "active" as const, isOwner: false })),
+      members: vi.fn(async () => []),
+      concerts: vi.fn(async () => [concertListItem]),
+      ticketApplications: vi.fn(async () => [own, farthest, second, overdueCompanion, nearest]),
+    });
+    renderWithAccount("/groups/g", "/groups/:groupId", <GroupHome />, api);
+
+    const companionRegion = await screen.findByRole("region", { name: "仲間の申込" });
+    const companionLinks = within(companionRegion).getAllByRole("link");
+    expect(companionLinks).toHaveLength(2);
+    expect(within(companionLinks[0]).getByText("いちばん近い受付・申込済み・Aya")).toBeTruthy();
+    expect(within(companionLinks[1]).getByText("2件目の受付・申込済み・Chi")).toBeTruthy();
+    expect(within(companionRegion).queryByText(/3件目の受付/u)).toBeNull();
+    expect(within(companionRegion).queryByText(/自分の受付/u)).toBeNull();
+    expect(within(companionRegion).queryByText(/期限を過ぎた仲間の受付/u)).toBeNull();
+    expect(within(companionRegion).queryByText(/あと\d+日/u)).toBeNull();
+    expect(companionLinks[0].querySelector("time")?.className).not.toContain("text-accent-ink");
+
+    const actionRegion = screen.getByRole("region", { name: "次にすること" });
+    expect(within(actionRegion).getByText(/自分の受付/u)).toBeTruthy();
+    expect(within(actionRegion).queryByText(/いちばん近い受付/u)).toBeNull();
+  });
+
+  it("hides the companion section when no companion application has a future deadline", async () => {
+    const own = application({
+      id: "own-only",
+      applicantUserId: "user-b",
+      status: "applied",
+      displayStatus: "applied",
+      resultAnnouncedAt: new Date(Date.now() + 60 * 60_000).toISOString(),
+    });
+    const api = apiFor("user-b", {
+      group: vi.fn(async () => ({ id: "g", name: "いつもの5人", kind: "shared" as const, status: "active" as const, isOwner: false })),
+      members: vi.fn(async () => []),
+      concerts: vi.fn(async () => [concertListItem]),
+      ticketApplications: vi.fn(async () => [own]),
+    });
+    renderWithAccount("/groups/g", "/groups/:groupId", <GroupHome />, api);
+
+    expect(await screen.findByRole("region", { name: "次にすること" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "仲間の申込" })).toBeNull();
   });
 
   it("shows the cached home immediately on return and replaces it after the background reload", async () => {
@@ -1202,6 +1377,29 @@ describe("W05 home next concerts, next actions and empty states", () => {
     expect(avatars.map((avatar) => avatar.style.getPropertyValue("--avatar-color"))).toEqual([memberColor(firstId), memberColor(secondId)]);
     expect(screen.queryByText("管理")).toBeNull();
     expect(screen.queryByText("参加人数の上限")).toBeNull();
+  });
+
+  it("nextTicketActions keeps overdue rows until the concert day ends only for the home caller", () => {
+    const now = Date.now();
+    const overdue = application({
+      id: "overdue-result",
+      status: "applied",
+      displayStatus: "applied",
+      resultAnnouncedAt: new Date(now - 60_000).toISOString(),
+      concertDate: japanDateInDays(0),
+    });
+    expect(nextTicketActions([overdue], now)).toEqual([]);
+    expect(nextTicketActions([overdue], now, { keepOverdueUntilConcertEnd: true }).map((action) => action.application.id)).toEqual(["overdue-result"]);
+
+    const todayJapan = japanDateInDays(0);
+    const concertEnd = japanMidnightTimestamp(todayJapan);
+    const ended = application({
+      ...overdue,
+      id: "overdue-ended",
+      resultAnnouncedAt: new Date(concertEnd - 60_000).toISOString(),
+      concertDate: japanDateAddDays(todayJapan, -1),
+    });
+    expect(nextTicketActions([ended], concertEnd, { keepOverdueUntilConcertEnd: true })).toEqual([]);
   });
 
   it("nextTicketActions keeps only future deadlines appropriate to the stored status", () => {

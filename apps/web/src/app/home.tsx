@@ -95,7 +95,7 @@ function HomeContent({ groupId }: { groupId: string }) {
           api.members(groupId),
           api.concerts(groupId, "upcoming"),
           pastConcerts,
-          api.ticketApplications(groupId, { applicant: "me" }),
+          api.ticketApplications(groupId),
           api.pushSubscriptions().catch(() => [] as PushSubscription[]),
         ]);
         return { group, members, upcoming, past, applications, pushSubscriptions };
@@ -168,7 +168,11 @@ function HomeContent({ groupId }: { groupId: string }) {
     return <RegistrationScreen title="ホーム" group header={header}><LoadError message={loadError} onRetry={() => void homeQuery.refetch()} /></RegistrationScreen>;
   }
 
-  const actions = nextTicketActions(data.applications, now);
+  const ownApplications = userId === null ? [] : data.applications.filter((application) => application.applicantUserId === userId);
+  const companionApplications = userId === null ? [] : data.applications.filter((application) => application.applicantUserId !== userId);
+  const actions = nextTicketActions(ownApplications, now, { keepOverdueUntilConcertEnd: true });
+  const companionActions = nextTicketActions(companionApplications, now).slice(0, 2);
+  const firstFutureActionIndex = actions.findIndex((action) => action.timestamp > now);
   const notificationText = data.pushSubscriptions.length === 0
     ? "通知先が未登録です"
     : data.pushSubscriptions.some((subscription) => subscription.lastFailedAt !== null)
@@ -242,10 +246,19 @@ function HomeContent({ groupId }: { groupId: string }) {
             <h2 id="home-next-actions" className="text-[15px] font-bold">次にすること</h2>
             {actions.length === 0 ? <p className={detailClass}>次にすることは、まだありません。</p> : (
               <ul className="overflow-hidden rounded-2xl bg-card">
-                {actions.map((action, index) => <NextActionRow key={`${action.application.id}-${action.kind}`} action={action} nearest={index === 0} now={now} />)}
+                {actions.map((action, index) => <NextActionRow key={`${action.application.id}-${action.kind}`} action={action} nearest={index === firstFutureActionIndex} now={now} showApplicant={false} />)}
               </ul>
             )}
           </section>
+
+          {companionActions.length > 0 && (
+            <section className="space-y-3" aria-labelledby="home-companion-applications">
+              <h2 id="home-companion-applications" className="text-[15px] font-bold">仲間の申込</h2>
+              <ul className="overflow-hidden rounded-2xl bg-card">
+                {companionActions.map((action) => <NextActionRow key={`${action.application.id}-${action.kind}`} action={action} nearest={false} now={now} showApplicant />)}
+              </ul>
+            </section>
+          )}
 
           {(pushDenied || data.pushSubscriptions.length === 0 || data.pushSubscriptions.some((subscription) => subscription.lastFailedAt !== null)) && (
             <Link to="push" className="flex min-h-11 items-center gap-3 rounded-lg px-1 focus-visible:outline-2 focus-visible:outline-ring">
@@ -365,8 +378,14 @@ function NextConcertCard({ concert, now }: { concert: ConcertListItem; now: numb
   );
 }
 
-function NextActionRow({ action, nearest, now }: { action: NextTicketAction; nearest: boolean; now: number }) {
+function NextActionRow({ action, nearest, now, showApplicant }: { action: NextTicketAction; nearest: boolean; now: number; showApplicant: boolean }) {
   const status = ticketStatusLabels[action.application.displayStatus];
+  const overdue = action.timestamp <= now;
+  const note = overdue
+    ? action.kind === "pickup" ? "受け取れます" : "過ぎました"
+    : nearest
+      ? remainingLabel(actionDaysRemaining(action, now))
+      : null;
   return (
     <li className="border-t border-border first:border-t-0">
       <Link to={`ticket-applications/${action.application.id}`} className="flex min-h-[72px] items-center gap-3 px-4 py-3 focus-visible:outline-2 focus-visible:outline-ring">
@@ -376,11 +395,13 @@ function NextActionRow({ action, nearest, now }: { action: NextTicketAction; nea
         <span className="min-w-0 flex-1">
           <span className="block truncate font-bold">{action.label}</span>
           <span className="mt-0.5 block text-xs leading-4 wrap-anywhere">{action.application.concertTitle}</span>
-          <span className="block text-xs leading-4 wrap-anywhere text-muted-foreground">{action.application.saleName ?? "受付名なし"}・{status}</span>
+          <span className="block text-xs leading-4 wrap-anywhere text-muted-foreground">
+            {action.application.saleName ?? "受付名なし"}・{status}{showApplicant ? `・${action.application.applicantDisplayName}` : ""}
+          </span>
         </span>
         <span className="shrink-0 whitespace-nowrap text-right font-latin text-sm font-bold leading-5">
           <time dateTime={action.at} className={nearest ? "text-accent-ink" : undefined}>{formatJapanShortDateTime(action.at)}</time>
-          {nearest && <span className="block text-[11px] text-accent-ink">{remainingLabel(actionDaysRemaining(action, now))}</span>}
+          {note !== null && <span className={`block text-[11px] ${nearest ? "text-accent-ink" : "text-muted-foreground"}`}>{note}</span>}
         </span>
         <span aria-hidden="true" className="shrink-0 text-muted-foreground">›</span>
       </Link>
